@@ -13,8 +13,9 @@
       <li><b>Run with Scope Tracer</b> runs the selected Java application or JUnit run
       configuration with the scope-tracer agent, <code>--enable-preview</code> and a JFR recording,
       and opens the trace in the Scope Tracer tool window when the run ends: one trace per JVM, so
-      tests that fork JVMs give one tab each. For tests it is also in the run gutter icon's menu
-      and the editor's context menu.</li>
+      tests that fork JVMs give one tab each. A Gradle run configuration runs through Gradle, and
+      every test JVM of its <code>Test</code> tasks on JDK 27 or newer is traced. For tests it is
+      also in the run gutter icon's menu and the editor's context menu.</li>
       <li><b>Open .jfr Recording (Scope Tracer)...</b> opens a recording you made elsewhere in the
       same tool window. Clicking a task jumps to the <code>fork</code> call that created it.</li>
     </ul>
@@ -34,10 +35,14 @@
   <!-- JUnit run configurations and the gutter / context-menu entry for tests (#64); optional, so
        the plugin still loads in an IDE without the bundled JUnit plugin. -->
   <depends optional="true" config-file="scope-tracer-junit.xml">JUnit</depends>
+  <!-- Gradle run configurations, traced with an init script added through Gradle's task manager
+       extension point (#193); optional, so the plugin still loads without the bundled Gradle
+       plugin. -->
+  <depends optional="true" config-file="scope-tracer-gradle.xml">com.intellij.gradle</depends>
 
   <extensionPoints>
     <!-- A run configuration kind "Run with Scope Tracer" runs besides Java Application, registered
-         by an optional config file (JUnit). -->
+         by an optional config file (JUnit, Gradle). -->
     <extensionPoint qualifiedName="com.ionutbanu.scopetracer.plugin.tracedConfigurationKind"
                     interface="com.ionutbanu.scopetracer.plugin.TracedConfigurationKind"
                     dynamic="true"/>
@@ -65,8 +70,19 @@
     <action id="ScopeTracer.RunWithScopeTracer"
             class="com.ionutbanu.scopetracer.plugin.RunWithScopeTracerAction"
             text="Run with Scope Tracer"
-            description="Run the selected Java application or JUnit configuration with the scope-tracer agent and open the trace when it ends">
+            description="Run the selected Java application, JUnit or Gradle configuration with the scope-tracer agent and open the trace when it ends">
       <add-to-group group-id="ToolsMenu" anchor="last"/>
     </action>
+    <!-- The gutter and context-menu entry for tests (#64, #193). A group, as the platform's own
+         CreateRunConfiguration is: a BaseRunConfigurationAction becomes a chooser popup when the
+         context offers several test configurations. It offers only the configurations a
+         tracedConfigurationKind offers for tests, so it is not shown without JUnit or Gradle. -->
+    <group id="ScopeTracer.RunTestWithScopeTracer"
+           class="com.ionutbanu.scopetracer.plugin.RunTestWithScopeTracerAction">
+      <!-- The run gutter icon's menu, after the executors (Run, Debug, Coverage...). -->
+      <add-to-group group-id="RunLineMarkerExtraActions" anchor="first"/>
+      <!-- The editor's (and the project view's) context menu, after Run and Debug. -->
+      <add-to-group group-id="RunContextGroupInner" anchor="after" relative-to-action="RunContextExecutorsGroup"/>
+    </group>
   </actions>
 </idea-plugin>

@@ -13,11 +13,13 @@ import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.ui.content.Content;
 import com.intellij.ui.content.ContentFactory;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
+import com.ionutbanu.scopetracer.plugin.model.GradleTracing;
 import com.ionutbanu.scopetracer.plugin.model.PluginTraceModel;
 import com.ionutbanu.scopetracer.plugin.model.RunRecordings;
 import com.ionutbanu.scopetracer.plugin.model.RunRecordings.Outcome;
 import com.ionutbanu.scopetracer.plugin.model.RunRecordings.Show;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -60,6 +62,7 @@ final class TracedRunRecordings {
     new Task.Backgroundable(project, "Analyzing scope-tracer recordings", true) {
       @Override
       public void run(@NotNull ProgressIndicator indicator) {
+        showUntracedTasks(project, directory);
         var selection = RunRecordings.select(list(directory));
         try {
           analyzeAndShow(
@@ -253,6 +256,30 @@ final class TracedRunRecordings {
       }
     }
     return null;
+  }
+
+  /**
+   * The test tasks a Gradle run's init script left untraced (#193), one warning naming each and
+   * why. Nothing for a run without the note (every non-Gradle run, and a Gradle run that traced
+   * every test task).
+   */
+  private static void showUntracedTasks(Project project, Path directory) {
+    var note = GradleTracing.untracedFile(directory);
+    if (!Files.isRegularFile(note)) {
+      return;
+    }
+    try {
+      var notice = GradleTracing.untracedNotice(Files.readString(note, StandardCharsets.UTF_8));
+      if (notice != null) {
+        ScopeTracerNotifier.notify(
+            project,
+            "Scope Tracer: running without tracing",
+            escape(notice).replace("\n", "<br>"),
+            NotificationType.WARNING);
+      }
+    } catch (IOException | RuntimeException e) {
+      LOG.info("Scope Tracer: could not read " + note + ": " + e.getMessage());
+    }
   }
 
   private static List<RunRecordings.Found> list(Path directory) {

@@ -1582,3 +1582,45 @@ the engineer's.
   is reading. The cleanup is deleting `extracted-plugins`, not `ides`.
   `-Dplugin.verifier.home.dir=<dir>`, passed to the verifier's JVM
   (`JAVA_TOOL_OPTIONS` works), points one run at its own home.
+
+## 2026-11-27 - "Run with Scope Tracer" for Gradle tests: an init script
+
+Decided by the maintainer on #193 (2026-11-27); the details below are
+the engineer's, within those decisions.
+
+- **What.** Any Gradle run configuration runs through Gradle, and an
+  init script traces its `Test` tasks only. `JavaExec` is #231.
+- **An optional dependency on the bundled Gradle plugin**, id
+  `com.intellij.gradle` (settled by `verifyPlugin`: it declares
+  `org.jetbrains.plugins.gradle.taskManager` and holds
+  `GradleRunConfiguration`; `org.jetbrains.plugins.gradle` is "Gradle
+  for Java", which holds only the test producers). Everything that
+  names a Gradle class is in `scope-tracer-gradle.xml`.
+- **Found by user data, not by profile.** `GradleTaskManagerExtension`
+  sees only `GradleExecutionSettings`. In 2026.3's bytecode
+  `ExternalSystemExecuteTaskTask` copies the run configuration's user
+  data into the task and then into those settings, and
+  `GradleTaskManager` calls the extensions in the IDE's JVM, so a
+  request id in the configuration's user data reaches the extension.
+  The lifecycle still hands the launch out once. Not distinguished: an
+  ordinary Debug of the same configuration started between the click
+  and the traced launch's `configureTasks` would take the request.
+- **The JDK is checked in Gradle.** The IDE cannot know a `Test` task's
+  toolchain, and the agent on a JDK before 27 aborts the JVM. The script
+  reads `javaLauncher` when the task runs.
+- **Arguments in `doFirst`.** Added in a task action, they are not task
+  inputs, so the per-run recording path does not show up as a changed
+  input. `upToDateWhen` false and `doNotCacheIf` make the traced task
+  run and keep its result out of the build cache. The cost: a JDK 21
+  `Test` task also runs in every traced build, and the next untraced
+  build runs the traced task once more.
+- **The script lives in the recording directory**, under `gradle/`, with
+  `addInitScript(Path)`, so it goes when the directory goes, instead of
+  in the IDE's temp directory until the IDE exits
+  (`addInitScript(String, String)`). Being a subdirectory, it is not
+  listed as a recording.
+- **Tests gutter moved to `plugin.xml`.** In a Gradle project the gutter
+  configuration is a `GradleRunConfiguration` (2026.3 hands no JUnit
+  configuration to Gradle), so the gutter action asks the
+  `tracedConfigurationKind` extension point instead of naming JUnit.
+

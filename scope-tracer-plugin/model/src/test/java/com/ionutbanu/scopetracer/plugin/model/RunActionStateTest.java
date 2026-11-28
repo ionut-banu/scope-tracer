@@ -33,7 +33,7 @@ class RunActionStateTest {
     assertThat(d.runs()).isFalse();
     assertThat(d.explanation())
         .isEqualTo(
-            "No run configuration is selected. Select or create a Java Application or JUnit run configuration, then choose \"Run with Scope Tracer\" again.");
+            "No run configuration is selected. Select or create a Java Application, JUnit or Gradle run configuration, then choose \"Run with Scope Tracer\" again.");
   }
 
   /** Until #64 a JUnit configuration was explained; now it runs, like an application. */
@@ -101,9 +101,26 @@ class RunActionStateTest {
     assertThat(explanation).startsWith("\"a<b>&c\" has run configuration type \"T<&>\".");
   }
 
+  /** Until #193 a Gradle configuration was explained; now it runs, through Gradle. */
   @Test
-  void aGradleConfigurationIsVisibleAndNamedInTheExplanation() {
-    assertExplainsOther("app [run]", "Gradle");
+  void aGradleConfigurationRuns() {
+    Decision d = RunActionState.decide(true, new Selection.Gradle());
+
+    assertThat(d.visible()).isTrue();
+    assertThat(d.enabled()).isTrue();
+    assertThat(d.runs()).isTrue();
+    assertThat(d.explanation()).isNull();
+  }
+
+  @Test
+  void noProjectOpenHidesTheActionForAGradleConfigurationToo() {
+    assertThat(RunActionState.decide(false, new Selection.Gradle()).visible()).isFalse();
+  }
+
+  @Test
+  void theExplanationForAnotherTypeNamesGradleAmongTheTypesThatRun() {
+    assertThat(RunActionState.decide(true, new Selection.Other("x", "TestNG")).explanation())
+        .contains("runs Java Application, JUnit and Gradle configurations");
   }
 
   @Test
@@ -133,6 +150,6 @@ class RunActionStateTest {
                 + name
                 + "\" has run configuration type \""
                 + typeName
-                + "\". \"Run with Scope Tracer\" runs Java Application and JUnit configurations: select or create one, then choose it again.");
+                + "\". \"Run with Scope Tracer\" runs Java Application, JUnit and Gradle configurations: select or create one, then choose it again.");
   }
 }
