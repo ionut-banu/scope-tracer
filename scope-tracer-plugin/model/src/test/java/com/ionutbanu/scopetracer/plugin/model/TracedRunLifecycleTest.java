@@ -221,6 +221,90 @@ class TracedRunLifecycleTest {
     assertThat(run.shouldPatch("Run")).isFalse();
   }
 
+  /** The traced Gradle launch, up to and including the task manager extension (#193). */
+  private void startAndHandInitScript() {
+    assertThat(run.launchSeen(TRACED).isNothing()).isTrue();
+    assertThat(run.shouldPatch("Run")).isTrue();
+    run.agentJarExtracted();
+    run.initScriptHandedToBuild();
+  }
+
+  @Test
+  void aGradleRunWhoseInitScriptWasHandedOutIsTracedLikeAPatchedOne() {
+    startAndHandInitScript();
+
+    var release = run.terminated(TRACED);
+
+    assertThat(release.openRecording()).isTrue();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION, AGENT_JAR);
+  }
+
+  /**
+   * #193, the maintainer's decision on the double click: deleting the directory would delete the
+   * init script before Gradle reads it, and the build would fail.
+   */
+  @Test
+  void abandoningAfterTheInitScriptWasHandedOutKeepsTheDirectoryAndJarUntilThatRunEnds() {
+    startAndHandInitScript();
+    assertThat(run.isLive()).isTrue();
+
+    var abandoned = run.abandon();
+
+    assertThat(abandoned.isNothing()).isTrue();
+    assertThat(abandoned.resources()).doesNotContain(RECORDING_DIRECTORY, AGENT_JAR);
+    assertThat(run.isLive()).isFalse();
+
+    var end = run.terminated(TRACED);
+
+    assertThat(end.resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+    assertThat(end.openRecording()).isFalse();
+    assertThat(end.notice()).isNull();
+    assertThat(run.terminated(TRACED).isNothing()).isTrue();
+    assertThat(run.abandon().isNothing()).isTrue();
+  }
+
+  @Test
+  void anAbandonedGradleRequestIgnoresTheReplacingLaunchAndEveryOtherCallback() {
+    startAndHandInitScript();
+    run.abandon();
+
+    // The new click's launch of the same configuration, before and after its own patching.
+    assertThat(run.launchSeen(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(run.terminated(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(run.notStarted(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(run.delegatedLaunchSeen(DELEGATED, DelegatedTool.GRADLE).isNothing()).isTrue();
+    assertThat(run.shouldPatch("Run")).isFalse();
+    assertThat(run.patchRefused().isNothing()).isTrue();
+    assertThat(run.abandon().isNothing()).isTrue();
+
+    assertThat(run.terminated(TRACED).resources()).contains(RECORDING_DIRECTORY);
+  }
+
+  @Test
+  void anAbandonedGradleLaunchThatThenFailsToStartReleasesEverything() {
+    startAndHandInitScript();
+    run.abandon();
+
+    assertThat(run.notStarted(TRACED).resources())
+        .containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+  }
+
+  /** Only a handed-out init script defers the release: #64's runs still release at once. */
+  @Test
+  void abandoningAPatchedRunOrAGradleRunBeforeItsScriptStillReleasesEverythingAtOnce() {
+    startAndPatch();
+    assertThat(run.abandon().resources())
+        .containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+    assertThat(run.isLive()).isFalse();
+
+    var beforeScript = new TracedRunLifecycle();
+    beforeScript.launchSeen(TRACED);
+    beforeScript.shouldPatch("Run");
+    beforeScript.agentJarExtracted();
+    assertThat(beforeScript.abandon().resources())
+        .containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+  }
+
   @Test
   void thePatcherMayRunBeforeTheLaunchIsAnnounced() {
     assertThat(run.shouldPatch("Run")).isTrue();
@@ -322,9 +406,11 @@ class TracedRunLifecycleTest {
 
   @Test
   void theNoticeNamesTheToolAndTheSettingToChange() {
+    // Only applications are delegated to Gradle in 2026.3; its test runs are traced (#193), so
+    // the notice no longer names "Run tests using".
     assertThat(DelegatedTool.GRADLE.notice())
-        .contains(
-            "Gradle", "not traced", "Build and run using", "Run tests using", "IntelliJ IDEA");
+        .contains("Gradle", "not traced", "Build and run using", "IntelliJ IDEA")
+        .doesNotContain("Run tests using");
     assertThat(DelegatedTool.MAVEN.notice())
         .contains("Maven", "not traced", "Delegate IDE build/run actions to Maven");
     assertThat(DelegatedTool.OTHER.notice()).contains("not traced");

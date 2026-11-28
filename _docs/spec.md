@@ -829,11 +829,22 @@ is a failed analysis saying so, not an empty trace.
   `org.jetbrains.plugins.gradle.taskManager` extension
   (`GradleTaskManagerExtension.configureTasks`, in the IDE's JVM)
   finds the request by it, asks the lifecycle once (as the patcher
-  does), extracts the agent and adds the script
+  does; a Debug, Coverage or Profile launch of the same configuration
+  started before the traced launch's `configureTasks` is not told
+  apart and would take the request), extracts the agent and adds the
+  script
   (`GradleTracing`, a `:model` resource with the run's values filled
   in) with `addInitScript`. The script is written to
   `<recording directory>/gradle/` and deleted with it, never put in the
-  project, `~/.gradle/init.d` or `GRADLE_USER_HOME`. It touches
+  project, `~/.gradle/init.d` or `GRADLE_USER_HOME`. The id reaches
+  `configureTasks` only while the registry key
+  `GRADLE.system.in.process` is true (the default in 2026.3): with it
+  off, the run is not traced and nothing says so. Once the script has
+  been handed to Gradle, a new click for the same configuration
+  replaces the request but does not delete its directory or agent
+  jar, which the running build still reads: they are deleted when
+  that run ends or fails to start, or when the project closes
+  (`TracedRunLifecycle.abandon`). It touches
   `Test` tasks only and creates none: each gets `upToDateWhen` false
   and `doNotCacheIf`, so a traced run always runs its tests and its
   result is never loaded from or stored in the build cache, and a
@@ -867,8 +878,9 @@ is a failed analysis saying so, not an empty trace.
   launch and before the patcher, as that case (`DelegatedTool` names
   the tool from the profile's class names, loading none of them),
   releases the request at once and shows one warning naming the tool
-  and the setting to change ("Build and run using", and "Run tests using" for tests, IntelliJ IDEA
-  for Gradle, "Delegate IDE build/run actions to Maven" off for Maven).
+  and the setting to change ("Build and run using" set to IntelliJ
+  IDEA for Gradle, "Delegate IDE build/run actions to Maven" off for
+  Maven; 2026.3 hands only applications to Gradle, #193).
   The delegated run itself runs unchanged. Tracing it is #231. A
   Run launch of an unrelated configuration in that window is taken
   for it too (#196). The recording is

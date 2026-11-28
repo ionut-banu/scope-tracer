@@ -73,7 +73,7 @@ class ScopeTracerAttach implements Action<Task> {
     test.logger.lifecycle("Scope Tracer: tracing " + test.path + " (JDK " + major + ")")
   }
 
-  private static void untraced(Task task, String reason) {
+  static void untraced(Task task, String reason) {
     task.logger.warn("Scope Tracer: " + task.path + " is not traced: " + reason + ".")
     try {
       def file = new File(ScopeTracerTestTasks.UNTRACED_FILE)
@@ -110,7 +110,7 @@ allprojects {
       test.outputs.doNotCacheIf("it is traced by Scope Tracer", new ScopeTracerAlways())
       test.doFirst(new ScopeTracerAttach())
     } catch (Throwable t) {
-      test.logger.warn("Scope Tracer: " + test.path + " is not traced: " + t + ".")
+      ScopeTracerAttach.untraced(test, "Scope Tracer could not prepare it (" + t + ")")
     }
   }
 }

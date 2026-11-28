@@ -86,7 +86,24 @@ class GradleTracingTest {
   void aTracedTaskIsNeverUpToDateNorTakenFromOrStoredInTheBuildCache() {
     assertThat(script)
         .contains("test.outputs.upToDateWhen(new ScopeTracerNever())")
-        .contains("test.outputs.doNotCacheIf(");
+        .containsPattern(
+            "test\\.outputs\\.doNotCacheIf\\(\"[^\"]+\", new ScopeTracerAlways\\(\\)\\)")
+        .doesNotContain("doNotCacheIf(\"it is traced by Scope Tracer\", new ScopeTracerNever");
+    // The two specs mean what their names say.
+    assertThat(script)
+        .containsPattern(
+            "class ScopeTracerAlways implements Spec<Task> \\{\\s*@Override\\s*boolean"
+                + " isSatisfiedBy\\(Task task\\) \\{\\s*return true")
+        .containsPattern(
+            "class ScopeTracerNever implements Spec<Task> \\{\\s*@Override\\s*boolean"
+                + " isSatisfiedBy\\(Task task\\) \\{\\s*return false");
+  }
+
+  @Test
+  void aTaskTheScriptCannotPrepareIsNamedInTheNoteToo() {
+    var configureEach = script.substring(script.indexOf("tasks.withType(Test).configureEach"));
+
+    assertThat(configureEach).contains("ScopeTracerAttach.untraced(test, ");
   }
 
   @Test

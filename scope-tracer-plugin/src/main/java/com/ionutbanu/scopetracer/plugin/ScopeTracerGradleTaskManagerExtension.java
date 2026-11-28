@@ -33,7 +33,10 @@ public final class ScopeTracerGradleTaskManagerExtension implements GradleTaskMa
     TracedRuns.Active active;
     try {
       active = TracedRuns.byRequestId(settings.getUserData(TracedRuns.REQUEST_ID));
-      if (active == null || !active.lifecycle().shouldPatch(TracedRunLifecycle.RUN_EXECUTOR_ID)) {
+      if (active == null) {
+        return;
+      }
+      if (!active.lifecycle().shouldPatch(TracedRunLifecycle.RUN_EXECUTOR_ID)) {
         return;
       }
     } catch (RuntimeException e) {
@@ -50,7 +53,8 @@ public final class ScopeTracerGradleTaskManagerExtension implements GradleTaskMa
       Files.createDirectories(script.getParent());
       Files.writeString(script, GradleTracing.initScript(agentJar, directory));
       settings.addInitScript(script);
-      active.lifecycle().patchApplied();
+      // From here the directory and the jar are the build's: a new click must not delete them.
+      active.lifecycle().initScriptHandedToBuild();
     } catch (IOException | RuntimeException e) {
       LOG.warn("Scope Tracer: could not add the init script", e);
       ScopeTracerNotifier.notify(

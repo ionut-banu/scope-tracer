@@ -165,9 +165,12 @@ final class TracedRunStarter {
     // A repeated click replaces the earlier request: release it so it leaks nothing.
     var previous = TracedRuns.register(profile, active);
     if (previous != null) {
+      // A Gradle request whose build is running keeps its directory until that build ends
+      // (#193): its abandon releases nothing now, but it is still replaced.
+      boolean live = previous.lifecycle().isLive();
       var release = previous.lifecycle().abandon();
-      if (!release.isNothing()) {
-        TracedRuns.apply(profile, previous, release);
+      TracedRuns.apply(profile, previous, release);
+      if (live) {
         ScopeTracerNotifier.notify(
             project,
             "Scope Tracer",
