@@ -1,0 +1,116 @@
+// Added by the Scope Tracer IntelliJ plugin to one "Run with Scope Tracer" run of a Gradle run
+// configuration (#193), and deleted with that run's recording directory. It touches Test tasks
+// only: each test JVM gets the scope-tracer agent and a JFR recording of its own (the file name's
+// %p is the JVM's pid). A task it cannot trace is left exactly as it was and named in the build
+// output and in a note the plugin shows; nothing here may fail the build.
+
+class ScopeTracerTestTasks {
+  static final String AGENT_ARG = @AGENT_ARG@
+  static final String RECORDING_ARG = @RECORDING_ARG@
+  static final String UNTRACED_FILE = @UNTRACED_FILE@
+  static final int MIN_JDK = @MIN_JDK@
+}
+
+// Decides at execution time, from the task's own Java launcher and JVM arguments, whether a test
+// JVM is traced, and if so adds the arguments. A task action, so the arguments are never task
+// inputs: the task's own up-to-date state is not changed by the plugin's per-run paths.
+class ScopeTracerAttach implements Action<Task> {
+  @Override
+  void execute(Task task) {
+    try {
+      attach((Test) task)
+    } catch (Throwable t) {
+      untraced(task, "Scope Tracer could not add its agent (" + t + ")")
+    }
+  }
+
+  private static void attach(Test test) {
+    int major = -1
+    try {
+      def launcher = test.javaLauncher.get()
+      major = launcher.metadata.languageVersion.asInt()
+      def executable = test.executable
+      if (executable != null
+          && new File(executable).canonicalPath
+              != launcher.executablePath.asFile.canonicalPath) {
+        untraced(test, "it runs its own java executable (" + executable
+            + "), so its JDK version is unknown; scope-tracer needs JDK "
+            + ScopeTracerTestTasks.MIN_JDK + " or newer")
+        return
+      }
+    } catch (Throwable t) {
+      major = -1
+    }
+    if (major < 0) {
+      untraced(test, "its JDK version could not be determined; scope-tracer needs JDK "
+          + ScopeTracerTestTasks.MIN_JDK + " or newer")
+      return
+    }
+    if (major < ScopeTracerTestTasks.MIN_JDK) {
+      untraced(test, "its JDK is " + major + ", older than " + ScopeTracerTestTasks.MIN_JDK
+          + ", which scope-tracer needs")
+      return
+    }
+    List<String> existing = test.allJvmArgs
+    for (String arg : existing) {
+      if (arg.startsWith("-javaagent:") && arg.contains("scope-tracer-agent")) {
+        untraced(test, "its JVM arguments already attach the scope-tracer agent, and a second"
+            + " one would emit every event twice")
+        return
+      }
+      if (arg.startsWith("-XX:StartFlightRecording")) {
+        untraced(test, "its JVM arguments already start a JFR recording, which would collide"
+            + " with the one scope-tracer adds")
+        return
+      }
+    }
+    List<String> extra = [ScopeTracerTestTasks.AGENT_ARG]
+    if (!existing.contains("--enable-preview")) {
+      extra.add("--enable-preview")
+    }
+    extra.add(ScopeTracerTestTasks.RECORDING_ARG)
+    test.jvmArgs(extra)
+    test.logger.lifecycle("Scope Tracer: tracing " + test.path + " (JDK " + major + ")")
+  }
+
+  static void untraced(Task task, String reason) {
+    task.logger.warn("Scope Tracer: " + task.path + " is not traced: " + reason + ".")
+    try {
+      def file = new File(ScopeTracerTestTasks.UNTRACED_FILE)
+      file.parentFile.mkdirs()
+      synchronized (ScopeTracerTestTasks) {
+        file.append(task.path + "\t" + reason + "\n", "UTF-8")
+      }
+    } catch (Throwable ignored) {
+      // the build output still says it
+    }
+  }
+}
+
+// Never up to date and never from the build cache: a traced run must run its tests to record
+// them, and its result must not be stored for an untraced run to reuse.
+class ScopeTracerAlways implements Spec<Task> {
+  @Override
+  boolean isSatisfiedBy(Task task) {
+    return true
+  }
+}
+
+class ScopeTracerNever implements Spec<Task> {
+  @Override
+  boolean isSatisfiedBy(Task task) {
+    return false
+  }
+}
+
+allprojects {
+  tasks.withType(Test).configureEach { Test test ->
+    try {
+      test.outputs.upToDateWhen(new ScopeTracerNever())
+      test.outputs.doNotCacheIf("it is traced by Scope Tracer", new ScopeTracerAlways())
+      test.doFirst(new ScopeTracerAttach())
+    } catch (Throwable t) {
+      ScopeTracerAttach.untraced(test, "Scope Tracer could not prepare it (" + t + ")")
+    }
+  }
+}

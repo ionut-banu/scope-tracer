@@ -789,7 +789,8 @@ is a failed analysis saying so, not an empty trace.
   `taskName` and a short-name lookup with a chooser),
   and Tools → "Run with Scope Tracer", which runs the selected Java
   Application or JUnit run configuration (a class, a method, a
-  package, a directory or a pattern; #64) with the bundled agent jar
+  package, a directory or a pattern; #64), or a Gradle one (#193,
+  below), with the bundled agent jar
   (with `html=false`: the plugin renders the trace itself),
   `--enable-preview` and a JFR recording added to its VM options
   (`TracedLaunch` decides which, and refuses for JDK < 27, an
@@ -803,22 +804,73 @@ is a failed analysis saying so, not an empty trace.
   and the editor's and project view's context menu
   (`RunContextGroupInner`, after Run and Debug) on a test class,
   method, package or directory. It is a `BaseRunConfigurationAction`
-  restricted to `JUnitConfiguration`, so it offers exactly what the
+  restricted to the configurations a `tracedConfigurationKind` offers
+  for tests (`JUnitConfiguration`, and a `GradleRunConfiguration`
+  Gradle's test producers made, "run as test"), so it offers exactly what the
   context's Run offers (an existing configuration, or a temporary one
   created as Run creates it, with Run's chooser when there are
   several) and is not shown on a plain `main` class or where nothing
   can be run; it takes the configuration from the context
   (`ConfigurationContext`), the Tools entry the selected one, and both
-  ask `RunActionState`. The JUnit code is in an optional config file
+  ask `RunActionState`. The action is in `plugin.xml` and names no
+  JUnit or Gradle class. The JUnit code is in an optional config file
   (`scope-tracer-junit.xml`, depending on the bundled plugin `JUnit`)
   and registers JUnit through the plugin's own
   `tracedConfigurationKind` extension point, so the plugin loads
-  without it. Only test runs the IDE's own JUnit runner starts are
-  traced: Gradle-delegated test runs are #193, Maven `mvn test`
+  without it; the Gradle code likewise (`scope-tracer-gradle.xml`,
+  depending on the bundled plugin `com.intellij.gradle`). A Gradle
+  run configuration (any task list; in 2026.3 the test gutter of a
+  project whose "Run tests using" is Gradle makes one, and no JUnit
+  configuration is handed to Gradle) is run through Gradle, unchanged,
+  and traced by an init script (#193): the starter puts the request's
+  id in the configuration's user data (`TracedRuns.REQUEST_ID`,
+  removed when the request is released), IntelliJ copies it into the
+  `GradleExecutionSettings` of the launch, and the plugin's
+  `org.jetbrains.plugins.gradle.taskManager` extension
+  (`GradleTaskManagerExtension.configureTasks`, in the IDE's JVM)
+  finds the request by it, asks the lifecycle once (as the patcher
+  does; a Debug, Coverage or Profile launch of the same configuration
+  started before the traced launch's `configureTasks` is not told
+  apart and would take the request), extracts the agent and adds the
+  script
+  (`GradleTracing`, a `:model` resource with the run's values filled
+  in) with `addInitScript`. The script is written to
+  `<recording directory>/gradle/` and deleted with it, never put in the
+  project, `~/.gradle/init.d` or `GRADLE_USER_HOME`. The id reaches
+  `configureTasks` only while the registry key
+  `GRADLE.system.in.process` is true (the default in 2026.3): with it
+  off, the run is not traced and nothing says so. Once the script has
+  been handed to Gradle, a new click for the same configuration
+  replaces the request but does not delete its directory or agent
+  jar, which the running build still reads: they are deleted when
+  that run ends or fails to start, or when the project closes
+  (`TracedRunLifecycle.abandon`). It touches
+  `Test` tasks only and creates none: each gets `upToDateWhen` false
+  and `doNotCacheIf`, so a traced run always runs its tests and its
+  result is never loaded from or stored in the build cache, and a
+  `doFirst` action that, at execution time, reads the task's own
+  `javaLauncher` (the IDE does not know the test JVM's JDK) and leaves
+  the task untraced when that JDK is older than 27, cannot be
+  determined, or the task's `executable` is another `java`, or when
+  its `allJvmArgs` already attach the scope-tracer agent or start a JFR
+  recording; otherwise it adds `TracedLaunch`'s agent and recording
+  arguments, and `--enable-preview` unless present. The arguments are
+  added in a task action, so they are not task inputs. A task left
+  untraced is named with the reason in the build output and in
+  `<recording directory>/gradle/untraced-tasks.txt`, which the plugin
+  shows as one warning when the run ends. Nothing in the script fails
+  the build: each step catches everything and leaves the task as it
+  was. Every test JVM writes its own `%p` recording, shown as below;
+  the Gradle daemon is not traced. Checked against Gradle 9.6.1 with
+  JDK 27 and JDK 21 toolchains, with `maxParallelForks`, `forkEvery`,
+  a failing test and `--configuration-cache` (each traced run's script
+  differs, so the configuration cache entry is recomputed); not yet in
+  an IDE. A traced task is run again by the next untraced build, once.
+  Gradle application runs (`JavaExec`) are #231, Maven `mvn test`
   configurations #194, TestNG #195. A run IntelliJ hands to Gradle
   or Maven (an application in a Gradle project by default, with
-  "Delegate IDE build/run actions to Maven" on in a Maven one, or a
-  test Gradle runs) is not traced and is never patched: the build
+  "Delegate IDE build/run actions to Maven" on in a Maven one) is not
+  traced and is never patched: the build
   tool's provider makes its own `JavaParameters`, so the program
   patcher is not asked (read from the 2026.3 jars; not yet observed
   in an IDE). `TracedRunLifecycle.delegatedLaunchSeen` takes a Run
@@ -826,8 +878,9 @@ is a failed analysis saying so, not an empty trace.
   launch and before the patcher, as that case (`DelegatedTool` names
   the tool from the profile's class names, loading none of them),
   releases the request at once and shows one warning naming the tool
-  and the setting to change ("Build and run using", and "Run tests using" for tests, IntelliJ IDEA
-  for Gradle, "Delegate IDE build/run actions to Maven" off for Maven).
+  and the setting to change ("Build and run using" set to IntelliJ
+  IDEA for Gradle, "Delegate IDE build/run actions to Maven" off for
+  Maven; 2026.3 hands only applications to Gradle, #193).
   The delegated run itself runs unchanged. Tracing it is #231. A
   Run launch of an unrelated configuration in that window is taken
   for it too (#196). The recording is
@@ -861,12 +914,12 @@ is a failed analysis saying so, not an empty trace.
   Tools entry is shown whenever a project is open, whatever is
   selected (`RunActionState` decides). When no configuration is
   selected, clicking it shows an information notification saying to
-  select or create a Java Application or JUnit run configuration; when
-  the selected one is of another type (Gradle, Remote JVM Debug,
-  Kotlin, TestNG, ...), the notification says `"<name>" has run
+  select or create a Java Application, JUnit or Gradle run
+  configuration; when the selected one is of another type (Remote JVM
+  Debug, Kotlin, TestNG, ...), the notification says `"<name>" has run
   configuration type "<type>".`, with no article before the type
-  (#212), and that "Run with Scope Tracer" runs Java Application and
-  JUnit configurations. Neither starts a run.
+  (#212), and that "Run with Scope Tracer" runs Java Application,
+  JUnit and Gradle configurations. Neither starts a run.
 - `build.gradle.kts` reads `analyzerVersion` from the parent POM, so
   the bundled jar always matches the Maven project version.
 - The plugin's version is that same version: `version` and
@@ -894,7 +947,7 @@ in place, asserts every value, and fails on a key it does not map.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-11-27, #190 on main f7fff76, JDK 27) |
+| Suite | Runner | Count (2026-11-28, #193 on main ccf7285, JDK 27) |
 | --- | --- | --- |
 | core unit | surefire | 106 |
 | analyzer unit | surefire | 181 |
@@ -903,10 +956,10 @@ in place, asserts every value, and fails on a key it does not map.
 | agent integration (`*IT`) | failsafe, needs the fat-jar | 317 |
 | demos unit | surefire | 67 |
 | stress (`-Pstress`) | failsafe | 3 |
-| plugin `:model` | Gradle | 251 |
+| plugin `:model` | Gradle | 277 |
 
 `mvn -q verify` runs the first six: 949 tests (surefire plus
-failsafe, measured on 2026-11-27 on the branch of #190 from `main` at f7fff76, on Temurin 27; the
+failsafe, measured on 2026-11-28 on the branch of #193 from `main` at ccf7285, on Temurin 27; the
 `:model` row from `./gradlew build` in `scope-tracer-plugin`). The
 figures are a snapshot, not a target; the stress row is the number of
 test methods, as that profile needs an `install` to run. A change must leave the

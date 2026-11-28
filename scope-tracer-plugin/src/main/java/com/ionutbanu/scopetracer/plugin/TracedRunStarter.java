@@ -25,7 +25,8 @@ import org.jetbrains.annotations.Nullable;
  * Starts one traced run of a configuration: the Tools menu entry ({@link
  * RunWithScopeTracerAction}) with the selected configuration, the gutter and editor context-menu
  * entries with the one their context offers. Both ask {@link RunActionState} first, and both end
- * here, so a JUnit run and an application run are traced the same way (#64).
+ * here, so a JUnit run and an application run are traced the same way (#64), and a Gradle run
+ * through the same lifecycle, with an init script instead of the program patcher (#193).
  */
 final class TracedRunStarter {
 
@@ -164,9 +165,12 @@ final class TracedRunStarter {
     // A repeated click replaces the earlier request: release it so it leaks nothing.
     var previous = TracedRuns.register(profile, active);
     if (previous != null) {
+      // A Gradle request whose build is running keeps its directory until that build ends
+      // (#193): its abandon releases nothing now, but it is still replaced.
+      boolean live = previous.lifecycle().isLive();
       var release = previous.lifecycle().abandon();
-      if (!release.isNothing()) {
-        TracedRuns.apply(profile, previous, release);
+      TracedRuns.apply(profile, previous, release);
+      if (live) {
         ScopeTracerNotifier.notify(
             project,
             "Scope Tracer",
@@ -174,6 +178,9 @@ final class TracedRunStarter {
             NotificationType.INFORMATION);
       }
     }
+
+    // A Gradle configuration's launches carry the request's id to the task manager extension.
+    TracedRuns.mark(profile, active);
 
     try {
       ProgramRunnerUtil.executeConfiguration(settings, DefaultRunExecutor.getRunExecutorInstance());

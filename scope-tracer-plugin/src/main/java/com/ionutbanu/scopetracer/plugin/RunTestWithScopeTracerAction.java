@@ -5,7 +5,6 @@ import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.actions.BaseRunConfigurationAction;
 import com.intellij.execution.actions.ConfigurationContext;
 import com.intellij.execution.configurations.RunConfiguration;
-import com.intellij.execution.junit.JUnitConfiguration;
 import com.intellij.openapi.actionSystem.Presentation;
 import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.application.ReadAction;
@@ -20,10 +19,12 @@ import org.jetbrains.annotations.NotNull;
  *
  * <p>It is a {@link BaseRunConfigurationAction}, as the platform's own Run item is, so it offers
  * exactly the configurations the context offers, with the same chooser when there are several,
- * restricted to JUnit ones: on a plain class with a {@code main} method, or where nothing can be
- * run, it is not shown. A click runs the chosen configuration as Run would (an existing one, or a
- * new temporary one, added as Run adds it), but through {@link TracedRunStarter}, traced. Defined
- * in {@code scope-tracer-junit.xml}, which is loaded only with the bundled JUnit plugin.
+ * restricted to the test configurations a {@link TracedConfigurationKind} offers: JUnit ones (#64)
+ * and, in a Gradle project whose tests Gradle runs, Gradle ones (#193). On a plain class with a
+ * {@code main} method, or where nothing can be run, it is not shown. A click runs the chosen
+ * configuration as Run would (an existing one, or a new temporary one, added as Run adds it), but
+ * through {@link TracedRunStarter}, traced. It names no JUnit or Gradle class, so it is defined in
+ * {@code plugin.xml} and the kinds come from the optional config files.
  */
 public final class RunTestWithScopeTracerAction extends BaseRunConfigurationAction {
 
@@ -36,7 +37,7 @@ public final class RunTestWithScopeTracerAction extends BaseRunConfigurationActi
 
   @Override
   protected boolean isEnabledFor(@NotNull RunConfiguration configuration) {
-    return configuration instanceof JUnitConfiguration;
+    return TracedConfigurationKind.anyOffersForTests(configuration);
   }
 
   @Override

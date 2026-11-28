@@ -17,6 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CLI as well, gains `data-scope-id` and `data-task-id` attributes on each task bar and row; the
   file has no script for the click, which the plugin adds in the IDE only.
 
+- **"Run with Scope Tracer" runs Gradle tests** (#193). A Gradle run configuration, including
+  the one the test gutter creates in a project whose tests Gradle runs, now runs through Gradle,
+  traced: `Run '<name>' with Scope Tracer` is in the gutter and context menu there too. A
+  temporary init script, kept in the run's recording directory and deleted with it, touches
+  `Test` tasks only: each test JVM gets the agent, `--enable-preview` unless present, and its own
+  recording, shown one per JVM as for JUnit runs. A traced `Test` task always runs and is never
+  loaded from or stored in the build cache, so a second traced run traces too. A `Test` task on a
+  JDK older than 27, or whose own JVM arguments already attach the agent or start a JFR
+  recording, runs untraced, named in the build output and in one warning. The script never
+  fails the build. It works with the configuration cache. Gradle application runs are still not
+  traced (#231). The plugin gains an optional dependency on the bundled Gradle plugin.
+
 - **Reports follow the OS dark mode, and the plugin's timeline follows the IDE theme** (#191).
   The HTML report has a light and a dark palette; a browser set to dark shows the dark one, and the
   outcome colours keep their meaning on both. In the IDE the embedded timeline switches with the
@@ -112,9 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **"Run with Scope Tracer" says so when IntelliJ hands the run to Gradle or Maven** (#196). A run
   that Gradle or Maven starts is not patched, so it used to run untraced and end with "The run
   finished but wrote no recording" (or nothing). The program still runs; one notice now says it is
-  not traced and names the setting to change: for Gradle, set "Build and run using" (and "Run
-  tests using" for tests) to "IntelliJ IDEA"; for Maven, turn off "Delegate IDE build/run actions
-  to Maven". The request releases its recording directory and subscription at once. Tracing such
+  not traced and names the setting to change: for Gradle, set "Build and run using" to "IntelliJ
+  IDEA"; for Maven, turn off "Delegate IDE build/run actions to Maven". The request releases its recording directory and subscription at once. Tracing such
   runs is #231.
 
 - **The plugin says so when the analyzer writes no trace** (#204). An analyzer that exited 0 but

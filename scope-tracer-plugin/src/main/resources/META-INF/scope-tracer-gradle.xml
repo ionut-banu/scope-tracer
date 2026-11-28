@@ -1,0 +1,13 @@
+<!-- Loaded only when the bundled Gradle plugin (id "com.intellij.gradle") is present (#193).
+     Everything that names a Gradle class is here, so the plugin still loads without it. -->
+<idea-plugin>
+  <extensions defaultExtensionNs="com.ionutbanu.scopetracer.plugin">
+    <tracedConfigurationKind implementation="com.ionutbanu.scopetracer.plugin.GradleConfigurationKind"/>
+  </extensions>
+
+  <!-- Called in the IDE's JVM before every Gradle execution; it adds the init script only to the
+       one launch "Run with Scope Tracer" asked for. -->
+  <extensions defaultExtensionNs="org.jetbrains.plugins.gradle">
+    <taskManager implementation="com.ionutbanu.scopetracer.plugin.ScopeTracerGradleTaskManagerExtension"/>
+  </extensions>
+</idea-plugin>
