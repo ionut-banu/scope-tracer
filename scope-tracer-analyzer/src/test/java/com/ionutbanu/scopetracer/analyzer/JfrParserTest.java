@@ -326,8 +326,9 @@ class JfrParserTest {
   // --- two-level nesting ---
 
   /**
-   * Exercises {@code detectNesting} with three levels of scope containment (grandparent → parent →
-   * child). Each level must resolve its direct parent only — not any ancestor further up the chain.
+   * Exercises nesting detection ({@link ScopeNesting}) with three levels of scope containment
+   * (grandparent → parent → child). Each level must resolve its direct parent only — not any
+   * ancestor further up the chain.
    */
   @Test
   void twoLevelNestedScopeDetectsGrandparentRef() throws Exception {
@@ -386,8 +387,9 @@ class JfrParserTest {
 
   /**
    * Two same-named scopes running simultaneously on separate threads must not be erroneously linked
-   * as parent/child. {@code detectNesting} uses thread-ID + time containment; concurrent scopes on
-   * different threads with non-overlapping thread IDs must both have {@code null} parent.
+   * as parent/child. Nesting detection ({@link ScopeNesting}) uses thread-ID + time containment;
+   * concurrent scopes on different threads with non-overlapping thread IDs must both have {@code
+   * null} parent.
    */
   @Test
   void concurrentSameNameScopesAreNotMutuallyAssignedAsParent() throws Exception {

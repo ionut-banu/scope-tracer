@@ -48,6 +48,16 @@ public final class JfrParser {
    * Parses all {@code com.ionutbanu.scopetracer.*} events from the given recording and reconstructs
    * the scope/task lifecycle model, including parent-child relationships between nested scopes.
    *
+   * <p>Scope B is a child of task T in scope A when B's {@code ScopeOpened} and T's completion
+   * event share a JFR thread id, and B's lifetime lies inside T's: B opened at or after T's fork,
+   * and closed at or before T's completion or not at all. A task with no completion or no {@code
+   * TaskForked}, or in a scope with no {@code ScopeOpened}, is nobody's parent. Completions are
+   * indexed by thread id once and each scope looks up its own, so nesting is found in time linear
+   * in the number of scopes and tasks. In a recording the JDK produced at most one task qualifies;
+   * when more than one does (a hand-made recording, or the agent and {@code TracedScope} in one
+   * JVM), the parent is the one with the smallest {@code scopeId}, then the smallest {@code
+   * taskId}.
+   *
    * <p>Every event carries a {@code scopeId} long that uniquely identifies the scope instance
    * across the recording. All internal maps are keyed by {@code scopeId}, which means two
    * concurrently-open scopes that share the same name (common when no {@code withName()} is
@@ -175,7 +185,7 @@ public final class JfrParser {
     }
 
     var parentRefs =
-        detectNesting(scopeOpens, scopeCloses, scopeOwnerThreadIds, forks, completions, scopeNames);
+        findParents(scopeOpens, scopeCloses, scopeOwnerThreadIds, forks, completions, scopeNames);
 
     var scopes = new ArrayList<ScopeRecord>();
     for (var entry : scopeOpens.entrySet()) {
@@ -287,57 +297,45 @@ public final class JfrParser {
   }
 
   /**
-   * Detects parent-child relationships between scopes. Scope B is a child of task T in scope A
-   * when: (1) B's owner thread ID matches the executing thread ID of T's completion event, and (2)
-   * B's {@code [openTime, closeTime]} interval is contained within T's {@code [forkTime,
-   * completionTime]}.
+   * Puts the scopes and tasks read from the file into {@link ScopeNesting}'s plain values: every
+   * scope with a {@code ScopeOpened}, and every task with a completion event, with its fork time
+   * when its {@code TaskForked} was read.
    */
-  private static Map<Long, ScopeRecord.ParentRef> detectNesting(
+  private static Map<Long, ScopeRecord.ParentRef> findParents(
       Map<Long, Instant> scopeOpens,
       Map<Long, Instant> scopeCloses,
       Map<Long, Long> scopeOwnerThreadIds,
       Map<Long, Map<Long, ForkData>> forks,
       Map<Long, Map<Long, CompletionData>> completions,
       Map<Long, String> scopeNames) {
-
-    var parentRefs = new HashMap<Long, ScopeRecord.ParentRef>();
-
-    for (var scopeBId : scopeOpens.keySet()) {
-      long ownerThreadId = scopeOwnerThreadIds.getOrDefault(scopeBId, -1L);
-      if (ownerThreadId == -1L) continue;
-
-      Instant bOpen = scopeOpens.get(scopeBId);
-      Instant bClose = scopeCloses.get(scopeBId);
-
-      outer:
-      for (var scopeAId : completions.keySet()) {
-        if (scopeAId.equals(scopeBId) || !scopeOpens.containsKey(scopeAId)) continue;
-        var aForks = forks.getOrDefault(scopeAId, Map.of());
-        for (var entry : completions.get(scopeAId).entrySet()) {
-          long taskId = entry.getKey();
-          var completion = entry.getValue();
-          if (completion.executingThreadId() != ownerThreadId) continue;
-
-          var forkData = aForks.get(taskId);
-          if (forkData == null) continue;
-
-          Instant tFork = forkData.forkTime();
-          Instant tDone = completion.completionTime();
-
-          boolean openedAfterFork = bOpen != null && bOpen.compareTo(tFork) >= 0;
-          boolean closedBeforeCompletion =
-              bClose == null || tDone == null || bClose.compareTo(tDone) <= 0;
-
-          if (openedAfterFork && closedBeforeCompletion) {
-            String parentName = scopeNames.getOrDefault(scopeAId, "<unknown>");
-            parentRefs.put(scopeBId, new ScopeRecord.ParentRef(scopeAId, parentName, taskId));
-            break outer;
-          }
-        }
+    var scopes = new ArrayList<ScopeNesting.Scope>(scopeOpens.size());
+    for (var entry : scopeOpens.entrySet()) {
+      long scopeId = entry.getKey();
+      scopes.add(
+          new ScopeNesting.Scope(
+              scopeId,
+              scopeNames.get(scopeId),
+              scopeOwnerThreadIds.getOrDefault(scopeId, -1L),
+              entry.getValue(),
+              scopeCloses.get(scopeId)));
+    }
+    var tasks = new ArrayList<ScopeNesting.Task>();
+    for (var scopeEntry : completions.entrySet()) {
+      long scopeId = scopeEntry.getKey();
+      var scopeForks = forks.getOrDefault(scopeId, Map.of());
+      for (var entry : scopeEntry.getValue().entrySet()) {
+        var fork = scopeForks.get(entry.getKey());
+        var completion = entry.getValue();
+        tasks.add(
+            new ScopeNesting.Task(
+                scopeId,
+                entry.getKey(),
+                fork != null ? fork.forkTime() : null,
+                completion.completionTime(),
+                completion.executingThreadId()));
       }
     }
-
-    return parentRefs;
+    return ScopeNesting.detect(scopes, tasks).parents();
   }
 
   private record ForkData(

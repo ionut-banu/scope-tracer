@@ -250,6 +250,12 @@ gives both. No usable frame leaves the three fields null / `0`.
 `ScopeOpenedEvent` and T's completion event share a JFR thread id
 (`event.getThread().getJavaThreadId()`), and B's lifetime lies inside
 T's. Thread names are not used: unnamed virtual threads have none.
+Nesting is found in one pass: completions are indexed by thread id
+once and each scope looks up its own owner thread id, so the work is
+linear in the number of scopes and tasks, not pairwise (#92). When
+more than one task qualifies, which only a hand-made recording or the
+agent and `TracedScope` in one JVM can produce, the parent is the one
+with the smallest `scopeId`, then the smallest `taskId`.
 
 `HtmlRenderer.render(TraceModel)` produces the report: per scope, a
 metadata line, a task table and an SVG Gantt timeline; child scopes
