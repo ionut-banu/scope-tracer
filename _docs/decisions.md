@@ -1641,3 +1641,28 @@ the engineer's, within those decisions.
   configuration to Gradle), so the gutter action asks the
   `tracedConfigurationKind` extension point instead of naming JUnit.
 
+
+## 2026-11-30 - Nesting is found in one pass; ties go to the smallest ids (#92)
+
+Decided while grooming #92, from the 0.3.0 milestone review.
+
+- **Index, then look up.** The analyzer compared every scope with
+  every completion in every other scope: 40,000 scopes took 75 s. Now
+  the completions that can be a parent (with a fork, in a scope with a
+  `ScopeOpened`, on a known thread) are indexed by thread id once, and
+  each scope looks up its owner thread id. The rule itself, same
+  thread id and lifetime inside the task's with both bounds inclusive,
+  is unchanged.
+- **The detector takes plain values.** `ScopeNesting` sees ids,
+  thread ids and `Instant`s, not `RecordedEvent`s, so a test can build
+  300,000 scopes in memory and count the containment tests instead of
+  timing them. The old loop is kept verbatim in test sources and the
+  new one is compared with it on generated inputs.
+- **Ties: smallest `scopeId`, then `taskId`.** Two tasks qualify only
+  when both completed on one thread id. `StructuredTaskScope` starts a
+  new thread per fork and the JVM never reuses a thread id, so no
+  recording the JDK produces has that; a hand-made recording, or the
+  agent and `TracedScope` in one JVM (both number scopes from 1), can.
+  The old answer was whichever `HashMap` order reached first, which
+  depends on capacity. Any fixed rule would do; the smallest ids are
+  stable and need no extra data.
