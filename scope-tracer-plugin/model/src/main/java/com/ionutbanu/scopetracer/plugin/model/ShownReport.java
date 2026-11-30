@@ -6,10 +6,10 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Owns the temp HTML file behind the tool window's views (#62). Showing the next recording's
- * report deletes the previous one; disposing the tool window's content (closing the project)
- * deletes the one shown; a report that arrives after that is deleted at once. Synchronized: the
- * EDT shows, the platform disposes.
+ * Owns the temp HTML file behind the tool window's views (#62). Showing the next recording's report
+ * deletes the previous one; disposing the tool window's content (closing the project) deletes the
+ * one shown; a report that arrives after that is deleted at once. Synchronized: the EDT shows, the
+ * platform disposes.
  *
  * <pre>{@code
  * if (shown.show(display.htmlFile())) { ...replace the views... }

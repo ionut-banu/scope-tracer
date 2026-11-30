@@ -9,6 +9,7 @@ import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginSignatureTask
 plugins {
   java
   id("org.jetbrains.intellij.platform") version "2.20.1"
+  id("com.diffplug.spotless") version "8.12.0"
 }
 
 val platformVersion = providers.gradleProperty("platformVersion").get()
@@ -26,6 +27,33 @@ val analyzerVersion: String =
         .first { it.nodeName == "version" }
         .textContent
         .trim()
+
+// google-java-format's version is the Maven build's (`google.java.format.version` in the parent
+// POM), read here so the plugin's Java sources are formatted exactly as the Maven modules' are
+// and this build holds no copy of the number to drift (#230).
+val googleJavaFormatVersion: String =
+    javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        .newDocumentBuilder()
+        .parse(rootDir.resolve("../pom.xml"))
+        .getElementsByTagName("google.java.format.version")
+        .item(0)
+        .textContent
+        .trim()
+
+// One Spotless configuration for both modules: the root module's and :model's Java sources, with
+// the same four steps as the parent POM's. Like the Maven plugin's default it matches only
+// src/<set>/java, so build/ (and the bundled resources under it) and the Java file kept as a test
+// resource (model/src/test/resources/children/FakeAnalyzer.java) are never matched. spotlessCheck is part of `check`, so `build` fails on a violation;
+// `./gradlew spotlessApply` fixes it. It runs on the Gradle JVM (JDK 21).
+spotless {
+  java {
+    target("src/*/java/**/*.java", "model/src/*/java/**/*.java")
+    googleJavaFormat(googleJavaFormatVersion)
+    removeUnusedImports()
+    trimTrailingWhitespace()
+    endWithNewline()
+  }
+}
 
 group = providers.gradleProperty("pluginGroup").get()
 

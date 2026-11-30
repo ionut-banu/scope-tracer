@@ -56,8 +56,8 @@ public final class AnalyzerJdkChooser {
    * @param name shown to the user: the SDK's name, or the path for an explicit {@code java}.
    * @param home the JDK home, or {@code null} when only the launcher is known (an explicit path).
    * @param java the {@code java} launcher, or {@code null} when IntelliJ could not name one.
-   * @param storedVersion the version string IntelliJ stored, or {@code null}; orders the
-   *     registered JDKs and is never used to decide whether one is usable.
+   * @param storedVersion the version string IntelliJ stored, or {@code null}; orders the registered
+   *     JDKs and is never used to decide whether one is usable.
    * @param unreadable why the IDE's description of this JDK could not be read (an invalid path,
    *     say), or {@code null}; such a candidate is skipped with this reason and never probed.
    */
@@ -174,8 +174,8 @@ public final class AnalyzerJdkChooser {
   /**
    * Chooses the analyzer's JDK.
    *
-   * @param probe from a {@code java} launcher to what its {@code java -version} printed, {@code
-   *     ""} when it could not be run or did not answer in time ({@link AnalyzerJdk#probe}).
+   * @param probe from a {@code java} launcher to what its {@code java -version} printed, {@code ""}
+   *     when it could not be run or did not answer in time ({@link AnalyzerJdk#probe}).
    */
   public static Choice choose(Inputs inputs, Function<Path, String> probe) {
     var ordered = new ArrayList<Candidate>();
@@ -217,11 +217,11 @@ public final class AnalyzerJdkChooser {
   }
 
   /**
-   * Whether the settings page's selection differs from the saved setting, so Apply has something
-   * to do. {@code saved} is the raw saved text (empty for "Automatic"), {@code selected} the
-   * {@code java} the page selects (empty for "Automatic", or for disk text that is not a path).
-   * A saved value that is not a valid path never equals a selection, so the user can always
-   * replace it, and choosing "Automatic" over it removes it.
+   * Whether the settings page's selection differs from the saved setting, so Apply has something to
+   * do. {@code saved} is the raw saved text (empty for "Automatic"), {@code selected} the {@code
+   * java} the page selects (empty for "Automatic", or for disk text that is not a path). A saved
+   * value that is not a valid path never equals a selection, so the user can always replace it, and
+   * choosing "Automatic" over it removes it.
    */
   public static boolean settingChanged(Optional<String> saved, Optional<Path> selected) {
     if (saved.isEmpty() || selected.isEmpty()) {
@@ -235,11 +235,11 @@ public final class AnalyzerJdkChooser {
   }
 
   /**
-   * The {@code java} launcher for a path the user chose from disk: {@code <home>/bin/java}
-   * ({@code java.exe} when {@code windows}) when it is an existing directory, a JDK home;
-   * otherwise the path unchanged. A {@code java} file is itself, and so is a path that no longer
-   * exists (a saved JDK since removed), so the page shows and refuses it as it was saved instead of
-   * appending {@code bin/java} to a launcher path.
+   * The {@code java} launcher for a path the user chose from disk: {@code <home>/bin/java} ({@code
+   * java.exe} when {@code windows}) when it is an existing directory, a JDK home; otherwise the
+   * path unchanged. A {@code java} file is itself, and so is a path that no longer exists (a saved
+   * JDK since removed), so the page shows and refuses it as it was saved instead of appending
+   * {@code bin/java} to a launcher path.
    */
   public static Path launcherFor(Path chosen, boolean windows) {
     if (Files.isDirectory(chosen)) {

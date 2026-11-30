@@ -46,7 +46,9 @@ public final class RunTestWithScopeTracerAction extends BaseRunConfigurationActi
       @NotNull String actionText,
       @NotNull ConfigurationContext context) {
     presentation.setText(
-        actionText.isBlank() ? "Run with Scope Tracer" : "Run '" + actionText + "' with Scope Tracer",
+        actionText.isBlank()
+            ? "Run with Scope Tracer"
+            : "Run '" + actionText + "' with Scope Tracer",
         false);
   }
 

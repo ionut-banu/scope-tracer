@@ -12,11 +12,10 @@ import java.time.Instant;
 
 /**
  * Parses the JSON produced by {@code scope-tracer-analyzer}'s {@code --format=json} CLI mode
- * (schema documented on {@code TraceModelJson} in the analyzer module) into plugin-local
- * records. Deliberately independent of any scope-tracer class: JSON is the only coupling,
- * since the analyzer is compiled with {@code --enable-preview} and its classes can never load
- * inside the IDE's own JVM (JBR 25 in IntelliJ IDEA 2026.3, which rejects class-file major 71,
- * the analyzer's Java 27).
+ * (schema documented on {@code TraceModelJson} in the analyzer module) into plugin-local records.
+ * Deliberately independent of any scope-tracer class: JSON is the only coupling, since the analyzer
+ * is compiled with {@code --enable-preview} and its classes can never load inside the IDE's own JVM
+ * (JBR 25 in IntelliJ IDEA 2026.3, which rejects class-file major 71, the analyzer's Java 27).
  */
 public final class TraceModelJsonParser {
 
@@ -34,9 +33,9 @@ public final class TraceModelJsonParser {
   private TraceModelJsonParser() {}
 
   /**
-   * @throws JsonParseException when the text is not the analyzer's trace JSON, including when it
-   *     is empty, blank, {@code null} or an object without {@code scopes}: an analyzer that exits
-   *     0 but writes no trace is a failure, not an empty trace ({@code {"scopes":[]}} is that).
+   * @throws JsonParseException when the text is not the analyzer's trace JSON, including when it is
+   *     empty, blank, {@code null} or an object without {@code scopes}: an analyzer that exits 0
+   *     but writes no trace is a failure, not an empty trace ({@code {"scopes":[]}} is that).
    */
   public static PluginTraceModel parse(String json) {
     var model = GSON.fromJson(json, PluginTraceModel.class);

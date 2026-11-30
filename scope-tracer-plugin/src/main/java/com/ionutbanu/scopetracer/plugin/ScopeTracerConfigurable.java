@@ -41,9 +41,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Settings → Tools → Scope Tracer: which JDK runs the analyzer. "Automatic" (the default, no saved
  * value) or an explicit {@code java}, from a registered JDK 27+ or from disk, saved under {@code
- * scopeTracer.jdk27JavaPath} like 0.6.0 did. Application-wide. Every {@code java -version} the
- * page runs is off the EDT: the automatic preview on a pooled thread, the check on Apply under a
- * modal progress.
+ * scopeTracer.jdk27JavaPath} like 0.6.0 did. Application-wide. Every {@code java -version} the page
+ * runs is off the EDT: the automatic preview on a pooled thread, the check on Apply under a modal
+ * progress.
  */
 public final class ScopeTracerConfigurable implements Configurable {
 
@@ -55,6 +55,7 @@ public final class ScopeTracerConfigurable implements Configurable {
   private TextFieldWithBrowseButton diskPath;
   private JBLabel automaticStatus;
   private volatile boolean disposed;
+
   /** Bumped on the EDT by every refresh of the "Automatic" preview. */
   private int statusGeneration;
 
@@ -151,7 +152,8 @@ public final class ScopeTracerConfigurable implements Configurable {
                   null);
       if (refusal.isPresent()) {
         // The previous setting stays.
-        throw new ConfigurationException(refusal.get(), "JDK " + TracedLaunch.MIN_JDK_MAJOR + " Needed");
+        throw new ConfigurationException(
+            refusal.get(), "JDK " + TracedLaunch.MIN_JDK_MAJOR + " Needed");
       }
     }
     AnalyzerJdkSettings.explicitJava(selected);
@@ -163,7 +165,9 @@ public final class ScopeTracerConfigurable implements Configurable {
     var jdks = AnalyzerJdkSettings.registeredJdks();
     registeredJdks.removeAllItems();
     jdks.stream()
-        .filter(sdk -> TracedLaunch.parseJavaMajor(sdk.getVersionString()) >= TracedLaunch.MIN_JDK_MAJOR)
+        .filter(
+            sdk ->
+                TracedLaunch.parseJavaMajor(sdk.getVersionString()) >= TracedLaunch.MIN_JDK_MAJOR)
         .forEach(registeredJdks::addItem);
 
     // From the raw text: a saved value that is not a valid path is shown in the disk field as is,
@@ -255,14 +259,15 @@ public final class ScopeTracerConfigurable implements Configurable {
   }
 
   /**
-   * The project the settings dialog was opened for: from the dialog's data context once the page
-   * is in it, otherwise the project of the IDE frame focused last (the one the dialog was opened
+   * The project the settings dialog was opened for: from the dialog's data context once the page is
+   * in it, otherwise the project of the IDE frame focused last (the one the dialog was opened
    * from), otherwise the only open project. An application-level page is not given a project, and
    * with several open this is the one whose project SDK the actions in that frame would use.
    */
   private @Nullable Project settingsProject() {
     if (panel != null) {
-      var fromDialog = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(panel));
+      var fromDialog =
+          CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(panel));
       if (fromDialog != null && !fromDialog.isDisposed()) {
         return fromDialog;
       }
@@ -292,7 +297,9 @@ public final class ScopeTracerConfigurable implements Configurable {
               switch (chosen.candidate().source()) {
                 case PROJECT_SDK ->
                     "the project SDK"
-                        + (project == null ? "" : " of " + StringUtil.escapeXmlEntities(project.getName()));
+                        + (project == null
+                            ? ""
+                            : " of " + StringUtil.escapeXmlEntities(project.getName()));
                 case REGISTERED -> "the newest registered JDK";
                 case TRACED_RUN -> "the traced run's JDK";
                 case EXPLICIT -> "chosen";
@@ -311,6 +318,7 @@ public final class ScopeTracerConfigurable implements Configurable {
                   .map(s -> StringUtil.escapeXmlEntities(s.line()))
                   .collect(Collectors.joining("; ")));
     }
-    return html.append("<br>\"Run with Scope Tracer\" tries the run's own JDK first.</html>").toString();
+    return html.append("<br>\"Run with Scope Tracer\" tries the run's own JDK first.</html>")
+        .toString();
   }
 }

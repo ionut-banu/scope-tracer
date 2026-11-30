@@ -11,8 +11,8 @@ import java.util.regex.Pattern;
  * directory (#64). Every JVM of the run writes its own file ({@link
  * TracedLaunch#RECORDING_FILE_NAME}), so a JUnit run whose tests fork leaves several: the parent
  * JVM's, which holds no scopes, and one per forked JVM. They are never merged into one trace,
- * because {@code scopeId} restarts at 1 in each JVM (#197). Pure logic with no IntelliJ
- * dependency so it runs as ordinary JUnit; the glue lists the directory, analyzes and shows.
+ * because {@code scopeId} restarts at 1 in each JVM (#197). Pure logic with no IntelliJ dependency
+ * so it runs as ordinary JUnit; the glue lists the directory, analyzes and shows.
  *
  * <ol>
  *   <li>{@link #select}: missing and empty files are ignored; the first {@link #MAX_OPENED} by
@@ -20,8 +20,7 @@ import java.util.regex.Pattern;
  *       user is told where; otherwise everything is deleted once analyzed.
  *   <li>{@link #show}, once each selected recording has been analyzed (or failed to be): one
  *       recording is shown as before, in the tool window's main content; of several, the ones that
- *       hold scopes are shown, one in the main content, or each in its own tab when there are
- *       more.
+ *       hold scopes are shown, one in the main content, or each in its own tab when there are more.
  * </ol>
  *
  * <pre>{@code
@@ -63,8 +62,8 @@ public final class RunRecordings {
     }
 
     /**
-     * Whether some recordings are not opened: then every recording and the directory are kept,
-     * and the user is told where they are.
+     * Whether some recordings are not opened: then every recording and the directory are kept, and
+     * the user is told where they are.
      */
     public boolean keepDirectory() {
       return recorded > analyze.size();

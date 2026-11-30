@@ -1,0 +1,4 @@
+# Formatting-only commits, skipped by `git blame` (git config blame.ignoreRevsFile .git-blame-ignore-revs).
+
+# The plugin's Java sources reformatted by Spotless (#230).
+16492347386d6bf60047c024c951fbda58de3af2

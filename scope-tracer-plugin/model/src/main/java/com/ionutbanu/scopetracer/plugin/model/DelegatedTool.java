@@ -6,8 +6,8 @@ import java.util.List;
  * The build tool IntelliJ handed a "Run with Scope Tracer" run to instead of starting it itself
  * (#196). Such a run is started from a run profile the tool builds, which the program patcher is
  * never asked about, so it is not traced; {@link #notice()} says so and names the setting that
- * makes IntelliJ run it itself. No IntelliJ dependency, and no Gradle or Maven class is loaded:
- * the tool is told from the class names of the profile the platform reported.
+ * makes IntelliJ run it itself. No IntelliJ dependency, and no Gradle or Maven class is loaded: the
+ * tool is told from the class names of the profile the platform reported.
  */
 public enum DelegatedTool {
   GRADLE(

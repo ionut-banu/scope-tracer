@@ -455,7 +455,7 @@ guidelines.
 git clone <repo-url>
 cd scope-tracer
 mvn -q verify        # compile, test, style check
-mvn spotless:apply   # auto-fix formatting if needed
+mvn spotless:apply   # auto-fix formatting if needed (the plugin: ./gradlew spotlessApply)
 ```
 
 ### Demos

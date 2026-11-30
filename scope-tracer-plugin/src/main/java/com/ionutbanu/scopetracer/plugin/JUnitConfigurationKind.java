@@ -15,6 +15,8 @@ public final class JUnitConfigurationKind implements TracedConfigurationKind {
 
   @Override
   public RunActionState.@Nullable Selection selectionOf(RunConfiguration configuration) {
-    return configuration instanceof JUnitConfiguration ? new RunActionState.Selection.JUnit() : null;
+    return configuration instanceof JUnitConfiguration
+        ? new RunActionState.Selection.JUnit()
+        : null;
   }
 }

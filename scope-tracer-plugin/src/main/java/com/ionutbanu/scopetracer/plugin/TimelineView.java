@@ -169,15 +169,16 @@ final class TimelineView {
         .connect(parent)
         .subscribe(
             LafManagerListener.TOPIC,
-            (LafManagerListener) source -> {
-              // Only a report on screen has a theme to change; a message or no browser yet does
-              // nothing, and the next page gets the then-current theme in onLoadEnd.
-              var current = browser;
-              if (current != null && report != null) {
-                applyPageBackground(current);
-                applyTheme(current.getCefBrowser());
-              }
-            });
+            (LafManagerListener)
+                source -> {
+                  // Only a report on screen has a theme to change; a message or no browser yet does
+                  // nothing, and the next page gets the then-current theme in onLoadEnd.
+                  var current = browser;
+                  if (current != null && report != null) {
+                    applyPageBackground(current);
+                    applyTheme(current.getCefBrowser());
+                  }
+                });
     root.add(b.getComponent(), BROWSER_CARD);
     browser = b;
     return b;
@@ -252,8 +253,7 @@ final class TimelineView {
 
   private static void applyTheme(CefBrowser cefBrowser) {
     try {
-      cefBrowser.executeJavaScript(
-          ReportTheme.script(!JBColor.isBright()), cefBrowser.getURL(), 0);
+      cefBrowser.executeJavaScript(ReportTheme.script(!JBColor.isBright()), cefBrowser.getURL(), 0);
     } catch (RuntimeException e) {
       LOG.warn("Scope Tracer: could not set the timeline's theme", e);
     }

@@ -26,10 +26,10 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The IntelliJ side of choosing the analyzer's JDK: the explicit setting, the JDKs the IDE knows
- * as {@link Candidate}s, and the notifications. The choice itself is {@link AnalyzerJdkChooser}'s,
- * in {@code :model}. The IDE's own JVM (JBR 25 in IntelliJ IDEA 2026.3) cannot load the analyzer's
- * JDK 27 classes, which is why it runs on another JDK at all.
+ * The IntelliJ side of choosing the analyzer's JDK: the explicit setting, the JDKs the IDE knows as
+ * {@link Candidate}s, and the notifications. The choice itself is {@link AnalyzerJdkChooser}'s, in
+ * {@code :model}. The IDE's own JVM (JBR 25 in IntelliJ IDEA 2026.3) cannot load the analyzer's JDK
+ * 27 classes, which is why it runs on another JDK at all.
  *
  * <p>Nothing here probes on the EDT: {@link #resolve} runs inside the analysis's background task,
  * and the settings page calls {@link #choose} from a pooled thread.
@@ -123,14 +123,17 @@ final class AnalyzerJdkSettings {
     var inputs =
         ApplicationManager.getApplication()
             .runReadAction(
-            (Computable<AnalyzerJdkChooser.Inputs>) () -> {
-              var registered = registeredJdks();
-              return new AnalyzerJdkChooser.Inputs(
-                  explicit.map(java -> explicitCandidate(java, registered)),
-                  Optional.ofNullable(tracedRun),
-                  Optional.ofNullable(projectSdk(project)),
-                  registered.stream().map(sdk -> candidate(Source.REGISTERED, sdk)).toList());
-            });
+                (Computable<AnalyzerJdkChooser.Inputs>)
+                    () -> {
+                      var registered = registeredJdks();
+                      return new AnalyzerJdkChooser.Inputs(
+                          explicit.map(java -> explicitCandidate(java, registered)),
+                          Optional.ofNullable(tracedRun),
+                          Optional.ofNullable(projectSdk(project)),
+                          registered.stream()
+                              .map(sdk -> candidate(Source.REGISTERED, sdk))
+                              .toList());
+                    });
     return AnalyzerJdkChooser.choose(inputs, probe());
   }
 
@@ -178,7 +181,8 @@ final class AnalyzerJdkSettings {
     var candidate = Candidate.of(Source.EXPLICIT, java, null, java, null);
     return candidate.java() == null
         ? candidate
-        : new Candidate(Source.EXPLICIT, nameOf(candidate.java(), registered), null, candidate.java(), null);
+        : new Candidate(
+            Source.EXPLICIT, nameOf(candidate.java(), registered), null, candidate.java(), null);
   }
 
   private static @Nullable Candidate projectSdk(@Nullable Project project) {

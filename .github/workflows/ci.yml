@@ -107,3 +107,36 @@ jobs:
             echo "the task failed, but not by naming a major-69 class" >&2
             exit 1
           }
+
+      # Proves the formatting check (#230) can fail in both Gradle modules: an import out of
+      # order, a line over 100 columns and a doubled blank line go into one file of each, and
+      # spotlessCheck must fail naming both files, so a Gradle failure for another reason does
+      # not pass this step. The two files are restored afterwards, pass or fail.
+      - name: Check the formatting check fails on a badly formatted plugin source
+        working-directory: scope-tracer-plugin
+        run: |
+          root=src/main/java/com/ionutbanu/scopetracer/plugin/TracedRuns.java
+          model=model/src/main/java/com/ionutbanu/scopetracer/plugin/model/TracedLaunch.java
+          trap 'git checkout -- "$root" "$model"' EXIT
+          for f in "$root" "$model"; do
+            # An import above the existing ones, out of order; a doubled blank line; a long line.
+            sed -i '0,/^import /s//import java.util.List;\nimport java.io.File;\n\n\nimport /' "$f"
+            printf '// %s\n' "$(printf 'x%.0s' $(seq 1 120))" >> "$f"
+          done
+          set +e
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew \
+            -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_27_X64 \
+            spotlessCheck > format.log 2>&1
+          status=$?
+          set -e
+          cat format.log
+          if [ "$status" -eq 0 ]; then
+            echo "spotlessCheck passed on badly formatted sources; it should fail" >&2
+            exit 1
+          fi
+          for f in "$root" "$model"; do
+            grep -qF "$f" format.log || {
+              echo "spotlessCheck failed, but not by naming $f" >&2
+              exit 1
+            }
+          done

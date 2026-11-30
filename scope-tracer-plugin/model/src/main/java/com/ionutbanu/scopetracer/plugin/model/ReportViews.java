@@ -6,8 +6,8 @@ import java.util.List;
 
 /**
  * What the Scope Tracer tool window shows once an analysis has ended (#62), decided from whether
- * JCEF is supported, how the JSON run ended and how the HTML run ended. Pure logic with no
- * IntelliJ dependency, like {@link TracedRunLifecycle}; the panel only carries it out.
+ * JCEF is supported, how the JSON run ended and how the HTML run ended. Pure logic with no IntelliJ
+ * dependency, like {@link TracedRunLifecycle}; the panel only carries it out.
  *
  * <ul>
  *   <li>The JSON run failed: nothing is replaced and there is one error ({@link Display.Keep}).
@@ -77,8 +77,8 @@ public final class ReportViews {
      * Replace both views.
      *
      * @param timeline what "Timeline" shows.
-     * @param htmlFile the report "Open in Browser" opens, now owned by the views; {@code null}
-     *     when there is none and the action offers nothing.
+     * @param htmlFile the report "Open in Browser" opens, now owned by the views; {@code null} when
+     *     there is none and the action offers nothing.
      * @param error an error to show once, or {@code null}.
      * @param notices information notifications to show.
      */
