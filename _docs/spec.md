@@ -671,6 +671,11 @@ the class-file major of the lowest supported IDE's JBR
 (`pluginMaxClassJava`, 25 for 2026.3, major 69; `checkClassFileVersions`,
 run by `check` and `buildPlugin`); nested jars such as the analyzer
 are not scanned.
+The build also checks the Java sources of both Gradle modules with
+Spotless (`spotlessCheck`, run by `check`), with the same steps and
+the same google-java-format version as the Maven modules, the version
+read from `google.java.format.version` in the parent POM;
+`./gradlew spotlessApply` fixes a violation.
 
 The IDE runs on JBR 25 (2026.3 bundles 25.0.4.1) and cannot load
 classes compiled with `--release 27` (class-file major version 71),

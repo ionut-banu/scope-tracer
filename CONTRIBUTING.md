@@ -111,16 +111,25 @@ Two `verifyPlugin` runs on one machine (two worktrees) share `~/.pluginVerifier`
 
 ### Formatting
 
-The project uses Spotless with google-java-format 1.36.1 and sortPom. CI
-fails on style violations.
+The project uses Spotless with google-java-format and sortPom; the
+google-java-format version is `google.java.format.version` in the
+parent `pom.xml`. CI fails on style violations.
 
 ```bash
-# Auto-fix formatting across the whole repo
+# Auto-fix formatting across the Maven modules
 mvn spotless:apply
 
 # Single module (does not touch sibling poms)
 mvn -pl scope-tracer-core -am spotless:apply
+
+# The IntelliJ plugin's Java sources (mvn spotless:apply does not reach them)
+cd scope-tracer-plugin && ./gradlew spotlessApply
 ```
+
+The plugin is a separate Gradle build, so `mvn spotless:apply` does not
+format it. Its build runs Spotless with the same google-java-format
+version, read from the parent POM, and `./gradlew build` fails on a
+violation.
 
 ## Coding conventions
 
@@ -156,7 +165,8 @@ If you add a new JFR event:
 1. Fork the repository and create a feature branch from `main`.
 2. Make your changes. Keep commits focused and self-contained.
 3. Run `mvn -q verify` locally and ensure it is green.
-4. Run `mvn spotless:apply` to auto-fix formatting before committing.
+4. Run `mvn spotless:apply` to auto-fix formatting before committing (and
+   `./gradlew spotlessApply` in `scope-tracer-plugin/` for a plugin change).
 5. Open a PR against `main`. CI must pass: build, tests, Spotless, Jacoco, and
    SpotBugs.
 6. Add an entry to [CHANGELOG.md](CHANGELOG.md) under `## [Unreleased]`.
