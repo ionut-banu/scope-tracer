@@ -1666,3 +1666,34 @@ Decided while grooming #92, from the 0.3.0 milestone review.
   The old answer was whichever `HashMap` order reached first, which
   depends on capacity. Any fixed rule would do; the smallest ids are
   stable and need no extra data.
+
+
+## 2026-11-30 - A task's thread comes from its completion only (#203)
+
+Decided while grooming #203, from QA on #94.
+
+- **No completion, no thread.** `TaskForked` is emitted on the owner's
+  thread (spec §2), so taking a running task's thread name from it
+  claimed the task ran on the owner. A task with no completion event
+  now has `threadName` `null` and `threadId` `-1` in `TaskRecord`; `-1`
+  already meant "unknown", `null` joins it. `ForkData` no longer
+  carries a thread name.
+- **JSON: the key stays, the value is `null`.** That is
+  `TraceModelJson`'s existing rule for a missing value (`taskName`,
+  `completionTime`, `outcome`, `callSite`), and the plugin's Gson
+  parser already maps it onto a `String`. `""` was rejected: blank
+  already means "an unnamed thread". An absent key was rejected: it
+  breaks "every key is always written" and the plugin's key-path
+  check. A label computed only in the renderers was rejected: the
+  model and the JSON are public and would keep the wrong name.
+- **`<unknown>` replaces `<virtual>`.** After this the report's
+  fallback is reached only when the thread id is unknown, and
+  "virtual" was a guess: `TracedScope`'s caller can install a
+  platform thread factory. The angle brackets keep the placeholder
+  convention, so a real thread named `unknown` stays distinguishable.
+  The plugin's "Tasks" view shows the same through
+  `PluginTaskRecord.displayThread()`; showing `vt-<id>` there for an
+  unnamed thread, as the report does, is #243.
+- **No inference.** A running task's thread is not guessed from other
+  events (a scope opened inside it): nesting links a scope to a task
+  through the task's completion thread (#92), so it would be circular.

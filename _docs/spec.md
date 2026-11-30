@@ -242,7 +242,10 @@ gives both. No usable frame leaves the three fields null / `0`.
   open/close time, tasks, and `ParentRef(parentScopeId, scopeName,
   taskId)` (null for root scopes).
 - `TaskRecord` - task id, name, thread name and id, fork/completion
-  time, `TaskOutcome`.
+  time, `TaskOutcome`. The thread name and id are those of the task's
+  completion event, never of its `TaskForked` (which is on the owner's
+  thread); a task with no completion event has thread name `null` and
+  id `-1`, shown as `<unknown>` in the report (#203).
 - `TaskOutcome` - sealed: `Success`, `Failed(exceptionType,
   exceptionMessage, stackTrace)`, `Cancelled`.
 
@@ -743,7 +746,9 @@ is a failed analysis saying so, not an empty trace.
   "Timeline", shown first, is the analyzer's HTML report in a
   `JBCefBrowser`, loaded from a temp file's `file:` URL and allowed to
   navigate only within that file (the overview's `#scope-N` links;
-  `ReportNavigation` decides), and "Tasks" is the task table. A
+  `ReportNavigation` decides), and "Tasks" is the task table. A task
+  with no completion event shows `<unknown>` in the "Tasks" Thread
+  column (`PluginTaskRecord.displayThread()`, #203). A
   toolbar button "Open in Browser" opens the same file in the system
   browser. JCEF is the bundled plugin "Web Browser (JCEF)"
   (`com.intellij.modules.jcef`), an optional dependency; when it is

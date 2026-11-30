@@ -128,6 +128,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A task with no completion event no longer shows its owner's thread** (#203). A task still
+  running when the recording was written (or whose completion JFR dropped) was shown on the
+  thread that forked it, the scope owner, next to thread id `-1`. Its thread is now unknown: the
+  HTML report and the plugin's "Tasks" view show `<unknown>`, and in the analyzer's JSON and
+  `TaskRecord` its `threadName` is `null`. The report's fallback label for a thread with neither
+  a name nor an id is `<unknown>` instead of `<virtual>`.
+
 - **"Run with Scope Tracer" says so when IntelliJ hands the run to Gradle or Maven** (#196). A run
   that Gradle or Maven starts is not patched, so it used to run untraced and end with "The run
   finished but wrote no recording" (or nothing). The program still runs; one notice now says it is
