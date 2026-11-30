@@ -13,9 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The two analyzer runs behind one recording (#62): JSON, then HTML into a temp file, and the
- * temp recording let go only after both have finished. The runs are stand-ins that record what
- * they saw, so the order is checked, not assumed.
+ * The two analyzer runs behind one recording (#62): JSON, then HTML into a temp file, and the temp
+ * recording let go only after both have finished. The runs are stand-ins that record what they saw,
+ * so the order is checked, not assumed.
  */
 class ReportAnalysisTest {
 
@@ -140,8 +140,7 @@ class ReportAnalysisTest {
     assertThat(result.html())
         .isEqualTo(
             new HtmlReport.Failed("Analyzer subprocess failed (exit 3): error: cannot render"));
-    assertThat(calls)
-        .containsExactly("create html", "html, recording exists: true", "after runs");
+    assertThat(calls).containsExactly("create html", "html, recording exists: true", "after runs");
     assertThat(htmlFilesLeft()).isEmpty();
     assertThat(jfr).doesNotExist();
   }

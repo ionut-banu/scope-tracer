@@ -258,8 +258,7 @@ class AnalyzerInvocationTest {
   }
 
   @Test
-  void anAnalyzerThatExitsZeroAndWritesNoJsonFailsTheAnalysisBeforeTheHtmlRun()
-      throws IOException {
+  void anAnalyzerThatExitsZeroAndWritesNoJsonFailsTheAnalysisBeforeTheHtmlRun() throws IOException {
     var jfr = recording("empty");
     var calls = new java.util.ArrayList<String>();
 

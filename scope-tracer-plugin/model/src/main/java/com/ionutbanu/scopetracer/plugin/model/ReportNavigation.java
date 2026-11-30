@@ -9,8 +9,8 @@ import java.nio.file.Path;
 /**
  * The embedded browser's navigation rule (#62): it may load the report's own file, with any
  * fragment (the recording overview's {@code #scope-N} links scroll the page), and nothing else.
- * Every other URL a page could ask for (a link, {@code window.location}, a {@code blob:} or
- * {@code data:} URL, another file) is refused. Plain Java, so it is tested without a browser.
+ * Every other URL a page could ask for (a link, {@code window.location}, a {@code blob:} or {@code
+ * data:} URL, another file) is refused. Plain Java, so it is tested without a browser.
  *
  * <pre>{@code
  * boolean cancel = !ReportNavigation.allowed(request.getURL(), reportFile);

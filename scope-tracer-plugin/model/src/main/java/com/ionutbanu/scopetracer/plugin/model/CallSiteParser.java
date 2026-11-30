@@ -6,11 +6,11 @@ import java.util.regex.Pattern;
  * Parses the {@code SimpleClassName[#methodName[:line]]} label convention shared by
  * scope-tracer-core's and scope-tracer-agent's {@code TaskNameDeriver}/{@code ScopeNameDeriver}.
  *
- * <p>Recordings produced after structured call-site capture was added carry a real {@link
- * CallSite} directly on {@link PluginTaskRecord#callSite()} — prefer {@link
- * #forTask(PluginTaskRecord)}, which uses that when present. {@link #parse(String)} remains the
- * fallback for older recordings, where an explicitly-named fork's call site is unrecoverable from
- * {@code taskName} alone (see the lowercase-rejection rule below).
+ * <p>Recordings produced after structured call-site capture was added carry a real {@link CallSite}
+ * directly on {@link PluginTaskRecord#callSite()} — prefer {@link #forTask(PluginTaskRecord)},
+ * which uses that when present. {@link #parse(String)} remains the fallback for older recordings,
+ * where an explicitly-named fork's call site is unrecoverable from {@code taskName} alone (see the
+ * lowercase-rejection rule below).
  */
 public final class CallSiteParser {
 

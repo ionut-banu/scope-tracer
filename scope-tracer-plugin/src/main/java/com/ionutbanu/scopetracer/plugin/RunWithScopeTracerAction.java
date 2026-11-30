@@ -28,7 +28,9 @@ public final class RunWithScopeTracerAction extends AnAction {
         RunActionState.decide(
             project != null,
             TracedRunStarter.selectionOf(
-                project == null ? null : RunManager.getInstance(project).getSelectedConfiguration()));
+                project == null
+                    ? null
+                    : RunManager.getInstance(project).getSelectedConfiguration()));
     e.getPresentation().setVisible(decision.visible());
     e.getPresentation().setEnabled(decision.enabled());
   }

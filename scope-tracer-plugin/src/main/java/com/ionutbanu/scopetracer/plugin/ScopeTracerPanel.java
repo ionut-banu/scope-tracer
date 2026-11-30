@@ -199,9 +199,9 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
    * Analyzes {@code jfrPath} off the EDT and shows the result: the JSON run, then the HTML run
    * (both in this background task, with the runner's timeout and cancellation), then both views
    * replaced on the EDT. {@code deleteAfter} removes the recording once both runs have finished
-   * (used for temp recordings made by "Run with Scope Tracer"). The analyzer's JDK is chosen in
-   * the same background task, never on the EDT; {@code tracedRunJdk} is the traced run's own JDK,
-   * or {@code null}.
+   * (used for temp recordings made by "Run with Scope Tracer"). The analyzer's JDK is chosen in the
+   * same background task, never on the EDT; {@code tracedRunJdk} is the traced run's own JDK, or
+   * {@code null}.
    */
   void analyzeRecording(
       Path jfrPath, AnalyzerJdkChooser.@Nullable Candidate tracedRunJdk, boolean deleteAfter) {

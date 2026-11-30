@@ -53,8 +53,7 @@ class RunRecordingsTest {
   @Test
   void filesThatAreNotRecordingsAreIgnored() {
     var selection =
-        RunRecordings.select(
-            List.of(new Found(DIR.resolve("notes.txt"), 10, 1), found(7, 10, 2)));
+        RunRecordings.select(List.of(new Found(DIR.resolve("notes.txt"), 10, 1), found(7, 10, 2)));
 
     assertThat(selection.analyze()).containsExactly(rec(7));
   }

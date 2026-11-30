@@ -36,8 +36,8 @@ import org.jetbrains.annotations.Nullable;
  * RunRecordings} decides which are analyzed and which are shown; this class lists the directory,
  * runs the analyzer once per recording in one background task (never on the EDT), and puts each
  * trace in the tool window: one in the main content, as before, or several in tabs of their own,
- * named after the configuration and the pid. A new run of the same configuration closes the tabs
- * of the previous one.
+ * named after the configuration and the pid. A new run of the same configuration closes the tabs of
+ * the previous one.
  */
 final class TracedRunRecordings {
 
@@ -66,7 +66,12 @@ final class TracedRunRecordings {
         var selection = RunRecordings.select(list(directory));
         try {
           analyzeAndShow(
-              project, directory, selection, tracedRunJdk, configurationName, configurationKey,
+              project,
+              directory,
+              selection,
+              tracedRunJdk,
+              configurationName,
+              configurationKey,
               indicator);
         } catch (ProcessCanceledException e) {
           throw e;
@@ -99,7 +104,8 @@ final class TracedRunRecordings {
       String configurationKey,
       ProgressIndicator indicator) {
     if (selection.nothingRecorded()) {
-      ScopeTracerNotifier.notify(project, "Scope Tracer", NOTHING_RECORDED, NotificationType.WARNING);
+      ScopeTracerNotifier.notify(
+          project, "Scope Tracer", NOTHING_RECORDED, NotificationType.WARNING);
       return;
     }
     if (selection.keepDirectory()) {
@@ -125,7 +131,9 @@ final class TracedRunRecordings {
       }
       indicator.setText(
           "Analyzing scope-tracer recording"
-              + (selection.analyze().size() > 1 ? " " + n + " of " + selection.analyze().size() : ""));
+              + (selection.analyze().size() > 1
+                  ? " " + n + " of " + selection.analyze().size()
+                  : ""));
       try {
         var model = AnalyzerProcessRunner.analyze(file, javaPath, indicator::isCanceled);
         models.put(file, model);
@@ -154,7 +162,13 @@ final class TracedRunRecordings {
       case Show.Main main -> {
         var panels = onEdt(project, configurationKey, List.of(), configurationName);
         if (panels != null && !panels.isEmpty()) {
-          render(project, panels.getFirst(), models.get(main.file()), main.file(), javaPath, indicator);
+          render(
+              project,
+              panels.getFirst(),
+              models.get(main.file()),
+              main.file(),
+              javaPath,
+              indicator);
         }
       }
       case Show.Tabs tabs -> {

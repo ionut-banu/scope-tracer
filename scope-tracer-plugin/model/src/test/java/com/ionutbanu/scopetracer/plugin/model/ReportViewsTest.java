@@ -96,7 +96,8 @@ class ReportViewsTest {
 
     assertThat(withJcef.timeline()).isEqualTo(new Timeline.Page(HTML));
     assertThat(withJcef.notices()).containsExactly(Notice.NO_SCOPES);
-    assertThat(withoutJcef.notices()).containsExactlyInAnyOrder(Notice.NO_SCOPES, Notice.JCEF_NEEDED);
+    assertThat(withoutJcef.notices())
+        .containsExactlyInAnyOrder(Notice.NO_SCOPES, Notice.JCEF_NEEDED);
   }
 
   @Test
@@ -113,9 +114,7 @@ class ReportViewsTest {
       for (var html : new HtmlReport[] {WRITTEN, FAILED, NOT_RUN}) {
         var display = ReportViews.decide(jcef, JSON_FAILED, html);
 
-        assertThat(display)
-            .as("jcef=%s html=%s", jcef, html)
-            .isInstanceOf(Display.Keep.class);
+        assertThat(display).as("jcef=%s html=%s", jcef, html).isInstanceOf(Display.Keep.class);
         var keep = (Display.Keep) display;
         assertThat(keep.error()).isEqualTo("exit 2: not a recording");
         assertThat(keep.discard()).isEqualTo(html == WRITTEN ? HTML : null);

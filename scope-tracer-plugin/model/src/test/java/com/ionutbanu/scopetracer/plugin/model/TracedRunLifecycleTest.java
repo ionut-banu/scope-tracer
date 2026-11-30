@@ -98,7 +98,8 @@ class TracedRunLifecycleTest {
   @Test
   void notStartedWithoutAnyEarlierCallbackStillReleases() {
     // processNotStarted may be the only callback the action's subscription ever gets.
-    assertThat(run.notStarted(TRACED).resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
+    assertThat(run.notStarted(TRACED).resources())
+        .containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
   }
 
   @Test
@@ -135,7 +136,8 @@ class TracedRunLifecycleTest {
     }
     // Still registered: the traced launch is patched and released as usual.
     assertThat(run.shouldPatch("Run")).isTrue();
-    assertThat(run.notStarted(TRACED).resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
+    assertThat(run.notStarted(TRACED).resources())
+        .containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
   }
 
   @Test
@@ -371,8 +373,7 @@ class TracedRunLifecycleTest {
 
   @Test
   void aLaunchThatIsNotARunOfAnotherProfileIsNotDelegated() {
-    for (var launch :
-        new Launch[] {TRACED, ORDINARY_RUN, DEBUG, new Launch("Debug", 7, false)}) {
+    for (var launch : new Launch[] {TRACED, ORDINARY_RUN, DEBUG, new Launch("Debug", 7, false)}) {
       assertThat(run.delegatedLaunchSeen(launch, DelegatedTool.GRADLE).isNothing())
           .as("%s", launch)
           .isTrue();

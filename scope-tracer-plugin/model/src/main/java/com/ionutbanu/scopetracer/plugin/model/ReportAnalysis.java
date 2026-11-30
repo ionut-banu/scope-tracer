@@ -11,8 +11,8 @@ import java.util.concurrent.CancellationException;
  * analyzer's own default output, never derived from the JSON or read back out of the HTML.
  *
  * <ul>
- *   <li>A JSON run that fails or is cancelled ends the analysis: its exception is rethrown and
- *       the HTML run never starts.
+ *   <li>A JSON run that fails or is cancelled ends the analysis: its exception is rethrown and the
+ *       HTML run never starts.
  *   <li>An HTML run that fails (or whose file cannot be made) costs only the timeline: the result
  *       carries the trace and {@link HtmlReport.Failed}, and its file is deleted.
  *   <li>An HTML run that is cancelled cancels the analysis, as a cancelled JSON run does.
@@ -51,7 +51,9 @@ public final class ReportAnalysis {
     void writeTo(Path html) throws IOException;
   }
 
-  /** The trace of the JSON run and how the HTML run ended ({@link HtmlReport.Written} or Failed). */
+  /**
+   * The trace of the JSON run and how the HTML run ended ({@link HtmlReport.Written} or Failed).
+   */
   public record Result<T>(T trace, HtmlReport html) {}
 
   private ReportAnalysis() {}

@@ -59,7 +59,8 @@ final class TaskSourceNavigator {
         }
       }
     } else {
-      classes = PsiShortNamesCache.getInstance(project).getClassesByName(callSite.className(), scope);
+      classes =
+          PsiShortNamesCache.getInstance(project).getClassesByName(callSite.className(), scope);
     }
     LOG.info(
         "Scope Tracer: PSI lookup for '"

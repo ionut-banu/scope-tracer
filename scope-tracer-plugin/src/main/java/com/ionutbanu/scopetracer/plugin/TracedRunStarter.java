@@ -22,11 +22,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Starts one traced run of a configuration: the Tools menu entry ({@link
- * RunWithScopeTracerAction}) with the selected configuration, the gutter and editor context-menu
- * entries with the one their context offers. Both ask {@link RunActionState} first, and both end
- * here, so a JUnit run and an application run are traced the same way (#64), and a Gradle run
- * through the same lifecycle, with an init script instead of the program patcher (#193).
+ * Starts one traced run of a configuration: the Tools menu entry ({@link RunWithScopeTracerAction})
+ * with the selected configuration, the gutter and editor context-menu entries with the one their
+ * context offers. Both ask {@link RunActionState} first, and both end here, so a JUnit run and an
+ * application run are traced the same way (#64), and a Gradle run through the same lifecycle, with
+ * an init script instead of the program patcher (#193).
  */
 final class TracedRunStarter {
 
@@ -47,7 +47,8 @@ final class TracedRunStarter {
         return selection;
       }
     }
-    return new RunActionState.Selection.Other(settings.getName(), settings.getType().getDisplayName());
+    return new RunActionState.Selection.Other(
+        settings.getName(), settings.getType().getDisplayName());
   }
 
   /**
@@ -107,9 +108,9 @@ final class TracedRunStarter {
           }
 
           /**
-           * The configuration's own launch is claimed; a Run launch of another profile before it
-           * is how a run IntelliJ hands to Gradle or Maven shows up (#196), and ends the request
-           * with a notice. The classes are only named, never loaded.
+           * The configuration's own launch is claimed; a Run launch of another profile before it is
+           * how a run IntelliJ hands to Gradle or Maven shows up (#196), and ends the request with
+           * a notice. The classes are only named, never loaded.
            */
           private void launchSeen(String executorId, ExecutionEnvironment env) {
             var launch = launch(executorId, env);
@@ -149,7 +150,8 @@ final class TracedRunStarter {
               @NotNull String executorId,
               @NotNull ExecutionEnvironment env,
               @Nullable Throwable cause) {
-            TracedRuns.apply(profile, active, active.lifecycle().notStarted(launch(executorId, env)));
+            TracedRuns.apply(
+                profile, active, active.lifecycle().notStarted(launch(executorId, env)));
           }
 
           @Override
@@ -158,7 +160,8 @@ final class TracedRunStarter {
               @NotNull ExecutionEnvironment env,
               @NotNull ProcessHandler handler,
               int exitCode) {
-            TracedRuns.apply(profile, active, active.lifecycle().terminated(launch(executorId, env)));
+            TracedRuns.apply(
+                profile, active, active.lifecycle().terminated(launch(executorId, env)));
           }
         });
 

@@ -57,14 +57,17 @@ class CallSiteParserTest {
     var callSite = new CallSite("OrderService", "checkout", 42);
     var task = new PluginTaskRecord(1, "findUser", "vt-1", 10, null, null, null, callSite);
 
-    assertThat(CallSiteParser.forTask(task)).isEqualTo(CallSite.exact("OrderService", "checkout", 42));
+    assertThat(CallSiteParser.forTask(task))
+        .isEqualTo(CallSite.exact("OrderService", "checkout", 42));
   }
 
   @Test
   void forTaskFallsBackToParsingTaskNameWhenCallSiteAbsent() {
-    var task = new PluginTaskRecord(1, "OrderService#checkout:42", "vt-1", 10, null, null, null, null);
+    var task =
+        new PluginTaskRecord(1, "OrderService#checkout:42", "vt-1", 10, null, null, null, null);
 
-    assertThat(CallSiteParser.forTask(task)).isEqualTo(new CallSite("OrderService", "checkout", 42));
+    assertThat(CallSiteParser.forTask(task))
+        .isEqualTo(new CallSite("OrderService", "checkout", 42));
   }
 
   @Test
@@ -91,7 +94,8 @@ class CallSiteParserTest {
 
   @Test
   void forTaskWithoutStructuredCallSiteGivesAShortName() {
-    var task = new PluginTaskRecord(1, "OrderService#checkout:42", "vt-1", 10, null, null, null, null);
+    var task =
+        new PluginTaskRecord(1, "OrderService#checkout:42", "vt-1", 10, null, null, null, null);
 
     var callSite = CallSiteParser.forTask(task);
 

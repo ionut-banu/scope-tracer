@@ -9,15 +9,15 @@ import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
 /**
- * Runs the bundled {@code scope-tracer-analyzer} executable jar as a subprocess against a
- * {@code .jfr} file: once with {@code --format=json}, parsed for the "Tasks" table, and once with
- * the default output, the HTML report shown as the "Timeline".
+ * Runs the bundled {@code scope-tracer-analyzer} executable jar as a subprocess against a {@code
+ * .jfr} file: once with {@code --format=json}, parsed for the "Tasks" table, and once with the
+ * default output, the HTML report shown as the "Timeline".
  *
  * <p>The analyzer's classes are compiled with {@code --enable-preview} (JDK 27) and can never be
- * loaded inside the IDE's own JVM (JBR, JDK 25 in IntelliJ IDEA 2026.3) — running out-of-process
- * on a real JDK 27 and exchanging JSON is the only way to bridge the two JVM versions. {@link
- * AnalyzerJdkSettings} hands it only a {@code java} whose {@code -version} said 27 or newer. How the
- * subprocess is bounded (timeout, cancellation, temp files) is {@link AnalyzerInvocation}'s, in
+ * loaded inside the IDE's own JVM (JBR, JDK 25 in IntelliJ IDEA 2026.3) — running out-of-process on
+ * a real JDK 27 and exchanging JSON is the only way to bridge the two JVM versions. {@link
+ * AnalyzerJdkSettings} hands it only a {@code java} whose {@code -version} said 27 or newer. How
+ * the subprocess is bounded (timeout, cancellation, temp files) is {@link AnalyzerInvocation}'s, in
  * {@code :model}.
  */
 final class AnalyzerProcessRunner {

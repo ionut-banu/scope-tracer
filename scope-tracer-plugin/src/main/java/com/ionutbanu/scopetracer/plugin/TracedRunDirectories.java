@@ -13,10 +13,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 /**
- * The temp recording directories of this project's "Run with Scope Tracer" runs (#64), one per
- * run. A directory is deleted with everything in it when its recordings have been analyzed, when
- * the run is released without opening them, and, for whatever is still here, when the project
- * closes. A run that left more recordings than are opened keeps its directory ({@link #keep}).
+ * The temp recording directories of this project's "Run with Scope Tracer" runs (#64), one per run.
+ * A directory is deleted with everything in it when its recordings have been analyzed, when the run
+ * is released without opening them, and, for whatever is still here, when the project closes. A run
+ * that left more recordings than are opened keeps its directory ({@link #keep}).
  */
 @Service(Service.Level.PROJECT)
 final class TracedRunDirectories implements Disposable {

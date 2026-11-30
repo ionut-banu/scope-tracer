@@ -180,7 +180,9 @@ class AnalyzerJdkChooserTest {
     var choice = choose(null, null, null, gone, registered("temurin-27", "27", V27));
 
     assertThat(chosenName(choice)).isEqualTo("temurin-27");
-    assertThat(choice.skipped()).extracting(Skipped::line).containsExactly("azul-17: home not found");
+    assertThat(choice.skipped())
+        .extracting(Skipped::line)
+        .containsExactly("azul-17: home not found");
     assertThat(probed).doesNotContain(gone.java());
   }
 
@@ -195,7 +197,8 @@ class AnalyzerJdkChooserTest {
     assertThat(chosenName(choice)).isEqualTo("temurin-27");
     assertThat(choice.skipped())
         .extracting(Skipped::line)
-        .containsExactlyInAnyOrder("broken-28: no executable java", "no-launcher: no executable java");
+        .containsExactlyInAnyOrder(
+            "broken-28: no executable java", "no-launcher: no executable java");
   }
 
   @Test
@@ -240,7 +243,8 @@ class AnalyzerJdkChooserTest {
     var choice = choose(explicit, null, null, registered("temurin-27", "27", V27));
 
     assertThat(chosenName(choice)).isEqualTo("temurin-27");
-    assertThat(choice.explicitSkipped()).hasValueSatisfying(s -> assertThat(s.reason()).isEqualTo("JDK 26"));
+    assertThat(choice.explicitSkipped())
+        .hasValueSatisfying(s -> assertThat(s.reason()).isEqualTo("JDK 26"));
     assertThat(choice.explicitWarning())
         .hasValueSatisfying(
             w ->
@@ -255,10 +259,20 @@ class AnalyzerJdkChooserTest {
   void whenNothingIsUsableTheFailureNamesJdk27AndListsEachCandidateWithItsReason()
       throws IOException {
     var gone =
-        new Candidate(Source.REGISTERED, "azul-17", temp.resolve("gone"), temp.resolve("gone/bin/java"), "17");
+        new Candidate(
+            Source.REGISTERED,
+            "azul-17",
+            temp.resolve("gone"),
+            temp.resolve("gone/bin/java"),
+            "17");
     var choice =
         choose(
-            null, null, null, registered("temurin-26", "26", V26), gone, registered("zulu-17", "17", V17));
+            null,
+            null,
+            null,
+            registered("temurin-26", "26", V26),
+            gone,
+            registered("zulu-17", "17", V17));
 
     assertThat(choice.chosen()).isEmpty();
     assertThat(choice.explicitWarning()).isEmpty();
@@ -298,7 +312,9 @@ class AnalyzerJdkChooserTest {
   @Test
   void aJavaAlreadyTriedUnderAnotherNameIsNotProbedTwice() throws IOException {
     var project = jdk(Source.PROJECT_SDK, "jdk-26", "26", V26);
-    var sameJava = new Candidate(Source.REGISTERED, "jdk-26 (registered)", project.home(), project.java(), "26");
+    var sameJava =
+        new Candidate(
+            Source.REGISTERED, "jdk-26 (registered)", project.home(), project.java(), "26");
 
     // The duplicate is the only registered JDK, so it is the next one tried after the project SDK.
     var choice = choose(null, null, project, sameJava);
@@ -312,16 +328,20 @@ class AnalyzerJdkChooserTest {
   void aRegisteredJdkWhosePathCannotBeReadIsSkippedWithAReasonAndTheNextOneIsTried()
       throws IOException {
     // A NUL character is an invalid path on every platform.
-    var bad = Candidate.of(Source.REGISTERED, "broken-jdk", "/jdks/a\u0000b", "/jdks/a\u0000b/bin/java", "28");
+    var bad =
+        Candidate.of(
+            Source.REGISTERED, "broken-jdk", "/jdks/a\u0000b", "/jdks/a\u0000b/bin/java", "28");
     var good = registered("temurin-27", "27", V27);
     var fromStrings =
-        Candidate.of(Source.REGISTERED, "temurin-27", good.home().toString(), good.java().toString(), "27");
+        Candidate.of(
+            Source.REGISTERED, "temurin-27", good.home().toString(), good.java().toString(), "27");
 
     var choice = choose(null, null, null, bad, fromStrings);
 
     assertThat(fromStrings).isEqualTo(good);
     assertThat(chosenName(choice)).isEqualTo("temurin-27");
-    assertThat(choice.skipped()).singleElement()
+    assertThat(choice.skipped())
+        .singleElement()
         .satisfies(s -> assertThat(s.reason()).startsWith("invalid path"));
     assertThat(probed).containsExactly(good.java());
   }
@@ -332,10 +352,10 @@ class AnalyzerJdkChooserTest {
     var hangs = temp.resolve("hangs/bin/java");
     Files.createDirectories(hangs.getParent());
     Files.writeString(
-        hangs,
-        "#!/bin/sh\nexec '" + Children.JAVA + "' '" + Children.source("NeverExits") + "'\n");
+        hangs, "#!/bin/sh\nexec '" + Children.JAVA + "' '" + Children.source("NeverExits") + "'\n");
     Files.setPosixFilePermissions(hangs, PosixFilePermissions.fromString("rwxr-xr-x"));
-    var hanging = new Candidate(Source.EXPLICIT, "hangs", hangs.getParent().getParent(), hangs, null);
+    var hanging =
+        new Candidate(Source.EXPLICIT, "hangs", hangs.getParent().getParent(), hangs, null);
     var real = realJdk(Source.REGISTERED);
 
     var choice =
@@ -343,11 +363,13 @@ class AnalyzerJdkChooserTest {
             Duration.ofSeconds(30),
             () ->
                 AnalyzerJdkChooser.choose(
-                    new Inputs(Optional.of(hanging), Optional.empty(), Optional.empty(), List.of(real)),
+                    new Inputs(
+                        Optional.of(hanging), Optional.empty(), Optional.empty(), List.of(real)),
                     AnalyzerJdk.probe(temp, Duration.ofSeconds(1))));
 
     assertThat(choice.explicitSkipped())
-        .hasValueSatisfying(s -> assertThat(s.reason()).isEqualTo("could not read its java -version"));
+        .hasValueSatisfying(
+            s -> assertThat(s.reason()).isEqualTo("could not read its java -version"));
     assertThat(chosenName(choice)).isEqualTo("this JVM");
     assertThat(Children.aliveChildren()).isEmpty();
   }
@@ -360,7 +382,10 @@ class AnalyzerJdkChooserTest {
             () ->
                 AnalyzerJdkChooser.choose(
                     new Inputs(
-                        Optional.empty(), Optional.empty(), Optional.empty(), List.of(realJdk(Source.REGISTERED))),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        List.of(realJdk(Source.REGISTERED))),
                     AnalyzerJdk.probe(temp)));
 
     assertThat(choice.chosen())
@@ -369,7 +394,8 @@ class AnalyzerJdkChooserTest {
 
   private static Candidate realJdk(Source source) {
     var home = Path.of(System.getProperty("java.home"));
-    return new Candidate(source, "this JVM", home, Children.JAVA, System.getProperty("java.version"));
+    return new Candidate(
+        source, "this JVM", home, Children.JAVA, System.getProperty("java.version"));
   }
 
   @Test
@@ -380,7 +406,8 @@ class AnalyzerJdkChooserTest {
     assertThat(AnalyzerJdkChooser.refusalOfExplicit(jdk26.java(), probe))
         .hasValueSatisfying(r -> assertThat(r).contains("JDK 26").contains("JDK 27 or newer"));
     assertThat(AnalyzerJdkChooser.refusalOfExplicit(temp.resolve("nothing/bin/java"), probe))
-        .hasValueSatisfying(r -> assertThat(r).contains("No java launcher").contains("JDK 27 or newer"));
+        .hasValueSatisfying(
+            r -> assertThat(r).contains("No java launcher").contains("JDK 27 or newer"));
     assertThat(AnalyzerJdkChooser.refusalOfExplicit(jdk27.java(), probe)).isEmpty();
   }
 
@@ -393,11 +420,14 @@ class AnalyzerJdkChooserTest {
     assertThat(AnalyzerJdkChooser.settingChanged(invalid, Optional.of(Path.of("/jdks/a/bin/java"))))
         .isTrue();
     assertThat(AnalyzerJdkChooser.settingChanged(Optional.empty(), Optional.empty())).isFalse();
-    assertThat(AnalyzerJdkChooser.settingChanged(saved, Optional.of(Path.of(saved.get())))).isFalse();
+    assertThat(AnalyzerJdkChooser.settingChanged(saved, Optional.of(Path.of(saved.get()))))
+        .isFalse();
     assertThat(AnalyzerJdkChooser.settingChanged(saved, Optional.empty())).isTrue();
-    assertThat(AnalyzerJdkChooser.settingChanged(Optional.empty(), Optional.of(Path.of(saved.get()))))
+    assertThat(
+            AnalyzerJdkChooser.settingChanged(Optional.empty(), Optional.of(Path.of(saved.get()))))
         .isTrue();
-    assertThat(AnalyzerJdkChooser.settingChanged(saved, Optional.of(Path.of("/jdks/other/bin/java"))))
+    assertThat(
+            AnalyzerJdkChooser.settingChanged(saved, Optional.of(Path.of("/jdks/other/bin/java"))))
         .isTrue();
   }
 

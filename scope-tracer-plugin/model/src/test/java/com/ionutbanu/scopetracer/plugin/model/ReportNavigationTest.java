@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Which navigations the embedded browser lets through (#62): the report's own file, with or
- * without a fragment (the overview's {@code #scope-N} links), and nothing else.
+ * Which navigations the embedded browser lets through (#62): the report's own file, with or without
+ * a fragment (the overview's {@code #scope-N} links), and nothing else.
  */
 class ReportNavigationTest {
 
@@ -47,8 +47,7 @@ class ReportNavigationTest {
     var link = Files.createSymbolicLink(dir.resolve("link"), dir);
 
     assertThat(
-            ReportNavigation.allowed(
-                link.resolve(report.getFileName()).toUri().toString(), report))
+            ReportNavigation.allowed(link.resolve(report.getFileName()).toUri().toString(), report))
         .isTrue();
   }
 

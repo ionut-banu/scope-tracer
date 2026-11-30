@@ -43,15 +43,18 @@ final class TracedRuns {
     private volatile AnalyzerJdkChooser.Candidate tracedRunJdk;
 
     /**
-     * @param recordingDirectory the run's own new temp directory, which every JVM of the run
-     *     writes its recording into.
+     * @param recordingDirectory the run's own new temp directory, which every JVM of the run writes
+     *     its recording into.
      * @param configurationName the configuration's name, for the tabs of a run that leaves several
      *     recordings.
-     * @param configurationKey identifies the configuration across runs, so a new run's tabs
-     *     replace the previous run's.
+     * @param configurationKey identifies the configuration across runs, so a new run's tabs replace
+     *     the previous run's.
      */
     Active(
-        Project project, Path recordingDirectory, String configurationName, String configurationKey) {
+        Project project,
+        Path recordingDirectory,
+        String configurationName,
+        String configurationKey) {
       this.project = project;
       this.recordingDirectory = recordingDirectory;
       this.configurationName = configurationName;
@@ -79,8 +82,8 @@ final class TracedRuns {
     }
 
     /**
-     * The JDK the traced run used, seen by the patcher; the analyzer's first automatic choice
-     * when the run ends.
+     * The JDK the traced run used, seen by the patcher; the analyzer's first automatic choice when
+     * the run ends.
      */
     void tracedRunJdk(AnalyzerJdkChooser.Candidate tracedRunJdk) {
       this.tracedRunJdk = tracedRunJdk;
@@ -153,7 +156,8 @@ final class TracedRuns {
             holder.putUserData(REQUEST_ID, null);
           }
         }
-        case RECORDING_DIRECTORY -> TracedRunDirectories.delete(active.project, active.recordingDirectory);
+        case RECORDING_DIRECTORY ->
+            TracedRunDirectories.delete(active.project, active.recordingDirectory);
         case AGENT_JAR -> {
           var agentJar = active.agentJar;
           if (agentJar != null) {

@@ -23,9 +23,9 @@ import java.util.function.BooleanSupplier;
  *
  * <p>The child can never block on a full pipe: stdout is discarded (or merged into the capture),
  * and the captured stream goes to a temp file in {@code tempDir}, deleted before the call returns.
- * A delete that fails never replaces what the call returns or what it is throwing.
- * Nothing reads from the child while it runs. Of the capture, the first {@link
- * #OUTPUT_LIMIT_BYTES} are kept for the caller's message.
+ * A delete that fails never replaces what the call returns or what it is throwing. Nothing reads
+ * from the child while it runs. Of the capture, the first {@link #OUTPUT_LIMIT_BYTES} are kept for
+ * the caller's message.
  *
  * <p>Plain Java with no IntelliJ dependency; the plugin passes {@code indicator::isCanceled}.
  *

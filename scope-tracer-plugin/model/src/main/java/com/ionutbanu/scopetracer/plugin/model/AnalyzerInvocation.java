@@ -13,12 +13,12 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Runs the bundled analyzer jar on a recording and returns the JSON it writes ({@link #run}), or
- * writes its HTML report to a file ({@link #writeHtml}), through {@link BoundedProcess}: a run
- * ends when the analyzer exits, when {@code timeout} passes, or when the cancellation check turns
- * true, and in every case the child is dead and the temp files this class made (the extracted
- * jar, the output JSON, the stderr capture) are deleted before it returns. The HTML file is the
- * caller's. The plugin runs both, JSON first, each with its own timeout (#62).
- * Plain Java with no IntelliJ dependency, so it is tested with real child JVMs.
+ * writes its HTML report to a file ({@link #writeHtml}), through {@link BoundedProcess}: a run ends
+ * when the analyzer exits, when {@code timeout} passes, or when the cancellation check turns true,
+ * and in every case the child is dead and the temp files this class made (the extracted jar, the
+ * output JSON, the stderr capture) are deleted before it returns. The HTML file is the caller's.
+ * The plugin runs both, JSON first, each with its own timeout (#62). Plain Java with no IntelliJ
+ * dependency, so it is tested with real child JVMs.
  *
  * <pre>{@code
  * String json = AnalyzerInvocation.run(
@@ -29,10 +29,9 @@ import java.util.function.BooleanSupplier;
 public final class AnalyzerInvocation {
 
   /**
-   * How long one analysis may run before it is stopped: 10 minutes, the maintainer's choice on
-   * #93. The analyzer is quadratic in the number of scopes today (#92: 40,000 scopes took 75 s),
-   * so this is a backstop; the user's real control is cancelling the background task. Revisit with
-   * #92.
+   * How long one analysis may run before it is stopped: 10 minutes, the maintainer's choice on #93.
+   * The analyzer is quadratic in the number of scopes today (#92: 40,000 scopes took 75 s), so this
+   * is a backstop; the user's real control is cancelling the background task. Revisit with #92.
    */
   public static final Duration TIMEOUT = Duration.ofMinutes(10);
 
@@ -44,7 +43,9 @@ public final class AnalyzerInvocation {
 
   private AnalyzerInvocation() {}
 
-  /** The analyzer command line: {@code <java> --enable-preview -jar <jar> <in> <out> --format=json}. */
+  /**
+   * The analyzer command line: {@code <java> --enable-preview -jar <jar> <in> <out> --format=json}.
+   */
   public static List<String> command(Path java, Path analyzerJar, Path jfrFile, Path outputJson) {
     return List.of(
         java.toString(),
@@ -76,8 +77,8 @@ public final class AnalyzerInvocation {
    *
    * @throws CancellationException when {@code cancelled} turned true (or the thread was
    *     interrupted) before the analyzer finished; the child has been killed.
-   * @throws IOException when the analyzer exits non-zero (the message carries the exit code and
-   *     the start of its stderr), does not finish within {@code timeout}, or cannot be started.
+   * @throws IOException when the analyzer exits non-zero (the message carries the exit code and the
+   *     start of its stderr), does not finish within {@code timeout}, or cannot be started.
    */
   public static String run(
       Path java,
@@ -92,7 +93,12 @@ public final class AnalyzerInvocation {
       outputJson = Files.createTempFile(tempDir, "scope-tracer-trace-", ".json");
       var out = outputJson;
       invoke(
-          jar -> command(java, jar, jfrFile, out), analyzerJar, jfrFile, tempDir, timeout, cancelled);
+          jar -> command(java, jar, jfrFile, out),
+          analyzerJar,
+          jfrFile,
+          tempDir,
+          timeout,
+          cancelled);
       return Files.readString(outputJson, StandardCharsets.UTF_8);
     } finally {
       deleteQuietly(outputJson);

@@ -4,12 +4,12 @@ package com.ionutbanu.scopetracer.plugin.model;
  * Decides whether "Run with Scope Tracer" is shown and enabled, and whether clicking it starts a
  * traced run or explains what is needed instead. The Tools menu entry asks with the configuration
  * selected in the run widget; the gutter and editor context-menu entries ask with the one the
- * context offers. Both the action's {@code update} and its
- * {@code actionPerformed} ask this, so the menu and the click never disagree. Pure logic with no
- * IntelliJ dependency so it runs as ordinary JUnit.
+ * context offers. Both the action's {@code update} and its {@code actionPerformed} ask this, so the
+ * menu and the click never disagree. Pure logic with no IntelliJ dependency so it runs as ordinary
+ * JUnit.
  *
- * <p>The action is shown whenever a project is open, so a new user finds it in the menu even
- * before they have a run configuration; when it cannot run, the click says why.
+ * <p>The action is shown whenever a project is open, so a new user finds it in the menu even before
+ * they have a run configuration; when it cannot run, the click says why.
  */
 public final class RunActionState {
 
@@ -31,8 +31,8 @@ public final class RunActionState {
 
     /**
      * A Gradle run configuration: any task list, including the one the test gutter creates in a
-     * Gradle project. The action runs it through Gradle with an init script that traces its
-     * {@code Test} tasks only (#193, {@link GradleTracing}).
+     * Gradle project. The action runs it through Gradle with an init script that traces its {@code
+     * Test} tasks only (#193, {@link GradleTracing}).
      */
     record Gradle() implements Selection {}
 

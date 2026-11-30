@@ -7,9 +7,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Decides which JVM arguments to add to a user's run configuration so the scope-tracer agent and
- * a JFR recording are attached, or why that must not happen. Pure logic with no IntelliJ
- * dependency so it runs as ordinary JUnit.
+ * Decides which JVM arguments to add to a user's run configuration so the scope-tracer agent and a
+ * JFR recording are attached, or why that must not happen. Pure logic with no IntelliJ dependency
+ * so it runs as ordinary JUnit.
  */
 public final class TracedLaunch {
 
@@ -86,9 +86,9 @@ public final class TracedLaunch {
   private static final Pattern VERSION = Pattern.compile("(\\d+)(?:\\.(\\d+))?");
 
   /**
-   * Finds the major version in a JDK version string, which may be bare or embedded in text:
-   * {@code "26"}, {@code "26.0.2"}, {@code "27-ea"}, {@code "1.8.0_292"}, {@code "java version
-   * \"26\""}. Returns {@code -1} when there is no number.
+   * Finds the major version in a JDK version string, which may be bare or embedded in text: {@code
+   * "26"}, {@code "26.0.2"}, {@code "27-ea"}, {@code "1.8.0_292"}, {@code "java version \"26\""}.
+   * Returns {@code -1} when there is no number.
    */
   public static int parseJavaMajor(String version) {
     if (version == null) return -1;
