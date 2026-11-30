@@ -149,7 +149,9 @@ class ScopeNestingTest {
 
     assertThat(result.parents()).hasSize(expected.size()).isEqualTo(expected);
     assertThat(roots).allSatisfy(id -> assertThat(result.parents()).doesNotContainKey(id));
-    assertThat(result.containmentTests()).isLessThanOrEqualTo(scopes.size());
+    assertThat(result.containmentTests())
+        .isGreaterThanOrEqualTo(expected.size())
+        .isLessThanOrEqualTo(scopes.size());
   }
 
   // --- generator ---

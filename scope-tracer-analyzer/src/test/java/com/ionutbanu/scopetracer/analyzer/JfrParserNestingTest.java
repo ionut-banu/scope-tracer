@@ -140,30 +140,36 @@ class JfrParserNestingTest {
   }
 
   /**
-   * Tasks of scopes 5 and 3 both complete on one thread, after a scope opened and closed on it, and
-   * both enclose it: the smallest {@code scopeId} wins, whichever completes first.
+   * Tasks of scopes 3 and a larger id both complete on one thread, after a scope opened and closed
+   * on it, and both enclose it: the smallest {@code scopeId} wins, whichever completes first. The
+   * larger id is 5, and also 17, which a default-capacity {@code HashMap} iterates before 3, so the
+   * old {@code HashMap}-order answer would have been 17.
    */
   @Test
   void twoQualifyingTasksOnOneThreadGiveTheSmallestScopeId() throws Exception {
-    for (boolean fiveFirst : new boolean[] {true, false}) {
-      var model =
-          record(
-              "tie-" + fiveFirst,
-              step("o5", () -> opened(5, "five")),
-              step("o3", () -> opened(3, "three")),
-              step("o5", () -> forked(5, "five", 1)),
-              step("o3", () -> forked(3, "three", 1)),
-              step("t", () -> opened(7, "inner")),
-              step("t", () -> closed(7, "inner")),
-              step("t", () -> succeeded(fiveFirst ? 5 : 3, fiveFirst ? "five" : "three", 1)),
-              step("t", () -> succeeded(fiveFirst ? 3 : 5, fiveFirst ? "three" : "five", 1)),
-              step("o3", () -> closed(3, "three")),
-              step("o5", () -> closed(5, "five")));
+    for (long larger : new long[] {5, 17}) {
+      for (boolean largerFirst : new boolean[] {true, false}) {
+        long first = largerFirst ? larger : 3;
+        long second = largerFirst ? 3 : larger;
+        var model =
+            record(
+                "tie-" + larger + "-" + largerFirst,
+                step("o-large", () -> opened(larger, "large")),
+                step("o3", () -> opened(3, "three")),
+                step("o-large", () -> forked(larger, "large", 1)),
+                step("o3", () -> forked(3, "three", 1)),
+                step("t", () -> opened(7, "inner")),
+                step("t", () -> closed(7, "inner")),
+                step("t", () -> succeeded(first, first == 3 ? "three" : "large", 1)),
+                step("t", () -> succeeded(second, second == 3 ? "three" : "large", 1)),
+                step("o3", () -> closed(3, "three")),
+                step("o-large", () -> closed(larger, "large")));
 
-      var byId = byId(model);
-      assertThat(byId.get(7L).parent())
-          .as("scope 5's task completing first: %s", fiveFirst)
-          .isEqualTo(new ParentRef(3, "three", 1));
+        var byId = byId(model);
+        assertThat(byId.get(7L).parent())
+            .as("scopes 3 and %d, scope %d's task completing first", larger, first)
+            .isEqualTo(new ParentRef(3, "three", 1));
+      }
     }
   }
 

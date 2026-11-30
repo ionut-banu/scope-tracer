@@ -72,6 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Nesting is found in time linear in the number of scopes and tasks** (#92). The analyzer
+  compared every scope with every task completion, so a 40,000-scope recording took about 75 s to
+  analyze; the output is unchanged. When two tasks on one thread both qualify as a scope's parent,
+  which only a hand-made recording can produce, the smallest `scopeId`, then `taskId`, now wins.
+
 - **The plugin build fails on classes the lowest supported IDE cannot load** (#200). The new
   `checkClassFileVersions` task, run by `check` and `buildPlugin`, reads the class-file version of
   every class in the plugin jar and `model.jar` and fails, naming each offender, when one is
