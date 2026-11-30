@@ -153,6 +153,34 @@ class TraceModelJsonParserTest {
   }
 
   /**
+   * A task with no completion event has an unknown thread: the analyzer writes {@code threadName}
+   * as {@code null} next to {@code threadId} {@code -1} (#203).
+   */
+  @Test
+  void parsesNullThreadNameOfATaskWithNoCompletion() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":3,"name":"open","ownerThreadName":"owner","ownerThreadId":9,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":null,"parent":null,
+           "tasks":[
+             {"taskId":1,"taskName":"running","threadName":null,"threadId":-1,
+              "forkTime":"2026-01-01T00:00:00.100Z","completionTime":null,"outcome":null,
+              "callSite":null}
+           ]}
+        ]}
+        """;
+
+    var scope = TraceModelJsonParser.parse(json).scopes().get(0);
+
+    assertThat(scope.ownerThreadName()).isEqualTo("owner");
+    var task = scope.tasks().get(0);
+    assertThat(task.threadName()).isNull();
+    assertThat(task.threadId()).isEqualTo(-1L);
+    assertThat(task.displayThread()).isEqualTo("<unknown>");
+  }
+
+  /**
    * The agent and {@code TracedScope} stamp the same call site (#86), so the analyzer's JSON of the
    * same fork from either producer parses to the same, exact call site with the binary name uncut.
    */
