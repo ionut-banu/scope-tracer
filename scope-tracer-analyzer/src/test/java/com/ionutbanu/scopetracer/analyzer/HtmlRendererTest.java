@@ -146,22 +146,49 @@ class HtmlRendererTest {
     assertThat(svgBlock).doesNotContainPattern("width=\"[^\"]*,[^\"]*\"");
   }
 
-  // --- blank thread name fallback ---
+  // --- thread label fallback ---
 
   @Test
-  void blankThreadNameRendersAsVirtual() {
+  void blankThreadNameWithUnknownIdRendersAsUnknown() {
     var tasks = List.of(new TaskRecord(1, null, "", -1L, T1, T2, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "s", "main", -1L, T0, T3, tasks, null);
     var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
-    assertThat(html).contains("&lt;virtual&gt;");
+    assertThat(html).contains("<td>&lt;unknown&gt;</td>").doesNotContain("&lt;virtual&gt;");
+  }
+
+  /** A task with no completion event: its thread is unknown (#203). */
+  @Test
+  void nullThreadNameWithUnknownIdRendersAsUnknown() {
+    var tasks = List.of(new TaskRecord(1, null, null, -1L, T1, null, null));
+    var scope = new ScopeRecord(1L, "s", "owner", 9L, T0, null, tasks, null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    assertThat(html)
+        .contains("<td>&lt;unknown&gt;</td>")
+        .contains("| &lt;unknown&gt; |")
+        .doesNotContain("&lt;virtual&gt;")
+        .doesNotContain("<td>owner</td>");
   }
 
   @Test
-  void nullThreadNameRendersAsVirtual() {
-    var tasks = List.of(new TaskRecord(1, null, null, -1L, T1, T2, new TaskOutcome.Success()));
-    var scope = new ScopeRecord(1L, "s", "main", -1L, T0, T3, tasks, null);
+  void namedThreadWithKnownIdRendersItsName() {
+    var tasks = List.of(new TaskRecord(1, null, "worker", 7L, T1, T2, new TaskOutcome.Success()));
+    var scope = new ScopeRecord(1L, "s", "main", 3L, T0, T3, tasks, null);
     var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
-    assertThat(html).contains("&lt;virtual&gt;");
+    assertThat(html)
+        .contains("<td>worker</td>")
+        .contains("| worker |")
+        .doesNotContain("&lt;unknown&gt;");
+  }
+
+  @Test
+  void blankThreadNameWithKnownIdRendersAsVtId() {
+    var tasks = List.of(new TaskRecord(1, null, "", 7L, T1, T2, new TaskOutcome.Success()));
+    var scope = new ScopeRecord(1L, "s", "main", 3L, T0, T3, tasks, null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    assertThat(html)
+        .contains("<td>vt-7</td>")
+        .contains("| vt-7 |")
+        .doesNotContain("&lt;unknown&gt;");
   }
 
   // --- nesting ---

@@ -936,10 +936,15 @@ public final class HtmlRenderer {
     return escape(taskName);
   }
 
+  /**
+   * The label for a task's or scope owner's thread: the name when non-blank, else {@code vt-<id>}
+   * when the id is known, else {@code <unknown>} - a task with no completion event, whose thread is
+   * not in the recording (#203).
+   */
   private static String displayThread(String threadName, long threadId) {
     if (threadName != null && !threadName.isBlank()) return threadName;
     if (threadId > 0) return "vt-" + threadId;
-    return "<virtual>";
+    return "<unknown>";
   }
 
   private static String escape(String s) {
