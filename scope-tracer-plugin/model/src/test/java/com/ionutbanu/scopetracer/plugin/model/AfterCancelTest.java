@@ -1,0 +1,95 @@
+package com.ionutbanu.scopetracer.plugin.model;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** The "Tasks" view's after-cancel texts (#65), and when a task gets none. */
+class AfterCancelTest {
+
+  private static final Instant OPEN = Instant.parse("2026-01-01T00:00:00Z");
+
+  /** {@code C}: 250 ms after the open. */
+  private static final Instant C = OPEN.plusMillis(250);
+
+  private static PluginScopeRecord scope(Instant cancelTime) {
+    return new PluginScopeRecord(
+        1, "s", "main", 1, OPEN, OPEN.plusSeconds(1), null, List.of(), cancelTime);
+  }
+
+  private static PluginTaskRecord task(
+      Instant fork, Instant completion, PluginTaskOutcome outcome) {
+    return new PluginTaskRecord(1, "t", "vt", 10, fork, completion, outcome, null);
+  }
+
+  private static Instant ms(long millis) {
+    return OPEN.plusMillis(millis);
+  }
+
+  @Test
+  void scopeTextIsTheCancelTimeFromTheOpen() {
+    assertThat(AfterCancel.scope(scope(C))).isEqualTo("cancelled +250ms");
+  }
+
+  @Test
+  void scopeTextIsNullForAnUncancelledScope() {
+    assertThat(AfterCancel.scope(scope(null))).isNull();
+    assertThat(
+            AfterCancel.scope(
+                new PluginScopeRecord(1, "s", "main", 1, OPEN, null, null, List.of())))
+        .isNull();
+  }
+
+  /** {@code Duration.toMillis()}: truncated, as the view writes every duration. */
+  @Test
+  void millisecondsAreTruncated() {
+    var scope = scope(C.plusNanos(999_999));
+    assertThat(AfterCancel.scope(scope)).isEqualTo("cancelled +250ms");
+    var running = task(ms(10), C.plusMillis(41), new PluginTaskOutcome.Success());
+    assertThat(AfterCancel.task(scope, running)).isEqualTo("returned +40ms after cancel");
+  }
+
+  @Test
+  void eachOutcomeHasItsOwnVerb() {
+    var scope = scope(C);
+    assertThat(AfterCancel.task(scope, task(ms(10), ms(300), new PluginTaskOutcome.Cancelled())))
+        .isEqualTo("stopped +50ms after cancel");
+    assertThat(AfterCancel.task(scope, task(ms(10), ms(1250), new PluginTaskOutcome.Success())))
+        .isEqualTo("returned +1000ms after cancel");
+    assertThat(
+            AfterCancel.task(
+                scope,
+                task(ms(10), ms(251), new PluginTaskOutcome.Failed("java.io.IOException", "", ""))))
+        .isEqualTo("threw +1ms after cancel");
+  }
+
+  @Test
+  void noTaskTextInAnUncancelledScope() {
+    assertThat(
+            AfterCancel.task(scope(null), task(ms(10), ms(300), new PluginTaskOutcome.Cancelled())))
+        .isNull();
+  }
+
+  /** Running at cancellation: forked at or before {@code C}, completed strictly after it. */
+  @Test
+  void runningAtCancellationBoundaries() {
+    var scope = scope(C);
+    var cancelled = new PluginTaskOutcome.Cancelled();
+    assertThat(AfterCancel.task(scope, task(ms(10), C, cancelled))).as("completed at C").isNull();
+    assertThat(AfterCancel.task(scope, task(ms(10), ms(100), new PluginTaskOutcome.Success())))
+        .as("completed before C")
+        .isNull();
+    assertThat(AfterCancel.task(scope, task(C.plusNanos(1), ms(300), cancelled)))
+        .as("forked after C")
+        .isNull();
+    assertThat(AfterCancel.task(scope, task(C, ms(300), cancelled)))
+        .as("forked at C")
+        .isEqualTo("stopped +50ms after cancel");
+    assertThat(AfterCancel.task(scope, task(ms(10), null, null))).as("no completion").isNull();
+    assertThat(AfterCancel.task(scope, task(ms(10), ms(300), null)))
+        .as("completion without an outcome")
+        .isNull();
+  }
+}

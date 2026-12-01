@@ -50,6 +50,7 @@ class AnalyzerJsonContractTest {
           "scopes[].ownerThreadId",
           "scopes[].openTime",
           "scopes[].closeTime",
+          "scopes[].cancelTime",
           "scopes[].parent",
           "scopes[].parent.parentScopeId",
           "scopes[].parent.scopeName",
@@ -115,6 +116,7 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].ownerThreadId", NUMBER),
           Map.entry("scopes[].openTime", STRING),
           Map.entry("scopes[].closeTime", STRING_OR_NULL),
+          Map.entry("scopes[].cancelTime", STRING_OR_NULL),
           Map.entry("scopes[].parent", OBJECT_OR_NULL),
           Map.entry("scopes[].parent.parentScopeId", NUMBER),
           Map.entry("scopes[].parent.scopeName", STRING),
@@ -515,6 +517,26 @@ class AnalyzerJsonContractTest {
     var tasks = parse(golden).scopes().stream().flatMap(s -> s.tasks().stream()).toList();
 
     assertThat(tasks).isNotEmpty().allSatisfy(t -> assertThat(t.callSite()).isNull());
+  }
+
+  /**
+   * Recordings before {@code ScopeCancelled} (#65): the analyzer writes {@code "cancelTime":null}
+   * for every scope, and the "Tasks" view shows no after-cancel text.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"v0.1.0-nested-failed-cancelled", "v0.2.0-nested-and-failed", "v0.6.0-contract"})
+  void recordingsBeforeScopeCancelledHaveNoCancelTime(String golden) throws IOException {
+    var scopes = parse(golden).scopes();
+
+    assertThat(scopes)
+        .isNotEmpty()
+        .allSatisfy(
+            s -> {
+              assertThat(s.cancelTime()).isNull();
+              assertThat(AfterCancel.scope(s)).isNull();
+              assertThat(s.tasks()).allSatisfy(t -> assertThat(AfterCancel.task(s, t)).isNull());
+            });
   }
 
   /** Missing events: a scope still open and a task still running when the recording was dumped. */

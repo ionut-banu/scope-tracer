@@ -14,6 +14,7 @@ import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTabbedPane;
 import com.intellij.ui.table.JBTable;
+import com.ionutbanu.scopetracer.plugin.model.AfterCancel;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.CallSite;
 import com.ionutbanu.scopetracer.plugin.model.CallSiteParser;
@@ -388,7 +389,11 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     rowCallSites.clear();
     taskCallSites = TaskCallSites.of(model);
     for (PluginScopeRecord scope : model.scopes()) {
-      tableModel.addRow(new Object[] {scope.name(), scope.ownerThreadName(), "", "", ""});
+      String cancelled = AfterCancel.scope(scope);
+      tableModel.addRow(
+          new Object[] {
+            scope.name(), scope.ownerThreadName(), "", "", cancelled == null ? "" : cancelled
+          });
       rowCallSites.add(null);
       for (PluginTaskRecord task : scope.tasks()) {
         tableModel.addRow(
@@ -397,7 +402,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
               task.displayThread(),
               formatOffset(scope.openTime(), task.forkTime()),
               formatDuration(task.forkTime(), task.completionTime()),
-              formatOutcome(task.outcome())
+              formatOutcome(task.outcome(), AfterCancel.task(scope, task))
             });
         rowCallSites.add(CallSiteParser.forTask(task));
       }
@@ -454,12 +459,17 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     return Duration.between(start, end).toMillis() + "ms";
   }
 
-  private static String formatOutcome(PluginTaskOutcome outcome) {
-    return switch (outcome) {
-      case null -> "incomplete";
-      case PluginTaskOutcome.Success s -> "success";
-      case PluginTaskOutcome.Cancelled c -> "cancelled";
-      case PluginTaskOutcome.Failed f -> "failed: " + f.exceptionType();
-    };
+  /**
+   * The task's outcome, then {@code " · "} and its {@link AfterCancel#task} text when it has one.
+   */
+  private static String formatOutcome(PluginTaskOutcome outcome, @Nullable String afterCancel) {
+    String text =
+        switch (outcome) {
+          case null -> "incomplete";
+          case PluginTaskOutcome.Success s -> "success";
+          case PluginTaskOutcome.Cancelled c -> "cancelled";
+          case PluginTaskOutcome.Failed f -> "failed: " + f.exceptionType();
+        };
+    return afterCancel == null ? text : text + " \u00b7 " + afterCancel;
   }
 }
