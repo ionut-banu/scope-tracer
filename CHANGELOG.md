@@ -128,6 +128,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **"Run with Scope Tracer" traces only the launch it started** (#238). When the configuration was
+  already running and the "stop and rerun?" prompt was declined, the request stayed armed and the
+  next ordinary Run of the configuration was traced instead; it now runs untraced. An approved
+  "Stop and Rerun" used to run untraced, because the old process's end released the request; it is
+  now traced. A request whose launch never starts is released when the configuration is run again,
+  clicked again, or its project closes, and closing a project releases every request of it,
+  running traced runs included, with their temp directories and agent jars.
+
 - **A task with no completion event no longer shows its owner's thread** (#203). A task still
   running when the recording was written (or whose completion JFR dropped) was shown on the
   thread that forked it, the scope owner, next to thread id `-1`. Its thread is now unknown: the
