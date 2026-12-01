@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -324,6 +325,34 @@ class AnalyzerCliIT {
     return List.of(open.toString(), output.toString());
   }
 
+  // --- #149: one line, no control bytes ---
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"missing input", "output is a directory"})
+  void controlCharactersInAPathGiveOneLineWithNoControlBytes(String row) throws Exception {
+    boolean missingInput = row.equals("missing input");
+    var run =
+        missingInput
+            ? analyze(dir.resolve("a\nb\u001b[31m.jfr"), dir.resolve("o.html"), List.of())
+            : analyze(nested, Files.createDirectory(dir.resolve("o\ndir")), List.of());
+
+    assertThat(run.code()).as(run.err()).isEqualTo(missingInput ? 2 : 3);
+    assertThat(run.out()).isEmpty();
+    byte[] terminator = System.lineSeparator().getBytes(StandardCharsets.UTF_8);
+    byte[] bytes = run.errBytes();
+    assertThat(bytes.length).as(run.err()).isGreaterThan(terminator.length);
+    assertThat(Arrays.copyOfRange(bytes, bytes.length - terminator.length, bytes.length))
+        .as(run.err())
+        .isEqualTo(terminator);
+    for (int i = 0; i < bytes.length - terminator.length; i++) {
+      int b = bytes[i] & 0xFF;
+      assertThat(b < 0x20 || b == 0x7F).as("byte 0x%02x at %d in %s", b, i, run.err()).isFalse();
+    }
+    assertThat(run.err())
+        .startsWith(missingInput ? "analyzer: input.jfr not found: " : "analyzer: I/O error: ")
+        .contains(missingInput ? "a\\nb\\u001b[31m.jfr" : "o\\ndir");
+  }
+
   @Test
   void usageNamesVerbose() throws Exception {
     var run = run(List.of(), List.of("--help"));
@@ -394,10 +423,12 @@ class AnalyzerCliIT {
       process.destroyForcibly();
       throw new AssertionError("analyzer did not exit: " + command);
     }
+    byte[] errBytes = Files.readAllBytes(err);
     return new Result(
         process.exitValue(),
         Files.readString(out, StandardCharsets.UTF_8),
-        Files.readString(err, StandardCharsets.UTF_8));
+        new String(errBytes, StandardCharsets.UTF_8),
+        errBytes);
   }
 
   static Path executableJar() {
@@ -434,5 +465,10 @@ class AnalyzerCliIT {
     return String.join(File.pathSeparator, parts);
   }
 
-  record Result(int code, String out, String err) {}
+  /** {@code errBytes} is stderr as the child wrote it, before any decoding. */
+  record Result(int code, String out, String err, byte[] errBytes) {
+    Result(int code, String out, String err) {
+      this(code, out, err, err.getBytes(StandardCharsets.UTF_8));
+    }
+  }
 }

@@ -34,7 +34,9 @@ import java.util.List;
  *       warnings a user can act on, printed after the report is written, one line each starting
  *       {@code analyzer: warning: }: scopes or tasks with no end event, a recording with no
  *       scope-tracer events, and one whose scope-tracer events all lack their {@code ScopeOpened}.
- *       A warning does not change the exit code.
+ *       A warning does not change the exit code. Every line is one line: paths and messages in it
+ *       are escaped ({@code \n} for a line feed, {@code \\} for a backslash), and messages are cut
+ *       at 1,000 characters.
  *   <li>The library's SLF4J output is hidden. {@code --verbose} prints it on {@code stderr} at
  *       DEBUG and above, with its level and logger name, and adds the stack trace after the error
  *       line of a run that exits 3 or 4. {@code --verbose} is the only switch: no system property
@@ -142,7 +144,7 @@ public final class AnalyzerMain {
     var output = Path.of(args.output());
 
     if (!Files.exists(jfr)) {
-      err.println("analyzer: input.jfr not found: " + jfr);
+      err.println("analyzer: input.jfr not found: " + CliText.escape(jfr.toString()));
       return 2;
     }
 
@@ -154,14 +156,14 @@ public final class AnalyzerMain {
       Files.writeString(output, content);
       out.println("Report written to " + output.toAbsolutePath());
     } catch (NoSuchFileException e) {
-      err.println("analyzer: file not found: " + e.getFile());
+      err.println(errorLine(jfr, e));
       return 2;
     } catch (IOException e) {
-      err.println("analyzer: I/O error: " + e.getMessage());
+      err.println(errorLine(jfr, e));
       if (args.verbose()) e.printStackTrace(err);
       return 3;
     } catch (RuntimeException e) {
-      err.println("analyzer: failed to parse JFR recording " + jfr + ": " + e.getMessage());
+      err.println(errorLine(jfr, e));
       if (args.verbose()) e.printStackTrace(err);
       return 4;
     }
@@ -170,9 +172,35 @@ public final class AnalyzerMain {
     try {
       postReport.lines(jfr, parsed.model(), parsed.scopeTracerEvents()).forEach(err::println);
     } catch (Exception e) {
-      err.println(WARNING + "could not check " + jfr + " for problems: " + e);
+      err.println(
+          WARNING
+              + "could not check "
+              + CliText.escape(jfr.toString())
+              + " for problems: "
+              + CliText.reason(e));
     }
     return 0;
+  }
+
+  /**
+   * The one error line for {@code e}, caught while reading {@code jfr} or writing the report:
+   * {@code file not found} with the escaped path ({@code <unknown>} when the exception has none)
+   * for a {@link NoSuchFileException}, {@code I/O error} for another {@link IOException}, and
+   * {@code failed to parse JFR recording} for anything else. Messages go through {@link
+   * CliText#detail(Throwable)}, so the line is one line with no raw control characters.
+   */
+  static String errorLine(Path jfr, Exception e) {
+    if (e instanceof NoSuchFileException missing) {
+      String file = missing.getFile();
+      return "analyzer: file not found: " + (file == null ? "<unknown>" : CliText.escape(file));
+    }
+    if (e instanceof IOException) {
+      return "analyzer: I/O error: " + CliText.detail(e);
+    }
+    return "analyzer: failed to parse JFR recording "
+        + CliText.escape(jfr.toString())
+        + ": "
+        + CliText.detail(e);
   }
 
   /**
@@ -185,10 +213,11 @@ public final class AnalyzerMain {
    * TracedScope} get the same line.
    */
   static List<String> warnings(Path jfr, TraceModel model, long eventsWhenEmpty) {
+    String input = CliText.escape(jfr.toString());
     if (model.scopes().isEmpty() && eventsWhenEmpty == 0) {
       return List.of(
           WARNING
-              + jfr
+              + input
               + " contains no scope-tracer events: the program was not run with the"
               + " scope-tracer agent or TracedScope, or the recording did not enable"
               + " com.ionutbanu.scopetracer.* events");
@@ -196,7 +225,7 @@ public final class AnalyzerMain {
     if (model.scopes().isEmpty()) {
       return List.of(
           WARNING
-              + jfr
+              + input
               + " holds "
               + count(eventsWhenEmpty, "scope-tracer event")
               + " but no ScopeOpened event, so the report shows no scopes. Their scopes were"
@@ -211,7 +240,7 @@ public final class AnalyzerMain {
     if (tasks > 0) counts.add(count(tasks, "task") + " without a completion event");
     return List.of(
         WARNING
-            + jfr
+            + input
             + " has "
             + String.join(" and ", counts)
             + "; the report draws them as incomplete. Either they were still running when the"
