@@ -42,6 +42,7 @@ class CliTextTest {
         Arguments.of("DEL", "\u007f", "\\u007f"),
         Arguments.of("NEL", "\u0085", "\\u0085"),
         Arguments.of("LINE SEPARATOR", "\u2028", "\\u2028"),
+        Arguments.of("PARAGRAPH SEPARATOR", "\u2029", "\\u2029"),
         Arguments.of("ZERO WIDTH SPACE", "\u200b", "\\u200b"),
         Arguments.of("private use U+E000", "\ue000", "\\ue000"),
         Arguments.of("lone high surrogate", "\ud800", "\\ud800"),
@@ -100,6 +101,7 @@ class CliTextTest {
     for (int c = 0; c <= 0x1F; c++) pool.add(c);
     for (int c = 0x7F; c <= 0x9F; c++) pool.add(c);
     pool.add(0x2028);
+    pool.add(0x2029);
     pool.add(0xFFFD);
     // unpaired surrogates, alone; two in a row may happen to make a pair
     pool.add(0xD800);
