@@ -41,7 +41,8 @@ import java.util.concurrent.StructuredTaskScope.Joiner;
  *       ({@code System.exit(3)} while {@value #OPEN_AT_EXIT} is open on another thread); {@code
  *       throw} (an uncaught exception out of {@code main}); {@code hang} ({@value #OPEN_AT_EXIT}
  *       open on another thread and {@code main} blocked, until the test ends the process); {@code
- *       halt} ({@code Runtime.halt(0)}).
+ *       halt} ({@code Runtime.halt(0)}); {@code daemon} ({@value #OPEN_ON_DAEMON} open on a daemon
+ *       thread, its task blocked, when {@code main} returns).
  * </ul>
  *
  * <p>The last line on stdout is {@value #DONE}, or {@value #SCOPE_RUNNING} for {@code exit} and
@@ -55,6 +56,7 @@ public final class ExitSubject {
   static final String SCOPE_RUNNING = "scope running";
   static final String EXIT_SCOPE = "exit-scope";
   static final String OPEN_AT_EXIT = "open-at-exit";
+  static final String OPEN_ON_DAEMON = "open-on-daemon";
   static final String FIRST_SCOPE = "first-statement";
   static final String TREE_FAIL = "tree-fail";
   static final String TREE_NEST = "tree-nest";
@@ -160,6 +162,11 @@ public final class ExitSubject {
         System.out.println(SCOPE_RUNNING);
         new CountDownLatch(1).await();
       }
+      case "daemon" -> {
+        closedScope(EXIT_SCOPE);
+        openOnDaemonThread();
+        System.out.println(DONE);
+      }
       case "halt" -> {
         closedScope(EXIT_SCOPE);
         System.out.println(DONE);
@@ -226,6 +233,35 @@ public final class ExitSubject {
               try (var scope =
                   StructuredTaskScope.open(
                       Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName(OPEN_AT_EXIT))) {
+                scope.fork(
+                    () -> {
+                      running.countDown();
+                      new CountDownLatch(1).await();
+                      return null;
+                    });
+                scope.join();
+              } catch (Exception e) {
+                // the task never finishes; the JVM exits around it
+              }
+            });
+    running.await();
+  }
+
+  /**
+   * Opens {@value #OPEN_ON_DAEMON}, a plain {@code StructuredTaskScope}, on a daemon thread and
+   * returns once its task is running. The task never ends, so the JVM exits around the open scope
+   * when {@code main} returns.
+   */
+  private static void openOnDaemonThread() throws InterruptedException {
+    var running = new CountDownLatch(1);
+    Thread.ofPlatform()
+        .daemon(true)
+        .name("open-on-daemon-owner")
+        .start(
+            () -> {
+              try (var scope =
+                  StructuredTaskScope.open(
+                      Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName(OPEN_ON_DAEMON))) {
                 scope.fork(
                     () -> {
                       running.countDown();
