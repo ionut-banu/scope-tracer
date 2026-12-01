@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
@@ -843,11 +844,20 @@ class JfrParserTest {
       assertThat(row).isNotNegative();
       assertThat(html.substring(row, html.indexOf("</tr>", row)))
           .contains("<td>&lt;unknown&gt;</td>");
+      // What CI on JDK 27 recorded (#203): B has a TaskForked and no completion, and the scope
+      // closed, so under #68's rules B is a completion missing from the recording, although no
+      // event was dropped. Pinned here; whether it should be told apart is for the maintainer.
+      assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+      assertThat(html)
+          .contains(
+              "<li>Tasks with no completion event although their scope closed: 1. The report"
+                  + " draws them as incomplete.</li>");
     } else {
       assertThat(completionsOfB).hasSize(1);
       var completion = completionsOfB.get(0);
       assertThat(b.threadName()).isEqualTo(completion.getString("threadName"));
       assertThat(b.threadId()).isEqualTo(completion.getThread().getJavaThreadId());
+      assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
     }
   }
 
@@ -1158,5 +1168,8 @@ class JfrParserTest {
     assertThat(known.get()).isGreaterThanOrEqualTo(5);
     assertThat(parsed.scopeTracerEvents()).isEqualTo(known.get());
     assertThat(parsed.model()).isEqualTo(JfrParser.parse(jfr));
+    // The orphan scope holds one event of the six types; the FutureEvent with its scopeId is of an
+    // unknown type and is not counted (#68).
+    assertThat(parsed.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 1));
   }
 }

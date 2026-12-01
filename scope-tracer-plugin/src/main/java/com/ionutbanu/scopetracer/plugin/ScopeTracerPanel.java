@@ -22,6 +22,7 @@ import com.ionutbanu.scopetracer.plugin.model.PluginScopeRecord;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskOutcome;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskRecord;
 import com.ionutbanu.scopetracer.plugin.model.PluginTraceModel;
+import com.ionutbanu.scopetracer.plugin.model.RecordingNotice;
 import com.ionutbanu.scopetracer.plugin.model.ReportAnalysis;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews.Display;
@@ -30,6 +31,8 @@ import com.ionutbanu.scopetracer.plugin.model.TaskCallSites;
 import com.ionutbanu.scopetracer.plugin.model.TaskCallSites.Lookup;
 import com.ionutbanu.scopetracer.plugin.model.TaskClick;
 import java.awt.BorderLayout;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
@@ -41,10 +44,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JEditorPane;
 import javax.swing.JPanel;
 import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.DefaultTableModel;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -81,6 +88,11 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
         }
       };
   private final JBTable table = new JBTable(tableModel);
+
+  // Above the "Tasks" table: what the recording lacks (#68), worded by RecordingNotice, and a link
+  // to the buffer-tuning section. Hidden when there is nothing to say; replaced with every
+  // recording shown. An HTML text pane, so the sentence wraps to the view's width.
+  private final JEditorPane recordingNotice = new JEditorPane("text/html", "");
 
   // Parallel to tableModel's rows: the resolved CallSite (or null) behind each row, used for
   // click-to-source navigation. Scope header rows are always null — core never derives
@@ -129,7 +141,29 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
         });
 
     add(toolbar, BorderLayout.NORTH);
-    var tasks = new JBScrollPane(table);
+    recordingNotice.setEditable(false);
+    recordingNotice.setOpaque(false);
+    recordingNotice.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
+    recordingNotice.setFont(UIManager.getFont("Label.font"));
+    recordingNotice.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+    recordingNotice.setVisible(false);
+    recordingNotice.addHyperlinkListener(
+        e -> {
+          if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
+            BrowserUtil.browse(RecordingNotice.BUFFER_TUNING_URL);
+          }
+        });
+    // The wrapped height depends on the width: lay out again once the width is known.
+    recordingNotice.addComponentListener(
+        new ComponentAdapter() {
+          @Override
+          public void componentResized(ComponentEvent e) {
+            recordingNotice.revalidate();
+          }
+        });
+    var tasks = new JPanel(new BorderLayout());
+    tasks.add(recordingNotice, BorderLayout.NORTH);
+    tasks.add(new JBScrollPane(table), BorderLayout.CENTER);
     // Asked before any JCEF object exists; without JCEF the panel is the table alone, as before.
     jcefSupported = JcefSupport.isSupported();
     if (jcefSupported) {
@@ -349,6 +383,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   }
 
   private void populate(PluginTraceModel model) {
+    showRecordingNotice(RecordingNotice.text(model));
     tableModel.setRowCount(0);
     rowCallSites.clear();
     taskCallSites = TaskCallSites.of(model);
@@ -367,6 +402,27 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
         rowCallSites.add(CallSiteParser.forTask(task));
       }
     }
+  }
+
+  /**
+   * Shows {@code text} with the buffer-tuning link above "Tasks", or hides it for null. On the EDT.
+   */
+  private void showRecordingNotice(@Nullable String text) {
+    if (text == null) {
+      recordingNotice.setText("");
+      recordingNotice.setVisible(false);
+    } else {
+      recordingNotice.setText(
+          "<html><body>"
+              + StringUtil.escapeXmlEntities(text)
+              + " <a href=\""
+              + RecordingNotice.BUFFER_TUNING_URL
+              + "\">JFR buffer tuning</a></body></html>");
+      recordingNotice.setCaretPosition(0);
+      recordingNotice.setVisible(true);
+    }
+    recordingNotice.revalidate();
+    recordingNotice.repaint();
   }
 
   private void showError(Exception e) {

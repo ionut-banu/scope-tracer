@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
 import jdk.jfr.consumer.RecordingFile;
 import org.slf4j.Logger;
@@ -69,7 +70,9 @@ public final class JfrParser {
    * {@code ScopeOpened}. Every event is therefore recorded under its {@code scopeId} as it is read,
    * and the model is assembled once the whole file has been read. Events of a scope whose {@code
    * ScopeOpened} is absent cannot be placed and are left out, as is a completion without a {@code
-   * TaskForked}.
+   * TaskForked}; the model's {@link TraceModel#leftOut()} counts both, from the same read, and
+   * {@link TraceModel#missingEvents()} reports them with the scopes and tasks that have no end
+   * event.
    *
    * <p>Tasks whose completion event is absent (still running when the recording was written, or
    * dropped by JFR) are included with {@code null} {@code completionTime} and {@code outcome}. A
@@ -114,6 +117,9 @@ public final class JfrParser {
     var scopeCloses = new HashMap<Long, Instant>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
     var completions = new HashMap<Long, Map<Long, CompletionData>>();
+    // Events of the six types per scopeId, whatever their type: what a scope with no ScopeOpened
+    // held, for MissingEvents.eventsWithoutOpen.
+    var eventsByScope = new HashMap<Long, Long>();
 
     long startNanos = System.nanoTime();
     var eventCounts = new HashMap<String, Long>();
@@ -132,6 +138,7 @@ public final class JfrParser {
         var time = event.getStartTime();
         var thread = event.getThread();
         long javaThreadId = thread != null ? thread.getJavaThreadId() : -1L;
+        if (KNOWN_TYPES.contains(type)) eventsByScope.merge(scopeId, 1L, Long::sum);
 
         switch (type) {
           case SCOPE_OPENED -> {
@@ -227,7 +234,9 @@ public final class JfrParser {
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 
-    var model = new TraceModel(List.copyOf(scopes));
+    var model =
+        new TraceModel(
+            List.copyOf(scopes), leftOut(scopeOpens.keySet(), forks, completions, eventsByScope));
     long incompleteScopes = incompleteScopes(model);
     long incompleteTasks = incompleteTasks(model);
     if (incompleteScopes > 0 || incompleteTasks > 0) {
@@ -276,6 +285,34 @@ public final class JfrParser {
         .flatMap(s -> s.tasks().stream())
         .filter(t -> t.completionTime() == null || t.outcome() == null)
         .count();
+  }
+
+  /**
+   * Counts what the model cannot show, from the maps the read filled: completions in a scope with a
+   * {@code ScopeOpened} whose {@code TaskForked} is absent, by {@code (scopeId, taskId)}; and the
+   * scopes with events but no {@code ScopeOpened}, with the number of their events.
+   */
+  private static TraceModel.LeftOut leftOut(
+      Set<Long> opened,
+      Map<Long, Map<Long, ForkData>> forks,
+      Map<Long, Map<Long, CompletionData>> completions,
+      Map<Long, Long> eventsByScope) {
+    long completionsWithoutFork = 0;
+    for (var entry : completions.entrySet()) {
+      if (!opened.contains(entry.getKey())) continue;
+      var scopeForks = forks.getOrDefault(entry.getKey(), Map.of());
+      for (var taskId : entry.getValue().keySet()) {
+        if (!scopeForks.containsKey(taskId)) completionsWithoutFork++;
+      }
+    }
+    long scopesWithoutOpen = 0;
+    long eventsWithoutOpen = 0;
+    for (var entry : eventsByScope.entrySet()) {
+      if (opened.contains(entry.getKey())) continue;
+      scopesWithoutOpen++;
+      eventsWithoutOpen += entry.getValue();
+    }
+    return new TraceModel.LeftOut(completionsWithoutFork, scopesWithoutOpen, eventsWithoutOpen);
   }
 
   /**
