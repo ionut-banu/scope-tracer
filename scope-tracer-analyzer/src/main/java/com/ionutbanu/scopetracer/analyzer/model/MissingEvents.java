@@ -39,7 +39,7 @@ package com.ionutbanu.scopetracer.analyzer.model;
  *     ScopeOpened} and no {@code TaskForked} for that task; left out of the model.
  * @param scopesWithoutOpen distinct {@code scopeId}s with at least one scope-tracer event and no
  *     {@code ScopeOpened}; left out of the model.
- * @param eventsWithoutOpen the number of scope-tracer events (of the six types) carrying one of
+ * @param eventsWithoutOpen the number of scope-tracer events (of the seven types) carrying one of
  *     those {@code scopeId}s.
  */
 public record MissingEvents(

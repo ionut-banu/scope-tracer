@@ -29,6 +29,8 @@ import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JfrParserTest {
 
@@ -783,6 +785,26 @@ class JfrParserTest {
   }
 
   /**
+   * Recordings made before {@code ScopeCancelled} existed (#65): every scope's {@code cancelTime}
+   * is {@code null}, and the report draws no cancel marker and no after-cancel text.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "recordings/v0.1.0-nested-failed-cancelled.jfr",
+        "recordings/v0.2.0-nested-and-failed.jfr",
+        "recordings/v0.6.0-contract.jfr"
+      })
+  void recordingsWithoutScopeCancelledHaveNoCancelTime(String fixture) throws Exception {
+    var model = JfrParser.parse(TestRecordings.resource(fixture));
+
+    assertThat(model.scopes()).isNotEmpty().allSatisfy(s -> assertThat(s.cancelTime()).isNull());
+    assertThat(HtmlRenderer.render(model))
+        .doesNotContain("cancel-marker")
+        .doesNotContain("after-cancel");
+  }
+
+  /**
    * Task A fails, which cancels the scope (default joiner); task B is forked after that. Whether
    * {@code StructuredTaskScope} runs B is the JDK's call, so the model is checked against what the
    * recording holds for B: no completion means an unknown thread, a completion means that event's
@@ -833,6 +855,16 @@ class JfrParserTest {
             .filter(t -> t.taskId() == 2)
             .findFirst()
             .orElseThrow();
+    // #65: A's failure made the joiner cancel the scope before B was forked, so B was not running
+    // at cancellation and its row has no after-cancel text, whatever its completion.
+    var cancelTime = model.scopes().get(0).cancelTime();
+    assertThat(cancelTime).isNotNull().isBefore(b.forkTime());
+    var rendered = HtmlRenderer.render(model);
+    int rowOfB =
+        rendered.indexOf(
+            "<tr data-scope-id=\"" + model.scopes().get(0).scopeId() + "\" data-task-id=\"2\">");
+    assertThat(rendered.substring(rowOfB, rendered.indexOf("</tr>", rowOfB)))
+        .doesNotContain("after-cancel");
     if (completionsOfB.isEmpty()) {
       assertThat(b.completionTime()).isNull();
       assertThat(b.threadName()).isNull();

@@ -1043,4 +1043,238 @@ class HtmlRendererTest {
     assertThat(html.indexOf(NOTICE_START))
         .isLessThan(html.indexOf("No scopes found in recording."));
   }
+
+  // --- cancellation (#65) ---
+
+  private static final Instant C = T0.plusMillis(15);
+
+  private static ScopeRecord cancelledScope(
+      long scopeId, String name, Instant close, List<TaskRecord> tasks) {
+    return new ScopeRecord(scopeId, name, "main", -1L, T0, close, tasks, null, C);
+  }
+
+  private static String section(String html, String name) {
+    int start = html.indexOf("<h2>" + name);
+    assertThat(start).as("section " + name).isGreaterThanOrEqualTo(0);
+    int end = html.indexOf("</section>", start);
+    return html.substring(start, end);
+  }
+
+  @Test
+  void scopeMetaEndsWithTheCancelOffsetAndHowLongCloseWaited() {
+    var scope = cancelledScope(1L, "cancelled", T4, List.of(task(1, T1, T2, null)));
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(html)
+        .contains(
+            "&nbsp;|&nbsp; tasks: 1 &nbsp;|&nbsp; cancelled: +15.00ms, closed 25.00ms later</div>");
+  }
+
+  @Test
+  void scopeMetaWithoutCloseTimeEndsWithTheCancelOffsetOnly() {
+    var scope = cancelledScope(1L, "still-open", null, List.of(task(1, T1, null, null)));
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(html).contains("&nbsp;|&nbsp; tasks: 1 &nbsp;|&nbsp; cancelled: +15.00ms</div>");
+    assertThat(html).doesNotContain(" later</div>");
+  }
+
+  @Test
+  void eachOutcomeOfATaskRunningAtCancellationGetsItsTextInTheCellAndTheBarTitle() {
+    var tasks =
+        List.of(
+            task(1, T1, T0.plusMillis(17), new TaskOutcome.Cancelled()),
+            task(2, T1, T0.plusMillis(25), new TaskOutcome.Success()),
+            task(3, T1, T3, new TaskOutcome.Failed("java.lang.IllegalStateException", "x", null)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+
+    assertThat(html)
+        .contains(
+            "<span class=\"outcome-cancelled\">cancelled ← #3</span>"
+                + " <span class=\"after-cancel\">stopped +2.00ms after cancel</span></td>")
+        .contains(
+            "<span class=\"outcome-success\">success</span>"
+                + " <span class=\"after-cancel\">returned +10.00ms after cancel</span></td>")
+        .contains(
+            "<span class=\"outcome-failed\">failed: java.lang.IllegalStateException: x</span>"
+                + " <span class=\"after-cancel\">threw +15.00ms after cancel</span></td>");
+    assertThat(html)
+        .contains("| cancelled ← #3 · stopped +2.00ms after cancel</title>")
+        .contains("| success · returned +10.00ms after cancel</title>")
+        .contains(
+            "| failed: java.lang.IllegalStateException: x · threw +15.00ms after cancel</title>");
+    assertThat(countOccurrences(html, "class=\"after-cancel\"")).isEqualTo(3);
+  }
+
+  /** Completed at C, forked after C, or never completed: not running at cancellation. */
+  @Test
+  void noTextForATaskNotRunningAtCancellation() {
+    var tasks =
+        List.of(
+            task(1, T1, C, new TaskOutcome.Failed("java.lang.RuntimeException", null, null)),
+            task(2, T0.plusMillis(16), T3, new TaskOutcome.Success()),
+            task(3, T1, null, null),
+            task(4, T0, T1, new TaskOutcome.Success()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+
+    assertThat(html).doesNotContain("after-cancel\"").doesNotContain("after cancel");
+  }
+
+  @Test
+  void aTaskForkedAtTheCancelTimeIsRunningAtCancellation() {
+    var tasks = List.of(task(1, C, T2, new TaskOutcome.Success()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+
+    assertThat(html).contains("<span class=\"after-cancel\">returned +5.00ms after cancel</span>");
+  }
+
+  @Test
+  void oneCancelMarkerWithItsTitleAndNoIds() {
+    var tasks = List.of(task(1, T1, T2, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(7L, "s", T4, tasks))));
+
+    assertThat(countOccurrences(html, "<line class=\"cancel-marker\"")).isEqualTo(1);
+    // 15 ms into a 40 ms scope, on an 800-wide timeline; from the scope bar's top to the axis
+    // (32 + 1 task * 26 + 6)
+    assertThat(html)
+        .contains(
+            "<line class=\"cancel-marker\" x1=\"300.00\" y1=\"2\" x2=\"300.00\" y2=\"64\">\n"
+                + "<title>scope cancelled +15.00ms</title>\n</line>\n");
+    var marker = html.substring(html.indexOf("<line class=\"cancel-marker\""));
+    marker = marker.substring(0, marker.indexOf("</line>"));
+    assertThat(marker).doesNotContain("data-scope-id").doesNotContain("data-task-id");
+    // the rows and bars still carry exactly one pair of ids each
+    assertThat(countOccurrences(html, "data-scope-id=")).isEqualTo(2);
+  }
+
+  @Test
+  void cancelledAllSuccessScopeHasNoCriticalPath() {
+    var tasks =
+        List.of(
+            task(1, T1, T2, new TaskOutcome.Success()), task(2, T1, T3, new TaskOutcome.Success()));
+    var cancelled =
+        HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+    var plain =
+        HtmlRenderer.render(
+            new TraceModel(List.of(new ScopeRecord(1L, "s", "main", -1L, T0, T4, tasks, null))));
+
+    assertThat(plain).contains("stroke=\"#d97706\"").contains("critical-path-note\">");
+    assertThat(cancelled)
+        .doesNotContain("stroke=\"#d97706\"")
+        .doesNotContain("critical-path-note\">")
+        .doesNotContain("critical path +");
+  }
+
+  /** The eight-argument constructor and a null cancelTime render byte for byte the same. */
+  @Test
+  void aScopeWithoutCancelTimeRendersAsBefore() {
+    var tasks =
+        List.of(
+            task(1, T1, T2, new TaskOutcome.Failed("java.lang.RuntimeException", "boom", null)),
+            task(2, T1, T3, new TaskOutcome.Cancelled()),
+            task(3, T1, T4, new TaskOutcome.Success()));
+    var eight = new ScopeRecord(1L, "s", "main", -1L, T0, T4, tasks, null);
+    var nine = new ScopeRecord(1L, "s", "main", -1L, T0, T4, tasks, null, null);
+    assertThat(nine).isEqualTo(eight);
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(eight)));
+
+    assertThat(html)
+        .doesNotContain("cancel-marker")
+        .doesNotContain("after-cancel")
+        .doesNotContain("cancelled: +")
+        .contains("&nbsp;|&nbsp; tasks: 3</div>")
+        .contains("cancelled ← #1");
+    assertThat(HtmlRenderer.render(new TraceModel(List.of(nine)))).isEqualTo(html);
+  }
+
+  /** A nested scope measures its tasks against its own cancel time, not its parent's. */
+  @Test
+  void nestedScopeTwoLevelsDownUsesItsOwnCancelTime() {
+    var rootTasks = List.of(task(1, T0, T4, new TaskOutcome.Success()));
+    var root = new ScopeRecord(1L, "root", "main", 1L, T0, T4, rootTasks, null, null);
+    var midTasks = List.of(task(1, T0.plusMillis(2), T4, new TaskOutcome.Success()));
+    var mid =
+        new ScopeRecord(
+            2L,
+            "mid",
+            "worker-1",
+            -1L,
+            T0.plusMillis(1),
+            T4,
+            midTasks,
+            new ScopeRecord.ParentRef(1L, "root", 1L),
+            T0.plusMillis(5));
+    var innerTasks =
+        List.of(
+            task(1, T0.plusMillis(3), T0.plusMillis(30), new TaskOutcome.Cancelled()),
+            task(2, T0.plusMillis(3), T0.plusMillis(8), new TaskOutcome.Success()));
+    var inner =
+        new ScopeRecord(
+            3L,
+            "inner",
+            "worker-2",
+            -1L,
+            T0.plusMillis(3),
+            T0.plusMillis(31),
+            innerTasks,
+            new ScopeRecord.ParentRef(2L, "mid", 1L),
+            T0.plusMillis(20));
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(root, mid, inner)));
+
+    var innerSection = section(html, "inner");
+    assertThat(innerSection)
+        .contains("cancelled: +17.00ms, closed 11.00ms later")
+        .contains("stopped +10.00ms after cancel")
+        .doesNotContain("returned +")
+        .contains("<title>scope cancelled +17.00ms</title>");
+    var midSection = section(html, "mid");
+    assertThat(midSection)
+        .contains("cancelled: +4.00ms")
+        .contains("returned +35.00ms after cancel")
+        .doesNotContain("stopped +");
+    assertThat(section(html, "root"))
+        .doesNotContain("cancel-marker")
+        .doesNotContain("after-cancel");
+  }
+
+  /** Same-named root scopes: only the one with a cancelTime gets the marker and the spans. */
+  @Test
+  void ofTwoSameNamedScopesOnlyTheCancelledOneGetsMarkerAndSpans() {
+    var tasks = List.of(task(1, T1, T2, new TaskOutcome.Cancelled()));
+    var plain = new ScopeRecord(1L, "twin", "main", -1L, T0, T4, tasks, null);
+    var cancelled = new ScopeRecord(2L, "twin", "main", -1L, T0.plusMillis(1), T4, tasks, null, C);
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(plain, cancelled)));
+
+    int first = html.indexOf("<section id=\"scope-0\"");
+    int second = html.indexOf("<section id=\"scope-1\"");
+    assertThat(first).isPositive();
+    assertThat(second).isGreaterThan(first);
+    var firstSection = html.substring(first, second);
+    var secondSection = html.substring(second, html.indexOf("</section>", second));
+    assertThat(firstSection)
+        .contains("data-scope-id=\"1\"")
+        .doesNotContain("cancel-marker")
+        .doesNotContain("after-cancel")
+        .doesNotContain("cancelled: +");
+    assertThat(secondSection)
+        .contains("data-scope-id=\"2\"")
+        .contains("<line class=\"cancel-marker\"")
+        .contains("stopped +5.00ms after cancel")
+        .contains("cancelled: +14.00ms");
+  }
+
+  /** A cancelled scope in a model, for the theme test. */
+  static TraceModel modelWithACancelledScope() {
+    var tasks =
+        List.of(
+            task(1, T1, T2, new TaskOutcome.Cancelled()),
+            task(2, T1, T3, new TaskOutcome.Success()),
+            task(3, T1, C, new TaskOutcome.Failed("java.lang.RuntimeException", "x", null)));
+    return new TraceModel(List.of(cancelledScope(1L, "cancelled", T4, tasks)));
+  }
 }

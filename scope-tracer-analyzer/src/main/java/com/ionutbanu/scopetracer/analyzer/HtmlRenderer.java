@@ -76,7 +76,7 @@ public final class HtmlRenderer {
           --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
           --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
           --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
-          --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0;
+          --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
           --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
           --code-fg: #374151; --code-bg: #f9fafb;
         }
@@ -85,7 +85,7 @@ public final class HtmlRenderer {
             --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
             --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
             --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
-            --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe;
+            --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
             --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
             --code-fg: #d0d4d8; --code-bg: #1e2126;
           }
@@ -95,7 +95,7 @@ public final class HtmlRenderer {
           --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
           --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
           --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
-          --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe;
+          --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
           --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
           --code-fg: #d0d4d8; --code-bg: #1e2126;
         }
@@ -147,6 +147,17 @@ public final class HtmlRenderer {
         details.stack-trace { margin-top: 0.25rem; }
         details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
         pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
+        """);
+    // Only in a report with a scope its joiner cancelled, so a report without one is unchanged.
+    if (model.scopes().stream().anyMatch(s -> s.cancelTime() != null)) {
+      sb.append(
+          """
+          svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharray: 4 2; }
+          .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
+          """);
+    }
+    sb.append(
+        """
         </style>
         </head>
         <body>
@@ -536,8 +547,18 @@ public final class HtmlRenderer {
         .append(" &nbsp;|&nbsp; duration: ")
         .append(formatDuration(Duration.between(openTime, closeTime)))
         .append(" &nbsp;|&nbsp; tasks: ")
-        .append(scope.tasks().size())
-        .append("</div>\n");
+        .append(scope.tasks().size());
+    var cancelTime = scope.cancelTime();
+    if (cancelTime != null) {
+      sb.append(" &nbsp;|&nbsp; cancelled: +")
+          .append(formatDuration(Duration.between(openTime, cancelTime)));
+      if (scope.closeTime() != null) {
+        sb.append(", closed ")
+            .append(formatDuration(Duration.between(cancelTime, scope.closeTime())))
+            .append(" later");
+      }
+    }
+    sb.append("</div>\n");
 
     // Earliest failed task — trigger for cancellations
     long triggerId =
@@ -549,9 +570,11 @@ public final class HtmlRenderer {
             .map(TaskRecord::taskId)
             .orElse(-1L);
 
-    // Critical path task (all-success scopes only)
+    // Critical path task (all-success scopes only, and never in a scope its joiner cancelled: the
+    // last task to finish there is not what the scope waited for)
     boolean allSucceeded =
-        !scope.tasks().isEmpty()
+        cancelTime == null
+            && !scope.tasks().isEmpty()
             && scope.tasks().stream()
                 .allMatch(
                     t -> t.outcome() instanceof TaskOutcome.Success && t.completionTime() != null);
@@ -579,6 +602,7 @@ public final class HtmlRenderer {
           isCritical && task.completionTime() != null
               ? formatDuration(Duration.between(openTime, task.completionTime()))
               : null;
+      String afterCancel = afterCancelText(cancelTime, task);
       sb.append("<tr data-scope-id=\"")
           .append(scope.scopeId())
           .append("\" data-task-id=\"")
@@ -601,7 +625,13 @@ public final class HtmlRenderer {
           .append("</td>")
           .append("<td>")
           .append(
-              outcomeCell(task.outcome(), nestedScopeName, triggerId, isCritical, criticalDelta))
+              outcomeCell(
+                  task.outcome(),
+                  nestedScopeName,
+                  triggerId,
+                  isCritical,
+                  criticalDelta,
+                  afterCancel))
           .append("</td>")
           .append("</tr>\n");
     }
@@ -650,6 +680,8 @@ public final class HtmlRenderer {
               ? formatDuration(Duration.between(openTime, task.completionTime()))
               : null;
 
+      String barAfterCancel = afterCancelText(cancelTime, task);
+
       String tooltipName =
           (task.taskName() != null && !task.taskName().isBlank())
               ? " | " + escape(task.taskName())
@@ -676,6 +708,7 @@ public final class HtmlRenderer {
           .append(escape(displayThread(task.threadName(), task.threadId())))
           .append(" | ")
           .append(outcomeTooltip(task.outcome(), triggerId, isCriticalBar, criticalBarDelta))
+          .append(barAfterCancel == null ? "" : " · " + barAfterCancel)
           .append("</title>\n</rect>\n");
 
       if (isCriticalBar) {
@@ -701,6 +734,22 @@ public final class HtmlRenderer {
     // Time axis — ticks capped at 8 to prevent label overlap
     int axisY = 32 + scope.tasks().size() * 26 + 6;
     int labelY = axisY + 12;
+
+    // Cancel marker: where the joiner cancelled the scope, from the top of the scope bar to the
+    // axis, scaled as the task bars are. Its stroke is the palette's, through the stylesheet.
+    if (cancelTime != null) {
+      long cancelNs = Duration.between(openTime, cancelTime).toNanos();
+      String cancelX = f((double) cancelNs / scopeDurationNs * TIMELINE_W);
+      sb.append("<line class=\"cancel-marker\" x1=\"")
+          .append(cancelX)
+          .append("\" y1=\"2\" x2=\"")
+          .append(cancelX)
+          .append("\" y2=\"")
+          .append(axisY)
+          .append("\">\n<title>scope cancelled +")
+          .append(formatDuration(Duration.between(openTime, cancelTime)))
+          .append("</title>\n</line>\n");
+    }
     sb.append("<line x1=\"0\" y1=\"")
         .append(axisY)
         .append("\" x2=\"")
@@ -852,7 +901,8 @@ public final class HtmlRenderer {
       String nestedScopeName,
       long triggerId,
       boolean isCritical,
-      String criticalDelta) {
+      String criticalDelta,
+      String afterCancel) {
     var cell =
         outcome == null
             ? "<span class=\"outcome-unknown\">—</span>"
@@ -868,6 +918,9 @@ public final class HtmlRenderer {
                       ? "<span class=\"outcome-cancelled\">cancelled ← #" + triggerId + "</span>"
                       : "<span class=\"outcome-cancelled\">cancelled</span>";
             };
+    if (afterCancel != null) {
+      cell += " <span class=\"after-cancel\">" + escape(afterCancel) + "</span>";
+    }
     if (isCritical && criticalDelta != null) {
       cell +=
           " <span class=\"critical-path-note\">← critical path +"
@@ -876,6 +929,35 @@ public final class HtmlRenderer {
     }
     if (nestedScopeName == null) return cell;
     return cell + " <span class=\"nested-scope-ref\">↳ " + escape(nestedScopeName) + "</span>";
+  }
+
+  /**
+   * What a task running when its scope was cancelled did afterwards: {@code stopped +X after
+   * cancel} when it threw {@code InterruptedException}, {@code returned +X after cancel} when it
+   * returned, {@code threw +X after cancel} when it threw anything else, {@code X} being its
+   * completion time minus {@code cancelTime}. Running at cancellation means forked at or before
+   * {@code cancelTime} and completed after it. {@code null} for every other task, and when the
+   * scope has no {@code cancelTime}. The trace does not say when a task was interrupted or whether
+   * it saw the interrupt, so the text says only how and when it ended.
+   */
+  static String afterCancelText(Instant cancelTime, TaskRecord task) {
+    if (cancelTime == null
+        || task.outcome() == null
+        || task.completionTime() == null
+        || task.forkTime().isAfter(cancelTime)
+        || !task.completionTime().isAfter(cancelTime)) {
+      return null;
+    }
+    String verb =
+        switch (task.outcome()) {
+          case TaskOutcome.Cancelled c -> "stopped";
+          case TaskOutcome.Success s -> "returned";
+          case TaskOutcome.Failed f -> "threw";
+        };
+    return verb
+        + " +"
+        + formatDuration(Duration.between(cancelTime, task.completionTime()))
+        + " after cancel";
   }
 
   private static String outcomeColor(TaskOutcome outcome) {

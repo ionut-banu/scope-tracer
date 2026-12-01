@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeOpenedEvent;
 import com.ionutbanu.scopetracer.core.events.TaskForkedEvent;
@@ -167,12 +168,71 @@ class JfrParserMissingEventsTest {
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
   }
 
+  // --- ScopeCancelled (#65) ---
+
+  /** A scope cancelled by its joiner, with every event present: nothing missing. */
+  @Test
+  void cancelledScopeWithNothingDroppedMissesNothing() throws Exception {
+    var model = JfrParser.parse(cancelledScope(tempDir.resolve("cancelled.jfr")));
+
+    assertThat(model.scopes())
+        .singleElement()
+        .satisfies(s -> assertThat(s.cancelTime()).isNotNull());
+    assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
+  }
+
+  /** With its ScopeOpened dropped, the scope's ScopeCancelled is one of the events left out. */
+  @Test
+  void cancelledScopeWithoutScopeOpenedCountsItsScopeCancelled() throws Exception {
+    var full = cancelledScope(tempDir.resolve("cancelled.jfr"));
+    var model = JfrParser.parse(without(full, "ScopeOpened"));
+
+    assertThat(model.scopes()).isEmpty();
+    // TaskForked x2, TaskFailed, ScopeCancelled, TaskSucceeded, ScopeClosed
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 6));
+    assertThat(JfrParser.parseCounting(without(full, "ScopeOpened")).scopeTracerEvents())
+        .isEqualTo(6);
+  }
+
+  /**
+   * One scope by hand, as a joiner that cancels emits it: two forks, a failure, the scope's {@code
+   * ScopeCancelled}, a task that returns after it, the close.
+   */
+  private static Path cancelledScope(Path jfr) throws Exception {
+    return TestRecordings.record(
+        jfr,
+        (r, f) -> {
+          opened(1, "cancelled");
+          forked(1, "cancelled", 1);
+          forked(1, "cancelled", 2);
+          var failed = new com.ionutbanu.scopetracer.core.events.TaskFailedEvent();
+          failed.scopeId = 1;
+          failed.scopeName = "cancelled";
+          failed.taskId = 1;
+          failed.threadName = Thread.currentThread().getName();
+          failed.exceptionType = "java.lang.IllegalStateException";
+          failed.commit();
+          var cancel = new ScopeCancelledEvent();
+          cancel.scopeId = 1;
+          cancel.scopeName = "cancelled";
+          cancel.threadName = Thread.currentThread().getName();
+          cancel.commit();
+          succeeded(1, "cancelled", 2);
+          closed(1, "cancelled");
+        });
+  }
+
   // --- harness ---
 
   /** {@code fixture} rewritten by the JDK with every event of {@code type} dropped. */
   private Path without(String fixture, String type) throws Exception {
-    var dest = tempDir.resolve("without-" + type + ".jfr");
-    try (var file = new RecordingFile(resource(fixture))) {
+    return without(resource(fixture), type);
+  }
+
+  /** {@code recording} rewritten by the JDK with every event of {@code type} dropped. */
+  private Path without(Path recording, String type) throws Exception {
+    var dest = tempDir.resolve(recording.getFileName() + "-without-" + type + ".jfr");
+    try (var file = new RecordingFile(recording)) {
       file.write(dest, e -> !e.getEventType().getName().equals(PREFIX + type));
     }
     return dest;

@@ -25,7 +25,7 @@ import java.time.Instant;
  *   "scopes": [
  *     {
  *       "scopeId": 1, "name": "...", "ownerThreadName": "...", "ownerThreadId": 42,
- *       "openTime": "2026-01-01T00:00:00Z", "closeTime": "..." | null,
+ *       "openTime": "2026-01-01T00:00:00Z", "closeTime": "..." | null, "cancelTime": "..." | null,
  *       "parent": { "parentScopeId": 0, "scopeName": "...", "taskId": 7 } | null,
  *       "tasks": [
  *         {
@@ -58,6 +58,11 @@ import java.time.Instant;
  * com.acme.Plain$Named}), as recorded in {@code callSiteClassName}; it is not the simple name.
  * {@code callSite} is {@code null} for a recording without the {@code callSite*} fields or with
  * them unset.
+ *
+ * <p>{@code cancelTime} is {@link ScopeRecord#cancelTime()}: when the scope's {@code Joiner} first
+ * asked to cancel it (its earliest {@code ScopeCancelled} event), an ISO instant like the other
+ * times, and {@code null} for a scope with no such event, which includes every scope of a recording
+ * made before the event existed.
  *
  * <p>{@code closeTime} is {@code null} for a scope with no {@code ScopeClosed} event, and {@code
  * completionTime} and {@code outcome} are both {@code null} for a task with no completion event
@@ -119,6 +124,8 @@ public final class TraceModelJson {
     fieldInstant(sb, "openTime", scope.openTime());
     sb.append(',');
     fieldInstant(sb, "closeTime", scope.closeTime());
+    sb.append(',');
+    fieldInstant(sb, "cancelTime", scope.cancelTime());
     sb.append(',');
     sb.append("\"parent\":");
     if (scope.parent() == null) {

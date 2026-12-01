@@ -7,6 +7,7 @@ import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeOpenedEvent;
 import com.ionutbanu.scopetracer.core.events.TaskCancelledEvent;
@@ -354,6 +355,83 @@ class JfrParserEventOrderTest {
     assertThat(((TaskOutcome.Failed) failed).exceptionMessage()).isEqualTo("v0.1.0 failure");
   }
 
+  // --- ScopeCancelled (#65) ---
+
+  /** A {@code ScopeCancelled} that reaches the file before its {@code ScopeOpened} is kept. */
+  @Test
+  void cancelledBeforeOpenGivesTheScopeItsCancelTime() throws Exception {
+    var rec =
+        record(
+            "cancel-first",
+            order -> order.indexOf("ScopeCancelled:1:0") < order.indexOf("ScopeOpened:1:0"),
+            step(LATE, () -> opened(1, "s")),
+            step(LATE, () -> forked(1, "s", 1)),
+            step(LATE, () -> forked(1, "s", 2)),
+            step("w", () -> failed(1, "s", 1)),
+            step("w", () -> scopeCancelled(1, "s")),
+            step(LATE, () -> cancelled(1, "s", 2)),
+            step(LATE, () -> closed(1, "s")));
+
+    var scope = onlyScope(rec.model());
+    assertThat(scope.cancelTime()).isNotNull();
+    assertThat(scope.cancelTime()).isAfterOrEqualTo(scope.tasks().get(0).completionTime());
+    assertThat(scope.cancelTime()).isBeforeOrEqualTo(scope.tasks().get(1).completionTime());
+    assertNothingLeftOut(rec.model());
+  }
+
+  /**
+   * Two {@code ScopeCancelled} for one scope (a hand-made file: a producer emits one): the earlier
+   * one in time wins, whether it is first in the file (scope 2) or last (scope 1).
+   */
+  @Test
+  void twoCancelledEventsForOneScopeGiveTheEarlier() throws Exception {
+    var rec =
+        record(
+            "two-cancels",
+            order(
+                "ScopeCancelled:1:0",
+                "ScopeCancelled:2:0",
+                "ScopeOpened:1:0",
+                "ScopeOpened:2:0",
+                "ScopeCancelled:1:0",
+                "ScopeCancelled:2:0",
+                "ScopeClosed:1:0",
+                "ScopeClosed:2:0"),
+            step(LATE, () -> opened(1, "s")),
+            step(LATE, () -> opened(2, "s")),
+            step(LATE, () -> scopeCancelled(1, "s")),
+            step("w1", () -> scopeCancelled(1, "s")),
+            step("w2", () -> scopeCancelled(2, "s")),
+            step(LATE, () -> scopeCancelled(2, "s")),
+            step(LATE, () -> closed(1, "s")),
+            step(LATE, () -> closed(2, "s")));
+
+    var byId = new HashMap<Long, ScopeRecord>();
+    rec.model().scopes().forEach(s -> byId.put(s.scopeId(), s));
+    var one = cancelTimes(rec, 1);
+    assertThat(one.get(1)).isBefore(one.get(0));
+    assertThat(byId.get(1L).cancelTime()).isEqualTo(one.get(1));
+    var two = cancelTimes(rec, 2);
+    assertThat(two.get(0)).isBefore(two.get(1));
+    assertThat(byId.get(2L).cancelTime()).isEqualTo(two.get(0));
+  }
+
+  /** A {@code ScopeCancelled} whose scope has no {@code ScopeOpened} adds no scope. */
+  @Test
+  void cancelledWithoutOpenAddsNoScope() throws Exception {
+    var rec =
+        record(
+            "cancel-no-open",
+            order -> true,
+            step("w", () -> scopeCancelled(1, "orphan")),
+            step("w", () -> opened(2, "whole")),
+            step("w", () -> closed(2, "whole")));
+
+    assertThat(rec.model().scopes()).extracting(ScopeRecord::scopeId).containsExactly(2L);
+    assertThat(rec.model().scopes().get(0).cancelTime()).isNull();
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 1));
+  }
+
   // --- harness ---
 
   private static final String LATE = "late";
@@ -376,7 +454,7 @@ class JfrParserEventOrderTest {
 
   private record Step(String thread, Runnable action) {}
 
-  private record Recorded(TraceModel model, List<String> fileOrder) {}
+  private record Recorded(TraceModel model, List<String> fileOrder, Path jfr) {}
 
   private static Step step(String thread, Runnable action) {
     return new Step(thread, action);
@@ -428,7 +506,7 @@ class JfrParserEventOrderTest {
         threads.values().forEach(ExecutorService::shutdownNow);
       }
     }
-    return new Recorded(JfrParser.parse(jfr), fileOrder(jfr));
+    return new Recorded(JfrParser.parse(jfr), fileOrder(jfr), jfr);
   }
 
   private static void exit(ExecutorService executor) throws InterruptedException {
@@ -517,6 +595,28 @@ class JfrParserEventOrderTest {
     e.exceptionType = "java.lang.IllegalStateException";
     e.exceptionMessage = "boom";
     e.exceptionStackTrace = "trace";
+    e.commit();
+  }
+
+  /** The start time of every {@code ScopeCancelled} of {@code scopeId}, in file order. */
+  private static List<java.time.Instant> cancelTimes(Recorded rec, long scopeId)
+      throws IOException {
+    var times = new ArrayList<java.time.Instant>();
+    for (var e : RecordingFile.readAllEvents(rec.jfr())) {
+      if (e.getEventType().getName().equals("com.ionutbanu.scopetracer.ScopeCancelled")
+          && e.getLong("scopeId") == scopeId) {
+        times.add(e.getStartTime());
+      }
+    }
+    return times;
+  }
+
+  private static void scopeCancelled(long scopeId, String name) {
+    var e = new ScopeCancelledEvent();
+    e.scopeId = scopeId;
+    e.scopeName = name;
+    e.taskId = 0;
+    e.threadName = Thread.currentThread().getName();
     e.commit();
   }
 
