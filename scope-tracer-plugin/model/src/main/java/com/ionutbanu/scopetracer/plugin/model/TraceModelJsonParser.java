@@ -16,6 +16,9 @@ import java.time.Instant;
  * Deliberately independent of any scope-tracer class: JSON is the only coupling, since the analyzer
  * is compiled with {@code --enable-preview} and its classes can never load inside the IDE's own JVM
  * (JBR 25 in IntelliJ IDEA 2026.3, which rejects class-file major 71, the analyzer's Java 27).
+ *
+ * <p>The top-level {@code missing} object (#68) maps onto {@link PluginMissingEvents}; a JSON
+ * without it, from an analyzer older than that key, parses with {@code missing} {@code null}.
  */
 public final class TraceModelJsonParser {
 
