@@ -1698,6 +1698,42 @@ Decided while grooming #203, from QA on #94.
   events (a scope opened inside it): nesting links a scope to a task
   through the task's completion thread (#92), so it would be circular.
 
+
+## 2026-12-01 - What a recording lacks: two tiers, counted, said (#68)
+
+Decided while grooming #68.
+
+- **Two tiers, not one "incomplete" notice.** A scope with no
+  `ScopeClosed`, and the tasks in it with no completion, may simply
+  have been running when the recording was written - a `JFR.dump` of a
+  live process, a `dumponexit` with a scope open on a daemon thread.
+  The data cannot tell that from dropped events, so the report says
+  "had not finished" and never calls it loss. A task with no
+  completion in a scope that closed, a completion with no
+  `TaskForked`, and events of a scope with no `ScopeOpened` are
+  missing from the file whatever the cause, so the report says so.
+  It states the fact, not the cause: an `Error` (#91) or a task
+  forked after its scope was cancelled (CI on #203) leaves no
+  completion either.
+- **Counted in the parser's one read.** The two left-out kinds were
+  dropped without a word before; `JfrParser` now counts them while it
+  reads the file (`TraceModel.LeftOut`), and `TraceModel.missingEvents()`
+  derives the rest from the scopes. No second pass over the file.
+- **Counts in the JSON, not prose.** `TraceModelJson` writes a
+  `missing` object of six numbers, always. The plugin words them
+  itself (`RecordingNotice`), so the wording can change on either side
+  without changing the contract, and a reader of the JSON can act on
+  numbers.
+- **A complete recording looks as before.** No notice, no new rule in
+  the shared stylesheet (the notice is styled inline with the
+  palette's properties), so the gallery and the README image need no
+  regeneration. The CLI's stderr warning stays as it is; making it say
+  what the notice says is #245.
+- **Pre-#51 twin scopes are "had not finished".** #51 decided the
+  analyzer cannot tell the empty never-closed twin scope of 0.1.0 and
+  0.2.0 agent recordings from a scope whose close was dropped; the
+  "had not finished" wording does not call it loss.
+
 ## 2026-12-01 - The analyzer's stderr lines are escaped by their own helper (#149)
 
 Decided while grooming #149, from QA on #138; the four open questions

@@ -41,6 +41,11 @@ class ScopeTracerAgentFilterIT {
     // Sibling scopes still captured.
     assertThat(scopeNamed(model, AgentTestSubject.FAIL_SCOPE)).isPresent();
     assertThat(scopeNamed(model, AgentTestSubject.OUTER_SCOPE)).isPresent();
+    // Dropped whole, never half: nothing of it is left without its ScopeOpened or its fork.
+    var missing = model.missingEvents();
+    assertThat(missing.scopesWithoutOpen()).isZero();
+    assertThat(missing.eventsWithoutOpen()).isZero();
+    assertThat(missing.completionsWithoutFork()).isZero();
   }
 
   @Test

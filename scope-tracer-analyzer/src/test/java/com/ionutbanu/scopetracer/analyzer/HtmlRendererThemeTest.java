@@ -106,7 +106,18 @@ class HtmlRendererThemeTest {
 
   @Test
   void noLiteralColourOutsideThePalettes() {
-    var h = html();
+    assertNoLiteralColourOutsideThePalettes(html());
+  }
+
+  /** The recording notice (#68), both parts and the link, is styled from the palette only. */
+  @Test
+  void noLiteralColourOutsideThePalettesWithTheRecordingNotice() {
+    var h = HtmlRenderer.render(HtmlRendererTest.modelWithEveryCountNonZero());
+    assertThat(h).contains("data-kind=\"missing\"").contains("data-kind=\"unfinished\"");
+    assertNoLiteralColourOutsideThePalettes(h);
+  }
+
+  private static void assertNoLiteralColourOutsideThePalettes(String h) {
     var css = style(h);
     // drop the palette blocks, the trace JSON and the script
     var stripped = css;

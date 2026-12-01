@@ -379,6 +379,13 @@ means the program ran without the agent or `TracedScope`, or the recording did n
 `com.ionutbanu.scopetracer.*`; and a recording whose scope-tracer events have no
 `ScopeOpened` to belong to, usually because it started after those scopes were opened.
 
+The HTML report says the same at the top, with counts, and keeps two things apart: events
+missing from the recording although their scope finished (a task with no completion in a closed
+scope, a completion with no `TaskForked`, events of a scope with no `ScopeOpened`, which the
+report leaves out), and scopes that had not finished when the recording was written (still
+running, as in a dump of a running program, or their end events dropped). A recording with
+nothing missing has no notice. The plugin's "Tasks" view shows the same counts above its table.
+
 If computing these warnings itself fails, after the report is written, one line
 `analyzer: warning: could not check <input> for problems: <reason>` is printed instead, the
 reason being the exception's simple name, message and causes, and the exit code is still 0. No

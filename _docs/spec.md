@@ -141,6 +141,30 @@ without one is rendered as incomplete, not as an error.
 `docs/jfr-events.md` documents the buffer flags; the stress tests run
 with them.
 
+What a recording lacks is counted and said, in two tiers kept apart
+because the data can prove loss for one and not the other (#68):
+
+- **Had not finished.** A scope with no `ScopeClosed`, and the tasks
+  in such a scope with no completion. They were still running when the
+  recording was written (a dump of a running program, a `dumponexit`
+  with a scope open on a daemon thread, the agent's at-exit report in
+  that case), or JFR dropped their end events; the recording cannot
+  tell which, so this is never called loss. The empty never-closed
+  twin scopes that agents before #51 recorded count here too.
+- **Missing.** A task with no completion in a scope that has a
+  `ScopeClosed` (which is emitted after every task thread finished, so
+  the completion is not in the file - usually dropped, but a task
+  ending in an `Error` has none either, #91, and neither has a task
+  forked after its scope was cancelled, as CI on #203 recorded); a
+  completion whose scope has a `ScopeOpened` and whose `TaskForked` is
+  not in the file; and the events of a scope with no `ScopeOpened`
+  (dropped, or opened before the recording started). The last two
+  cannot be placed in the model and are left out of it, but counted.
+
+Not counted: a failed or cancelled task (it has a completion), a scope
+the agent's filter or sampling dropped (it has no events at all), an
+unknown `com.ionutbanu.scopetracer.*` event type.
+
 ---
 
 ## §3 Architecture
@@ -248,6 +272,21 @@ gives both. No usable frame leaves the three fields null / `0`.
   id `-1`, shown as `<unknown>` in the report (#203).
 - `TaskOutcome` - sealed: `Success`, `Failed(exceptionType,
   exceptionMessage, stackTrace)`, `Cancelled`.
+- `TraceModel` also holds `LeftOut(completionsWithoutFork,
+  scopesWithoutOpen, eventsWithoutOpen)`, counted by `JfrParser` in
+  the same read (no second pass); the one-argument constructor gives
+  it all zeros. `TraceModel.missingEvents()` is `MissingEvents(
+  scopesWithoutClose, tasksWithoutCompletionInOpenScopes,
+  tasksWithoutCompletionInClosedScopes, completionsWithoutFork,
+  scopesWithoutOpen, eventsWithoutOpen)` (§2 "Event loss"): the first
+  three derived from the scopes (by `scopeId`, nested ones included;
+  a task counts when its `completionTime` is null, split by whether
+  its scope has a `closeTime`), the last three from `LeftOut`
+  (distinct `(scopeId, taskId)` completions with a `ScopeOpened` and
+  no `TaskForked`; distinct `scopeId`s with events of the six types
+  and no `ScopeOpened`, and the number of those events).
+  `anyMissing()` is any of the last four non-zero, `anyUnfinished()`
+  either of the first two.
 
 **Nesting.** Scope B is a child of task T in scope A when B's
 `ScopeOpenedEvent` and T's completion event share a JFR thread id
@@ -285,9 +324,29 @@ the critical stroke do, and the light fills stay unchanged by decision
 completion time, the latest-completing task is outlined amber (`#d97706`)
 and its row reads `← critical path +Xms`. Any failure, cancellation or
 missing data turns highlighting off for that scope.
+**Recording notice:** when `missingEvents()` has anything missing or
+unfinished, the report has `<div id="recording-notice">` after the
+legend and before the summary line (on the empty-model page, before
+"No scopes found in recording."): a `data-kind="missing"` part ("Events
+are missing from this recording.", one list item per non-zero count:
+tasks with no completion event although their scope closed, drawn as
+incomplete; completion events with no `TaskForked`; scopes with no
+`ScopeOpened` and the events they held, both left out), then a
+`data-kind="unfinished"` part ("Some scopes had not finished when the
+recording ended.", the scopes with no close and the tasks in them with
+no completion, both numbers always shown), each only when its tier has
+something, then a link to the buffer-tuning section of
+`docs/jfr-events.md` opening in a new tab. It is styled inline with
+the palette's custom properties only; a recording with nothing missing
+or unfinished gets no notice and a report byte for byte as before
+outside the embedded JSON. It changes nothing about how scopes and
+tasks are drawn. The agent's at-exit report and the plugin's
+"Timeline" get it through `HtmlRenderer`.
 
 `TraceModelJson.toJson` is the JSON wire format consumed by the
-plugin. `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
+plugin. After `scopes` it always writes `missing`, the six
+`MissingEvents` counts as numbers in the order above (counts, not
+sentences: the plugin words them itself). `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
 [--format=json] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
 exit 1. An argument starting with `-` (other than `-` alone) is an
@@ -769,7 +828,18 @@ is a failed analysis saying so, not an empty trace.
   navigate only within that file (the overview's `#scope-N` links;
   `ReportNavigation` decides), and "Tasks" is the task table. A task
   with no completion event shows `<unknown>` in the "Tasks" Thread
-  column (`PluginTaskRecord.displayThread()`, #203). A
+  column (`PluginTaskRecord.displayThread()`, #203). Above the
+  "Tasks" table a wrapping label says what the recording lacks
+  (`RecordingNotice.text` in `:model`, from the JSON's `missing`,
+  which `TraceModelJsonParser` maps onto `PluginMissingEvents`, `null`
+  for a JSON without the key): "Events are missing from this
+  recording (...)." with each non-zero missing count, then "Some
+  scopes had not finished when the recording ended (...).", each only
+  when its tier has something, followed by a "JFR buffer tuning" link
+  that opens the buffer-tuning section in the browser (#68). It is
+  hidden when there is nothing to say and replaced with every
+  recording shown, in the main content and the per-JVM tabs alike;
+  "Timeline" shows the report's own notice. A
   toolbar button "Open in Browser" opens the same file in the system
   browser. JCEF is the bundled plugin "Web Browser (JCEF)"
   (`com.intellij.modules.jcef`), an optional dependency; when it is

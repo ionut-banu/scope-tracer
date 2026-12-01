@@ -24,6 +24,27 @@ class TraceModelJsonParserTest {
     assertThat(TraceModelJsonParser.parse("{\"scopes\":[]}").scopes()).isEmpty();
   }
 
+  /** A JSON from an analyzer older than the {@code missing} key (#68) parses, without counts. */
+  @Test
+  void jsonWithoutMissingParsesWithMissingNull() {
+    var model = TraceModelJsonParser.parse("{\"scopes\":[]}");
+
+    assertThat(model.missing()).isNull();
+    assertThat(RecordingNotice.text(model)).isNull();
+  }
+
+  @Test
+  void missingCountsAreParsedEachUnderItsOwnKey() {
+    var model =
+        TraceModelJsonParser.parse(
+            "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":1,"
+                + "\"tasksWithoutCompletionInOpenScopes\":2,"
+                + "\"tasksWithoutCompletionInClosedScopes\":3,\"completionsWithoutFork\":4,"
+                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6}}");
+
+    assertThat(model.missing()).isEqualTo(new PluginMissingEvents(1, 2, 3, 4, 5, 6));
+  }
+
   @Test
   void parsesSuccessFailedAndCancelledOutcomes() {
     var json =
