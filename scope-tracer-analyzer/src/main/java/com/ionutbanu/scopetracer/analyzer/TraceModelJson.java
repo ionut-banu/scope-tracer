@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -39,9 +40,19 @@ import java.time.Instant;
  *         }
  *       ]
  *     }
- *   ]
+ *   ],
+ *   "missing": {
+ *     "scopesWithoutClose": 1, "tasksWithoutCompletionInOpenScopes": 1,
+ *     "tasksWithoutCompletionInClosedScopes": 0, "completionsWithoutFork": 0,
+ *     "scopesWithoutOpen": 0, "eventsWithoutOpen": 0
+ *   }
  * }
  * }</pre>
+ *
+ * <p>{@code missing} is {@link TraceModel#missingEvents()}: always written, after {@code scopes},
+ * six numbers in the order above, every one {@code 0} for a recording with nothing missing. Counts
+ * only, no sentences: a reader words them itself. The first two say what had not finished when the
+ * recording was written; the other four what is missing from it ({@link MissingEvents}).
  *
  * <p>{@code callSite.className} is the fully qualified JVM binary name of the class, uncut ({@code
  * com.acme.Plain$Named}), as recorded in {@code callSiteClassName}; it is not the simple name.
@@ -72,8 +83,27 @@ public final class TraceModelJson {
       firstScope = false;
       writeScope(sb, scope);
     }
-    sb.append("]}");
+    sb.append("],\"missing\":");
+    writeMissing(sb, model.missingEvents());
+    sb.append('}');
     return sb.toString();
+  }
+
+  private static void writeMissing(StringBuilder sb, MissingEvents missing) {
+    sb.append('{');
+    field(sb, "scopesWithoutClose", missing.scopesWithoutClose());
+    sb.append(',');
+    field(sb, "tasksWithoutCompletionInOpenScopes", missing.tasksWithoutCompletionInOpenScopes());
+    sb.append(',');
+    field(
+        sb, "tasksWithoutCompletionInClosedScopes", missing.tasksWithoutCompletionInClosedScopes());
+    sb.append(',');
+    field(sb, "completionsWithoutFork", missing.completionsWithoutFork());
+    sb.append(',');
+    field(sb, "scopesWithoutOpen", missing.scopesWithoutOpen());
+    sb.append(',');
+    field(sb, "eventsWithoutOpen", missing.eventsWithoutOpen());
+    sb.append('}');
   }
 
   private static void writeScope(StringBuilder sb, ScopeRecord scope) {

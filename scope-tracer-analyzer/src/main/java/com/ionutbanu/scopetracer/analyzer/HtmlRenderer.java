@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -168,6 +169,9 @@ public final class HtmlRenderer {
         .append(TraceModelJson.toJson(model))
         .append("</script>\n");
 
+    // ── Recording notice: events missing, scopes unfinished (only when there are some) ───────
+    renderRecordingNotice(sb, model.missingEvents());
+
     if (model.scopes().isEmpty()) {
       sb.append("<p class=\"summary\">No scopes found in recording.</p>\n</body>\n</html>\n");
       return sb.toString();
@@ -317,6 +321,69 @@ public final class HtmlRenderer {
 
     sb.append("</body>\n</html>\n");
     return sb.toString();
+  }
+
+  // ── Recording notice ─────────────────────────────────────────────────────────
+
+  /**
+   * Writes {@code <div id="recording-notice">} when {@code missing} has anything to say, and
+   * nothing otherwise, so a report of a complete recording is unchanged. Two parts, each only when
+   * its tier has something: {@code data-kind="missing"}, with one list item per non-zero count, and
+   * {@code data-kind="unfinished"}; then the link to the buffer-tuning section. Styled inline with
+   * the palette's custom properties only, so the shared stylesheet stays as it is.
+   */
+  private static void renderRecordingNotice(StringBuilder sb, MissingEvents missing) {
+    if (!missing.anyMissing() && !missing.anyUnfinished()) return;
+    sb.append(
+        "<div id=\"recording-notice\" style=\"border:1px solid var(--border);"
+            + "background:var(--th-bg);color:var(--fg);padding:0.25rem 0.75rem;"
+            + "margin-bottom:1rem;font-size:0.85rem\">\n");
+    if (missing.anyMissing()) {
+      sb.append("<div data-kind=\"missing\">\n")
+          .append(
+              "<p><strong>Events are missing from this recording.</strong> The report cannot"
+                  + " show what they recorded.</p>\n")
+          .append("<ul>\n");
+      if (missing.tasksWithoutCompletionInClosedScopes() > 0) {
+        sb.append("<li>Tasks with no completion event although their scope closed: ")
+            .append(missing.tasksWithoutCompletionInClosedScopes())
+            .append(". The report draws them as incomplete.</li>\n");
+      }
+      if (missing.completionsWithoutFork() > 0) {
+        sb.append("<li>Completion events with no TaskForked event: ")
+            .append(missing.completionsWithoutFork())
+            .append(". They are left out of the report.</li>\n");
+      }
+      if (missing.scopesWithoutOpen() > 0) {
+        sb.append("<li>Scopes with no ScopeOpened event: ")
+            .append(missing.scopesWithoutOpen())
+            .append(", holding ")
+            .append(missing.eventsWithoutOpen())
+            .append(
+                " events. They are left out of the report. A scope opened before the recording"
+                    + " started has no ScopeOpened event either.</li>\n");
+      }
+      sb.append("</ul>\n</div>\n");
+    }
+    if (missing.anyUnfinished()) {
+      sb.append("<div data-kind=\"unfinished\">\n")
+          .append(
+              "<p><strong>Some scopes had not finished when the recording ended.</strong> Scopes"
+                  + " with no close event: ")
+          .append(missing.scopesWithoutClose())
+          .append("; tasks in them with no completion event: ")
+          .append(missing.tasksWithoutCompletionInOpenScopes())
+          .append(
+              ". They were still running when the recording was written, as in a recording"
+                  + " dumped from a running program, or JFR dropped their end events.</p>\n")
+          .append("</div>\n");
+    }
+    sb.append("<p>JFR drops events when a thread's buffer fills: see <a href=\"")
+        .append(AnalyzerMain.BUFFER_TUNING_URL)
+        .append(
+            "\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--link)\">JFR buffer"
+                + " tuning</a>.</p>\n")
+        .append("</div>\n");
   }
 
   // ── Summary stats ────────────────────────────────────────────────────────────

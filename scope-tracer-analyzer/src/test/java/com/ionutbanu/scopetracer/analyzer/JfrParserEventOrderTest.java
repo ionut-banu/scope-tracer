@@ -2,6 +2,7 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -69,6 +70,7 @@ class JfrParserEventOrderTest {
     assertThat(scope.tasks().get(0).outcome()).isInstanceOf(TaskOutcome.Success.class);
     assertThat(scope.tasks().get(1).outcome()).isInstanceOf(TaskOutcome.Failed.class);
     assertThat(scope.tasks().get(2).outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertNothingLeftOut(rec.model());
   }
 
   @Test
@@ -84,6 +86,7 @@ class JfrParserEventOrderTest {
 
     var task = onlyScope(rec.model()).tasks().get(0);
     assertThat(task.outcome()).isInstanceOf(TaskOutcome.Success.class);
+    assertNothingLeftOut(rec.model());
   }
 
   @Test
@@ -99,6 +102,7 @@ class JfrParserEventOrderTest {
 
     var task = onlyScope(rec.model()).tasks().get(0);
     assertThat(task.outcome()).isInstanceOf(TaskOutcome.Failed.class);
+    assertNothingLeftOut(rec.model());
   }
 
   @Test
@@ -114,6 +118,7 @@ class JfrParserEventOrderTest {
 
     var task = onlyScope(rec.model()).tasks().get(0);
     assertThat(task.outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertNothingLeftOut(rec.model());
   }
 
   @Test
@@ -130,6 +135,7 @@ class JfrParserEventOrderTest {
     var scope = onlyScope(rec.model());
     assertThat(scope.closeTime()).isNotNull();
     assertThat(scope.tasks()).hasSize(1);
+    assertNothingLeftOut(rec.model());
   }
 
   @Test
@@ -211,6 +217,7 @@ class JfrParserEventOrderTest {
 
     assertThat(rec.model().scopes()).extracting(ScopeRecord::scopeId).containsExactly(2L);
     assertThat(rec.model().scopes().get(0).tasks()).hasSize(1);
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 3));
   }
 
   /**
@@ -240,6 +247,28 @@ class JfrParserEventOrderTest {
               assertThat(t.completionTime()).isNull();
               assertThat(t.outcome()).isNull();
             });
+    // The scope has no close, so task 1 had not finished; task 2's completion is left out.
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(1, 1, 0, 1, 0, 0));
+  }
+
+  /**
+   * A closed scope with a {@code TaskSucceeded} for task 2 and no {@code TaskForked} for it: one
+   * completion without a fork, and the task stays out of the model.
+   */
+  @Test
+  void completionWithoutForkInAClosedScopeIsCountedAndLeftOut() throws Exception {
+    var rec =
+        record(
+            "completion-no-fork",
+            order -> true,
+            step("owner", () -> opened(1, "s")),
+            step("owner", () -> forked(1, "s", 1)),
+            step("worker-1", () -> succeeded(1, "s", 1)),
+            step("worker-2", () -> succeeded(1, "s", 2)),
+            step("owner", () -> closed(1, "s")));
+
+    assertThat(onlyScope(rec.model()).tasks()).extracting(TaskRecord::taskId).containsExactly(1L);
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 1, 0, 0));
   }
 
   // --- a recording made by a released version ---
@@ -423,6 +452,15 @@ class JfrParserEventOrderTest {
       }
     }
     return order;
+  }
+
+  /** Nothing the model cannot show, whatever order the file holds the events in (#68). */
+  private static void assertNothingLeftOut(TraceModel model) {
+    var missing = model.missingEvents();
+    assertThat(missing.scopesWithoutOpen()).isZero();
+    assertThat(missing.eventsWithoutOpen()).isZero();
+    assertThat(missing.completionsWithoutFork()).isZero();
+    assertThat(missing).isEqualTo(MissingEvents.NONE);
   }
 
   private static ScopeRecord onlyScope(TraceModel model) {
