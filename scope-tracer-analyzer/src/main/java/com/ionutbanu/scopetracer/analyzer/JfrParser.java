@@ -72,10 +72,13 @@ public final class JfrParser {
    * TaskForked}.
    *
    * <p>Tasks whose completion event is absent (still running when the recording was written, or
-   * dropped by JFR) are included with {@code null} {@code completionTime} and {@code outcome}.
-   * Scopes whose {@code ScopeClosed} event is absent get a {@code null} {@code closeTime}. One WARN
-   * names their counts. At DEBUG, one line per parse names the file, the number of events read by
-   * type, the number of scopes and tasks, and the time the parse took.
+   * dropped by JFR) are included with {@code null} {@code completionTime} and {@code outcome}. A
+   * task's thread name and id are those of its completion event, never of its {@code TaskForked},
+   * which is emitted on the scope owner's thread: a task with no completion has thread name {@code
+   * null} and thread id {@code -1}. Scopes whose {@code ScopeClosed} event is absent get a {@code
+   * null} {@code closeTime}. One WARN names their counts. At DEBUG, one line per parse names the
+   * file, the number of events read by type, the number of scopes and tasks, and the time the parse
+   * took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -143,7 +146,7 @@ public final class JfrParser {
             CallSite callSite = readCallSite(event);
             forks
                 .computeIfAbsent(scopeId, k -> new HashMap<>())
-                .put(taskId, new ForkData(time, threadName, taskName, callSite));
+                .put(taskId, new ForkData(time, taskName, callSite));
           }
           case TASK_SUCCEEDED ->
               completions
@@ -202,7 +205,7 @@ public final class JfrParser {
             new TaskRecord(
                 id,
                 fork.taskName(),
-                completion != null ? completion.threadName() : fork.threadName(),
+                completion != null ? completion.threadName() : null,
                 completion != null ? completion.executingThreadId() : -1L,
                 fork.forkTime(),
                 completion != null ? completion.completionTime() : null,
@@ -338,8 +341,7 @@ public final class JfrParser {
     return ScopeNesting.detect(scopes, tasks).parents();
   }
 
-  private record ForkData(
-      Instant forkTime, String threadName, String taskName, CallSite callSite) {}
+  private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}
 
   private record CompletionData(
       Instant completionTime, TaskOutcome outcome, String threadName, long executingThreadId) {}

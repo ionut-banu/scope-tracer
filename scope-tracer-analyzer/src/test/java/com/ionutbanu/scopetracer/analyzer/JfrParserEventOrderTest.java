@@ -213,6 +213,35 @@ class JfrParserEventOrderTest {
     assertThat(rec.model().scopes().get(0).tasks()).hasSize(1);
   }
 
+  /**
+   * A task with a {@code TaskForked} and no completion is kept with an unknown thread: its {@code
+   * TaskForked} is on the owner's thread, and that is not the thread the task ran on (#203). A task
+   * with a completion and no {@code TaskForked} is left out, as before.
+   */
+  @Test
+  void forkWithoutCompletionHasUnknownThreadAndCompletionWithoutForkIsLeftOut() throws Exception {
+    var rec =
+        record(
+            "fork-no-completion",
+            order -> true,
+            step("owner", () -> opened(1, "s")),
+            step("owner", () -> forked(1, "s", 1)),
+            step("worker", () -> succeeded(1, "s", 2)));
+
+    var scope = onlyScope(rec.model());
+    assertThat(scope.ownerThreadName()).isEqualTo("owner");
+    assertThat(scope.tasks())
+        .singleElement()
+        .satisfies(
+            t -> {
+              assertThat(t.taskId()).isEqualTo(1L);
+              assertThat(t.threadName()).isNull();
+              assertThat(t.threadId()).isEqualTo(-1L);
+              assertThat(t.completionTime()).isNull();
+              assertThat(t.outcome()).isNull();
+            });
+  }
+
   // --- a recording made by a released version ---
 
   /**

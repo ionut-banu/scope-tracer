@@ -54,6 +54,20 @@ class TraceModelJsonTest {
     assertThat(json).contains("\"callSite\":null");
   }
 
+  /**
+   * A task with no completion event has an unknown thread (#203): the {@code threadName} key is
+   * written with the value {@code null}, not omitted, next to {@code threadId} {@code -1}.
+   */
+  @Test
+  void unknownThreadNameIsWrittenAsJsonNull() {
+    var tasks = List.of(new TaskRecord(1, "running", null, -1L, T1, null, null));
+    var scope = new ScopeRecord(1L, "scope", "owner", 9L, T0, null, tasks, null);
+    var json = TraceModelJson.toJson(new TraceModel(List.of(scope)));
+    assertThat(json)
+        .contains("\"taskName\":\"running\",\"threadName\":null,\"threadId\":-1,")
+        .contains("\"ownerThreadName\":\"owner\"");
+  }
+
   @Test
   void callSiteSerialisedWhenPresent() {
     var tasks =

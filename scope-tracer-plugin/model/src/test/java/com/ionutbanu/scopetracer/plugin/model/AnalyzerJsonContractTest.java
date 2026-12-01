@@ -115,7 +115,7 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].tasks", EnumSet.of(Json.ARRAY)),
           Map.entry("scopes[].tasks[].taskId", NUMBER_OR_NULL),
           Map.entry("scopes[].tasks[].taskName", STRING),
-          Map.entry("scopes[].tasks[].threadName", STRING),
+          Map.entry("scopes[].tasks[].threadName", STRING_OR_NULL),
           Map.entry("scopes[].tasks[].threadId", NUMBER),
           Map.entry("scopes[].tasks[].forkTime", STRING),
           Map.entry("scopes[].tasks[].completionTime", STRING_OR_NULL),
@@ -435,8 +435,8 @@ class AnalyzerJsonContractTest {
                             new PluginTaskOutcome.Success(),
                             CallSite.exact(fixture, "main", 68)))),
                 // Dumped while open: no close, and the running task has no completion and no
-                // outcome. Its thread is the fork-time placeholder (the owner, id -1): the task
-                // never reported from its own thread.
+                // outcome. A task's thread comes from its completion only, so its thread is
+                // unknown: name null, id -1 (#203).
                 new PluginScopeRecord(
                     6L,
                     "contract-open",
@@ -449,7 +449,7 @@ class AnalyzerJsonContractTest {
                         new PluginTaskRecord(
                             1L,
                             "ContractFixture#main:76",
-                            "contract-open-owner",
+                            null,
                             -1L,
                             Instant.parse("2026-11-24T08:56:02.890995584Z"),
                             null,

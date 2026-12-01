@@ -28,7 +28,7 @@ import java.time.Instant;
  *       "parent": { "parentScopeId": 0, "scopeName": "...", "taskId": 7 } | null,
  *       "tasks": [
  *         {
- *           "taskId": 1, "taskName": "...", "threadName": "...", "threadId": 17,
+ *           "taskId": 1, "taskName": "...", "threadName": "..." | null, "threadId": 17,
  *           "forkTime": "...", "completionTime": "..." | null,
  *           "outcome": { "type": "success" }
  *                    | { "type": "cancelled" }
@@ -50,9 +50,11 @@ import java.time.Instant;
  *
  * <p>{@code closeTime} is {@code null} for a scope with no {@code ScopeClosed} event, and {@code
  * completionTime} and {@code outcome} are both {@code null} for a task with no completion event
- * (say one still running when the recording was dumped). Every key is always written, with {@code
- * null} for a missing value. Strings are JSON-escaped, and {@code /} is written as {@code \/} so
- * the output can sit inside a {@code <script>} element.
+ * (say one still running when the recording was dumped). Such a task's thread is unknown: its
+ * {@code threadName} is {@code null} and its {@code threadId} is {@code -1}, since a task's thread
+ * is taken from its completion event only (#203). Every key is always written, with {@code null}
+ * for a missing value. Strings are JSON-escaped, and {@code /} is written as {@code \/} so the
+ * output can sit inside a {@code <script>} element.
  */
 public final class TraceModelJson {
 

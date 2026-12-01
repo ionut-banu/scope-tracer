@@ -2,6 +2,7 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
@@ -14,9 +15,17 @@ import com.ionutbanu.scopetracer.core.events.TaskForkedEvent;
 import com.ionutbanu.scopetracer.core.events.TaskSucceededEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordedEvent;
+import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -605,6 +614,241 @@ class JfrParserTest {
     assertThat(scope.tasks()).hasSize(1);
     assertThat(scope.tasks().get(0).completionTime()).isNull();
     assertThat(scope.tasks().get(0).outcome()).isNull();
+  }
+
+  // --- a task with no completion has an unknown thread (#203) ---
+
+  /**
+   * The agent's v0.6.0 fixture: {@code contract-open}'s task was still blocked when the recording
+   * was written. Its {@code TaskForked} is on the scope owner's thread, which is not the thread the
+   * task runs on, so its thread is unknown; the scope's owner is unchanged.
+   */
+  @Test
+  void agentFixtureRunningTaskHasUnknownThread() throws Exception {
+    var model = JfrParser.parse(TestRecordings.resource("recordings/v0.6.0-contract.jfr"));
+
+    var open =
+        model.scopes().stream()
+            .filter(s -> s.name().equals("contract-open"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(open.scopeId()).isEqualTo(6L);
+    assertThat(open.ownerThreadName()).isEqualTo("contract-open-owner");
+    assertThat(open.ownerThreadId()).isEqualTo(48L);
+    assertThat(open.tasks())
+        .singleElement()
+        .satisfies(
+            t -> {
+              assertThat(t.taskName()).isEqualTo("ContractFixture#main:76");
+              assertThat(t.threadName()).isNull();
+              assertThat(t.threadId()).isEqualTo(-1L);
+              assertThat(t.completionTime()).isNull();
+              assertThat(t.outcome()).isNull();
+            });
+  }
+
+  /**
+   * As {@link #truncatedRecordingYieldsNullCompletionTimeAndOutcome()}, with the scope opened on a
+   * platform thread with a distinctive name: the running task does not take the owner's name.
+   */
+  @Test
+  void runningTaskOnNamedOwnerHasUnknownThread() throws Exception {
+    var jfr = tempDir.resolve("truncated-named-owner.jfr");
+    var taskStarted = new CountDownLatch(1);
+    var unblock = new CountDownLatch(1);
+    var owner =
+        new FutureTask<Void>(
+            () -> {
+              try (var scope =
+                  TracedScope.open(
+                      "truncated-named",
+                      cfg -> cfg.withThreadFactory(Thread.ofPlatform().factory()))) {
+                scope.fork(
+                    () -> {
+                      taskStarted.countDown();
+                      unblock.await();
+                      return "done";
+                    });
+                scope.join();
+              }
+              return null;
+            });
+
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      Thread.ofPlatform().name("truncated-owner").start(owner);
+      try {
+        assertThat(taskStarted.await(10, TimeUnit.SECONDS)).isTrue();
+        // Dumped while the task is blocked: no completion and no ScopeClosed in the file.
+        recording.stop();
+        recording.dump(jfr);
+      } finally {
+        unblock.countDown();
+        owner.get(10, TimeUnit.SECONDS);
+      }
+    }
+
+    var scope = JfrParser.parse(jfr).scopes().get(0);
+    assertThat(scope.name()).isEqualTo("truncated-named");
+    assertThat(scope.ownerThreadName()).isEqualTo("truncated-owner");
+    assertThat(scope.tasks())
+        .singleElement()
+        .satisfies(
+            t -> {
+              assertThat(t.completionTime()).isNull();
+              assertThat(t.threadName()).isNull();
+              assertThat(t.threadId()).isEqualTo(-1L);
+            });
+  }
+
+  /**
+   * A root scope on {@code nest-owner} whose task opens a child scope, whose task opens a
+   * grandchild scope, whose task blocks; dumped while it is blocked. None of the three tasks has a
+   * completion, so none has a known thread, and a task with no completion is nobody's parent.
+   */
+  @Test
+  void nestedTasksAllStillRunningHaveUnknownThreads() throws Exception {
+    var jfr = tempDir.resolve("nested-running.jfr");
+    var leafRunning = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    var owner =
+        new FutureTask<Void>(
+            () -> {
+              try (var root = TracedScope.open("nest-root")) {
+                root.fork(
+                    () -> {
+                      try (var child = TracedScope.open("nest-child")) {
+                        child.fork(
+                            () -> {
+                              try (var grandchild = TracedScope.open("nest-grandchild")) {
+                                grandchild.fork(
+                                    () -> {
+                                      leafRunning.countDown();
+                                      release.await();
+                                      return "leaf";
+                                    });
+                                grandchild.join();
+                              }
+                              return "child";
+                            });
+                        child.join();
+                      }
+                      return "root";
+                    });
+                root.join();
+              }
+              return null;
+            });
+
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      Thread.ofPlatform().name("nest-owner").start(owner);
+      try {
+        assertThat(leafRunning.await(10, TimeUnit.SECONDS)).isTrue();
+        recording.stop();
+        recording.dump(jfr);
+      } finally {
+        release.countDown();
+        owner.get(10, TimeUnit.SECONDS);
+      }
+    }
+
+    var model = JfrParser.parse(jfr);
+    assertThat(model.scopes())
+        .extracting(s -> s.name())
+        .containsExactly("nest-root", "nest-child", "nest-grandchild");
+    assertThat(model.scopes().get(0).ownerThreadName()).isEqualTo("nest-owner");
+    assertThat(model.scopes())
+        .allSatisfy(
+            s -> {
+              assertThat(s.closeTime()).isNull();
+              assertThat(s.parent()).isNull();
+              assertThat(s.ownerThreadId()).isPositive();
+              assertThat(s.tasks())
+                  .singleElement()
+                  .satisfies(
+                      t -> {
+                        assertThat(t.completionTime()).isNull();
+                        assertThat(t.threadName()).isNull();
+                        assertThat(t.threadId()).isEqualTo(-1L);
+                      });
+            });
+
+    var html = HtmlRenderer.render(model);
+    assertThat(html.split(Pattern.quote("<td>&lt;unknown&gt;</td>"), -1)).hasSize(4);
+    assertThat(html).doesNotContain("<td>nest-owner</td>").doesNotContain("&lt;virtual&gt;");
+  }
+
+  /**
+   * Task A fails, which cancels the scope (default joiner); task B is forked after that. Whether
+   * {@code StructuredTaskScope} runs B is the JDK's call, so the model is checked against what the
+   * recording holds for B: no completion means an unknown thread, a completion means that event's
+   * thread.
+   */
+  @Test
+  void taskForkedAfterCancellationHasTheThreadItsRecordingHolds() throws Exception {
+    var jfr = tempDir.resolve("forked-after-cancel.jfr");
+    String name = "forked-after-cancel";
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      try (var scope = TracedScope.open(name)) {
+        Callable<String> failing =
+            () -> {
+              throw new IllegalStateException("A fails");
+            };
+        scope.fork(failing);
+        // Polled on this thread, the owner, so nothing depends on isCancelled() off the owner.
+        await().pollInSameThread().atMost(Duration.ofSeconds(10)).until(scope::isCancelled);
+        scope.fork(() -> "B");
+        assertThatThrownBy(scope::join).isInstanceOf(ExecutionException.class);
+      }
+      recording.stop();
+      recording.dump(jfr);
+    }
+
+    var completionsOfB = new ArrayList<RecordedEvent>();
+    try (var file = new RecordingFile(jfr)) {
+      while (file.hasMoreEvents()) {
+        var event = file.readEvent();
+        var type = event.getEventType().getName();
+        boolean completion =
+            type.equals("com.ionutbanu.scopetracer.TaskSucceeded")
+                || type.equals("com.ionutbanu.scopetracer.TaskFailed")
+                || type.equals("com.ionutbanu.scopetracer.TaskCancelled");
+        if (completion
+            && name.equals(event.getString("scopeName"))
+            && event.getLong("taskId") == 2) {
+          completionsOfB.add(event);
+        }
+      }
+    }
+
+    var model = JfrParser.parse(jfr);
+    var b =
+        model.scopes().get(0).tasks().stream()
+            .filter(t -> t.taskId() == 2)
+            .findFirst()
+            .orElseThrow();
+    if (completionsOfB.isEmpty()) {
+      assertThat(b.completionTime()).isNull();
+      assertThat(b.threadName()).isNull();
+      assertThat(b.threadId()).isEqualTo(-1L);
+      var html = HtmlRenderer.render(model);
+      int row =
+          html.indexOf(
+              "<tr data-scope-id=\"" + model.scopes().get(0).scopeId() + "\" data-task-id=\"2\">");
+      assertThat(row).isNotNegative();
+      assertThat(html.substring(row, html.indexOf("</tr>", row)))
+          .contains("<td>&lt;unknown&gt;</td>");
+    } else {
+      assertThat(completionsOfB).hasSize(1);
+      var completion = completionsOfB.get(0);
+      assertThat(b.threadName()).isEqualTo(completion.getString("threadName"));
+      assertThat(b.threadId()).isEqualTo(completion.getThread().getJavaThreadId());
+    }
   }
 
   // --- null exceptionMessage round-trip ---

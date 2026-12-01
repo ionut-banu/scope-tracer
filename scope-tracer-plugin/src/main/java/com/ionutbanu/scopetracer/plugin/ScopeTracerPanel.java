@@ -359,7 +359,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
         tableModel.addRow(
             new Object[] {
               "    #" + task.taskId() + " " + emptyToDash(task.taskName()),
-              task.threadName(),
+              task.displayThread(),
               formatOffset(scope.openTime(), task.forkTime()),
               formatDuration(task.forkTime(), task.completionTime()),
               formatOutcome(task.outcome())
