@@ -98,7 +98,8 @@ final class TracedRunStarter {
       ProgramRunnerUtil.executeConfiguration(settings, executor);
       return;
     }
-    var environment = builder.build();
+    // Built as executeConfiguration(settings, executor) builds it, so the launch behaves as before.
+    var environment = builder.contentToReuse(null).dataContext(null).activeTarget().build();
     // Fixed now, and kept by the start below (assignNewId false): the callbacks of this launch, and
     // only of this one, carry it.
     environment.assignNewExecutionId();
@@ -231,7 +232,9 @@ final class TracedRunStarter {
     TracedRuns.mark(profile, active);
 
     try {
-      ProgramRunnerUtil.executeConfiguration(environment, false, false);
+      // showSettings true, as before: a configuration set to show its settings before launch still
+      // does, and cancelling that dialog ends in processNotStarted for the own id.
+      ProgramRunnerUtil.executeConfiguration(environment, true, false);
     } catch (RuntimeException ex) {
       TracedRuns.apply(profile, active, active.lifecycle().abandon());
       throw ex;

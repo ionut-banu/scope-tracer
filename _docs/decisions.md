@@ -1705,9 +1705,14 @@ below are the engineer's, within those decisions.
 
 - **The request knows its own launch.** `TracedRunStarter` builds the
   `ExecutionEnvironment` (`ExecutionEnvironmentBuilder.createOrNull`,
-  `build`), fixes its id (`assignNewExecutionId`), gives it to the
-  request, and starts exactly that environment with
-  `ProgramRunnerUtil.executeConfiguration(env, false, false)`:
+  then `contentToReuse(null)`, `dataContext(null)`, `activeTarget()`
+  and `build`, as `executeConfiguration(settings, executor)` does),
+  fixes its id (`assignNewExecutionId`), gives it to the request, and
+  starts exactly that environment with
+  `ProgramRunnerUtil.executeConfiguration(env, true, false)`:
+  `showSettings` true as before, so a configuration set to show its
+  settings before launch still does (cancelling that dialog sends
+  `processNotStarted` for the own id, which releases the request), and
   `assignNewId` false keeps the id the request knows. Guessing the own
   launch as "the first Run launch any callback names" was rejected: a
   declined "stop and rerun?" prompt never starts it, so the next
