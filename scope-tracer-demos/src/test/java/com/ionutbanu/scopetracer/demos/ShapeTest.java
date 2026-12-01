@@ -163,34 +163,79 @@ class ShapeTest {
   @Test
   void theCatalogsTimingChecksSeeTheGapsTheyAreWrittenFor() {
     var shape = GalleryCatalog.ALL.get(0).shape(); // fail-fast
-    var good =
-        model(
-            TestModels.scope(
-                1,
-                "fail-fast",
-                0,
-                210,
-                null,
-                task(1, "profile", 1, 0, 50, ok()),
-                task(2, "inventory-check", 2, 0, 200, failure("IllegalStateException")),
-                task(3, "recommendations", 3, 0, 220, cancelled()),
-                task(4, "reviews", 4, 0, 230, cancelled())));
-    var slowToCancel =
-        model(
-            TestModels.scope(
-                1,
-                "fail-fast",
-                0,
-                310,
-                null,
-                task(1, "profile", 1, 0, 50, ok()),
-                task(2, "inventory-check", 2, 0, 200, failure("IllegalStateException")),
-                task(3, "recommendations", 3, 0, 220, cancelled()),
-                task(4, "reviews", 4, 0, 300, cancelled())));
+    var good = failFast(200, 230);
+    var slowToCancel = failFast(200, 300);
 
     assertThat(shapeWithoutDetail(shape).problems(good)).isEmpty();
     assertThat(shapeWithoutDetail(shape).problems(slowToCancel))
         .containsExactly("reviews ended 100 ms from inventory-check, expected at most 50");
+  }
+
+  /** #65: a cancelled scenario's recording must hold the cancel, before the orange rows end. */
+  @Test
+  void theCatalogsCancelledScenariosNeedACancelTimeBeforeTheirCancelledTasksEnd() {
+    var shape = shapeWithoutDetail(GalleryCatalog.ALL.get(0).shape()); // fail-fast
+
+    assertThat(shape.problems(failFast(-1, 230)))
+        .containsExactly("scope fail-fast has no cancelTime");
+    assertThat(shape.problems(failFast(225, 230)))
+        .containsExactly("recommendations ended 5 ms before the scope was cancelled");
+    assertThat(shape.problems(failFast(220, 230)))
+        .as("cancelled at the instant recommendations ended")
+        .isEmpty();
+  }
+
+  /** {@code stubborn} must end after the cancel: it is the task that kept running. */
+  @Test
+  void ignoresInterruptNeedsStubbornToEndAfterTheCancel() {
+    var shape =
+        shapeWithoutDetail(
+            GalleryCatalog.ALL.stream()
+                .filter(s -> s.id().equals("ignores-interrupt"))
+                .findFirst()
+                .orElseThrow()
+                .shape());
+
+    assertThat(shape.problems(ignoresInterrupt(20))).isEmpty();
+    assertThat(shape.problems(ignoresInterrupt(-1)))
+        .contains("scope ignores-interrupt has no cancelTime");
+    assertThat(shape.problems(ignoresInterrupt(900)))
+        .contains(
+            "stubborn ended at or before the scope was cancelled",
+            "price-lookup ended 879 ms before the scope was cancelled");
+  }
+
+  /** The fail-fast scenario; {@code cancelMs} below 0 leaves the scope without a cancelTime. */
+  private static com.ionutbanu.scopetracer.analyzer.model.TraceModel failFast(
+      long cancelMs, long reviewsEndMs) {
+    var scope =
+        TestModels.scope(
+            1,
+            "fail-fast",
+            0,
+            reviewsEndMs + 10,
+            null,
+            task(1, "profile", 1, 0, 50, ok()),
+            task(2, "inventory-check", 2, 0, 200, failure("IllegalStateException")),
+            task(3, "recommendations", 3, 0, 220, cancelled()),
+            task(4, "reviews", 4, 0, reviewsEndMs, cancelled()));
+    return model(cancelMs < 0 ? scope : TestModels.cancelledAt(scope, cancelMs));
+  }
+
+  /** The ignores-interrupt scenario; {@code cancelMs} below 0 leaves it without a cancelTime. */
+  private static com.ionutbanu.scopetracer.analyzer.model.TraceModel ignoresInterrupt(
+      long cancelMs) {
+    var scope =
+        TestModels.scope(
+            1,
+            "ignores-interrupt",
+            0,
+            900,
+            null,
+            task(1, "reserve-stock", 1, 0, 20, failure("IllegalStateException")),
+            task(2, "price-lookup", 2, 0, 21, cancelled()),
+            task(3, "stubborn", 3, 0, 900, ok()));
+    return model(cancelMs < 0 ? scope : TestModels.cancelledAt(scope, cancelMs));
   }
 
   /** The catalog's failure detail names the real message; the hand-built model has its own. */

@@ -241,7 +241,7 @@ try (var scope = TracedScope.open(&quot;custom-joiner&quot;, new Quorum&lt;Strin
   </section>
   <section id="ignores-interrupt">
     <h2><a href="#ignores-interrupt">ignores-interrupt: a task that does not stop when asked</a></h2>
-    <p>Cancelling a scope interrupts its tasks; it cannot make them stop. <b>reserve-stock</b> fails at once, <b>price-lookup</b> is interrupted and ends with it, but <b>stubborn</b> swallows the interrupt and works on. Look for the green <b>stubborn</b> row ending long after the red one, and for the scope's bar ending with it: <code>close()</code> waits for every task.</p>
+    <p>Cancelling a scope interrupts its tasks; it cannot make them stop. <b>reserve-stock</b> fails at once, <b>price-lookup</b> is interrupted and ends with it, but <b>stubborn</b> swallows the interrupt and works on. Look for the dashed line where the scope was cancelled, the green <b>stubborn</b> row ending long after it with <code>returned +… after cancel</code>, and the scope's bar ending with it: <code>close()</code> waits for every task.</p>
     <pre><code>try (var scope = TracedScope.open(&quot;ignores-interrupt&quot;)) {
   scope.fork(&quot;reserve-stock&quot;, () -&gt; fail(60, new IllegalStateException(&quot;out of stock&quot;)));
   scope.fork(&quot;price-lookup&quot;, () -&gt; work(2000, &quot;price&quot;));
@@ -267,7 +267,7 @@ try (var scope = TracedScope.open(&quot;custom-joiner&quot;, new Quorum&lt;Strin
 </code></pre>
     <iframe src="reports/ignores-interrupt.html" loading="lazy" sandbox="allow-scripts" title="ignores-interrupt report"></iframe>
     <p class="open"><a href="reports/ignores-interrupt.html">Open the full ignores-interrupt report</a></p>
-    <p class="cannot">The report cannot tell a task that ignored the interrupt from one that was never interrupted. The only sign is the scope outliving its failure.</p>
+    <p class="cannot">The report shows that <b>stubborn</b> was running when the scope was cancelled and returned anyway; it does not show why. A task that caught the interrupt and one that never reached a blocking call look the same.</p>
   </section>
   <section id="order-processing">
     <h2><a href="#order-processing">order-processing: a pipeline, one order declined</a></h2>
