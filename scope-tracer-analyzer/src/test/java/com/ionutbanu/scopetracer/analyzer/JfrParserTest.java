@@ -1168,5 +1168,8 @@ class JfrParserTest {
     assertThat(known.get()).isGreaterThanOrEqualTo(5);
     assertThat(parsed.scopeTracerEvents()).isEqualTo(known.get());
     assertThat(parsed.model()).isEqualTo(JfrParser.parse(jfr));
+    // The orphan scope holds one event of the six types; the FutureEvent with its scopeId is of an
+    // unknown type and is not counted (#68).
+    assertThat(parsed.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 1));
   }
 }
