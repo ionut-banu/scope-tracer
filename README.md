@@ -96,19 +96,25 @@ The analyzer's options, warnings and exit codes are in [the analyzer reference](
 
 Each scope gets its own section containing:
 
-- **Metadata line** — owner thread, open time (UTC), total duration, task count.
+- **Metadata line** — owner thread, open time (UTC), total duration, task count, and, when
+  the scope's joiner cancelled it, when (`cancelled: +Xms`) and how long `close()` waited
+  after that (`closed Yms later`).
 - **Task table** — one row per forked task: task ID, task name (explicit, derived from
   the `Callable` class, or `SimpleClass#method:line` from the call site), thread name,
   fork offset from scope open, duration, and outcome. Failed tasks show the exception
   type. Tasks that opened a nested scope show the child scope name. In all-success scopes
   the slowest task is
-  annotated `← critical path +Xms`.
+  annotated `← critical path +Xms`. In a cancelled scope, each task still running at the
+  cancellation says how it ended and when: `stopped`, `returned` or `threw +Xms after
+  cancel` — a task that swallowed the interrupt and returned reads `returned`, not as an
+  ordinary success.
 - **SVG Gantt timeline** — a blue bar for the scope lifetime, colour-coded bars for each
   task (green = success, amber = critical path, red = failed, orange = cancelled, grey =
   incomplete), with the task ID and name labelled inside each bar; narrow bars drop the
   class-name prefix and, if still too narrow, truncate with an ellipsis — the full name
   is always available in the hover tooltip. Hover for details. The amber
-  critical-path bar is the task that determined the scope's total duration.
+  critical-path bar is the task that determined the scope's total duration. A dashed
+  vertical line marks the moment the scope's joiner cancelled it.
 
 Nested scopes are rendered indented beneath the parent task that opened them, with a
 breadcrumb showing which task spawned them.
@@ -171,8 +177,9 @@ Checkout checkout(Cart cart) throws ExecutionException, InterruptedException {
 }
 ```
 
-`TracedScope` emits six JFR events at every lifecycle moment (scope opened/closed, task
-forked/succeeded/failed/cancelled). No other configuration is required.
+`TracedScope` emits seven JFR events at every lifecycle moment (scope opened/closed, task
+forked/succeeded/failed/cancelled, and the scope cancelled by its joiner). No other
+configuration is required.
 
 ### Run under a JFR recording, then the analyzer
 
@@ -287,7 +294,7 @@ The agent:
 - Uses the name supplied to `Configuration.withName("my-scope")` when set (for example
   `StructuredTaskScope.open(cfg -> cfg.withName("my-scope"))`). When no name is configured
   the name is derived from the call-site stack frame (format: `SimpleClassName#methodName`).
-- Emits the same six JFR events as `TracedScope`, so the analyzer pipeline is identical.
+- Emits the same seven JFR events as `TracedScope`, so the analyzer pipeline is identical.
 - **Do not** combine with `TracedScope` — each scope would emit duplicate events.
 
 **Known JDK limitation.** On JDK 26 and later (reported to OpenJDK; no bug ID yet), a JVM that receives SIGTERM while the agent is installing itself, roughly the first 200 ms of its life, may never exit and has to be stopped with `kill -9`. This is a JDK bug in the shutdown path, not something the agent does to your program: any agent that loads many classes in `premain` triggers it, and a reproducer with no scope-tracer code did not hang on JDK 21 (the agent itself needs JDK 27). A signal sent later exits normally. Start the JVM, wait until it has printed its first output, then stop it. SIGINT and SIGHUP were not measured.
@@ -444,7 +451,7 @@ void writeReport() throws IOException {
 
 ### JFR event schema
 
-The six events emitted by `TracedScope` and the agent are documented in
+The seven events emitted by `TracedScope` and the agent are documented in
 [docs/jfr-events.md](docs/jfr-events.md). That file lists every field, its type, and
 when each event is emitted — useful when writing custom consumers of the raw `.jfr` file.
 

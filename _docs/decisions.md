@@ -1733,3 +1733,39 @@ Decided while grooming #68.
   analyzer cannot tell the empty never-closed twin scope of 0.1.0 and
   0.2.0 agent recordings from a scope whose close was dropped; the
   "had not finished" wording does not call it loss.
+
+
+## 2026-12-01 - Scope cancellation is a new event, for joiner cancellations only (#65)
+
+Decided while grooming #65; the permitted subclass approved by the
+maintainer on 2026-12-01.
+
+- **A new event, not an inference.** The moment a scope is cancelled
+  cannot be read from the other six events. `join()` emits nothing and
+  the joiner is not recorded, so a failure that cancels (the default
+  joiner) and one that does not (`anySuccessfulOrThrow`) look the
+  same. The earliest `TaskCancelled` is only an upper bound, and it is
+  absent in exactly the case worth showing: every running task ignored
+  the interrupt. `ScopeCancelled` carries the common fields only and
+  is emitted at most once per scope, before the JDK interrupts the
+  tasks.
+- **Joiner cancellations only.** It is emitted when the joiner's
+  `onFork` or `onComplete` first returns `true`, and for nothing else.
+  A timeout, an interrupted owner and `close()` before `join()` cancel
+  the scope without the joiner, and no public hook says when; the
+  timeout is #66. A joiner method that throws does not cancel through
+  its answer, so it emits nothing.
+- **A forwarding joiner in both producers.** `TracedScope` and the
+  agent each put a joiner in front of the caller's that forwards every
+  method and returns or throws exactly what it did, so the scope's
+  behaviour is unchanged. It is declared on the raw `Joiner`, so it
+  overrides by erasure whatever the running JDK's type arguments and
+  `throws` clauses, and a reflection test fails when a JDK adds a
+  method it does not forward. The agent binds its joiner to the scope
+  only after the filter and the sampler accepted it, so a dropped
+  scope stays without events.
+- **A permitted subclass of the public sealed `TracedScopeEvent`.**
+  It breaks an exhaustive `switch` over the interface in user code;
+  the CHANGELOG says so. The alternative, an event outside the sealed
+  hierarchy, would have made the hierarchy's promise ("all events")
+  false.

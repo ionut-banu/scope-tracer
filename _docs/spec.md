@@ -110,13 +110,27 @@ user-facing and is kept exact; this section does not repeat it.
 | `TaskFailedEvent` | task throws | same as fork |
 | `TaskCancelledEvent` | task observes shutdown (`InterruptedException`) | same as fork |
 | `ScopeClosedEvent` | `close()`, after all task threads finish | 0 |
+| `ScopeCancelledEvent` | the scope's `Joiner` cancels it: the first `true` from `onFork` or `onComplete`, on the thread that called it | 0 |
 
-All six extend `jdk.jfr.Event` and implement the sealed interface
+All seven extend `jdk.jfr.Event` and implement the sealed interface
 `TracedScopeEvent` (`com.ionutbanu.scopetracer.core.events`), so a
 consumer can switch over them exhaustively.
 
 `scopeId` is globally unique per scope instance and is the primary
 key; `scopeName` is not unique and is never used as a key.
+
+`ScopeCancelledEvent` (#65) is emitted at most once per `scopeId`,
+before the JDK interrupts the remaining tasks, so at or before every
+`TaskCancelledEvent` of that scope. It records a cancellation the
+joiner asked for, and only that: a timeout, an interrupted owner and
+`close()` before `join()` cancel the scope without the joiner and
+emit nothing (the JDK does not call `onComplete` once a scope is
+cancelled), and a joiner method that throws emits nothing. It is not
+inferred from the other events: a failure that cancels (the default
+joiner) cannot be told from one that does not (`anySuccessfulOrThrow`)
+without it, and when every running task ignores the interrupt there is
+no `TaskCancelled` to infer it from. Recordings before 0.7.0 do not
+have it.
 
 ### Ordering
 
@@ -186,7 +200,7 @@ plain STS ───agent───────┘                                
 
 | Module | Build | Depends on | Role |
 | --- | --- | --- | --- |
-| `scope-tracer-core` | Maven | JDK, SLF4J API | `TracedScope`, the six events |
+| `scope-tracer-core` | Maven | JDK, SLF4J API | `TracedScope`, the seven events |
 | `scope-tracer-analyzer` | Maven | core, SLF4J API (Logback optional, CLI only) | `.jfr` → `TraceModel` → HTML/JSON, the CLI |
 | `scope-tracer-agent` | Maven | core, analyzer, ByteBuddy | bytecode instrumentation, auto-HTML |
 | `scope-tracer-demos` | Maven | core, analyzer | runnable examples, correct and buggy |
@@ -244,6 +258,18 @@ the agent only the JDK's wrapper around the `Runnable`, so that is
 what the agent records, and both producers must stamp the same.
 `isCancelled()` delegates and emits nothing.
 
+`open` hands `StructuredTaskScope.open` a forwarding joiner
+(`CancelRecordingJoiner`, package-private) in place of the caller's: it
+forwards every `Joiner` method and returns or throws exactly what the
+caller's joiner did, unwrapped. The first time `onFork` or
+`onComplete` returns `true` it emits `ScopeCancelledEvent` on the
+calling thread, then returns that `true`; a later `true` and a method
+that throws emit nothing, and a failure while emitting loses the event
+only. It is declared on the raw `Joiner`, overriding by erasure, and a
+reflection test fails when the running JDK's `Joiner` has a
+non-static method it does not override. `join()`'s result and
+exception, and what the joiner sees, are those of a plain scope.
+
 `TaskNameDeriver` names a task by, in order: the explicit name, the
 `Callable`'s simple class name when it is not a lambda, or
 `SimpleClass#method:line` from the call site.
@@ -263,8 +289,13 @@ gives both. No usable frame leaves the three fields null / `0`.
 
 - `TraceModel` - `List<ScopeRecord>` sorted by open time.
 - `ScopeRecord` - `scopeId`, name, owner thread name and id,
-  open/close time, tasks, and `ParentRef(parentScopeId, scopeName,
-  taskId)` (null for root scopes).
+  open/close time, tasks, `ParentRef(parentScopeId, scopeName,
+  taskId)` (null for root scopes) and, last, `cancelTime`: the
+  earliest `ScopeCancelled` `startTime` of the scope, `null` when it
+  has none (#65). The eight-argument constructor stays and gives
+  `null`. A `ScopeCancelled` whose scope has no `ScopeOpened` is left
+  out with that scope's other events and counted in
+  `eventsWithoutOpen`.
 - `TaskRecord` - task id, name, thread name and id, fork/completion
   time, `TaskOutcome`. The thread name and id are those of the task's
   completion event, never of its `TaskForked` (which is on the owner's
@@ -283,7 +314,7 @@ gives both. No usable frame leaves the three fields null / `0`.
   a task counts when its `completionTime` is null, split by whether
   its scope has a `closeTime`), the last three from `LeftOut`
   (distinct `(scopeId, taskId)` completions with a `ScopeOpened` and
-  no `TaskForked`; distinct `scopeId`s with events of the six types
+  no `TaskForked`; distinct `scopeId`s with events of the seven types
   and no `ScopeOpened`, and the number of those events).
   `anyMissing()` is any of the last four non-zero, `anyUnfinished()`
   either of the first two.
@@ -324,6 +355,23 @@ the critical stroke do, and the light fills stay unchanged by decision
 completion time, the latest-completing task is outlined amber (`#d97706`)
 and its row reads `← critical path +Xms`. Any failure, cancellation or
 missing data turns highlighting off for that scope.
+**Cancellation (#65):** a scope with a `cancelTime` `C` gets, in its
+metadata line, `cancelled: +<C - open>` and, when it has a close,
+`closed <close - C> later`; a dashed vertical `<line
+class="cancel-marker">` at `C` across its timeline, with a `<title>`
+`scope cancelled +<C - open>`; and, for each task running at `C`
+(forked at or before `C`, completed strictly after it), a `<span
+class="after-cancel">` in its Outcome cell and the same text in its
+bar's `<title>`: `stopped +X after cancel` (cancelled), `returned +X
+after cancel` (succeeded) or `threw +X after cancel` (failed), `X`
+from `C` to its completion. A task forked after `C`, one that
+completed at or before it, and one with no completion get no text.
+The marker colour is the palette's `--cancel-line`; its rules are in
+the stylesheet only when some scope has a `cancelTime`, so a report
+of a recording without the event has neither `cancel-marker` nor
+`after-cancel`, and is otherwise byte for byte as before. A scope with
+a `cancelTime` gets no critical path, even when every task succeeded:
+it ended because its joiner said so, not with its slowest task.
 **Recording notice:** when `missingEvents()` has anything missing or
 unfinished, the report has `<div id="recording-notice">` after the
 legend and before the summary line (on the empty-model page, before
@@ -344,7 +392,8 @@ tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
 `TraceModelJson.toJson` is the JSON wire format consumed by the
-plugin. After `scopes` it always writes `missing`, the six
+plugin. Every scope object has `cancelTime` right after `closeTime`,
+an ISO-8601 instant or `null` (#65). After `scopes` it always writes `missing`, the six
 `MissingEvents` counts as numbers in the order above (counts, not
 sentences: the plugin words them itself). `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
 [--format=json] [--verbose]`. Options may come before, between or after the two positional
@@ -383,7 +432,7 @@ line.
   running when the recording was written, or dropped by JFR - and a
   link to the buffer-tuning section of `docs/jfr-events.md`), and,
   when the model has no scopes, one of two lines from a count of the
-  six event types made while the file is read for the model (no second
+  seven event types made while the file is read for the model (no second
   read, so nothing is read after "Report written"): with zero events,
   "contains no scope-tracer events" (no agent or `TracedScope`, or
   the events were not enabled); otherwise "holds N scope-tracer
@@ -598,7 +647,18 @@ or SLF4J version, is the same with the agent as without.
   `StructuredTaskScope.open` overload (`ScopeOpenAdvice`); the private
   3-arg constructor of `StructuredTaskScopeImpl`
   (`ScopeConstructorAdvice`, captures `Configuration.withName()` into
-  a `ThreadLocal`); and `fork(Callable)` and `close()` on both.
+  a `ThreadLocal`, and replaces the joiner argument with the agent's
+  `CancelRecordingJoiner`, which forwards to it, left in a second
+  `ThreadLocal`); and `fork(Callable)` and `close()` on both.
+- `ScopeCancelled` (#65), by the same rule as core: `ScopeOpenAdvice`
+  binds the forwarding joiner to the scope's state once the filter and
+  the sampler accept the scope, and an unbound joiner emits nothing, so
+  a dropped scope stays without events. The advice classes take the
+  joiner as `Object` and name no preview API; the joiner class itself
+  is loaded only by a JVM that opens a scope. `ProducerCancelIT` runs
+  one program under the agent, under `TracedScope` and plain, and
+  requires the same `ScopeCancelled` per scope name and the same
+  joiner calls and results.
   `fork(Callable)` is matched by parameter type to avoid
   `fork(Runnable)`.
 - One `open` call is one decision and at most one `ScopeOpened`.
@@ -691,7 +751,8 @@ shutdown hooks and get no report.
 **The agent's own recording.** `record` makes `premain` start a JFR
 recording (`AgentRecording`), so `-javaagent:...=record` alone leaves
 a `.jfr` and its report at exit. It is named `scope-tracer`, enables
-only the six scope-tracer events with their own defaults, has
+only the scope-tracer events (the permitted subclasses of
+`TracedScopeEvent`, seven since #65) with their own defaults, has
 `dumponexit`, is on disk and capped at `maxsize` 250 MB (JFR's own
 default for `-XX:StartFlightRecording`). The destination is
 `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in `user.dir` for
@@ -807,7 +868,15 @@ is a failed analysis saying so, not an empty trace.
   navigate only within that file (the overview's `#scope-N` links;
   `ReportNavigation` decides), and "Tasks" is the task table. A task
   with no completion event shows `<unknown>` in the "Tasks" Thread
-  column (`PluginTaskRecord.displayThread()`, #203). Above the
+  column (`PluginTaskRecord.displayThread()`, #203). A scope its
+  joiner cancelled shows `cancelled +<ms>ms` (from its open) in its
+  row's Outcome column, and each task running at the cancellation
+  (forked at or before it, completed strictly after it) has ` · `
+  and `stopped`, `returned` or `threw +<ms>ms after cancel` after its
+  outcome (`AfterCancel` in `:model`, from the scope's `cancelTime`,
+  which `TraceModelJsonParser` maps onto `PluginScopeRecord`, `null`
+  for a JSON without the key; milliseconds as `Duration.toMillis()`,
+  #65). "Timeline" gets the marker through the HTML. Above the
   "Tasks" table a wrapping label says what the recording lacks
   (`RecordingNotice.text` in `:model`, from the JSON's `missing`,
   which `TraceModelJsonParser` maps onto `PluginMissingEvents`, `null`

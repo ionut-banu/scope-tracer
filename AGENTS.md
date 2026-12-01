@@ -27,7 +27,7 @@ Commands
 
 Layout
 
-- `scope-tracer-core/` - `TracedScope` and the six JFR events
+- `scope-tracer-core/` - `TracedScope` and the seven JFR events
 - `scope-tracer-analyzer/` - `.jfr` → model → HTML/JSON, and the CLI
 - `scope-tracer-agent/` - ByteBuddy agent; fat-jar classifier `agent`
 - `scope-tracer-demos/` - runnable examples, correct and buggy

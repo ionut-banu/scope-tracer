@@ -28,6 +28,7 @@ JFR records the timestamp itself via `Event.startTime` — no explicit field.
 | `com.ionutbanu.scopetracer.TaskFailed`      | `TaskFailedEvent`    | `String exceptionType`, `String exceptionMessage`, `String exceptionStackTrace` | When a subtask escapes by throwing. `exceptionType` is the FQN; `exceptionMessage` is `Throwable.getMessage()`, nullable. `exceptionStackTrace` is the formatted stack trace (capped at 4 096 characters); nullable and absent in recordings made before this field was added — use `event.hasField("exceptionStackTrace")` before reading. |
 | `com.ionutbanu.scopetracer.TaskCancelled`   | `TaskCancelledEvent` | —                      | When a subtask observes scope shutdown before completing.        |
 | `com.ionutbanu.scopetracer.ScopeClosed`     | `ScopeClosedEvent`   | —                      | Once, after all subtasks terminate. `taskId = 0`.               |
+| `com.ionutbanu.scopetracer.ScopeCancelled`  | `ScopeCancelledEvent` | —                     | At most once per scope, when its `Joiner` cancels it: the first time `onFork` or `onComplete` returns `true`, on the thread that called it (a subtask's thread for `onComplete`, the owner for `onFork`), before the JDK interrupts the remaining subtasks. So it comes at or before every `TaskCancelled` of the scope. `taskId = 0`. Not emitted for a cancellation the joiner did not ask for (timeout, owner interrupted, `close()` before `join()`), nor when a joiner method throws. Absent in recordings made before 0.7.0; an analyzer that does not know it ignores it. |
 
 JFR does not write events in time order, not even those of one thread: a `TaskForked`, a completion or a `ScopeClosed` can come before the `ScopeOpened` of the same scope in the file. Order events by `startTime` and group them by `scopeId`; never rely on their position in the file.
 
@@ -35,7 +36,9 @@ JFR does not write events in time order, not even those of one thread: a `TaskFo
 
 All event classes implement the sealed marker interface
 [`TracedScopeEvent`](../scope-tracer-core/src/main/java/com/ionutbanu/scopetracer/core/events/TracedScopeEvent.java),
-so the analyzer can pattern-match exhaustively:
+so the analyzer can pattern-match exhaustively. `ScopeCancelledEvent` was added in 0.7.0: a
+`switch` written for the six earlier events no longer compiles without its case.
+
 
 ```java
 switch (event) {
@@ -45,6 +48,7 @@ switch (event) {
     case TaskFailedEvent e     -> ...;
     case TaskCancelledEvent e  -> ...;
     case ScopeClosedEvent e    -> ...;
+    case ScopeCancelledEvent e -> ...;
 }
 ```
 
