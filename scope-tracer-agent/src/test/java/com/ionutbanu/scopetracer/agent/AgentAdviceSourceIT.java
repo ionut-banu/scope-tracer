@@ -50,7 +50,7 @@ class AgentAdviceSourceIT {
   private static final Map<String, String> SAME_SIGNATURE =
       Map.of(
           "ScopeOpenAdvice", "public static void onOpen(Object scope)",
-          "ScopeConstructorAdvice", "public static void onConstruct(String name)",
+          "ScopeConstructorAdvice", "public static void onConstruct(Object joiner, String name)",
           "ForkAdvice",
               "public static void onFork(Object scope, java.util.concurrent.Callable task)",
           "ScopeCloseAdvice", "public static void onClose(Object scope)");
@@ -399,7 +399,10 @@ class AgentAdviceSourceIT {
     return jar;
   }
 
-  /** Exactly the six events of {@link ExitSubject}'s {@code mixed} scope. */
+  /**
+   * Exactly the seven events of {@link ExitSubject}'s {@code mixed} scope: the failure makes the
+   * default joiner cancel the scope, which emits {@code ScopeCancelled} (#65).
+   */
   private static void assertMixedScopeFullyTraced(Path jfr) throws Exception {
     var events = ScopeEvents.read(jfr);
     assertThat(events.opened(ExitSubject.MIXED_SCOPE)).hasSize(1);
@@ -412,6 +415,7 @@ class AgentAdviceSourceIT {
             "TaskForked",
             "TaskSucceeded",
             "TaskFailed",
+            "ScopeCancelled",
             "ScopeClosed");
   }
 

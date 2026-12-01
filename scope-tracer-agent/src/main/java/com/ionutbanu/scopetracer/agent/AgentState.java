@@ -54,6 +54,14 @@ public final class AgentState {
   public static final ThreadLocal<String> PENDING_SCOPE_NAME = new ThreadLocal<>();
 
   /**
+   * Carries the forwarding joiner the {@code StructuredTaskScopeImpl} constructor advice put in
+   * place of the application's ({@link CancelRecordingJoiner#wrap}) to {@code ScopeOpenAdvice},
+   * which binds it to the scope's {@link ScopeState} when the scope is captured, and clears it
+   * either way. A joiner left unbound emits nothing.
+   */
+  public static final ThreadLocal<CancelRecordingJoiner> PENDING_JOINER = new ThreadLocal<>();
+
+  /**
    * Capture filter applied at scope-open time. Populated from parsed agent arguments by {@link
    * ScopeTracerAgent#premain(String, java.lang.instrument.Instrumentation)}. Read once per scope
    * opening by {@link com.ionutbanu.scopetracer.agent.advice.ScopeOpenAdvice}.
