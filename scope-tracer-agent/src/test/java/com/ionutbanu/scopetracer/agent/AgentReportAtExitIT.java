@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.ionutbanu.scopetracer.analyzer.JfrParser;
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,8 +56,27 @@ class AgentReportAtExitIT {
     Path html = dir.resolve("a.html").toAbsolutePath();
     assertThat(run.exitCode()).as(run.stderr()).isZero();
     assertThat(html).exists();
-    assertThat(Files.readString(html)).contains("at-exit-scope");
+    assertThat(Files.readString(html)).contains("at-exit-scope").doesNotContain("recording-notice");
     assertThat(run.agentLines()).containsExactly(ChildJvm.WRITTEN + html);
+  }
+
+  /**
+   * A scope still open on a daemon thread when {@code main} returns, its task blocked, is in the
+   * at-exit report as not finished, never as missing events (#68).
+   */
+  @Test
+  void scopeOpenOnADaemonThreadAtExitIsReportedAsUnfinished(@TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("daemon.jfr");
+    var run = ChildJvm.run(dir, List.of(javaagent(""), startFlightRecording(jfr)), "daemon");
+
+    Path html = dir.resolve("daemon.html").toAbsolutePath();
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(run.agentLines()).containsExactly(ChildJvm.WRITTEN + html);
+    assertThat(Files.readString(html))
+        .contains(ExitSubject.OPEN_ON_DAEMON)
+        .contains("data-kind=\"unfinished\"")
+        .doesNotContain("data-kind=\"missing\"");
+    assertThat(JfrParser.parse(jfr).missingEvents()).isEqualTo(new MissingEvents(1, 1, 0, 0, 0, 0));
   }
 
   // --- criterion 2 ---

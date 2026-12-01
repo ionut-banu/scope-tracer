@@ -3,6 +3,7 @@ package com.ionutbanu.scopetracer.analyzer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -18,9 +19,34 @@ class TraceModelJsonTest {
   private static final Instant T2 = T0.plusMillis(20);
 
   @Test
-  void emptyModelProducesScopesArray() {
+  void emptyModelProducesScopesArrayAndSixZeroCounts() {
     var json = TraceModelJson.toJson(new TraceModel(List.of()));
-    assertThat(json).isEqualTo("{\"scopes\":[]}");
+    assertThat(json)
+        .isEqualTo(
+            "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
+                + "\"tasksWithoutCompletionInOpenScopes\":0,"
+                + "\"tasksWithoutCompletionInClosedScopes\":0,\"completionsWithoutFork\":0,"
+                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0}}");
+  }
+
+  /**
+   * {@code missing} comes after {@code scopes}, its six keys in a fixed order, each with its own
+   * count: distinct values, so a key written with another key's count fails.
+   */
+  @Test
+  void missingHoldsEachCountUnderItsOwnKeyInOrder() {
+    var model = HtmlRendererTest.modelWithEveryCountNonZero();
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(2, 3, 1, 4, 5, 6));
+
+    var json = TraceModelJson.toJson(model);
+
+    assertThat(json)
+        .endsWith(
+            "],\"missing\":{\"scopesWithoutClose\":2,"
+                + "\"tasksWithoutCompletionInOpenScopes\":3,"
+                + "\"tasksWithoutCompletionInClosedScopes\":1,\"completionsWithoutFork\":4,"
+                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6}}");
+    assertThat(json).startsWith("{\"scopes\":[");
   }
 
   @Test

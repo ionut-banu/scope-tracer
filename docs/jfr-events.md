@@ -57,6 +57,12 @@ buffer can drain — for example, a tight `fork(...)` loop emitting thousands of
 simultaneously — the buffer fills and JFR **silently drops events**. Empirically this
 starts around ~5 000 events/second per thread on the default settings.
 
+The analyzer's HTML report names missing events at the top, with counts: tasks with no
+completion event although their scope closed, completion events with no `TaskForked`, and
+scopes with no `ScopeOpened` with the events they held. It keeps them apart from scopes that
+had not finished when the recording was written, which it does not call loss. The JSON
+(`--format=json`) carries the same counts in its `missing` object.
+
 If a recording is missing events that scope-tracer should have emitted, raise the buffer
 sizes via `-XX:FlightRecorderOptions` on the JVM that *produces* the recording:
 

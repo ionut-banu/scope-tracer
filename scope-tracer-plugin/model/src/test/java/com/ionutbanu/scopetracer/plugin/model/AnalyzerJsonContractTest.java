@@ -69,7 +69,14 @@ class AnalyzerJsonContractTest {
           "scopes[].tasks[].callSite",
           "scopes[].tasks[].callSite.className",
           "scopes[].tasks[].callSite.methodName",
-          "scopes[].tasks[].callSite.line");
+          "scopes[].tasks[].callSite.line",
+          "missing",
+          "missing.scopesWithoutClose",
+          "missing.tasksWithoutCompletionInOpenScopes",
+          "missing.tasksWithoutCompletionInClosedScopes",
+          "missing.completionsWithoutFork",
+          "missing.scopesWithoutOpen",
+          "missing.eventsWithoutOpen");
 
   /**
    * Key paths the plugin deliberately does not read, each with the reason. A new analyzer key goes
@@ -127,7 +134,18 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].tasks[].callSite", OBJECT_OR_NULL),
           Map.entry("scopes[].tasks[].callSite.className", STRING),
           Map.entry("scopes[].tasks[].callSite.methodName", STRING_OR_NULL),
-          Map.entry("scopes[].tasks[].callSite.line", NUMBER_OR_NULL));
+          Map.entry("scopes[].tasks[].callSite.line", NUMBER_OR_NULL),
+          Map.entry("missing", EnumSet.of(Json.OBJECT)),
+          Map.entry("missing.scopesWithoutClose", NUMBER),
+          Map.entry("missing.tasksWithoutCompletionInOpenScopes", NUMBER),
+          Map.entry("missing.tasksWithoutCompletionInClosedScopes", NUMBER),
+          Map.entry("missing.completionsWithoutFork", NUMBER),
+          Map.entry("missing.scopesWithoutOpen", NUMBER),
+          Map.entry("missing.eventsWithoutOpen", NUMBER));
+
+  /** The {@code missing} object of a recording with nothing missing: six zeros. */
+  private static final PluginMissingEvents NOTHING_MISSING =
+      new PluginMissingEvents(0, 0, 0, 0, 0, 0);
 
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
@@ -214,7 +232,8 @@ class AnalyzerJsonContractTest {
                                     + "\tat java.base/java.util.concurrent.StructuredTaskScopeImpl"
                                     + "$SubtaskImpl.run(StructuredTaskScopeImpl.java:350)\n"
                                     + "\tat java.base/java.lang.Thread.run(Thread.java:1516)\n"),
-                            null)))));
+                            null)))),
+            NOTHING_MISSING);
 
     assertSameModel(model, expected);
   }
@@ -288,7 +307,8 @@ class AnalyzerJsonContractTest {
                                     + "\tat java.base/java.util.concurrent.StructuredTaskScopeImpl"
                                     + "$SubtaskImpl.run(StructuredTaskScopeImpl.java:350)\n"
                                     + "\tat java.base/java.lang.Thread.run(Thread.java:1516)\n"),
-                            null)))));
+                            null)))),
+            NOTHING_MISSING);
 
     assertSameModel(model, expected);
   }
@@ -454,7 +474,10 @@ class AnalyzerJsonContractTest {
                             Instant.parse("2026-11-24T08:56:02.890995584Z"),
                             null,
                             null,
-                            CallSite.exact(fixture, "main", 76))))));
+                            CallSite.exact(fixture, "main", 76))))),
+            // contract-open had not finished: one scope with no close, one task with no
+            // completion; nothing is missing.
+            new PluginMissingEvents(1, 1, 0, 0, 0, 0));
 
     assertSameModel(model, expected);
   }

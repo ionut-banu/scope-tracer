@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The report says when a recording is missing events** (#68). The HTML report, from the CLI,
+  the agent's at-exit report and the plugin's "Timeline" alike, gains a notice at the top with
+  counts, in two parts: events missing from the recording (a task with no completion event
+  although its scope closed; a completion event with no `TaskForked` and the events of a scope
+  with no `ScopeOpened`, which were left out of the report silently before), and scopes that had
+  not finished when the recording ended, which it does not call loss. A recording with nothing
+  missing looks as before. The JSON (`--format=json`) gains a top-level `missing` object with the
+  six counts, and the plugin's "Tasks" view shows them above its table with a link to the JFR
+  buffer tuning section. The library gains `MissingEvents`, `TraceModel.LeftOut` and
+  `TraceModel.missingEvents()`. The CLI's output is unchanged.
+
 - **Clicking a task in the plugin's timeline goes to its source** (#190). In the Scope Tracer
   tool window's "Timeline" view, a single click on a task's bar or on its row in the report's
   table opens the editor at the `fork` call that created it, the same place double-clicking the

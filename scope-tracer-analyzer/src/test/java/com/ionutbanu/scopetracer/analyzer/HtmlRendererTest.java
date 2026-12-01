@@ -872,4 +872,175 @@ class HtmlRendererTest {
     int childH2End = html.indexOf("</h2>", childIdx);
     assertThat(html.substring(childIdx, childH2End)).doesNotContain("anchor-link");
   }
+
+  // --- recording notice (#68) ---
+
+  private static final String NOTICE_START = "<div id=\"recording-notice\"";
+  private static final String NOTICE_END = "JFR buffer tuning</a>.</p>\n</div>\n";
+
+  /**
+   * A model with every count of {@code missingEvents()} non-zero and distinct: {@code (2, 3, 1, 4,
+   * 5, 6)}. A closed scope with one task with no completion; an open scope with three; an open
+   * scope with none; and {@code LeftOut(4, 5, 6)}.
+   */
+  static TraceModel modelWithEveryCountNonZero() {
+    var closed =
+        new ScopeRecord(
+            1L,
+            "closed",
+            "main",
+            -1L,
+            T0,
+            T4,
+            List.of(task(1, T1, T2, new TaskOutcome.Success()), task(2, T1, null, null)),
+            null);
+    var open =
+        new ScopeRecord(
+            2L,
+            "open",
+            "main",
+            -1L,
+            T1,
+            null,
+            List.of(task(1, T1, null, null), task(2, T2, null, null), task(3, T3, null, null)),
+            null);
+    var empty = new ScopeRecord(3L, "empty-open", "main", -1L, T2, null, List.of(), null);
+    return new TraceModel(List.of(closed, open, empty), new TraceModel.LeftOut(4, 5, 6));
+  }
+
+  private static String notice(String html) {
+    int start = html.indexOf(NOTICE_START);
+    assertThat(start).as("the report has a recording notice").isNotNegative();
+    int end = html.indexOf(NOTICE_END, start);
+    assertThat(end).as("the notice ends with the buffer-tuning link").isNotNegative();
+    return html.substring(start, end + NOTICE_END.length());
+  }
+
+  @Test
+  void completeModelHasNoRecordingNotice() {
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("complete"));
+    assertThat(html).doesNotContain("recording-notice").doesNotContain("data-kind=");
+  }
+
+  @Test
+  void emptyModelWithNothingLeftOutHasNoRecordingNotice() {
+    var html = HtmlRenderer.render(new TraceModel(List.of()));
+    assertThat(html).doesNotContain("recording-notice");
+  }
+
+  /** Both tiers, missing first, every item, and the link once: the full text is pinned. */
+  @Test
+  void everyCountNonZeroRendersBothPartsMissingFirst() {
+    var html = HtmlRenderer.render(modelWithEveryCountNonZero());
+
+    assertThat(notice(html))
+        .isEqualTo(
+            """
+            <div id="recording-notice" style="border:1px solid var(--border);background:var(--th-bg);color:var(--fg);padding:0.25rem 0.75rem;margin-bottom:1rem;font-size:0.85rem">
+            <div data-kind="missing">
+            <p><strong>Events are missing from this recording.</strong> The report cannot show what they recorded.</p>
+            <ul>
+            <li>Tasks with no completion event although their scope closed: 1. The report draws them as incomplete.</li>
+            <li>Completion events with no TaskForked event: 4. They are left out of the report.</li>
+            <li>Scopes with no ScopeOpened event: 5, holding 6 events. They are left out of the report. A scope opened before the recording started has no ScopeOpened event either.</li>
+            </ul>
+            </div>
+            <div data-kind="unfinished">
+            <p><strong>Some scopes had not finished when the recording ended.</strong> Scopes with no close event: 2; tasks in them with no completion event: 3. They were still running when the recording was written, as in a recording dumped from a running program, or JFR dropped their end events.</p>
+            </div>
+            <p>JFR drops events when a thread's buffer fills: see <a href="https://github.com/ionut-banu/scope-tracer/blob/main/docs/jfr-events.md#high-volume-recordings-jfr-buffer-tuning" target="_blank" rel="noopener" style="color:var(--link)">JFR buffer tuning</a>.</p>
+            </div>
+            """);
+    assertThat(countOccurrences(html, "recording-notice")).isEqualTo(1);
+    assertThat(countOccurrences(html, AnalyzerMain.BUFFER_TUNING_URL)).isEqualTo(1);
+    assertThat(html.indexOf("data-kind=\"missing\""))
+        .isLessThan(html.indexOf("data-kind=\"unfinished\""));
+  }
+
+  @Test
+  void noticeIsAfterTheLegendAndBeforeTheSummary() {
+    var html = HtmlRenderer.render(modelWithEveryCountNonZero());
+
+    int legend = html.indexOf("<div class=\"legend\">");
+    int notice = html.indexOf(NOTICE_START);
+    int summary = html.indexOf("<p class=\"summary\">");
+    assertThat(legend).isNotNegative();
+    assertThat(notice).isGreaterThan(legend).isLessThan(summary);
+  }
+
+  @Test
+  void onlyUnfinishedRendersTheUnfinishedPartAlone() {
+    var tasks = List.of(task(1, T1, null, null));
+    var scope = new ScopeRecord(1L, "running", "main", -1L, T0, null, tasks, null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(notice(html))
+        .contains(
+            "<div data-kind=\"unfinished\">\n<p><strong>Some scopes had not finished when the"
+                + " recording ended.</strong> Scopes with no close event: 1; tasks in them with no"
+                + " completion event: 1. They were still running when the recording was written,"
+                + " as in a recording dumped from a running program, or JFR dropped their end"
+                + " events.</p>\n</div>\n")
+        .doesNotContain("data-kind=\"missing\"")
+        .contains("JFR buffer tuning</a>");
+  }
+
+  /** The unfinished part always shows both numbers, a 0 included. */
+  @Test
+  void openScopeWithNoTasksShowsZeroTasks() {
+    var scope = new ScopeRecord(1L, "idle", "main", -1L, T0, null, List.of(), null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(notice(html))
+        .contains("Scopes with no close event: 1; tasks in them with no completion event: 0.")
+        .doesNotContain("data-kind=\"missing\"");
+  }
+
+  /** Each missing item appears only for its own non-zero count. */
+  @Test
+  void onlyCompletionsWithoutForkRendersThatOneItem() {
+    var html =
+        HtmlRenderer.render(
+            new TraceModel(
+                modelWithSingleSuccessTask("s").scopes(), new TraceModel.LeftOut(1, 0, 0)));
+
+    var notice = notice(html);
+    assertThat(notice)
+        .contains(
+            "<ul>\n<li>Completion events with no TaskForked event: 1. They are left out of the"
+                + " report.</li>\n</ul>")
+        .doesNotContain("data-kind=\"unfinished\"");
+    assertThat(countOccurrences(notice, "<li>")).isEqualTo(1);
+  }
+
+  @Test
+  void onlyTasksWithoutCompletionInAClosedScopeRendersThatOneItem() {
+    var tasks = List.of(task(1, T1, T2, new TaskOutcome.Success()), task(2, T1, null, null));
+    var scope = new ScopeRecord(1L, "closed", "main", -1L, T0, T3, tasks, null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    var notice = notice(html);
+    assertThat(notice)
+        .contains(
+            "<ul>\n<li>Tasks with no completion event although their scope closed: 1. The"
+                + " report draws them as incomplete.</li>\n</ul>")
+        .doesNotContain("data-kind=\"unfinished\"");
+    assertThat(countOccurrences(notice, "<li>")).isEqualTo(1);
+  }
+
+  /** A model whose events all lack ScopeOpened: the notice comes before "No scopes found". */
+  @Test
+  void emptyModelWithLeftOutEventsHasTheNoticeBeforeNoScopesFound() {
+    var html = HtmlRenderer.render(new TraceModel(List.of(), new TraceModel.LeftOut(0, 3, 9)));
+
+    var notice = notice(html);
+    assertThat(notice)
+        .contains(
+            "<li>Scopes with no ScopeOpened event: 3, holding 9 events. They are left out of the"
+                + " report. A scope opened before the recording started has no ScopeOpened event"
+                + " either.</li>")
+        .doesNotContain("data-kind=\"unfinished\"");
+    assertThat(html.indexOf(NOTICE_START))
+        .isLessThan(html.indexOf("No scopes found in recording."));
+  }
 }
