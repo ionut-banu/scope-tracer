@@ -30,8 +30,13 @@ import java.util.function.UnaryOperator;
  * the same; the only difference is the events. It adds {@link #fork(String, Callable)}, which
  * labels a task, and {@link #name()}.
  *
- * <p>Six event types are emitted (see {@code com.ionutbanu.scopetracer.core.events}): scope opened,
- * task forked, task succeeded, task failed, task cancelled, scope closed. Every event carries:
+ * <p>Seven event types are emitted (see {@code com.ionutbanu.scopetracer.core.events}): scope
+ * opened, task forked, task succeeded, task failed, task cancelled, scope cancelled, scope closed.
+ * "Scope cancelled" is emitted at most once, on the thread that called the joiner, the first time
+ * the joiner's {@code onFork} or {@code onComplete} returns {@code true}; a scope cancelled by its
+ * timeout, by its owner's interrupt or by {@code close()} before {@code join()} has none. The
+ * joiner given to {@code open} is called through a forwarding joiner that returns and throws
+ * exactly what it does. Every event carries:
  *
  * <ul>
  *   <li>{@code scopeId} — a globally unique monotonic id per scope instance; the primary key used
@@ -167,13 +172,21 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
     // The JDK's own order: the joiner is checked first, then the function is applied.
     Objects.requireNonNull(joiner);
     Objects.requireNonNull(configFunction);
+    // The JDK gets a joiner that forwards to the caller's and emits ScopeCancelled the first time
+    // it asks to cancel the scope. It is raw (see CancelRecordingJoiner); the scope's types are
+    // the caller's joiner's.
+    var recording = new CancelRecordingJoiner(joiner, name);
+    @SuppressWarnings("unchecked")
+    Joiner<? super T, ? extends R, R_X> forwarding = recording;
     StructuredTaskScope<T, R, R_X> scope =
         StructuredTaskScope.open(
-            joiner,
+            forwarding,
             cfg ->
                 configFunction.apply(
                     cfg.withName(name).withThreadFactory(Thread.ofVirtual().factory())));
-    return new TracedScope<>(name, scope);
+    var traced = new TracedScope<>(name, scope);
+    recording.bind(traced.scopeId);
+    return traced;
   }
 
   /**

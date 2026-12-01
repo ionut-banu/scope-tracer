@@ -839,6 +839,7 @@ class TracedScopeTest {
   private static final String FAILED = "com.ionutbanu.scopetracer.TaskFailed";
   private static final String CANCELLED = "com.ionutbanu.scopetracer.TaskCancelled";
   private static final String CLOSED = "com.ionutbanu.scopetracer.ScopeClosed";
+  private static final String SCOPE_CANCELLED = "com.ionutbanu.scopetracer.ScopeCancelled";
 
   /**
    * The public instance methods {@code TracedScope} has that {@code StructuredTaskScope} does not:
@@ -1653,7 +1654,9 @@ class TracedScopeTest {
             });
     assertThat(plain).containsExactly(false, true, true);
     assertThat(traced).isEqualTo(plain);
-    assertThat(eventNames(events)).containsExactlyInAnyOrder(OPENED, FORKED, SUCCEEDED, CLOSED);
+    // The first success made anySuccessfulOrThrow cancel the scope: one ScopeCancelled (#65).
+    assertThat(eventNames(events))
+        .containsExactlyInAnyOrder(OPENED, FORKED, SUCCEEDED, SCOPE_CANCELLED, CLOSED);
   }
 
   /**
