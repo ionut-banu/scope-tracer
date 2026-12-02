@@ -346,7 +346,7 @@ class JfrParserCancelThreadTest {
   private static void joinQuietly(TracedScope<?, ?, ?> s) {
     try {
       s.join();
-    } catch (Exception expected) {
+    } catch (Throwable expected) {
       // the failing scopes throw; what they throw is not what these tests check
     }
   }
