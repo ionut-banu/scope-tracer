@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.ionutbanu.scopetracer.analyzer.HtmlRenderer;
+import com.ionutbanu.scopetracer.analyzer.JfrParser;
+import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.core.TracedScope;
 import java.io.File;
 import java.nio.file.Files;
@@ -13,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.BeforeAll;
@@ -40,6 +45,8 @@ class ProducerCancelIT {
 
   private static List<RecordedEvent> agent;
   private static List<RecordedEvent> traced;
+  private static TraceModel agentModel;
+  private static TraceModel tracedModel;
   private static String agentOut;
   private static String tracedOut;
   private static String plainOut;
@@ -65,6 +72,8 @@ class ProducerCancelIT {
       plainOut = run(List.of("-cp", withCore), plainJfr, "plain");
       agent = RecordingFile.readAllEvents(agentJfr);
       traced = RecordingFile.readAllEvents(tracedJfr);
+      agentModel = JfrParser.parse(agentJfr);
+      tracedModel = JfrParser.parse(tracedJfr);
     } finally {
       Files.deleteIfExists(agentJfr);
       Files.deleteIfExists(tracedJfr);
@@ -125,7 +134,69 @@ class ProducerCancelIT {
     assertThat(cancelsByName(traced)).containsEntry("throwing", 0);
   }
 
+  /**
+   * #252: both producers emit {@code ScopeCancelled} on the thread of the completion that made the
+   * joiner cancel, so the report names the same task. Under {@code anySuccessfulOrThrow} (a
+   * failure, a blocked task, then the winner) that is the winner, not the earlier failure.
+   */
+  @Test
+  void bothProducersGiveTheSameCancelledLabels() {
+    for (var model : List.of(agentModel, tracedModel)) {
+      var any = scopeNamed(model, ProducerCancelSubject.ANY);
+      var winner = any.tasks().get(2);
+      assertThat(any.cancelThreadId()).isEqualTo(winner.threadId());
+      assertThat(labels(model, ProducerCancelSubject.ANY))
+          .containsExactly("failed", "cancelled ← #3", "success");
+      assertThat(labels(model, ProducerCancelSubject.FAIL_FAST))
+          .containsExactly("failed", "cancelled ← #1", "success");
+      assertThat(labels(model, ProducerCancelSubject.NESTED_INNER))
+          .containsExactly("cancelled ← #2", "failed");
+      // the quorum is reached by whichever of r1 (#3) and r2 (#4) completes second
+      assertThat(labels(model, ProducerCancelSubject.QUORUM).get(1))
+          .isIn("cancelled ← #3", "cancelled ← #4");
+    }
+    for (var name :
+        List.of(
+            ProducerCancelSubject.ANY,
+            ProducerCancelSubject.FAIL_FAST,
+            ProducerCancelSubject.NESTED_INNER)) {
+      assertThat(labels(agentModel, name)).as(name).isEqualTo(labels(tracedModel, name));
+    }
+  }
+
   // --- helpers ---
+
+  private static final Pattern OUTCOME = Pattern.compile("<span class=\"outcome-(\\w+)\">([^<:]*)");
+
+  private static ScopeRecord scopeNamed(TraceModel model, String name) {
+    var scopes = model.scopes().stream().filter(s -> name.equals(s.name())).toList();
+    assertThat(scopes).as(name).hasSize(1);
+    return scopes.get(0);
+  }
+
+  /**
+   * The Outcome cell's label of each task of the scope, in fork order: {@code success}, {@code
+   * failed}, {@code cancelled} or {@code cancelled ← #N}.
+   */
+  private static List<String> labels(TraceModel model, String name) {
+    var scope = scopeNamed(model, name);
+    var html = HtmlRenderer.render(model);
+    var labels = new ArrayList<String>();
+    for (var task : scope.tasks()) {
+      int at =
+          html.indexOf(
+              "<tr data-scope-id=\""
+                  + scope.scopeId()
+                  + "\" data-task-id=\""
+                  + task.taskId()
+                  + "\">");
+      assertThat(at).as("%s task %d", name, task.taskId()).isNotNegative();
+      var matcher = OUTCOME.matcher(html.substring(at, html.indexOf("</tr>", at)));
+      assertThat(matcher.find()).as("%s task %d", name, task.taskId()).isTrue();
+      labels.add(matcher.group(2).strip());
+    }
+    return labels;
+  }
 
   /** The subject's {@code counting=} and {@code throwing=} lines, in order. */
   private static List<String> lines(String out) {
