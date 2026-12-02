@@ -2015,6 +2015,43 @@ Decided while grooming #69; the maintainer took the PM's defaults.
   left such a scope out of every section; `JfrParser` cannot produce
   one, so this only changes hand-built models.
 
+## 2026-12-02 - Repeated scopes: recording-wide groups, call-site task keys (#67)
+
+Decided while grooming #67; the maintainer took the PM's defaults.
+
+- **Scope key is the trailing-number rule, recording-wide.** The
+  report's scope groups join only consecutive roots, and its
+  correlated-suffix rule keys `order-processing-ORD-001` and
+  `order-dispatch-ORD-001` together by `001`, which joins different
+  scopes of one request. A service's requests interleave, so the
+  statistics group every instance of a key anywhere in the recording,
+  and never by the suffix. A nested scope's key includes its parent's
+  key, found by `parentScopeId`, so a `fetch` under `request` and one
+  under `batch` are two groups. Names that differ by something other
+  than a trailing number (`req-abc`) stay separate until someone asks.
+- **Tasks are matched by call site first, then name.** The call site
+  is recorded whether or not a name was given, so a loop forking
+  `shard-1`, `shard-2` on one line is one task, and a name embedding a
+  request id does not make hundreds of rows.
+- **Task percentiles are over succeeded runs only.** A failed task's
+  duration is the time to its failure and a cancelled one's is cut
+  short; both are counted in their own columns. A task forked after
+  its scope was cancelled never ran and is not counted at all.
+- **The critical-path share is over the instances that have one.**
+  Any failure, cancellation or missing data turns the critical path
+  off for an instance (§3), so it is in neither numerator nor
+  denominator, and the shares of a group add up to that denominator.
+  The selection is the report's own `criticalTaskId`, one copy. An
+  instance with no `closeTime` is also left out of the denominator,
+  as the issue's missing-events criterion says, although its section
+  can still outline a critical task when every task completed.
+- **Nothing is sorted by a measured number.** Groups go by count, then
+  key; rows by first appearance. `GalleryMain --check` compares the
+  example report with digits and durations dropped, and rows sorted by
+  a timing would reorder from run to run.
+- **p99 only from 100 values.** Below it p99 is the max and would
+  mislead; p95 keeps the report's existing gate of 5.
+
 ## 2026-12-02 - A gallery report may be up to 160 KiB (#59, #69)
 
 The 120 KiB budget for each committed report (#59) was set when the
