@@ -82,6 +82,16 @@ details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
 svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharray: 4 2; }
 .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
+.tree { margin-bottom: 0.75rem; font-size: 0.75rem; border: 1px solid var(--border); padding: 0.25rem 0.5rem; }
+.tree-row { display: grid; grid-template-columns: 18rem 1fr; gap: 0.5rem; align-items: center; }
+.tree-label { white-space: normal; overflow-wrap: anywhere; }
+.tree-meta { color: var(--muted); }
+svg.tree-track { display: block; width: 100%; height: auto; }
+details.tree-scope > summary { cursor: pointer; list-style: none; }
+details.tree-scope > summary::marker, details.tree-scope > summary::-webkit-details-marker { display: none; }
+details.tree-scope > summary .tree-label::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
+details.tree-scope[open] > summary .tree-label::before { content: "▼ "; }
+details.tree-scope > summary:focus-visible { outline: 2px solid var(--link); }
 </style>
 </head>
 <body>
@@ -102,8 +112,8 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":40,"name":"order-processing-ORD-001","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.016042Z","closeTime":"2026-12-02T15:54:02.166749208Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":151,"forkTime":"2026-12-02T15:54:02.016164375Z","completionTime":"2026-12-02T15:54:02.056357875Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":152,"forkTime":"2026-12-02T15:54:02.016282333Z","completionTime":"2026-12-02T15:54:02.144324417Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":153,"forkTime":"2026-12-02T15:54:02.016353833Z","completionTime":"2026-12-02T15:54:02.166171583Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":41,"name":"payment-pipeline-001","ownerThreadName":"","ownerThreadId":152,"openTime":"2026-12-02T15:54:02.016394333Z","closeTime":"2026-12-02T15:54:02.144271875Z","cancelTime":null,"parent":{"parentScopeId":40,"scopeName":"order-processing-ORD-001","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":154,"forkTime":"2026-12-02T15:54:02.016473125Z","completionTime":"2026-12-02T15:54:02.101854Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":155,"forkTime":"2026-12-02T15:54:02.016560167Z","completionTime":"2026-12-02T15:54:02.101881500Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":42,"name":"inventory-reservation-001","ownerThreadName":"","ownerThreadId":153,"openTime":"2026-12-02T15:54:02.016503375Z","closeTime":"2026-12-02T15:54:02.166104833Z","cancelTime":null,"parent":{"parentScopeId":40,"scopeName":"order-processing-ORD-001","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":156,"forkTime":"2026-12-02T15:54:02.016655583Z","completionTime":"2026-12-02T15:54:02.112333625Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":157,"forkTime":"2026-12-02T15:54:02.016760792Z","completionTime":"2026-12-02T15:54:02.072039750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":43,"name":"order-dispatch-ORD-001","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.166904250Z","closeTime":"2026-12-02T15:54:02.258112333Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":158,"forkTime":"2026-12-02T15:54:02.167299792Z","completionTime":"2026-12-02T15:54:02.228756167Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":159,"forkTime":"2026-12-02T15:54:02.167577458Z","completionTime":"2026-12-02T15:54:02.257766042Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":160,"forkTime":"2026-12-02T15:54:02.167788917Z","completionTime":"2026-12-02T15:54:02.196082833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]},{"scopeId":44,"name":"order-processing-ORD-002","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.258783542Z","closeTime":"2026-12-02T15:54:02.408165833Z","cancelTime":"2026-12-02T15:54:02.407388333Z","parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":161,"forkTime":"2026-12-02T15:54:02.259062542Z","completionTime":"2026-12-02T15:54:02.277924833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":162,"forkTime":"2026-12-02T15:54:02.259267208Z","completionTime":"2026-12-02T15:54:02.407321417Z","outcome":{"type":"failed","exceptionType":"java.lang.RuntimeException","exceptionMessage":"fraud-check: high-risk transaction declined for ORD-002","stackTrace":"java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.runPaymentPipeline(OrderProcessingDemo.java:183)\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runFulfillment$1(OrderProcessingDemo.java:128)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\nCaused by: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.checkFraud(OrderProcessingDemo.java:226)\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runPaymentPipeline$0(OrderProcessingDemo.java:175)\n\t... 3 more\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":163,"forkTime":"2026-12-02T15:54:02.259442Z","completionTime":"2026-12-02T15:54:02.408081083Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":45,"name":"payment-pipeline-002","ownerThreadName":"","ownerThreadId":162,"openTime":"2026-12-02T15:54:02.259561917Z","closeTime":"2026-12-02T15:54:02.407047583Z","cancelTime":"2026-12-02T15:54:02.406809083Z","parent":{"parentScopeId":44,"scopeName":"order-processing-ORD-002","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":164,"forkTime":"2026-12-02T15:54:02.259722500Z","completionTime":"2026-12-02T15:54:02.406648708Z","outcome":{"type":"failed","exceptionType":"java.lang.RuntimeException","exceptionMessage":"fraud-check: high-risk transaction declined for ORD-002","stackTrace":"java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.checkFraud(OrderProcessingDemo.java:226)\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runPaymentPipeline$0(OrderProcessingDemo.java:175)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":166,"forkTime":"2026-12-02T15:54:02.259923708Z","completionTime":"2026-12-02T15:54:02.344281208Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":46,"name":"inventory-reservation-002","ownerThreadName":"","ownerThreadId":163,"openTime":"2026-12-02T15:54:02.259678583Z","closeTime":"2026-12-02T15:54:02.408050625Z","cancelTime":null,"parent":{"parentScopeId":44,"scopeName":"order-processing-ORD-002","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":165,"forkTime":"2026-12-02T15:54:02.259841708Z","completionTime":"2026-12-02T15:54:02.354156042Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":167,"forkTime":"2026-12-02T15:54:02.260034792Z","completionTime":"2026-12-02T15:54:02.407961542Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":47,"name":"order-processing-ORD-003","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.409037375Z","closeTime":"2026-12-02T15:54:02.618139167Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":168,"forkTime":"2026-12-02T15:54:02.409301667Z","completionTime":"2026-12-02T15:54:02.448018375Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":169,"forkTime":"2026-12-02T15:54:02.409515083Z","completionTime":"2026-12-02T15:54:02.617639375Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":170,"forkTime":"2026-12-02T15:54:02.409665417Z","completionTime":"2026-12-02T15:54:02.572497750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":48,"name":"payment-pipeline-003","ownerThreadName":"","ownerThreadId":169,"openTime":"2026-12-02T15:54:02.409854542Z","closeTime":"2026-12-02T15:54:02.617583125Z","cancelTime":null,"parent":{"parentScopeId":47,"scopeName":"order-processing-ORD-003","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":171,"forkTime":"2026-12-02T15:54:02.410011542Z","completionTime":"2026-12-02T15:54:02.579821542Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":173,"forkTime":"2026-12-02T15:54:02.410325458Z","completionTime":"2026-12-02T15:54:02.542242667Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":49,"name":"inventory-reservation-003","ownerThreadName":"","ownerThreadId":170,"openTime":"2026-12-02T15:54:02.409893958Z","closeTime":"2026-12-02T15:54:02.572451458Z","cancelTime":null,"parent":{"parentScopeId":47,"scopeName":"order-processing-ORD-003","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":172,"forkTime":"2026-12-02T15:54:02.410062542Z","completionTime":"2026-12-02T15:54:02.490486917Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":174,"forkTime":"2026-12-02T15:54:02.410383708Z","completionTime":"2026-12-02T15:54:02.523810625Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":50,"name":"order-dispatch-ORD-003","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.618250667Z","closeTime":"2026-12-02T15:54:02.675837708Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":175,"forkTime":"2026-12-02T15:54:02.618584292Z","completionTime":"2026-12-02T15:54:02.675492708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":176,"forkTime":"2026-12-02T15:54:02.618834750Z","completionTime":"2026-12-02T15:54:02.675493583Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":177,"forkTime":"2026-12-02T15:54:02.618997167Z","completionTime":"2026-12-02T15:54:02.658419250Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]},{"scopeId":51,"name":"order-processing-ORD-004","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.676417417Z","closeTime":"2026-12-02T15:54:02.895220583Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":178,"forkTime":"2026-12-02T15:54:02.676690583Z","completionTime":"2026-12-02T15:54:02.703753833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":179,"forkTime":"2026-12-02T15:54:02.676881958Z","completionTime":"2026-12-02T15:54:02.895054208Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":180,"forkTime":"2026-12-02T15:54:02.677131750Z","completionTime":"2026-12-02T15:54:02.812704958Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":52,"name":"payment-pipeline-004","ownerThreadName":"","ownerThreadId":179,"openTime":"2026-12-02T15:54:02.677248167Z","closeTime":"2026-12-02T15:54:02.895040042Z","cancelTime":null,"parent":{"parentScopeId":51,"scopeName":"order-processing-ORD-004","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":181,"forkTime":"2026-12-02T15:54:02.677403958Z","completionTime":"2026-12-02T15:54:02.823884542Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":183,"forkTime":"2026-12-02T15:54:02.677585708Z","completionTime":"2026-12-02T15:54:02.762369500Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":53,"name":"inventory-reservation-004","ownerThreadName":"","ownerThreadId":180,"openTime":"2026-12-02T15:54:02.677367875Z","closeTime":"2026-12-02T15:54:02.812692250Z","cancelTime":null,"parent":{"parentScopeId":51,"scopeName":"order-processing-ORD-004","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":182,"forkTime":"2026-12-02T15:54:02.677521167Z","completionTime":"2026-12-02T15:54:02.786553833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":184,"forkTime":"2026-12-02T15:54:02.677715125Z","completionTime":"2026-12-02T15:54:02.725065792Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":54,"name":"order-dispatch-ORD-004","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:02.895264375Z","closeTime":"2026-12-02T15:54:03.027938417Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":185,"forkTime":"2026-12-02T15:54:02.895407083Z","completionTime":"2026-12-02T15:54:03.027520750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":186,"forkTime":"2026-12-02T15:54:02.895506958Z","completionTime":"2026-12-02T15:54:02.987814167Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":187,"forkTime":"2026-12-02T15:54:02.895561458Z","completionTime":"2026-12-02T15:54:02.939542083Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]},{"scopeId":55,"name":"order-processing-ORD-005","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:03.028564625Z","closeTime":"2026-12-02T15:54:03.306097500Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":188,"forkTime":"2026-12-02T15:54:03.028943583Z","completionTime":"2026-12-02T15:54:03.064323125Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":189,"forkTime":"2026-12-02T15:54:03.029180Z","completionTime":"2026-12-02T15:54:03.305621750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":190,"forkTime":"2026-12-02T15:54:03.029337208Z","completionTime":"2026-12-02T15:54:03.259379292Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":56,"name":"payment-pipeline-005","ownerThreadName":"","ownerThreadId":189,"openTime":"2026-12-02T15:54:03.029479292Z","closeTime":"2026-12-02T15:54:03.305556333Z","cancelTime":null,"parent":{"parentScopeId":55,"scopeName":"order-processing-ORD-005","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":191,"forkTime":"2026-12-02T15:54:03.029688625Z","completionTime":"2026-12-02T15:54:03.229348458Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":193,"forkTime":"2026-12-02T15:54:03.029894042Z","completionTime":"2026-12-02T15:54:03.118471708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":57,"name":"inventory-reservation-005","ownerThreadName":"","ownerThreadId":190,"openTime":"2026-12-02T15:54:03.029552417Z","closeTime":"2026-12-02T15:54:03.259337583Z","cancelTime":null,"parent":{"parentScopeId":55,"scopeName":"order-processing-ORD-005","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":192,"forkTime":"2026-12-02T15:54:03.029726250Z","completionTime":"2026-12-02T15:54:03.125392167Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":194,"forkTime":"2026-12-02T15:54:03.029927208Z","completionTime":"2026-12-02T15:54:03.227229417Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":58,"name":"order-dispatch-ORD-005","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:54:03.306220875Z","closeTime":"2026-12-02T15:54:03.379809250Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":195,"forkTime":"2026-12-02T15:54:03.306561042Z","completionTime":"2026-12-02T15:54:03.357752375Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":196,"forkTime":"2026-12-02T15:54:03.306786958Z","completionTime":"2026-12-02T15:54:03.379440708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":197,"forkTime":"2026-12-02T15:54:03.306975042Z","completionTime":"2026-12-02T15:54:03.349742750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
-<p class="summary">9 scope(s) &nbsp;|&nbsp; <span class="count-success">8 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 149.38ms &nbsp;|&nbsp; p95: 277.53ms &nbsp;|&nbsp; wall: 1.364s</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":40,"name":"order-processing-ORD-001","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:33.657178041Z","closeTime":"2026-12-02T18:21:33.807654541Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":150,"forkTime":"2026-12-02T18:21:33.657410250Z","completionTime":"2026-12-02T18:21:33.698877416Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":152,"forkTime":"2026-12-02T18:21:33.657624583Z","completionTime":"2026-12-02T18:21:33.787638791Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":153,"forkTime":"2026-12-02T18:21:33.661019500Z","completionTime":"2026-12-02T18:21:33.807436166Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":41,"name":"payment-pipeline-001","ownerThreadName":"","ownerThreadId":152,"openTime":"2026-12-02T18:21:33.661074125Z","closeTime":"2026-12-02T18:21:33.787597583Z","cancelTime":null,"parent":{"parentScopeId":40,"scopeName":"order-processing-ORD-001","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":154,"forkTime":"2026-12-02T18:21:33.661219833Z","completionTime":"2026-12-02T18:21:33.745958250Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":156,"forkTime":"2026-12-02T18:21:33.661351375Z","completionTime":"2026-12-02T18:21:33.745982791Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":42,"name":"inventory-reservation-001","ownerThreadName":"","ownerThreadId":153,"openTime":"2026-12-02T18:21:33.661190708Z","closeTime":"2026-12-02T18:21:33.807413875Z","cancelTime":null,"parent":{"parentScopeId":40,"scopeName":"order-processing-ORD-001","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":155,"forkTime":"2026-12-02T18:21:33.661319666Z","completionTime":"2026-12-02T18:21:33.757111500Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":157,"forkTime":"2026-12-02T18:21:33.661421041Z","completionTime":"2026-12-02T18:21:33.717408375Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":43,"name":"order-dispatch-ORD-001","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:33.807729916Z","closeTime":"2026-12-02T18:21:33.902619958Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":158,"forkTime":"2026-12-02T18:21:33.807960041Z","completionTime":"2026-12-02T18:21:33.865534625Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":159,"forkTime":"2026-12-02T18:21:33.808112791Z","completionTime":"2026-12-02T18:21:33.902188708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":160,"forkTime":"2026-12-02T18:21:33.808187125Z","completionTime":"2026-12-02T18:21:33.834833958Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]},{"scopeId":44,"name":"order-processing-ORD-002","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:33.903120750Z","closeTime":"2026-12-02T18:21:34.050725458Z","cancelTime":"2026-12-02T18:21:34.049824875Z","parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":161,"forkTime":"2026-12-02T18:21:33.903550333Z","completionTime":"2026-12-02T18:21:33.921334333Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":162,"forkTime":"2026-12-02T18:21:33.903760291Z","completionTime":"2026-12-02T18:21:34.049763416Z","outcome":{"type":"failed","exceptionType":"java.lang.RuntimeException","exceptionMessage":"fraud-check: high-risk transaction declined for ORD-002","stackTrace":"java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.runPaymentPipeline(OrderProcessingDemo.java:183)\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runFulfillment$1(OrderProcessingDemo.java:128)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\nCaused by: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.checkFraud(OrderProcessingDemo.java:226)\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runPaymentPipeline$0(OrderProcessingDemo.java:175)\n\t... 3 more\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":163,"forkTime":"2026-12-02T18:21:33.903863916Z","completionTime":"2026-12-02T18:21:34.050664Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":45,"name":"payment-pipeline-002","ownerThreadName":"","ownerThreadId":162,"openTime":"2026-12-02T18:21:33.903983958Z","closeTime":"2026-12-02T18:21:34.049616875Z","cancelTime":"2026-12-02T18:21:34.049342416Z","parent":{"parentScopeId":44,"scopeName":"order-processing-ORD-002","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":164,"forkTime":"2026-12-02T18:21:33.904085250Z","completionTime":"2026-12-02T18:21:34.049157875Z","outcome":{"type":"failed","exceptionType":"java.lang.RuntimeException","exceptionMessage":"fraud-check: high-risk transaction declined for ORD-002","stackTrace":"java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.checkFraud(OrderProcessingDemo.java:226)\n\tat com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runPaymentPipeline$0(OrderProcessingDemo.java:175)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":167,"forkTime":"2026-12-02T18:21:33.904201750Z","completionTime":"2026-12-02T18:21:33.986954Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":46,"name":"inventory-reservation-002","ownerThreadName":"","ownerThreadId":163,"openTime":"2026-12-02T18:21:33.904004916Z","closeTime":"2026-12-02T18:21:34.050634500Z","cancelTime":null,"parent":{"parentScopeId":44,"scopeName":"order-processing-ORD-002","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":165,"forkTime":"2026-12-02T18:21:33.904093208Z","completionTime":"2026-12-02T18:21:33.998869416Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":166,"forkTime":"2026-12-02T18:21:33.904187666Z","completionTime":"2026-12-02T18:21:34.050520375Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":47,"name":"order-processing-ORD-003","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:34.051698958Z","closeTime":"2026-12-02T18:21:34.265709833Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":168,"forkTime":"2026-12-02T18:21:34.052065875Z","completionTime":"2026-12-02T18:21:34.089031583Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":169,"forkTime":"2026-12-02T18:21:34.052289250Z","completionTime":"2026-12-02T18:21:34.264752791Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":170,"forkTime":"2026-12-02T18:21:34.052390458Z","completionTime":"2026-12-02T18:21:34.212522791Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":49,"name":"payment-pipeline-003","ownerThreadName":"","ownerThreadId":169,"openTime":"2026-12-02T18:21:34.052572500Z","closeTime":"2026-12-02T18:21:34.264696500Z","cancelTime":null,"parent":{"parentScopeId":47,"scopeName":"order-processing-ORD-003","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":172,"forkTime":"2026-12-02T18:21:34.052708250Z","completionTime":"2026-12-02T18:21:34.227112791Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":173,"forkTime":"2026-12-02T18:21:34.052892958Z","completionTime":"2026-12-02T18:21:34.187692416Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":48,"name":"inventory-reservation-003","ownerThreadName":"","ownerThreadId":170,"openTime":"2026-12-02T18:21:34.052572583Z","closeTime":"2026-12-02T18:21:34.212457875Z","cancelTime":null,"parent":{"parentScopeId":47,"scopeName":"order-processing-ORD-003","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":171,"forkTime":"2026-12-02T18:21:34.052697750Z","completionTime":"2026-12-02T18:21:34.133403958Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":174,"forkTime":"2026-12-02T18:21:34.052900625Z","completionTime":"2026-12-02T18:21:34.162612958Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":50,"name":"order-dispatch-ORD-003","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:34.265852166Z","closeTime":"2026-12-02T18:21:34.323199250Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":175,"forkTime":"2026-12-02T18:21:34.266095833Z","completionTime":"2026-12-02T18:21:34.319711750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":176,"forkTime":"2026-12-02T18:21:34.266216041Z","completionTime":"2026-12-02T18:21:34.323027458Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":177,"forkTime":"2026-12-02T18:21:34.266270291Z","completionTime":"2026-12-02T18:21:34.308448500Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]},{"scopeId":51,"name":"order-processing-ORD-004","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:34.323389875Z","closeTime":"2026-12-02T18:21:34.538845375Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":178,"forkTime":"2026-12-02T18:21:34.323541333Z","completionTime":"2026-12-02T18:21:34.352735333Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":179,"forkTime":"2026-12-02T18:21:34.323626583Z","completionTime":"2026-12-02T18:21:34.538408125Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":180,"forkTime":"2026-12-02T18:21:34.323676458Z","completionTime":"2026-12-02T18:21:34.454160708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":52,"name":"payment-pipeline-004","ownerThreadName":"","ownerThreadId":179,"openTime":"2026-12-02T18:21:34.323766625Z","closeTime":"2026-12-02T18:21:34.538311875Z","cancelTime":null,"parent":{"parentScopeId":51,"scopeName":"order-processing-ORD-004","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":182,"forkTime":"2026-12-02T18:21:34.323853625Z","completionTime":"2026-12-02T18:21:34.471726500Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":184,"forkTime":"2026-12-02T18:21:34.323969958Z","completionTime":"2026-12-02T18:21:34.408511750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":53,"name":"inventory-reservation-004","ownerThreadName":"","ownerThreadId":180,"openTime":"2026-12-02T18:21:34.323793333Z","closeTime":"2026-12-02T18:21:34.454141333Z","cancelTime":null,"parent":{"parentScopeId":51,"scopeName":"order-processing-ORD-004","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":181,"forkTime":"2026-12-02T18:21:34.323852833Z","completionTime":"2026-12-02T18:21:34.429853250Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":183,"forkTime":"2026-12-02T18:21:34.323915791Z","completionTime":"2026-12-02T18:21:34.370864250Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":54,"name":"order-dispatch-ORD-004","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:34.538977958Z","closeTime":"2026-12-02T18:21:34.673876208Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":185,"forkTime":"2026-12-02T18:21:34.539434500Z","completionTime":"2026-12-02T18:21:34.673178833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":186,"forkTime":"2026-12-02T18:21:34.540362083Z","completionTime":"2026-12-02T18:21:34.632373833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":187,"forkTime":"2026-12-02T18:21:34.540577375Z","completionTime":"2026-12-02T18:21:34.585120333Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]},{"scopeId":55,"name":"order-processing-ORD-005","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:34.674426625Z","closeTime":"2026-12-02T18:21:34.953474416Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"validate-order","threadName":"","threadId":188,"forkTime":"2026-12-02T18:21:34.674886875Z","completionTime":"2026-12-02T18:21:34.709744333Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":126}},{"taskId":2,"taskName":"payment","threadName":"","threadId":189,"forkTime":"2026-12-02T18:21:34.675113333Z","completionTime":"2026-12-02T18:21:34.953256666Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":128}},{"taskId":3,"taskName":"inventory","threadName":"","threadId":190,"forkTime":"2026-12-02T18:21:34.675204791Z","completionTime":"2026-12-02T18:21:34.919844666Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runFulfillment","line":129}}]},{"scopeId":56,"name":"payment-pipeline-005","ownerThreadName":"","ownerThreadId":189,"openTime":"2026-12-02T18:21:34.675369166Z","closeTime":"2026-12-02T18:21:34.953212916Z","cancelTime":null,"parent":{"parentScopeId":55,"scopeName":"order-processing-ORD-005","taskId":2},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":192,"forkTime":"2026-12-02T18:21:34.675467916Z","completionTime":"2026-12-02T18:21:34.879211583Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":175}},{"taskId":2,"taskName":"card-authorisation","threadName":"","threadId":194,"forkTime":"2026-12-02T18:21:34.675558958Z","completionTime":"2026-12-02T18:21:34.763696166Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runPaymentPipeline","line":176}}]},{"scopeId":57,"name":"inventory-reservation-005","ownerThreadName":"","ownerThreadId":190,"openTime":"2026-12-02T18:21:34.675374958Z","closeTime":"2026-12-02T18:21:34.918790458Z","cancelTime":null,"parent":{"parentScopeId":55,"scopeName":"order-processing-ORD-005","taskId":3},"tasks":[{"taskId":1,"taskName":"warehouse-A","threadName":"","threadId":191,"forkTime":"2026-12-02T18:21:34.675460875Z","completionTime":"2026-12-02T18:21:34.771462750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":194}},{"taskId":2,"taskName":"warehouse-B","threadName":"","threadId":193,"forkTime":"2026-12-02T18:21:34.675549625Z","completionTime":"2026-12-02T18:21:34.879166708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runInventoryReservation","line":195}}]},{"scopeId":58,"name":"order-dispatch-ORD-005","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:34.953574416Z","closeTime":"2026-12-02T18:21:35.024053708Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"assign-courier","threadName":"","threadId":195,"forkTime":"2026-12-02T18:21:34.953745125Z","completionTime":"2026-12-02T18:21:35.005555125Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":150}},{"taskId":2,"taskName":"generate-label","threadName":"","threadId":196,"forkTime":"2026-12-02T18:21:34.953841500Z","completionTime":"2026-12-02T18:21:35.023855Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":151}},{"taskId":3,"taskName":"notify-customer","threadName":"","threadId":197,"forkTime":"2026-12-02T18:21:34.953915750Z","completionTime":"2026-12-02T18:21:34.997953125Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.OrderProcessingDemo","methodName":"runDispatch","line":152}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
+<p class="summary">9 scope(s) &nbsp;|&nbsp; <span class="count-success">8 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 147.60ms &nbsp;|&nbsp; p95: 279.05ms &nbsp;|&nbsp; wall: 1.367s</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -119,151 +129,238 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <svg class="timeline" viewBox="0 0 800 44" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
-<rect x="0.00" y="8" width="88.41" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-processing-ORD-001 | 150.71ms</title>
+<rect x="0.00" y="8" width="88.07" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-processing-ORD-001 | 150.48ms</title>
 </rect>
 </a>
 <a href="#scope-1" style="text-decoration:none">
-<rect x="88.50" y="8" width="53.50" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-dispatch-ORD-001 | 91.21ms</title>
+<rect x="88.11" y="8" width="55.54" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-dispatch-ORD-001 | 94.89ms</title>
 </rect>
 </a>
 <a href="#scope-2" style="text-decoration:none">
-<rect x="142.39" y="8" width="87.63" height="18" rx="1" style="fill:#e53935;opacity:0.85">
-<title>order-processing-ORD-002 | 149.38ms</title>
+<rect x="143.94" y="8" width="86.39" height="18" rx="1" style="fill:#e53935;opacity:0.85">
+<title>order-processing-ORD-002 | 147.60ms</title>
 </rect>
 </a>
 <a href="#scope-3" style="text-decoration:none">
-<rect x="230.54" y="8" width="122.66" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-processing-ORD-003 | 209.10ms</title>
+<rect x="230.90" y="8" width="125.26" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-processing-ORD-003 | 214.01ms</title>
 </rect>
 </a>
 <a href="#scope-4" style="text-decoration:none">
-<rect x="353.26" y="8" width="33.78" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-dispatch-ORD-003 | 57.59ms</title>
+<rect x="356.24" y="8" width="33.56" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-dispatch-ORD-003 | 57.35ms</title>
 </rect>
 </a>
 <a href="#scope-5" style="text-decoration:none">
-<rect x="387.38" y="8" width="128.35" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-processing-ORD-004 | 218.80ms</title>
+<rect x="389.92" y="8" width="126.10" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-processing-ORD-004 | 215.46ms</title>
 </rect>
 </a>
 <a href="#scope-6" style="text-decoration:none">
-<rect x="515.76" y="8" width="77.83" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-dispatch-ORD-004 | 132.67ms</title>
+<rect x="516.10" y="8" width="78.95" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-dispatch-ORD-004 | 134.90ms</title>
 </rect>
 </a>
 <a href="#scope-7" style="text-decoration:none">
-<rect x="593.96" y="8" width="162.80" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-processing-ORD-005 | 277.53ms</title>
+<rect x="595.37" y="8" width="163.32" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-processing-ORD-005 | 279.05ms</title>
 </rect>
 </a>
 <a href="#scope-8" style="text-decoration:none">
-<rect x="756.83" y="8" width="43.17" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>order-dispatch-ORD-005 | 73.59ms</title>
+<rect x="758.75" y="8" width="41.25" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
+<title>order-dispatch-ORD-005 | 70.48ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">15:54:02.016</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">15:54:03.379</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">18:21:33.657</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">18:21:35.024</text>
 </svg>
 </div>
 <details class="scope-group" open>
-<summary>001 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 120.96ms)</span></summary>
+<summary>001 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 122.68ms)</span></summary>
 <section id="scope-0" data-scope="order-processing-ORD-001" data-outcome="success">
 <h2>order-processing-ORD-001 <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.016 &nbsp;|&nbsp; duration: 150.71ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:33.657 &nbsp;|&nbsp; duration: 150.48ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="tree">
+<div class="tree-row"><span class="tree-label"></span><svg class="tree-track" viewBox="0 0 804 22">
+<line x1="0" y1="18" x2="800" y2="18" class="tick"/>
+<line x1="0.00" y1="15" x2="0.00" y2="21" class="tick"/>
+<text x="2.00" y="11" class="tick-label" font-size="8" font-family="monospace">0</text>
+<line x1="106.33" y1="15" x2="106.33" y2="21" class="tick"/>
+<text x="108.33" y="11" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="212.66" y1="15" x2="212.66" y2="21" class="tick"/>
+<text x="214.66" y="11" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="318.99" y1="15" x2="318.99" y2="21" class="tick"/>
+<text x="320.99" y="11" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="425.32" y1="15" x2="425.32" y2="21" class="tick"/>
+<text x="427.32" y="11" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="531.64" y1="15" x2="531.64" y2="21" class="tick"/>
+<text x="533.64" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="637.97" y1="15" x2="637.97" y2="21" class="tick"/>
+<text x="639.97" y="11" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="744.30" y1="15" x2="744.30" y2="21" class="tick"/>
+<text x="746.30" y="11" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+</svg></div>
+<div class="tree-block" data-tree-scope="40">
+<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="order-processing-ORD-001 150.48ms · tasks: 3">order-processing-ORD-001 <span class="tree-meta">150.48ms · tasks: 3</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>order-processing-ORD-001 | 150.48ms</title></rect>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#1 validate-order">#1 validate-order</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="40" data-task-id="1" x="1.23" y="2" width="220.46" height="18" overflow="hidden">
+<rect width="220.46" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | validate-order | vt-150 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#2 payment">#2 payment</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="40" data-task-id="2" x="2.37" y="2" width="691.21" height="18" overflow="hidden">
+<rect width="691.21" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | payment | vt-152 | success</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="41" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="payment-pipeline-001 ↳ task 2 of order-processing-ORD-001 126.52ms · tasks: 2">payment-pipeline-001 <span class="parent-ref">↳ task 2 of order-processing-ORD-001</span> <span class="tree-meta">126.52ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="20.71" y="2" width="672.65" height="18" rx="2" style="fill:#1565c0"><title>payment-pipeline-001 | 126.52ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 fraud-check">#1 fraud-check</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="41" data-task-id="1" x="21.49" y="2" width="450.51" height="18" overflow="hidden">
+<rect width="450.51" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | fraud-check | vt-154 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 card-authorisation">#2 card-authorisation</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="41" data-task-id="2" x="22.19" y="2" width="449.94" height="18" overflow="hidden">
+<rect width="449.94" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | card-authorisation | vt-156 | success · critical path +84.91ms</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#3 inventory">#3 inventory</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="40" data-task-id="3" x="20.42" y="2" width="778.42" height="18" overflow="hidden">
+<rect width="778.42" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 3 | inventory | vt-153 | success · critical path +150.26ms</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="42" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="inventory-reservation-001 ↳ task 3 of order-processing-ORD-001 146.22ms · tasks: 2">inventory-reservation-001 <span class="parent-ref">↳ task 3 of order-processing-ORD-001</span> <span class="tree-meta">146.22ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="21.33" y="2" width="777.39" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>inventory-reservation-001 | 146.22ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 warehouse-A">#1 warehouse-A</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="42" data-task-id="1" x="22.02" y="2" width="509.27" height="18" overflow="hidden">
+<rect width="509.27" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | warehouse-A | vt-155 | success · critical path +95.92ms</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 warehouse-B">#2 warehouse-B</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="42" data-task-id="2" x="22.56" y="2" width="297.65" height="18" overflow="hidden">
+<rect width="297.65" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | warehouse-B | vt-157 | success</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+</div>
+</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="40" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-151</td><td>+122.38µs</td><td>40.19ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="40" data-task-id="2"><td>2</td><td>payment</td><td>vt-152</td><td>+240.33µs</td><td>128.04ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ payment-pipeline-001</span></td></tr>
-<tr data-scope-id="40" data-task-id="3"><td>3</td><td>inventory</td><td>vt-153</td><td>+311.83µs</td><td>149.82ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +150.13ms</span> <span class="nested-scope-ref">↳ inventory-reservation-001</span></td></tr>
+<tr data-scope-id="40" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-150</td><td>+232.21µs</td><td>41.47ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="40" data-task-id="2"><td>2</td><td>payment</td><td>vt-152</td><td>+446.54µs</td><td>130.01ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ payment-pipeline-001</span></td></tr>
+<tr data-scope-id="40" data-task-id="3"><td>3</td><td>inventory</td><td>vt-153</td><td>+3.84ms</td><td>146.42ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +150.26ms</span> <span class="nested-scope-ref">↳ inventory-reservation-001</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-processing-ORD-001 | 150.71ms</title>
+<title>order-processing-ORD-001 | 150.48ms</title>
 </rect>
-<svg data-scope-id="40" data-task-id="1" x="0.65" y="32" width="213.36" height="18" overflow="hidden">
-<rect x="0" y="0" width="213.36" height="18" fill="#4caf50" rx="2">
-<title>task 1 | validate-order | vt-151 | success</title>
+<svg data-scope-id="40" data-task-id="1" x="1.23" y="32" width="220.46" height="18" overflow="hidden">
+<rect x="0" y="0" width="220.46" height="18" fill="#4caf50" rx="2">
+<title>task 1 | validate-order | vt-150 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate-order</text>
 </svg>
-<svg data-scope-id="40" data-task-id="2" x="1.28" y="58" width="679.69" height="18" overflow="hidden">
-<rect x="0" y="0" width="679.69" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="40" data-task-id="2" x="2.37" y="58" width="691.21" height="18" overflow="hidden">
+<rect x="0" y="0" width="691.21" height="18" fill="#4caf50" rx="2">
 <title>task 2 | payment | vt-152 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 payment</text>
 </svg>
-<svg data-scope-id="40" data-task-id="3" x="1.66" y="84" width="795.28" height="18" overflow="hidden">
-<rect x="0" y="0" width="795.28" height="18" fill="#4caf50" rx="2">
-<title>task 3 | inventory | vt-153 | success · critical path +150.13ms</title>
+<svg data-scope-id="40" data-task-id="3" x="20.42" y="84" width="778.42" height="18" overflow="hidden">
+<rect x="0" y="0" width="778.42" height="18" fill="#4caf50" rx="2">
+<title>task 3 | inventory | vt-153 | success · critical path +150.26ms</title>
 </rect>
-<rect x="0" y="0" width="795.28" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="778.42" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 inventory</text>
 </svg>
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="106.17" y1="113" x2="106.17" y2="119" class="tick"/>
-<text x="108.17" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="212.33" y1="113" x2="212.33" y2="119" class="tick"/>
-<text x="214.33" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="318.50" y1="113" x2="318.50" y2="119" class="tick"/>
-<text x="320.50" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="424.66" y1="113" x2="424.66" y2="119" class="tick"/>
-<text x="426.66" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="530.83" y1="113" x2="530.83" y2="119" class="tick"/>
-<text x="532.83" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="637.00" y1="113" x2="637.00" y2="119" class="tick"/>
-<text x="639.00" y="128" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
-<line x1="743.16" y1="113" x2="743.16" y2="119" class="tick"/>
-<text x="745.16" y="128" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+<line x1="106.33" y1="113" x2="106.33" y2="119" class="tick"/>
+<text x="108.33" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="212.66" y1="113" x2="212.66" y2="119" class="tick"/>
+<text x="214.66" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="318.99" y1="113" x2="318.99" y2="119" class="tick"/>
+<text x="320.99" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="425.32" y1="113" x2="425.32" y2="119" class="tick"/>
+<text x="427.32" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="531.64" y1="113" x2="531.64" y2="119" class="tick"/>
+<text x="533.64" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="637.97" y1="113" x2="637.97" y2="119" class="tick"/>
+<text x="639.97" y="128" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="744.30" y1="113" x2="744.30" y2="119" class="tick"/>
+<text x="746.30" y="128" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment-pipeline-001 <span class="parent-ref">↳ task 2 of order-processing-ORD-001</span></h2>
-<div class="scope-meta">thread: vt-152 &nbsp;|&nbsp; opened: 15:54:02.016 &nbsp;|&nbsp; duration: 127.88ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-152 &nbsp;|&nbsp; opened: 18:21:33.661 &nbsp;|&nbsp; duration: 126.52ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="41" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-154</td><td>+78.79µs</td><td>85.38ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="41" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-155</td><td>+165.83µs</td><td>85.32ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +85.49ms</span></td></tr>
+<tr data-scope-id="41" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-154</td><td>+145.71µs</td><td>84.74ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="41" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-156</td><td>+277.25µs</td><td>84.63ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +84.91ms</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>payment-pipeline-001 | 127.88ms</title>
+<title>payment-pipeline-001 | 126.52ms</title>
 </rect>
-<svg data-scope-id="41" data-task-id="1" x="0.49" y="32" width="534.14" height="18" overflow="hidden">
-<rect x="0" y="0" width="534.14" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="41" data-task-id="1" x="0.92" y="32" width="535.80" height="18" overflow="hidden">
+<rect x="0" y="0" width="535.80" height="18" fill="#4caf50" rx="2">
 <title>task 1 | fraud-check | vt-154 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fraud-check</text>
 </svg>
-<svg data-scope-id="41" data-task-id="2" x="1.04" y="58" width="533.77" height="18" overflow="hidden">
-<rect x="0" y="0" width="533.77" height="18" fill="#4caf50" rx="2">
-<title>task 2 | card-authorisation | vt-155 | success · critical path +85.49ms</title>
+<svg data-scope-id="41" data-task-id="2" x="1.75" y="58" width="535.12" height="18" overflow="hidden">
+<rect x="0" y="0" width="535.12" height="18" fill="#4caf50" rx="2">
+<title>task 2 | card-authorisation | vt-156 | success · critical path +84.91ms</title>
 </rect>
-<rect x="0" y="0" width="533.77" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="535.12" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 card-authorisation</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="125.12" y1="87" x2="125.12" y2="93" class="tick"/>
-<text x="127.12" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="250.24" y1="87" x2="250.24" y2="93" class="tick"/>
-<text x="252.24" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="375.36" y1="87" x2="375.36" y2="93" class="tick"/>
-<text x="377.36" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="500.48" y1="87" x2="500.48" y2="93" class="tick"/>
-<text x="502.48" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="625.60" y1="87" x2="625.60" y2="93" class="tick"/>
-<text x="627.60" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="750.72" y1="87" x2="750.72" y2="93" class="tick"/>
-<text x="752.72" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="126.46" y1="87" x2="126.46" y2="93" class="tick"/>
+<text x="128.46" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="252.92" y1="87" x2="252.92" y2="93" class="tick"/>
+<text x="254.92" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="379.38" y1="87" x2="379.38" y2="93" class="tick"/>
+<text x="381.38" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="505.84" y1="87" x2="505.84" y2="93" class="tick"/>
+<text x="507.84" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="632.29" y1="87" x2="632.29" y2="93" class="tick"/>
+<text x="634.29" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="758.75" y1="87" x2="758.75" y2="93" class="tick"/>
+<text x="760.75" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
 </svg>
 </div>
 </section>
@@ -271,26 +368,26 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <div class="child-scope">
 <section>
 <h2>inventory-reservation-001 <span class="parent-ref">↳ task 3 of order-processing-ORD-001</span></h2>
-<div class="scope-meta">thread: vt-153 &nbsp;|&nbsp; opened: 15:54:02.016 &nbsp;|&nbsp; duration: 149.60ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-153 &nbsp;|&nbsp; opened: 18:21:33.661 &nbsp;|&nbsp; duration: 146.22ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="42" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-156</td><td>+152.21µs</td><td>95.68ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +95.83ms</span></td></tr>
-<tr data-scope-id="42" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-157</td><td>+257.42µs</td><td>55.28ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="42" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-155</td><td>+128.96µs</td><td>95.79ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +95.92ms</span></td></tr>
+<tr data-scope-id="42" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-157</td><td>+230.33µs</td><td>55.99ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>inventory-reservation-001 | 149.60ms</title>
+<title>inventory-reservation-001 | 146.22ms</title>
 </rect>
-<svg data-scope-id="42" data-task-id="1" x="0.81" y="32" width="511.64" height="18" overflow="hidden">
-<rect x="0" y="0" width="511.64" height="18" fill="#4caf50" rx="2">
-<title>task 1 | warehouse-A | vt-156 | success · critical path +95.83ms</title>
+<svg data-scope-id="42" data-task-id="1" x="0.71" y="32" width="524.09" height="18" overflow="hidden">
+<rect x="0" y="0" width="524.09" height="18" fill="#4caf50" rx="2">
+<title>task 1 | warehouse-A | vt-155 | success · critical path +95.92ms</title>
 </rect>
-<rect x="0" y="0" width="511.64" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="524.09" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 warehouse-A</text>
 </svg>
-<svg data-scope-id="42" data-task-id="2" x="1.38" y="58" width="295.61" height="18" overflow="hidden">
-<rect x="0" y="0" width="295.61" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="42" data-task-id="2" x="1.26" y="58" width="306.31" height="18" overflow="hidden">
+<rect x="0" y="0" width="306.31" height="18" fill="#4caf50" rx="2">
 <title>task 2 | warehouse-B | vt-157 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 warehouse-B</text>
@@ -298,53 +395,53 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="106.95" y1="87" x2="106.95" y2="93" class="tick"/>
-<text x="108.95" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="213.90" y1="87" x2="213.90" y2="93" class="tick"/>
-<text x="215.90" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="320.85" y1="87" x2="320.85" y2="93" class="tick"/>
-<text x="322.85" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="427.80" y1="87" x2="427.80" y2="93" class="tick"/>
-<text x="429.80" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="534.75" y1="87" x2="534.75" y2="93" class="tick"/>
-<text x="536.75" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="641.70" y1="87" x2="641.70" y2="93" class="tick"/>
-<text x="643.70" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
-<line x1="748.66" y1="87" x2="748.66" y2="93" class="tick"/>
-<text x="750.66" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+<line x1="109.42" y1="87" x2="109.42" y2="93" class="tick"/>
+<text x="111.42" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="218.84" y1="87" x2="218.84" y2="93" class="tick"/>
+<text x="220.84" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="328.27" y1="87" x2="328.27" y2="93" class="tick"/>
+<text x="330.27" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="437.69" y1="87" x2="437.69" y2="93" class="tick"/>
+<text x="439.69" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="547.11" y1="87" x2="547.11" y2="93" class="tick"/>
+<text x="549.11" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="656.53" y1="87" x2="656.53" y2="93" class="tick"/>
+<text x="658.53" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="765.95" y1="87" x2="765.95" y2="93" class="tick"/>
+<text x="767.95" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
 </svg>
 </div>
 </section>
 </div>
 <section id="scope-1" data-scope="order-dispatch-ORD-001" data-outcome="success">
 <h2>order-dispatch-ORD-001 <a class="anchor-link" href="#scope-1" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.166 &nbsp;|&nbsp; duration: 91.21ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:33.807 &nbsp;|&nbsp; duration: 94.89ms &nbsp;|&nbsp; tasks: 3</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="43" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-158</td><td>+395.54µs</td><td>61.46ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="43" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-159</td><td>+673.21µs</td><td>90.19ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +90.86ms</span></td></tr>
-<tr data-scope-id="43" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-160</td><td>+884.67µs</td><td>28.29ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="43" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-158</td><td>+230.13µs</td><td>57.57ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="43" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-159</td><td>+382.88µs</td><td>94.08ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +94.46ms</span></td></tr>
+<tr data-scope-id="43" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-160</td><td>+457.21µs</td><td>26.65ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-dispatch-ORD-001 | 91.21ms</title>
+<title>order-dispatch-ORD-001 | 94.89ms</title>
 </rect>
-<svg data-scope-id="43" data-task-id="1" x="3.47" y="32" width="539.04" height="18" overflow="hidden">
-<rect x="0" y="0" width="539.04" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="43" data-task-id="1" x="1.94" y="32" width="485.40" height="18" overflow="hidden">
+<rect x="0" y="0" width="485.40" height="18" fill="#4caf50" rx="2">
 <title>task 1 | assign-courier | vt-158 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 assign-courier</text>
 </svg>
-<svg data-scope-id="43" data-task-id="2" x="5.90" y="58" width="791.06" height="18" overflow="hidden">
-<rect x="0" y="0" width="791.06" height="18" fill="#4caf50" rx="2">
-<title>task 2 | generate-label | vt-159 | success · critical path +90.86ms</title>
+<svg data-scope-id="43" data-task-id="2" x="3.23" y="58" width="793.14" height="18" overflow="hidden">
+<rect x="0" y="0" width="793.14" height="18" fill="#4caf50" rx="2">
+<title>task 2 | generate-label | vt-159 | success · critical path +94.46ms</title>
 </rect>
-<rect x="0" y="0" width="791.06" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="793.14" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 generate-label</text>
 </svg>
-<svg data-scope-id="43" data-task-id="3" x="7.76" y="84" width="248.17" height="18" overflow="hidden">
-<rect x="0" y="0" width="248.17" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="43" data-task-id="3" x="3.85" y="84" width="224.65" height="18" overflow="hidden">
+<rect x="0" y="0" width="224.65" height="18" fill="#4caf50" rx="2">
 <title>task 3 | notify-customer | vt-160 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 notify-customer</text>
@@ -352,25 +449,119 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="175.42" y1="113" x2="175.42" y2="119" class="tick"/>
-<text x="177.42" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="350.85" y1="113" x2="350.85" y2="119" class="tick"/>
-<text x="352.85" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="526.27" y1="113" x2="526.27" y2="119" class="tick"/>
-<text x="528.27" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="701.69" y1="113" x2="701.69" y2="119" class="tick"/>
-<text x="703.69" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="168.62" y1="113" x2="168.62" y2="119" class="tick"/>
+<text x="170.62" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="337.23" y1="113" x2="337.23" y2="119" class="tick"/>
+<text x="339.23" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="505.85" y1="113" x2="505.85" y2="119" class="tick"/>
+<text x="507.85" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="674.46" y1="113" x2="674.46" y2="119" class="tick"/>
+<text x="676.46" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
 </svg>
 </div>
 </section>
 </details>
 <section id="scope-2" data-scope="order-processing-ORD-002" data-outcome="failed">
 <h2>order-processing-ORD-002 <a class="anchor-link" href="#scope-2" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.258 &nbsp;|&nbsp; duration: 149.38ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; cancelled: +148.60ms, closed 777.50µs later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:33.903 &nbsp;|&nbsp; duration: 147.60ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; cancelled: +146.70ms, closed 900.58µs later</div>
+<div class="tree">
+<div class="tree-row"><span class="tree-label"></span><svg class="tree-track" viewBox="0 0 804 22">
+<line x1="0" y1="18" x2="800" y2="18" class="tick"/>
+<line x1="0.00" y1="15" x2="0.00" y2="21" class="tick"/>
+<text x="2.00" y="11" class="tick-label" font-size="8" font-family="monospace">0</text>
+<line x1="108.40" y1="15" x2="108.40" y2="21" class="tick"/>
+<text x="110.40" y="11" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="216.80" y1="15" x2="216.80" y2="21" class="tick"/>
+<text x="218.80" y="11" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="325.19" y1="15" x2="325.19" y2="21" class="tick"/>
+<text x="327.19" y="11" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="433.59" y1="15" x2="433.59" y2="21" class="tick"/>
+<text x="435.59" y="11" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="541.99" y1="15" x2="541.99" y2="21" class="tick"/>
+<text x="543.99" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="650.39" y1="15" x2="650.39" y2="21" class="tick"/>
+<text x="652.39" y="11" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="758.78" y1="15" x2="758.78" y2="21" class="tick"/>
+<text x="760.78" y="11" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+</svg></div>
+<div class="tree-block" data-tree-scope="44">
+<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="order-processing-ORD-002 147.60ms · tasks: 3">order-processing-ORD-002 <span class="tree-meta">147.60ms · tasks: 3</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>order-processing-ORD-002 | 147.60ms</title></rect>
+<line class="cancel-marker" x1="795.12" y1="0" x2="795.12" y2="22"><title>scope cancelled +146.70ms</title></line>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#1 validate-order">#1 validate-order</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="44" data-task-id="1" x="2.33" y="2" width="96.39" height="18" overflow="hidden">
+<rect width="96.39" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | validate-order | vt-161 | success</title>
+</rect>
+</svg>
+<line class="cancel-marker" x1="795.12" y1="0" x2="795.12" y2="22"><title>scope cancelled +146.70ms</title></line>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#2 payment">#2 payment</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="44" data-task-id="2" x="3.47" y="2" width="791.32" height="18" overflow="hidden">
+<rect width="791.32" height="18" rx="2" style="fill:#e53935">
+<title>task 2 | payment | vt-162 | failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</title>
+</rect>
+</svg>
+<line class="cancel-marker" x1="795.12" y1="0" x2="795.12" y2="22"><title>scope cancelled +146.70ms</title></line>
+</svg></div>
+<details class="tree-scope" data-tree-scope="45" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="payment-pipeline-002 ↳ task 2 of order-processing-ORD-002 145.63ms · tasks: 2">payment-pipeline-002 <span class="parent-ref">↳ task 2 of order-processing-ORD-002</span> <span class="tree-meta">145.63ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="4.68" y="2" width="789.31" height="18" rx="2" style="fill:#1565c0"><title>payment-pipeline-002 | 145.63ms</title></rect>
+<line class="cancel-marker" x1="792.50" y1="0" x2="792.50" y2="22"><title>scope cancelled +145.36ms</title></line>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 fraud-check">#1 fraud-check</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="45" data-task-id="1" x="5.23" y="2" width="786.28" height="18" overflow="hidden">
+<rect width="786.28" height="18" rx="2" style="fill:#e53935">
+<title>task 1 | fraud-check | vt-164 | failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</title>
+</rect>
+</svg>
+<line class="cancel-marker" x1="792.50" y1="0" x2="792.50" y2="22"><title>scope cancelled +145.36ms</title></line>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 card-authorisation">#2 card-authorisation</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="45" data-task-id="2" x="5.86" y="2" width="448.51" height="18" overflow="hidden">
+<rect width="448.51" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | card-authorisation | vt-167 | success</title>
+</rect>
+</svg>
+<line class="cancel-marker" x1="792.50" y1="0" x2="792.50" y2="22"><title>scope cancelled +145.36ms</title></line>
+</svg></div>
+</details>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#3 inventory">#3 inventory</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="44" data-task-id="3" x="4.03" y="2" width="795.64" height="18" overflow="hidden">
+<rect width="795.64" height="18" rx="2" style="fill:#fb8c00">
+<title>task 3 | inventory | vt-163 | cancelled ← #2 · stopped +839.13µs after cancel</title>
+</rect>
+</svg>
+<line class="cancel-marker" x1="795.12" y1="0" x2="795.12" y2="22"><title>scope cancelled +146.70ms</title></line>
+</svg></div>
+<details class="tree-scope" data-tree-scope="46" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="inventory-reservation-002 ↳ task 3 of order-processing-ORD-002 146.63ms · tasks: 2">inventory-reservation-002 <span class="parent-ref">↳ task 3 of order-processing-ORD-002</span> <span class="tree-meta">146.63ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="4.79" y="2" width="794.71" height="18" rx="2" style="fill:#1565c0"><title>inventory-reservation-002 | 146.63ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 warehouse-A">#1 warehouse-A</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="46" data-task-id="1" x="5.27" y="2" width="513.68" height="18" overflow="hidden">
+<rect width="513.68" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | warehouse-A | vt-165 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 warehouse-B">#2 warehouse-B</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="46" data-task-id="2" x="5.78" y="2" width="793.11" height="18" overflow="hidden">
+<rect width="793.11" height="18" rx="2" style="fill:#fb8c00">
+<title>task 2 | warehouse-B | vt-166 | cancelled</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+</div>
+</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="44" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-161</td><td>+279.00µs</td><td>18.86ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="44" data-task-id="2"><td>2</td><td>payment</td><td>vt-162</td><td>+483.67µs</td><td>148.05ms</td><td><span class="outcome-failed">failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002
+<tr data-scope-id="44" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-161</td><td>+429.58µs</td><td>17.78ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="44" data-task-id="2"><td>2</td><td>payment</td><td>vt-162</td><td>+639.54µs</td><td>146.00ms</td><td><span class="outcome-failed">failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002
 	at com.ionutbanu.scopetracer.demos.OrderProcessingDemo.runPaymentPipeline(OrderProcessingDemo.java:183)
 	at com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runFulfillment$1(OrderProcessingDemo.java:128)
 	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)
@@ -381,106 +572,106 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 	at com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runPaymentPipeline$0(OrderProcessingDemo.java:175)
 	... 3 more
 </pre></details> <span class="nested-scope-ref">↳ payment-pipeline-002</span></td></tr>
-<tr data-scope-id="44" data-task-id="3"><td>3</td><td>inventory</td><td>vt-163</td><td>+658.46µs</td><td>148.64ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +692.75µs after cancel</span> <span class="nested-scope-ref">↳ inventory-reservation-002</span></td></tr>
+<tr data-scope-id="44" data-task-id="3"><td>3</td><td>inventory</td><td>vt-163</td><td>+743.17µs</td><td>146.80ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +839.13µs after cancel</span> <span class="nested-scope-ref">↳ inventory-reservation-002</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-processing-ORD-002 | 149.38ms</title>
+<title>order-processing-ORD-002 | 147.60ms</title>
 </rect>
-<svg data-scope-id="44" data-task-id="1" x="1.49" y="32" width="101.01" height="18" overflow="hidden">
-<rect x="0" y="0" width="101.01" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="44" data-task-id="1" x="2.33" y="32" width="96.39" height="18" overflow="hidden">
+<rect x="0" y="0" width="96.39" height="18" fill="#4caf50" rx="2">
 <title>task 1 | validate-order | vt-161 | success</title>
 </rect>
-<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate-…</text>
+<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate…</text>
 </svg>
-<svg data-scope-id="44" data-task-id="2" x="2.59" y="58" width="792.89" height="18" overflow="hidden">
-<rect x="0" y="0" width="792.89" height="18" fill="#e53935" rx="2">
+<svg data-scope-id="44" data-task-id="2" x="3.47" y="58" width="791.32" height="18" overflow="hidden">
+<rect x="0" y="0" width="791.32" height="18" fill="#e53935" rx="2">
 <title>task 2 | payment | vt-162 | failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 payment</text>
 </svg>
-<svg data-scope-id="44" data-task-id="3" x="3.53" y="84" width="796.02" height="18" overflow="hidden">
-<rect x="0" y="0" width="796.02" height="18" fill="#fb8c00" rx="2">
-<title>task 3 | inventory | vt-163 | cancelled ← #2 · stopped +692.75µs after cancel</title>
+<svg data-scope-id="44" data-task-id="3" x="4.03" y="84" width="795.64" height="18" overflow="hidden">
+<rect x="0" y="0" width="795.64" height="18" fill="#fb8c00" rx="2">
+<title>task 3 | inventory | vt-163 | cancelled ← #2 · stopped +839.13µs after cancel</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 inventory</text>
 </svg>
-<line class="cancel-marker" x1="795.84" y1="2" x2="795.84" y2="116">
-<title>scope cancelled +148.60ms</title>
+<line class="cancel-marker" x1="795.12" y1="2" x2="795.12" y2="116">
+<title>scope cancelled +146.70ms</title>
 </line>
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="107.11" y1="113" x2="107.11" y2="119" class="tick"/>
-<text x="109.11" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="214.22" y1="113" x2="214.22" y2="119" class="tick"/>
-<text x="216.22" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="321.32" y1="113" x2="321.32" y2="119" class="tick"/>
-<text x="323.32" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="428.43" y1="113" x2="428.43" y2="119" class="tick"/>
-<text x="430.43" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="535.54" y1="113" x2="535.54" y2="119" class="tick"/>
-<text x="537.54" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="642.65" y1="113" x2="642.65" y2="119" class="tick"/>
-<text x="644.65" y="128" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
-<line x1="749.75" y1="113" x2="749.75" y2="119" class="tick"/>
-<text x="751.75" y="128" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+<line x1="108.40" y1="113" x2="108.40" y2="119" class="tick"/>
+<text x="110.40" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="216.80" y1="113" x2="216.80" y2="119" class="tick"/>
+<text x="218.80" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="325.19" y1="113" x2="325.19" y2="119" class="tick"/>
+<text x="327.19" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="433.59" y1="113" x2="433.59" y2="119" class="tick"/>
+<text x="435.59" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="541.99" y1="113" x2="541.99" y2="119" class="tick"/>
+<text x="543.99" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="650.39" y1="113" x2="650.39" y2="119" class="tick"/>
+<text x="652.39" y="128" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="758.78" y1="113" x2="758.78" y2="119" class="tick"/>
+<text x="760.78" y="128" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment-pipeline-002 <span class="parent-ref">↳ task 2 of order-processing-ORD-002</span></h2>
-<div class="scope-meta">thread: vt-162 &nbsp;|&nbsp; opened: 15:54:02.259 &nbsp;|&nbsp; duration: 147.49ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; cancelled: +147.25ms, closed 238.50µs later</div>
+<div class="scope-meta">thread: vt-162 &nbsp;|&nbsp; opened: 18:21:33.903 &nbsp;|&nbsp; duration: 145.63ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; cancelled: +145.36ms, closed 274.46µs later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="45" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-164</td><td>+160.58µs</td><td>146.93ms</td><td><span class="outcome-failed">failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002
+<tr data-scope-id="45" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-164</td><td>+101.29µs</td><td>145.07ms</td><td><span class="outcome-failed">failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002
 	at com.ionutbanu.scopetracer.demos.OrderProcessingDemo.checkFraud(OrderProcessingDemo.java:226)
 	at com.ionutbanu.scopetracer.demos.OrderProcessingDemo.lambda$runPaymentPipeline$0(OrderProcessingDemo.java:175)
 	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="45" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-166</td><td>+361.79µs</td><td>84.36ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="45" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-167</td><td>+217.79µs</td><td>82.75ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>payment-pipeline-002 | 147.49ms</title>
+<title>payment-pipeline-002 | 145.63ms</title>
 </rect>
-<svg data-scope-id="45" data-task-id="1" x="0.87" y="32" width="796.97" height="18" overflow="hidden">
-<rect x="0" y="0" width="796.97" height="18" fill="#e53935" rx="2">
+<svg data-scope-id="45" data-task-id="1" x="0.56" y="32" width="796.92" height="18" overflow="hidden">
+<rect x="0" y="0" width="796.92" height="18" fill="#e53935" rx="2">
 <title>task 1 | fraud-check | vt-164 | failed: java.lang.RuntimeException: fraud-check: high-risk transaction declined for ORD-002</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fraud-check</text>
 </svg>
-<svg data-scope-id="45" data-task-id="2" x="1.96" y="58" width="457.58" height="18" overflow="hidden">
-<rect x="0" y="0" width="457.58" height="18" fill="#4caf50" rx="2">
-<title>task 2 | card-authorisation | vt-166 | success</title>
+<svg data-scope-id="45" data-task-id="2" x="1.20" y="58" width="454.58" height="18" overflow="hidden">
+<rect x="0" y="0" width="454.58" height="18" fill="#4caf50" rx="2">
+<title>task 2 | card-authorisation | vt-167 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 card-authorisation</text>
 </svg>
-<line class="cancel-marker" x1="798.71" y1="2" x2="798.71" y2="90">
-<title>scope cancelled +147.25ms</title>
+<line class="cancel-marker" x1="798.49" y1="2" x2="798.49" y2="90">
+<title>scope cancelled +145.36ms</title>
 </line>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="108.49" y1="87" x2="108.49" y2="93" class="tick"/>
-<text x="110.49" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="216.97" y1="87" x2="216.97" y2="93" class="tick"/>
-<text x="218.97" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="325.46" y1="87" x2="325.46" y2="93" class="tick"/>
-<text x="327.46" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="433.94" y1="87" x2="433.94" y2="93" class="tick"/>
-<text x="435.94" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="542.43" y1="87" x2="542.43" y2="93" class="tick"/>
-<text x="544.43" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="650.91" y1="87" x2="650.91" y2="93" class="tick"/>
-<text x="652.91" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
-<line x1="759.40" y1="87" x2="759.40" y2="93" class="tick"/>
-<text x="761.40" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+<line x1="109.87" y1="87" x2="109.87" y2="93" class="tick"/>
+<text x="111.87" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="219.73" y1="87" x2="219.73" y2="93" class="tick"/>
+<text x="221.73" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="329.60" y1="87" x2="329.60" y2="93" class="tick"/>
+<text x="331.60" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="439.46" y1="87" x2="439.46" y2="93" class="tick"/>
+<text x="441.46" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="549.33" y1="87" x2="549.33" y2="93" class="tick"/>
+<text x="551.33" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="659.19" y1="87" x2="659.19" y2="93" class="tick"/>
+<text x="661.19" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="769.06" y1="87" x2="769.06" y2="93" class="tick"/>
+<text x="771.06" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
 </svg>
 </div>
 </section>
@@ -488,81 +679,162 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <div class="child-scope">
 <section>
 <h2>inventory-reservation-002 <span class="parent-ref">↳ task 3 of order-processing-ORD-002</span></h2>
-<div class="scope-meta">thread: vt-163 &nbsp;|&nbsp; opened: 15:54:02.259 &nbsp;|&nbsp; duration: 148.37ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-163 &nbsp;|&nbsp; opened: 18:21:33.904 &nbsp;|&nbsp; duration: 146.63ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="46" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-165</td><td>+163.13µs</td><td>94.31ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="46" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-167</td><td>+356.21µs</td><td>147.93ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
+<tr data-scope-id="46" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-165</td><td>+88.29µs</td><td>94.78ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="46" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-166</td><td>+182.75µs</td><td>146.33ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>inventory-reservation-002 | 148.37ms</title>
+<title>inventory-reservation-002 | 146.63ms</title>
 </rect>
-<svg data-scope-id="46" data-task-id="1" x="0.88" y="32" width="508.53" height="18" overflow="hidden">
-<rect x="0" y="0" width="508.53" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="46" data-task-id="1" x="0.48" y="32" width="517.09" height="18" overflow="hidden">
+<rect x="0" y="0" width="517.09" height="18" fill="#4caf50" rx="2">
 <title>task 1 | warehouse-A | vt-165 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 warehouse-A</text>
 </svg>
-<svg data-scope-id="46" data-task-id="2" x="1.92" y="58" width="797.60" height="18" overflow="hidden">
-<rect x="0" y="0" width="797.60" height="18" fill="#fb8c00" rx="2">
-<title>task 2 | warehouse-B | vt-167 | cancelled</title>
+<svg data-scope-id="46" data-task-id="2" x="1.00" y="58" width="798.38" height="18" overflow="hidden">
+<rect x="0" y="0" width="798.38" height="18" fill="#fb8c00" rx="2">
+<title>task 2 | warehouse-B | vt-166 | cancelled</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 warehouse-B</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="107.84" y1="87" x2="107.84" y2="93" class="tick"/>
-<text x="109.84" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="215.67" y1="87" x2="215.67" y2="93" class="tick"/>
-<text x="217.67" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="323.51" y1="87" x2="323.51" y2="93" class="tick"/>
-<text x="325.51" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="431.35" y1="87" x2="431.35" y2="93" class="tick"/>
-<text x="433.35" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="539.19" y1="87" x2="539.19" y2="93" class="tick"/>
-<text x="541.19" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="647.02" y1="87" x2="647.02" y2="93" class="tick"/>
-<text x="649.02" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
-<line x1="754.86" y1="87" x2="754.86" y2="93" class="tick"/>
-<text x="756.86" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
+<line x1="109.12" y1="87" x2="109.12" y2="93" class="tick"/>
+<text x="111.12" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="218.24" y1="87" x2="218.24" y2="93" class="tick"/>
+<text x="220.24" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="327.36" y1="87" x2="327.36" y2="93" class="tick"/>
+<text x="329.36" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="436.47" y1="87" x2="436.47" y2="93" class="tick"/>
+<text x="438.47" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="545.59" y1="87" x2="545.59" y2="93" class="tick"/>
+<text x="547.59" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="654.71" y1="87" x2="654.71" y2="93" class="tick"/>
+<text x="656.71" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="763.83" y1="87" x2="763.83" y2="93" class="tick"/>
+<text x="765.83" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
 </svg>
 </div>
 </section>
 </div>
 <details class="scope-group" open>
-<summary>003 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 133.34ms)</span></summary>
+<summary>003 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 135.68ms)</span></summary>
 <section id="scope-3" data-scope="order-processing-ORD-003" data-outcome="success">
 <h2>order-processing-ORD-003 <a class="anchor-link" href="#scope-3" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.409 &nbsp;|&nbsp; duration: 209.10ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:34.051 &nbsp;|&nbsp; duration: 214.01ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="tree">
+<div class="tree-row"><span class="tree-label"></span><svg class="tree-track" viewBox="0 0 804 22">
+<line x1="0" y1="18" x2="800" y2="18" class="tick"/>
+<line x1="0.00" y1="15" x2="0.00" y2="21" class="tick"/>
+<text x="2.00" y="11" class="tick-label" font-size="8" font-family="monospace">0</text>
+<line x1="186.91" y1="15" x2="186.91" y2="21" class="tick"/>
+<text x="188.91" y="11" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="373.81" y1="15" x2="373.81" y2="21" class="tick"/>
+<text x="375.81" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="560.72" y1="15" x2="560.72" y2="21" class="tick"/>
+<text x="562.72" y="11" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="747.63" y1="15" x2="747.63" y2="21" class="tick"/>
+<text x="749.63" y="11" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+</svg></div>
+<div class="tree-block" data-tree-scope="47">
+<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="order-processing-ORD-003 214.01ms · tasks: 3">order-processing-ORD-003 <span class="tree-meta">214.01ms · tasks: 3</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>order-processing-ORD-003 | 214.01ms</title></rect>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#1 validate-order">#1 validate-order</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="47" data-task-id="1" x="1.37" y="2" width="138.18" height="18" overflow="hidden">
+<rect width="138.18" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | validate-order | vt-168 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#2 payment">#2 payment</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="47" data-task-id="2" x="2.21" y="2" width="794.22" height="18" overflow="hidden">
+<rect width="794.22" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | payment | vt-169 | success · critical path +213.05ms</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="49" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="payment-pipeline-003 ↳ task 2 of order-processing-ORD-003 212.12ms · tasks: 2">payment-pipeline-003 <span class="parent-ref">↳ task 2 of order-processing-ORD-003</span> <span class="tree-meta">212.12ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="3.27" y="2" width="792.95" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>payment-pipeline-003 | 212.12ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 fraud-check">#1 fraud-check</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="49" data-task-id="1" x="3.77" y="2" width="651.95" height="18" overflow="hidden">
+<rect width="651.95" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | fraud-check | vt-172 | success · critical path +174.54ms</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 card-authorisation">#2 card-authorisation</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="49" data-task-id="2" x="4.46" y="2" width="503.90" height="18" overflow="hidden">
+<rect width="503.90" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | card-authorisation | vt-173 | success</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#3 inventory">#3 inventory</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="47" data-task-id="3" x="2.58" y="2" width="598.60" height="18" overflow="hidden">
+<rect width="598.60" height="18" rx="2" style="fill:#4caf50">
+<title>task 3 | inventory | vt-170 | success</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="48" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="inventory-reservation-003 ↳ task 3 of order-processing-ORD-003 159.89ms · tasks: 2">inventory-reservation-003 <span class="parent-ref">↳ task 3 of order-processing-ORD-003</span> <span class="tree-meta">159.89ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="3.27" y="2" width="597.67" height="18" rx="2" style="fill:#1565c0"><title>inventory-reservation-003 | 159.89ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 warehouse-A">#1 warehouse-A</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="48" data-task-id="1" x="3.73" y="2" width="301.69" height="18" overflow="hidden">
+<rect width="301.69" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | warehouse-A | vt-171 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 warehouse-B">#2 warehouse-B</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="48" data-task-id="2" x="4.49" y="2" width="410.12" height="18" overflow="hidden">
+<rect width="410.12" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | warehouse-B | vt-174 | success · critical path +110.04ms</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+</div>
+</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="47" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-168</td><td>+264.29µs</td><td>38.72ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="47" data-task-id="2"><td>2</td><td>payment</td><td>vt-169</td><td>+477.71µs</td><td>208.12ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +208.60ms</span> <span class="nested-scope-ref">↳ payment-pipeline-003</span></td></tr>
-<tr data-scope-id="47" data-task-id="3"><td>3</td><td>inventory</td><td>vt-170</td><td>+628.04µs</td><td>162.83ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ inventory-reservation-003</span></td></tr>
+<tr data-scope-id="47" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-168</td><td>+366.92µs</td><td>36.97ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="47" data-task-id="2"><td>2</td><td>payment</td><td>vt-169</td><td>+590.29µs</td><td>212.46ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +213.05ms</span> <span class="nested-scope-ref">↳ payment-pipeline-003</span></td></tr>
+<tr data-scope-id="47" data-task-id="3"><td>3</td><td>inventory</td><td>vt-170</td><td>+691.50µs</td><td>160.13ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ inventory-reservation-003</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-processing-ORD-003 | 209.10ms</title>
+<title>order-processing-ORD-003 | 214.01ms</title>
 </rect>
-<svg data-scope-id="47" data-task-id="1" x="1.01" y="32" width="148.13" height="18" overflow="hidden">
-<rect x="0" y="0" width="148.13" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="47" data-task-id="1" x="1.37" y="32" width="138.18" height="18" overflow="hidden">
+<rect x="0" y="0" width="138.18" height="18" fill="#4caf50" rx="2">
 <title>task 1 | validate-order | vt-168 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate-order</text>
 </svg>
-<svg data-scope-id="47" data-task-id="2" x="1.83" y="58" width="796.26" height="18" overflow="hidden">
-<rect x="0" y="0" width="796.26" height="18" fill="#4caf50" rx="2">
-<title>task 2 | payment | vt-169 | success · critical path +208.60ms</title>
+<svg data-scope-id="47" data-task-id="2" x="2.21" y="58" width="794.22" height="18" overflow="hidden">
+<rect x="0" y="0" width="794.22" height="18" fill="#4caf50" rx="2">
+<title>task 2 | payment | vt-169 | success · critical path +213.05ms</title>
 </rect>
-<rect x="0" y="0" width="796.26" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="794.22" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 payment</text>
 </svg>
-<svg data-scope-id="47" data-task-id="3" x="2.40" y="84" width="622.98" height="18" overflow="hidden">
-<rect x="0" y="0" width="622.98" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="47" data-task-id="3" x="2.58" y="84" width="598.60" height="18" overflow="hidden">
+<rect x="0" y="0" width="598.60" height="18" fill="#4caf50" rx="2">
 <title>task 3 | inventory | vt-170 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 inventory</text>
@@ -570,40 +842,40 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="191.29" y1="113" x2="191.29" y2="119" class="tick"/>
-<text x="193.29" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="382.59" y1="113" x2="382.59" y2="119" class="tick"/>
-<text x="384.59" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="573.88" y1="113" x2="573.88" y2="119" class="tick"/>
-<text x="575.88" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="765.18" y1="113" x2="765.18" y2="119" class="tick"/>
-<text x="767.18" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="186.91" y1="113" x2="186.91" y2="119" class="tick"/>
+<text x="188.91" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="373.81" y1="113" x2="373.81" y2="119" class="tick"/>
+<text x="375.81" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="560.72" y1="113" x2="560.72" y2="119" class="tick"/>
+<text x="562.72" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="747.63" y1="113" x2="747.63" y2="119" class="tick"/>
+<text x="749.63" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment-pipeline-003 <span class="parent-ref">↳ task 2 of order-processing-ORD-003</span></h2>
-<div class="scope-meta">thread: vt-169 &nbsp;|&nbsp; opened: 15:54:02.409 &nbsp;|&nbsp; duration: 207.73ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-169 &nbsp;|&nbsp; opened: 18:21:34.052 &nbsp;|&nbsp; duration: 212.12ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="48" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-171</td><td>+157.00µs</td><td>169.81ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +169.97ms</span></td></tr>
-<tr data-scope-id="48" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-173</td><td>+470.92µs</td><td>131.92ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="49" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-172</td><td>+135.75µs</td><td>174.40ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +174.54ms</span></td></tr>
+<tr data-scope-id="49" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-173</td><td>+320.46µs</td><td>134.80ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>payment-pipeline-003 | 207.73ms</title>
+<title>payment-pipeline-003 | 212.12ms</title>
 </rect>
-<svg data-scope-id="48" data-task-id="1" x="0.60" y="32" width="653.97" height="18" overflow="hidden">
-<rect x="0" y="0" width="653.97" height="18" fill="#4caf50" rx="2">
-<title>task 1 | fraud-check | vt-171 | success · critical path +169.97ms</title>
+<svg data-scope-id="49" data-task-id="1" x="0.51" y="32" width="657.75" height="18" overflow="hidden">
+<rect x="0" y="0" width="657.75" height="18" fill="#4caf50" rx="2">
+<title>task 1 | fraud-check | vt-172 | success · critical path +174.54ms</title>
 </rect>
-<rect x="0" y="0" width="653.97" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="657.75" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fraud-check</text>
 </svg>
-<svg data-scope-id="48" data-task-id="2" x="1.81" y="58" width="508.04" height="18" overflow="hidden">
-<rect x="0" y="0" width="508.04" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="49" data-task-id="2" x="1.21" y="58" width="508.38" height="18" overflow="hidden">
+<rect x="0" y="0" width="508.38" height="18" fill="#4caf50" rx="2">
 <title>task 2 | card-authorisation | vt-173 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 card-authorisation</text>
@@ -611,14 +883,14 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="192.56" y1="87" x2="192.56" y2="93" class="tick"/>
-<text x="194.56" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="385.12" y1="87" x2="385.12" y2="93" class="tick"/>
-<text x="387.12" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="577.68" y1="87" x2="577.68" y2="93" class="tick"/>
-<text x="579.68" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="770.24" y1="87" x2="770.24" y2="93" class="tick"/>
-<text x="772.24" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="188.57" y1="87" x2="188.57" y2="93" class="tick"/>
+<text x="190.57" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="377.14" y1="87" x2="377.14" y2="93" class="tick"/>
+<text x="379.14" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="565.71" y1="87" x2="565.71" y2="93" class="tick"/>
+<text x="567.71" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="754.28" y1="87" x2="754.28" y2="93" class="tick"/>
+<text x="756.28" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
 </svg>
 </div>
 </section>
@@ -626,72 +898,80 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <div class="child-scope">
 <section>
 <h2>inventory-reservation-003 <span class="parent-ref">↳ task 3 of order-processing-ORD-003</span></h2>
-<div class="scope-meta">thread: vt-170 &nbsp;|&nbsp; opened: 15:54:02.409 &nbsp;|&nbsp; duration: 162.56ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-170 &nbsp;|&nbsp; opened: 18:21:34.052 &nbsp;|&nbsp; duration: 159.89ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="49" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-172</td><td>+168.58µs</td><td>80.42ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="49" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-174</td><td>+489.75µs</td><td>113.43ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +113.92ms</span></td></tr>
+<tr data-scope-id="48" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-171</td><td>+125.17µs</td><td>80.71ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="48" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-174</td><td>+328.04µs</td><td>109.71ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +110.04ms</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>inventory-reservation-003 | 162.56ms</title>
+<title>inventory-reservation-003 | 159.89ms</title>
 </rect>
-<svg data-scope-id="49" data-task-id="1" x="0.83" y="32" width="395.80" height="18" overflow="hidden">
-<rect x="0" y="0" width="395.80" height="18" fill="#4caf50" rx="2">
-<title>task 1 | warehouse-A | vt-172 | success</title>
+<svg data-scope-id="48" data-task-id="1" x="0.63" y="32" width="403.82" height="18" overflow="hidden">
+<rect x="0" y="0" width="403.82" height="18" fill="#4caf50" rx="2">
+<title>task 1 | warehouse-A | vt-171 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 warehouse-A</text>
 </svg>
-<svg data-scope-id="49" data-task-id="2" x="2.41" y="58" width="558.21" height="18" overflow="hidden">
-<rect x="0" y="0" width="558.21" height="18" fill="#4caf50" rx="2">
-<title>task 2 | warehouse-B | vt-174 | success · critical path +113.92ms</title>
+<svg data-scope-id="48" data-task-id="2" x="1.64" y="58" width="548.96" height="18" overflow="hidden">
+<rect x="0" y="0" width="548.96" height="18" fill="#4caf50" rx="2">
+<title>task 2 | warehouse-B | vt-174 | success · critical path +110.04ms</title>
 </rect>
-<rect x="0" y="0" width="558.21" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="548.96" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 warehouse-B</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="246.07" y1="87" x2="246.07" y2="93" class="tick"/>
-<text x="248.07" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="492.13" y1="87" x2="492.13" y2="93" class="tick"/>
-<text x="494.13" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="738.20" y1="87" x2="738.20" y2="93" class="tick"/>
-<text x="740.20" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="100.07" y1="87" x2="100.07" y2="93" class="tick"/>
+<text x="102.07" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="200.14" y1="87" x2="200.14" y2="93" class="tick"/>
+<text x="202.14" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="300.22" y1="87" x2="300.22" y2="93" class="tick"/>
+<text x="302.22" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="400.29" y1="87" x2="400.29" y2="93" class="tick"/>
+<text x="402.29" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="500.36" y1="87" x2="500.36" y2="93" class="tick"/>
+<text x="502.36" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="600.43" y1="87" x2="600.43" y2="93" class="tick"/>
+<text x="602.43" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="700.50" y1="87" x2="700.50" y2="93" class="tick"/>
+<text x="702.50" y="102" class="tick-label" font-size="8" font-family="monospace">+140ms</text>
 </svg>
 </div>
 </section>
 </div>
 <section id="scope-4" data-scope="order-dispatch-ORD-003" data-outcome="success">
 <h2>order-dispatch-ORD-003 <a class="anchor-link" href="#scope-4" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.618 &nbsp;|&nbsp; duration: 57.59ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:34.265 &nbsp;|&nbsp; duration: 57.35ms &nbsp;|&nbsp; tasks: 3</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="50" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-175</td><td>+333.63µs</td><td>56.91ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="50" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-176</td><td>+584.08µs</td><td>56.66ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +57.24ms</span></td></tr>
-<tr data-scope-id="50" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-177</td><td>+746.50µs</td><td>39.42ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="50" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-175</td><td>+243.67µs</td><td>53.62ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="50" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-176</td><td>+363.88µs</td><td>56.81ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +57.18ms</span></td></tr>
+<tr data-scope-id="50" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-177</td><td>+418.13µs</td><td>42.18ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-dispatch-ORD-003 | 57.59ms</title>
+<title>order-dispatch-ORD-003 | 57.35ms</title>
 </rect>
-<svg data-scope-id="50" data-task-id="1" x="4.63" y="32" width="790.57" height="18" overflow="hidden">
-<rect x="0" y="0" width="790.57" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="50" data-task-id="1" x="3.40" y="32" width="747.95" height="18" overflow="hidden">
+<rect x="0" y="0" width="747.95" height="18" fill="#4caf50" rx="2">
 <title>task 1 | assign-courier | vt-175 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 assign-courier</text>
 </svg>
-<svg data-scope-id="50" data-task-id="2" x="8.11" y="58" width="787.11" height="18" overflow="hidden">
-<rect x="0" y="0" width="787.11" height="18" fill="#4caf50" rx="2">
-<title>task 2 | generate-label | vt-176 | success · critical path +57.24ms</title>
+<svg data-scope-id="50" data-task-id="2" x="5.08" y="58" width="792.53" height="18" overflow="hidden">
+<rect x="0" y="0" width="792.53" height="18" fill="#4caf50" rx="2">
+<title>task 2 | generate-label | vt-176 | success · critical path +57.18ms</title>
 </rect>
-<rect x="0" y="0" width="787.11" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="792.53" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 generate-label</text>
 </svg>
-<svg data-scope-id="50" data-task-id="3" x="10.37" y="84" width="547.65" height="18" overflow="hidden">
-<rect x="0" y="0" width="547.65" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="50" data-task-id="3" x="5.83" y="84" width="588.39" height="18" overflow="hidden">
+<rect x="0" y="0" width="588.39" height="18" fill="#4caf50" rx="2">
 <title>task 3 | notify-customer | vt-177 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 notify-customer</text>
@@ -699,51 +979,132 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="138.92" y1="113" x2="138.92" y2="119" class="tick"/>
-<text x="140.92" y="128" class="tick-label" font-size="8" font-family="monospace">+10ms</text>
-<line x1="277.84" y1="113" x2="277.84" y2="119" class="tick"/>
-<text x="279.84" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="416.76" y1="113" x2="416.76" y2="119" class="tick"/>
-<text x="418.76" y="128" class="tick-label" font-size="8" font-family="monospace">+30ms</text>
-<line x1="555.68" y1="113" x2="555.68" y2="119" class="tick"/>
-<text x="557.68" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="694.60" y1="113" x2="694.60" y2="119" class="tick"/>
-<text x="696.60" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="139.50" y1="113" x2="139.50" y2="119" class="tick"/>
+<text x="141.50" y="128" class="tick-label" font-size="8" font-family="monospace">+10ms</text>
+<line x1="279.00" y1="113" x2="279.00" y2="119" class="tick"/>
+<text x="281.00" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="418.50" y1="113" x2="418.50" y2="119" class="tick"/>
+<text x="420.50" y="128" class="tick-label" font-size="8" font-family="monospace">+30ms</text>
+<line x1="558.01" y1="113" x2="558.01" y2="119" class="tick"/>
+<text x="560.01" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="697.51" y1="113" x2="697.51" y2="119" class="tick"/>
+<text x="699.51" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
 </svg>
 </div>
 </section>
 </details>
 <details class="scope-group" open>
-<summary>004 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 175.74ms)</span></summary>
+<summary>004 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 175.18ms)</span></summary>
 <section id="scope-5" data-scope="order-processing-ORD-004" data-outcome="success">
 <h2>order-processing-ORD-004 <a class="anchor-link" href="#scope-5" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.676 &nbsp;|&nbsp; duration: 218.80ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:34.323 &nbsp;|&nbsp; duration: 215.46ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="tree">
+<div class="tree-row"><span class="tree-label"></span><svg class="tree-track" viewBox="0 0 804 22">
+<line x1="0" y1="18" x2="800" y2="18" class="tick"/>
+<line x1="0.00" y1="15" x2="0.00" y2="21" class="tick"/>
+<text x="2.00" y="11" class="tick-label" font-size="8" font-family="monospace">0</text>
+<line x1="185.65" y1="15" x2="185.65" y2="21" class="tick"/>
+<text x="187.65" y="11" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="371.31" y1="15" x2="371.31" y2="21" class="tick"/>
+<text x="373.31" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="556.96" y1="15" x2="556.96" y2="21" class="tick"/>
+<text x="558.96" y="11" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="742.61" y1="15" x2="742.61" y2="21" class="tick"/>
+<text x="744.61" y="11" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+</svg></div>
+<div class="tree-block" data-tree-scope="51">
+<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="order-processing-ORD-004 215.46ms · tasks: 3">order-processing-ORD-004 <span class="tree-meta">215.46ms · tasks: 3</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>order-processing-ORD-004 | 215.46ms</title></rect>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#1 validate-order">#1 validate-order</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="51" data-task-id="1" x="0.56" y="2" width="108.40" height="18" overflow="hidden">
+<rect width="108.40" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | validate-order | vt-178 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#2 payment">#2 payment</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="51" data-task-id="2" x="0.88" y="2" width="797.50" height="18" overflow="hidden">
+<rect width="797.50" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | payment | vt-179 | success · critical path +215.02ms</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="52" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="payment-pipeline-004 ↳ task 2 of order-processing-ORD-004 214.55ms · tasks: 2">payment-pipeline-004 <span class="parent-ref">↳ task 2 of order-processing-ORD-004</span> <span class="tree-meta">214.55ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="1.40" y="2" width="796.62" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>payment-pipeline-004 | 214.55ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 fraud-check">#1 fraud-check</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="52" data-task-id="1" x="1.72" y="2" width="549.06" height="18" overflow="hidden">
+<rect width="549.06" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | fraud-check | vt-182 | success · critical path +147.96ms</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 card-authorisation">#2 card-authorisation</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="52" data-task-id="2" x="2.15" y="2" width="313.91" height="18" overflow="hidden">
+<rect width="313.91" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | card-authorisation | vt-184 | success</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#3 inventory">#3 inventory</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="51" data-task-id="3" x="1.06" y="2" width="484.50" height="18" overflow="hidden">
+<rect width="484.50" height="18" rx="2" style="fill:#4caf50">
+<title>task 3 | inventory | vt-180 | success</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="53" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="inventory-reservation-004 ↳ task 3 of order-processing-ORD-004 130.35ms · tasks: 2">inventory-reservation-004 <span class="parent-ref">↳ task 3 of order-processing-ORD-004</span> <span class="tree-meta">130.35ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="1.50" y="2" width="483.99" height="18" rx="2" style="fill:#1565c0"><title>inventory-reservation-004 | 130.35ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 warehouse-A">#1 warehouse-A</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="53" data-task-id="1" x="1.72" y="2" width="393.59" height="18" overflow="hidden">
+<rect width="393.59" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | warehouse-A | vt-181 | success · critical path +106.06ms</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 warehouse-B">#2 warehouse-B</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="53" data-task-id="2" x="1.95" y="2" width="174.32" height="18" overflow="hidden">
+<rect width="174.32" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | warehouse-B | vt-183 | success</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+</div>
+</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="51" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-178</td><td>+273.17µs</td><td>27.06ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="51" data-task-id="2"><td>2</td><td>payment</td><td>vt-179</td><td>+464.54µs</td><td>218.17ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +218.64ms</span> <span class="nested-scope-ref">↳ payment-pipeline-004</span></td></tr>
-<tr data-scope-id="51" data-task-id="3"><td>3</td><td>inventory</td><td>vt-180</td><td>+714.33µs</td><td>135.57ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ inventory-reservation-004</span></td></tr>
+<tr data-scope-id="51" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-178</td><td>+151.46µs</td><td>29.19ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="51" data-task-id="2"><td>2</td><td>payment</td><td>vt-179</td><td>+236.71µs</td><td>214.78ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +215.02ms</span> <span class="nested-scope-ref">↳ payment-pipeline-004</span></td></tr>
+<tr data-scope-id="51" data-task-id="3"><td>3</td><td>inventory</td><td>vt-180</td><td>+286.58µs</td><td>130.48ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ inventory-reservation-004</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-processing-ORD-004 | 218.80ms</title>
+<title>order-processing-ORD-004 | 215.46ms</title>
 </rect>
-<svg data-scope-id="51" data-task-id="1" x="1.00" y="32" width="98.95" height="18" overflow="hidden">
-<rect x="0" y="0" width="98.95" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="51" data-task-id="1" x="0.56" y="32" width="108.40" height="18" overflow="hidden">
+<rect x="0" y="0" width="108.40" height="18" fill="#4caf50" rx="2">
 <title>task 1 | validate-order | vt-178 | success</title>
 </rect>
-<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate…</text>
+<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate-o…</text>
 </svg>
-<svg data-scope-id="51" data-task-id="2" x="1.70" y="58" width="797.69" height="18" overflow="hidden">
-<rect x="0" y="0" width="797.69" height="18" fill="#4caf50" rx="2">
-<title>task 2 | payment | vt-179 | success · critical path +218.64ms</title>
+<svg data-scope-id="51" data-task-id="2" x="0.88" y="58" width="797.50" height="18" overflow="hidden">
+<rect x="0" y="0" width="797.50" height="18" fill="#4caf50" rx="2">
+<title>task 2 | payment | vt-179 | success · critical path +215.02ms</title>
 </rect>
-<rect x="0" y="0" width="797.69" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="797.50" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 payment</text>
 </svg>
-<svg data-scope-id="51" data-task-id="3" x="2.61" y="84" width="495.69" height="18" overflow="hidden">
-<rect x="0" y="0" width="495.69" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="51" data-task-id="3" x="1.06" y="84" width="484.50" height="18" overflow="hidden">
+<rect x="0" y="0" width="484.50" height="18" fill="#4caf50" rx="2">
 <title>task 3 | inventory | vt-180 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 inventory</text>
@@ -751,55 +1112,55 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="182.81" y1="113" x2="182.81" y2="119" class="tick"/>
-<text x="184.81" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="365.63" y1="113" x2="365.63" y2="119" class="tick"/>
-<text x="367.63" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="548.44" y1="113" x2="548.44" y2="119" class="tick"/>
-<text x="550.44" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="731.25" y1="113" x2="731.25" y2="119" class="tick"/>
-<text x="733.25" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="185.65" y1="113" x2="185.65" y2="119" class="tick"/>
+<text x="187.65" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="371.31" y1="113" x2="371.31" y2="119" class="tick"/>
+<text x="373.31" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="556.96" y1="113" x2="556.96" y2="119" class="tick"/>
+<text x="558.96" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="742.61" y1="113" x2="742.61" y2="119" class="tick"/>
+<text x="744.61" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment-pipeline-004 <span class="parent-ref">↳ task 2 of order-processing-ORD-004</span></h2>
-<div class="scope-meta">thread: vt-179 &nbsp;|&nbsp; opened: 15:54:02.677 &nbsp;|&nbsp; duration: 217.79ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-179 &nbsp;|&nbsp; opened: 18:21:34.323 &nbsp;|&nbsp; duration: 214.55ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="52" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-181</td><td>+155.79µs</td><td>146.48ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +146.64ms</span></td></tr>
-<tr data-scope-id="52" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-183</td><td>+337.54µs</td><td>84.78ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="52" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-182</td><td>+87.00µs</td><td>147.87ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +147.96ms</span></td></tr>
+<tr data-scope-id="52" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-184</td><td>+203.33µs</td><td>84.54ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>payment-pipeline-004 | 217.79ms</title>
+<title>payment-pipeline-004 | 214.55ms</title>
 </rect>
-<svg data-scope-id="52" data-task-id="1" x="0.57" y="32" width="538.06" height="18" overflow="hidden">
-<rect x="0" y="0" width="538.06" height="18" fill="#4caf50" rx="2">
-<title>task 1 | fraud-check | vt-181 | success · critical path +146.64ms</title>
+<svg data-scope-id="52" data-task-id="1" x="0.32" y="32" width="551.39" height="18" overflow="hidden">
+<rect x="0" y="0" width="551.39" height="18" fill="#4caf50" rx="2">
+<title>task 1 | fraud-check | vt-182 | success · critical path +147.96ms</title>
 </rect>
-<rect x="0" y="0" width="538.06" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="551.39" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fraud-check</text>
 </svg>
-<svg data-scope-id="52" data-task-id="2" x="1.24" y="58" width="311.43" height="18" overflow="hidden">
-<rect x="0" y="0" width="311.43" height="18" fill="#4caf50" rx="2">
-<title>task 2 | card-authorisation | vt-183 | success</title>
+<svg data-scope-id="52" data-task-id="2" x="0.76" y="58" width="315.24" height="18" overflow="hidden">
+<rect x="0" y="0" width="315.24" height="18" fill="#4caf50" rx="2">
+<title>task 2 | card-authorisation | vt-184 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 card-authorisation</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="183.66" y1="87" x2="183.66" y2="93" class="tick"/>
-<text x="185.66" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="367.32" y1="87" x2="367.32" y2="93" class="tick"/>
-<text x="369.32" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="550.98" y1="87" x2="550.98" y2="93" class="tick"/>
-<text x="552.98" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="734.65" y1="87" x2="734.65" y2="93" class="tick"/>
-<text x="736.65" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="186.44" y1="87" x2="186.44" y2="93" class="tick"/>
+<text x="188.44" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="372.88" y1="87" x2="372.88" y2="93" class="tick"/>
+<text x="374.88" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="559.32" y1="87" x2="559.32" y2="93" class="tick"/>
+<text x="561.32" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="745.76" y1="87" x2="745.76" y2="93" class="tick"/>
+<text x="747.76" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
 </svg>
 </div>
 </section>
@@ -807,78 +1168,78 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <div class="child-scope">
 <section>
 <h2>inventory-reservation-004 <span class="parent-ref">↳ task 3 of order-processing-ORD-004</span></h2>
-<div class="scope-meta">thread: vt-180 &nbsp;|&nbsp; opened: 15:54:02.677 &nbsp;|&nbsp; duration: 135.32ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-180 &nbsp;|&nbsp; opened: 18:21:34.323 &nbsp;|&nbsp; duration: 130.35ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="53" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-182</td><td>+153.29µs</td><td>109.03ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +109.19ms</span></td></tr>
-<tr data-scope-id="53" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-184</td><td>+347.25µs</td><td>47.35ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="53" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-181</td><td>+59.50µs</td><td>106.00ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +106.06ms</span></td></tr>
+<tr data-scope-id="53" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-183</td><td>+122.46µs</td><td>46.95ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>inventory-reservation-004 | 135.32ms</title>
+<title>inventory-reservation-004 | 130.35ms</title>
 </rect>
-<svg data-scope-id="53" data-task-id="1" x="0.91" y="32" width="644.57" height="18" overflow="hidden">
-<rect x="0" y="0" width="644.57" height="18" fill="#4caf50" rx="2">
-<title>task 1 | warehouse-A | vt-182 | success · critical path +109.19ms</title>
+<svg data-scope-id="53" data-task-id="1" x="0.37" y="32" width="650.57" height="18" overflow="hidden">
+<rect x="0" y="0" width="650.57" height="18" fill="#4caf50" rx="2">
+<title>task 1 | warehouse-A | vt-181 | success · critical path +106.06ms</title>
 </rect>
-<rect x="0" y="0" width="644.57" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="650.57" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 warehouse-A</text>
 </svg>
-<svg data-scope-id="53" data-task-id="2" x="2.05" y="58" width="279.92" height="18" overflow="hidden">
-<rect x="0" y="0" width="279.92" height="18" fill="#4caf50" rx="2">
-<title>task 2 | warehouse-B | vt-184 | success</title>
+<svg data-scope-id="53" data-task-id="2" x="0.75" y="58" width="288.14" height="18" overflow="hidden">
+<rect x="0" y="0" width="288.14" height="18" fill="#4caf50" rx="2">
+<title>task 2 | warehouse-B | vt-183 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 warehouse-B</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="118.23" y1="87" x2="118.23" y2="93" class="tick"/>
-<text x="120.23" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="236.47" y1="87" x2="236.47" y2="93" class="tick"/>
-<text x="238.47" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="354.70" y1="87" x2="354.70" y2="93" class="tick"/>
-<text x="356.70" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="472.94" y1="87" x2="472.94" y2="93" class="tick"/>
-<text x="474.94" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="591.17" y1="87" x2="591.17" y2="93" class="tick"/>
-<text x="593.17" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="709.41" y1="87" x2="709.41" y2="93" class="tick"/>
-<text x="711.41" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="122.75" y1="87" x2="122.75" y2="93" class="tick"/>
+<text x="124.75" y="102" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="245.50" y1="87" x2="245.50" y2="93" class="tick"/>
+<text x="247.50" y="102" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="368.25" y1="87" x2="368.25" y2="93" class="tick"/>
+<text x="370.25" y="102" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="490.99" y1="87" x2="490.99" y2="93" class="tick"/>
+<text x="492.99" y="102" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="613.74" y1="87" x2="613.74" y2="93" class="tick"/>
+<text x="615.74" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="736.49" y1="87" x2="736.49" y2="93" class="tick"/>
+<text x="738.49" y="102" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
 </svg>
 </div>
 </section>
 </div>
 <section id="scope-6" data-scope="order-dispatch-ORD-004" data-outcome="success">
 <h2>order-dispatch-ORD-004 <a class="anchor-link" href="#scope-6" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:02.895 &nbsp;|&nbsp; duration: 132.67ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:34.538 &nbsp;|&nbsp; duration: 134.90ms &nbsp;|&nbsp; tasks: 3</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="54" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-185</td><td>+142.71µs</td><td>132.11ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +132.26ms</span></td></tr>
-<tr data-scope-id="54" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-186</td><td>+242.58µs</td><td>92.31ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="54" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-187</td><td>+297.08µs</td><td>43.98ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="54" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-185</td><td>+456.54µs</td><td>133.74ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +134.20ms</span></td></tr>
+<tr data-scope-id="54" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-186</td><td>+1.38ms</td><td>92.01ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="54" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-187</td><td>+1.60ms</td><td>44.54ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-dispatch-ORD-004 | 132.67ms</title>
+<title>order-dispatch-ORD-004 | 134.90ms</title>
 </rect>
-<svg data-scope-id="54" data-task-id="1" x="0.86" y="32" width="796.62" height="18" overflow="hidden">
-<rect x="0" y="0" width="796.62" height="18" fill="#4caf50" rx="2">
-<title>task 1 | assign-courier | vt-185 | success · critical path +132.26ms</title>
+<svg data-scope-id="54" data-task-id="1" x="2.71" y="32" width="793.16" height="18" overflow="hidden">
+<rect x="0" y="0" width="793.16" height="18" fill="#4caf50" rx="2">
+<title>task 1 | assign-courier | vt-185 | success · critical path +134.20ms</title>
 </rect>
-<rect x="0" y="0" width="796.62" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="793.16" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 assign-courier</text>
 </svg>
-<svg data-scope-id="54" data-task-id="2" x="1.46" y="58" width="556.60" height="18" overflow="hidden">
-<rect x="0" y="0" width="556.60" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="54" data-task-id="2" x="8.21" y="58" width="545.67" height="18" overflow="hidden">
+<rect x="0" y="0" width="545.67" height="18" fill="#4caf50" rx="2">
 <title>task 2 | generate-label | vt-186 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 generate-label</text>
 </svg>
-<svg data-scope-id="54" data-task-id="3" x="1.79" y="84" width="265.20" height="18" overflow="hidden">
-<rect x="0" y="0" width="265.20" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="54" data-task-id="3" x="9.49" y="84" width="264.16" height="18" overflow="hidden">
+<rect x="0" y="0" width="264.16" height="18" fill="#4caf50" rx="2">
 <title>task 3 | notify-customer | vt-187 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 notify-customer</text>
@@ -886,53 +1247,136 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="120.60" y1="113" x2="120.60" y2="119" class="tick"/>
-<text x="122.60" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="241.19" y1="113" x2="241.19" y2="119" class="tick"/>
-<text x="243.19" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="361.79" y1="113" x2="361.79" y2="119" class="tick"/>
-<text x="363.79" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="482.39" y1="113" x2="482.39" y2="119" class="tick"/>
-<text x="484.39" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
-<line x1="602.98" y1="113" x2="602.98" y2="119" class="tick"/>
-<text x="604.98" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="723.58" y1="113" x2="723.58" y2="119" class="tick"/>
-<text x="725.58" y="128" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
+<line x1="118.61" y1="113" x2="118.61" y2="119" class="tick"/>
+<text x="120.61" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="237.22" y1="113" x2="237.22" y2="119" class="tick"/>
+<text x="239.22" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="355.82" y1="113" x2="355.82" y2="119" class="tick"/>
+<text x="357.82" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="474.43" y1="113" x2="474.43" y2="119" class="tick"/>
+<text x="476.43" y="128" class="tick-label" font-size="8" font-family="monospace">+80ms</text>
+<line x1="593.04" y1="113" x2="593.04" y2="119" class="tick"/>
+<text x="595.04" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="711.65" y1="113" x2="711.65" y2="119" class="tick"/>
+<text x="713.65" y="128" class="tick-label" font-size="8" font-family="monospace">+120ms</text>
 </svg>
 </div>
 </section>
 </details>
 <details class="scope-group" open>
-<summary>005 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 175.56ms)</span></summary>
+<summary>005 <span class="group-stats">(2 scopes &nbsp;·&nbsp; 2/2 success · median 174.76ms)</span></summary>
 <section id="scope-7" data-scope="order-processing-ORD-005" data-outcome="success">
 <h2>order-processing-ORD-005 <a class="anchor-link" href="#scope-7" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:03.028 &nbsp;|&nbsp; duration: 277.53ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:34.674 &nbsp;|&nbsp; duration: 279.05ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="tree">
+<div class="tree-row"><span class="tree-label"></span><svg class="tree-track" viewBox="0 0 804 22">
+<line x1="0" y1="18" x2="800" y2="18" class="tick"/>
+<line x1="0.00" y1="15" x2="0.00" y2="21" class="tick"/>
+<text x="2.00" y="11" class="tick-label" font-size="8" font-family="monospace">0</text>
+<line x1="143.34" y1="15" x2="143.34" y2="21" class="tick"/>
+<text x="145.34" y="11" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="286.69" y1="15" x2="286.69" y2="21" class="tick"/>
+<text x="288.69" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="430.03" y1="15" x2="430.03" y2="21" class="tick"/>
+<text x="432.03" y="11" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="573.38" y1="15" x2="573.38" y2="21" class="tick"/>
+<text x="575.38" y="11" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="716.72" y1="15" x2="716.72" y2="21" class="tick"/>
+<text x="718.72" y="11" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+</svg></div>
+<div class="tree-block" data-tree-scope="55">
+<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="order-processing-ORD-005 279.05ms · tasks: 3">order-processing-ORD-005 <span class="tree-meta">279.05ms · tasks: 3</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>order-processing-ORD-005 | 279.05ms</title></rect>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#1 validate-order">#1 validate-order</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="55" data-task-id="1" x="1.32" y="2" width="99.93" height="18" overflow="hidden">
+<rect width="99.93" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | validate-order | vt-188 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#2 payment">#2 payment</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="55" data-task-id="2" x="1.97" y="2" width="797.41" height="18" overflow="hidden">
+<rect width="797.41" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | payment | vt-189 | success · critical path +278.83ms</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="56" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="payment-pipeline-005 ↳ task 2 of order-processing-ORD-005 277.84ms · tasks: 2">payment-pipeline-005 <span class="parent-ref">↳ task 2 of order-processing-ORD-005</span> <span class="tree-meta">277.84ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="2.70" y="2" width="796.55" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>payment-pipeline-005 | 277.84ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 fraud-check">#1 fraud-check</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="56" data-task-id="1" x="2.99" y="2" width="584.11" height="18" overflow="hidden">
+<rect width="584.11" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | fraud-check | vt-192 | success · critical path +203.84ms</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 card-authorisation">#2 card-authorisation</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="56" data-task-id="2" x="3.25" y="2" width="252.68" height="18" overflow="hidden">
+<rect width="252.68" height="18" rx="2" style="fill:#4caf50">
+<title>task 2 | card-authorisation | vt-194 | success</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#3 inventory">#3 inventory</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="55" data-task-id="3" x="2.23" y="2" width="701.36" height="18" overflow="hidden">
+<rect width="701.36" height="18" rx="2" style="fill:#4caf50">
+<title>task 3 | inventory | vt-190 | success</title>
+</rect>
+</svg>
+</svg></div>
+<details class="tree-scope" data-tree-scope="57" open>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="inventory-reservation-005 ↳ task 3 of order-processing-ORD-005 243.42ms · tasks: 2">inventory-reservation-005 <span class="parent-ref">↳ task 3 of order-processing-ORD-005</span> <span class="tree-meta">243.42ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="2.72" y="2" width="697.85" height="18" rx="2" style="fill:#1565c0"><title>inventory-reservation-005 | 243.42ms</title></rect>
+</svg></div>
+</summary>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 warehouse-A">#1 warehouse-A</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="57" data-task-id="1" x="2.97" y="2" width="275.23" height="18" overflow="hidden">
+<rect width="275.23" height="18" rx="2" style="fill:#4caf50">
+<title>task 1 | warehouse-A | vt-191 | success</title>
+</rect>
+</svg>
+</svg></div>
+<div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 warehouse-B">#2 warehouse-B</span><svg class="tree-track" viewBox="0 0 804 22">
+<svg data-scope-id="57" data-task-id="2" x="3.22" y="2" width="583.75" height="18" overflow="hidden">
+<rect width="583.75" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | warehouse-B | vt-193 | success · critical path +203.79ms</title>
+</rect>
+</svg>
+</svg></div>
+</details>
+</div>
+</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="55" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-188</td><td>+378.96µs</td><td>35.38ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="55" data-task-id="2"><td>2</td><td>payment</td><td>vt-189</td><td>+615.38µs</td><td>276.44ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +277.06ms</span> <span class="nested-scope-ref">↳ payment-pipeline-005</span></td></tr>
-<tr data-scope-id="55" data-task-id="3"><td>3</td><td>inventory</td><td>vt-190</td><td>+772.58µs</td><td>230.04ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ inventory-reservation-005</span></td></tr>
+<tr data-scope-id="55" data-task-id="1"><td>1</td><td>validate-order</td><td>vt-188</td><td>+460.25µs</td><td>34.86ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="55" data-task-id="2"><td>2</td><td>payment</td><td>vt-189</td><td>+686.71µs</td><td>278.14ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +278.83ms</span> <span class="nested-scope-ref">↳ payment-pipeline-005</span></td></tr>
+<tr data-scope-id="55" data-task-id="3"><td>3</td><td>inventory</td><td>vt-190</td><td>+778.17µs</td><td>244.64ms</td><td><span class="outcome-success">success</span> <span class="nested-scope-ref">↳ inventory-reservation-005</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-processing-ORD-005 | 277.53ms</title>
+<title>order-processing-ORD-005 | 279.05ms</title>
 </rect>
-<svg data-scope-id="55" data-task-id="1" x="1.09" y="32" width="101.98" height="18" overflow="hidden">
-<rect x="0" y="0" width="101.98" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="55" data-task-id="1" x="1.32" y="32" width="99.93" height="18" overflow="hidden">
+<rect x="0" y="0" width="99.93" height="18" fill="#4caf50" rx="2">
 <title>task 1 | validate-order | vt-188 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 validate-…</text>
 </svg>
-<svg data-scope-id="55" data-task-id="2" x="1.77" y="58" width="796.85" height="18" overflow="hidden">
-<rect x="0" y="0" width="796.85" height="18" fill="#4caf50" rx="2">
-<title>task 2 | payment | vt-189 | success · critical path +277.06ms</title>
+<svg data-scope-id="55" data-task-id="2" x="1.97" y="58" width="797.41" height="18" overflow="hidden">
+<rect x="0" y="0" width="797.41" height="18" fill="#4caf50" rx="2">
+<title>task 2 | payment | vt-189 | success · critical path +278.83ms</title>
 </rect>
-<rect x="0" y="0" width="796.85" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="797.41" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 payment</text>
 </svg>
-<svg data-scope-id="55" data-task-id="3" x="2.23" y="84" width="663.11" height="18" overflow="hidden">
-<rect x="0" y="0" width="663.11" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="55" data-task-id="3" x="2.23" y="84" width="701.36" height="18" overflow="hidden">
+<rect x="0" y="0" width="701.36" height="18" fill="#4caf50" rx="2">
 <title>task 3 | inventory | vt-190 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 inventory</text>
@@ -940,59 +1384,59 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="144.13" y1="113" x2="144.13" y2="119" class="tick"/>
-<text x="146.13" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="288.25" y1="113" x2="288.25" y2="119" class="tick"/>
-<text x="290.25" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="432.38" y1="113" x2="432.38" y2="119" class="tick"/>
-<text x="434.38" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="576.51" y1="113" x2="576.51" y2="119" class="tick"/>
-<text x="578.51" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="720.64" y1="113" x2="720.64" y2="119" class="tick"/>
-<text x="722.64" y="128" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="143.34" y1="113" x2="143.34" y2="119" class="tick"/>
+<text x="145.34" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="286.69" y1="113" x2="286.69" y2="119" class="tick"/>
+<text x="288.69" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="430.03" y1="113" x2="430.03" y2="119" class="tick"/>
+<text x="432.03" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="573.38" y1="113" x2="573.38" y2="119" class="tick"/>
+<text x="575.38" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="716.72" y1="113" x2="716.72" y2="119" class="tick"/>
+<text x="718.72" y="128" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment-pipeline-005 <span class="parent-ref">↳ task 2 of order-processing-ORD-005</span></h2>
-<div class="scope-meta">thread: vt-189 &nbsp;|&nbsp; opened: 15:54:03.029 &nbsp;|&nbsp; duration: 276.08ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-189 &nbsp;|&nbsp; opened: 18:21:34.675 &nbsp;|&nbsp; duration: 277.84ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="56" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-191</td><td>+209.33µs</td><td>199.66ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +199.87ms</span></td></tr>
-<tr data-scope-id="56" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-193</td><td>+414.75µs</td><td>88.58ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="56" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-192</td><td>+98.75µs</td><td>203.74ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +203.84ms</span></td></tr>
+<tr data-scope-id="56" data-task-id="2"><td>2</td><td>card-authorisation</td><td>vt-194</td><td>+189.79µs</td><td>88.14ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>payment-pipeline-005 | 276.08ms</title>
+<title>payment-pipeline-005 | 277.84ms</title>
 </rect>
-<svg data-scope-id="56" data-task-id="1" x="0.61" y="32" width="578.56" height="18" overflow="hidden">
-<rect x="0" y="0" width="578.56" height="18" fill="#4caf50" rx="2">
-<title>task 1 | fraud-check | vt-191 | success · critical path +199.87ms</title>
+<svg data-scope-id="56" data-task-id="1" x="0.28" y="32" width="586.64" height="18" overflow="hidden">
+<rect x="0" y="0" width="586.64" height="18" fill="#4caf50" rx="2">
+<title>task 1 | fraud-check | vt-192 | success · critical path +203.84ms</title>
 </rect>
-<rect x="0" y="0" width="578.56" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="586.64" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fraud-check</text>
 </svg>
-<svg data-scope-id="56" data-task-id="2" x="1.20" y="58" width="256.68" height="18" overflow="hidden">
-<rect x="0" y="0" width="256.68" height="18" fill="#4caf50" rx="2">
-<title>task 2 | card-authorisation | vt-193 | success</title>
+<svg data-scope-id="56" data-task-id="2" x="0.55" y="58" width="253.77" height="18" overflow="hidden">
+<rect x="0" y="0" width="253.77" height="18" fill="#4caf50" rx="2">
+<title>task 2 | card-authorisation | vt-194 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 card-authorisation</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="144.89" y1="87" x2="144.89" y2="93" class="tick"/>
-<text x="146.89" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="289.77" y1="87" x2="289.77" y2="93" class="tick"/>
-<text x="291.77" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="434.66" y1="87" x2="434.66" y2="93" class="tick"/>
-<text x="436.66" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="579.55" y1="87" x2="579.55" y2="93" class="tick"/>
-<text x="581.55" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="724.44" y1="87" x2="724.44" y2="93" class="tick"/>
-<text x="726.44" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="143.97" y1="87" x2="143.97" y2="93" class="tick"/>
+<text x="145.97" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="287.93" y1="87" x2="287.93" y2="93" class="tick"/>
+<text x="289.93" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="431.90" y1="87" x2="431.90" y2="93" class="tick"/>
+<text x="433.90" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="575.86" y1="87" x2="575.86" y2="93" class="tick"/>
+<text x="577.86" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="719.83" y1="87" x2="719.83" y2="93" class="tick"/>
+<text x="721.83" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
 </svg>
 </div>
 </section>
@@ -1000,74 +1444,74 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <div class="child-scope">
 <section>
 <h2>inventory-reservation-005 <span class="parent-ref">↳ task 3 of order-processing-ORD-005</span></h2>
-<div class="scope-meta">thread: vt-190 &nbsp;|&nbsp; opened: 15:54:03.029 &nbsp;|&nbsp; duration: 229.79ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-190 &nbsp;|&nbsp; opened: 18:21:34.675 &nbsp;|&nbsp; duration: 243.42ms &nbsp;|&nbsp; tasks: 2</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="57" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-192</td><td>+173.83µs</td><td>95.67ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="57" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-194</td><td>+374.79µs</td><td>197.30ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +197.68ms</span></td></tr>
+<tr data-scope-id="57" data-task-id="1"><td>1</td><td>warehouse-A</td><td>vt-191</td><td>+85.92µs</td><td>96.00ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="57" data-task-id="2"><td>2</td><td>warehouse-B</td><td>vt-193</td><td>+174.67µs</td><td>203.62ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +203.79ms</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>inventory-reservation-005 | 229.79ms</title>
+<title>inventory-reservation-005 | 243.42ms</title>
 </rect>
-<svg data-scope-id="57" data-task-id="1" x="0.61" y="32" width="333.06" height="18" overflow="hidden">
-<rect x="0" y="0" width="333.06" height="18" fill="#4caf50" rx="2">
-<title>task 1 | warehouse-A | vt-192 | success</title>
+<svg data-scope-id="57" data-task-id="1" x="0.28" y="32" width="315.52" height="18" overflow="hidden">
+<rect x="0" y="0" width="315.52" height="18" fill="#4caf50" rx="2">
+<title>task 1 | warehouse-A | vt-191 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 warehouse-A</text>
 </svg>
-<svg data-scope-id="57" data-task-id="2" x="1.30" y="58" width="686.91" height="18" overflow="hidden">
-<rect x="0" y="0" width="686.91" height="18" fill="#4caf50" rx="2">
-<title>task 2 | warehouse-B | vt-194 | success · critical path +197.68ms</title>
+<svg data-scope-id="57" data-task-id="2" x="0.57" y="58" width="669.20" height="18" overflow="hidden">
+<rect x="0" y="0" width="669.20" height="18" fill="#4caf50" rx="2">
+<title>task 2 | warehouse-B | vt-193 | success · critical path +203.79ms</title>
 </rect>
-<rect x="0" y="0" width="686.91" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="669.20" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 warehouse-B</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="174.08" y1="87" x2="174.08" y2="93" class="tick"/>
-<text x="176.08" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="348.15" y1="87" x2="348.15" y2="93" class="tick"/>
-<text x="350.15" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="522.23" y1="87" x2="522.23" y2="93" class="tick"/>
-<text x="524.23" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="696.30" y1="87" x2="696.30" y2="93" class="tick"/>
-<text x="698.30" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="164.33" y1="87" x2="164.33" y2="93" class="tick"/>
+<text x="166.33" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="328.66" y1="87" x2="328.66" y2="93" class="tick"/>
+<text x="330.66" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="492.98" y1="87" x2="492.98" y2="93" class="tick"/>
+<text x="494.98" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="657.31" y1="87" x2="657.31" y2="93" class="tick"/>
+<text x="659.31" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
 </svg>
 </div>
 </section>
 </div>
 <section id="scope-8" data-scope="order-dispatch-ORD-005" data-outcome="success">
 <h2>order-dispatch-ORD-005 <a class="anchor-link" href="#scope-8" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:54:03.306 &nbsp;|&nbsp; duration: 73.59ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:34.953 &nbsp;|&nbsp; duration: 70.48ms &nbsp;|&nbsp; tasks: 3</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="58" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-195</td><td>+340.17µs</td><td>51.19ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="58" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-196</td><td>+566.08µs</td><td>72.65ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +73.22ms</span></td></tr>
-<tr data-scope-id="58" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-197</td><td>+754.17µs</td><td>42.77ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="58" data-task-id="1"><td>1</td><td>assign-courier</td><td>vt-195</td><td>+170.71µs</td><td>51.81ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="58" data-task-id="2"><td>2</td><td>generate-label</td><td>vt-196</td><td>+267.08µs</td><td>70.01ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +70.28ms</span></td></tr>
+<tr data-scope-id="58" data-task-id="3"><td>3</td><td>notify-customer</td><td>vt-197</td><td>+341.33µs</td><td>44.04ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>order-dispatch-ORD-005 | 73.59ms</title>
+<title>order-dispatch-ORD-005 | 70.48ms</title>
 </rect>
-<svg data-scope-id="58" data-task-id="1" x="3.70" y="32" width="556.52" height="18" overflow="hidden">
-<rect x="0" y="0" width="556.52" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="58" data-task-id="1" x="1.94" y="32" width="588.09" height="18" overflow="hidden">
+<rect x="0" y="0" width="588.09" height="18" fill="#4caf50" rx="2">
 <title>task 1 | assign-courier | vt-195 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 assign-courier</text>
 </svg>
-<svg data-scope-id="58" data-task-id="2" x="6.15" y="58" width="789.84" height="18" overflow="hidden">
-<rect x="0" y="0" width="789.84" height="18" fill="#4caf50" rx="2">
-<title>task 2 | generate-label | vt-196 | success · critical path +73.22ms</title>
+<svg data-scope-id="58" data-task-id="2" x="3.03" y="58" width="794.71" height="18" overflow="hidden">
+<rect x="0" y="0" width="794.71" height="18" fill="#4caf50" rx="2">
+<title>task 2 | generate-label | vt-196 | success · critical path +70.28ms</title>
 </rect>
-<rect x="0" y="0" width="789.84" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="794.71" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 generate-label</text>
 </svg>
-<svg data-scope-id="58" data-task-id="3" x="8.20" y="84" width="464.94" height="18" overflow="hidden">
-<rect x="0" y="0" width="464.94" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="58" data-task-id="3" x="3.87" y="84" width="499.86" height="18" overflow="hidden">
+<rect x="0" y="0" width="499.86" height="18" fill="#4caf50" rx="2">
 <title>task 3 | notify-customer | vt-197 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 notify-customer</text>
@@ -1075,20 +1519,20 @@ Caused by: java.lang.RuntimeException: fraud-check: high-risk transaction declin
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="108.71" y1="113" x2="108.71" y2="119" class="tick"/>
-<text x="110.71" y="128" class="tick-label" font-size="8" font-family="monospace">+10ms</text>
-<line x1="217.43" y1="113" x2="217.43" y2="119" class="tick"/>
-<text x="219.43" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
-<line x1="326.14" y1="113" x2="326.14" y2="119" class="tick"/>
-<text x="328.14" y="128" class="tick-label" font-size="8" font-family="monospace">+30ms</text>
-<line x1="434.85" y1="113" x2="434.85" y2="119" class="tick"/>
-<text x="436.85" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
-<line x1="543.56" y1="113" x2="543.56" y2="119" class="tick"/>
-<text x="545.56" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="652.28" y1="113" x2="652.28" y2="119" class="tick"/>
-<text x="654.28" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
-<line x1="760.99" y1="113" x2="760.99" y2="119" class="tick"/>
-<text x="762.99" y="128" class="tick-label" font-size="8" font-family="monospace">+70ms</text>
+<line x1="113.51" y1="113" x2="113.51" y2="119" class="tick"/>
+<text x="115.51" y="128" class="tick-label" font-size="8" font-family="monospace">+10ms</text>
+<line x1="227.02" y1="113" x2="227.02" y2="119" class="tick"/>
+<text x="229.02" y="128" class="tick-label" font-size="8" font-family="monospace">+20ms</text>
+<line x1="340.53" y1="113" x2="340.53" y2="119" class="tick"/>
+<text x="342.53" y="128" class="tick-label" font-size="8" font-family="monospace">+30ms</text>
+<line x1="454.03" y1="113" x2="454.03" y2="119" class="tick"/>
+<text x="456.03" y="128" class="tick-label" font-size="8" font-family="monospace">+40ms</text>
+<line x1="567.54" y1="113" x2="567.54" y2="119" class="tick"/>
+<text x="569.54" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="681.05" y1="113" x2="681.05" y2="119" class="tick"/>
+<text x="683.05" y="128" class="tick-label" font-size="8" font-family="monospace">+60ms</text>
+<line x1="794.56" y1="113" x2="794.56" y2="119" class="tick"/>
+<text x="796.56" y="128" class="tick-label" font-size="8" font-family="monospace">+70ms</text>
 </svg>
 </div>
 </section>

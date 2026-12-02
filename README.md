@@ -119,6 +119,16 @@ Each scope gets its own section containing:
 Nested scopes are rendered indented beneath the parent task that opened them, with a
 breadcrumb showing which task spawned them.
 
+A scope with nested scopes also gets a **tree view** at the top of its section: the scope,
+its tasks and every scope nested under them, at any depth, as rows on one shared time
+axis (tick labels are offsets from the outer scope's open), each nested scope directly
+under the task that opened it. You can see which nested scope was on the critical path
+(its lifetime bar is outlined amber) and how a failure two levels down cancelled the
+tasks above it. Each nested scope can be collapsed by clicking its row; a tree of more
+than 200 rows starts collapsed. Hovering a bar shows the same text as in the detail
+view below it, and in the IntelliJ plugin a click on a tree bar jumps to the `fork` call
+as well.
+
 ---
 
 ## `TracedScope`: tracing by wrapping the scope
