@@ -160,6 +160,36 @@ class TraceModelJsonTest {
     assertThat(json).contains("\"taskId\":3");
   }
 
+  /**
+   * {@code cancelTime} follows {@code closeTime} in every scope, {@code null} when absent (#65).
+   */
+  @Test
+  void cancelTimeIsWrittenRightAfterCloseTimeAsNull() {
+    var json = TraceModelJson.toJson(singleTaskModel(new TaskOutcome.Success()));
+    assertThat(json)
+        .contains(
+            "\"openTime\":\"2024-01-01T10:00:00Z\",\"closeTime\":\"2024-01-01T10:00:00.020Z\","
+                + "\"cancelTime\":null,\"parent\":null,");
+  }
+
+  @Test
+  void cancelTimeIsWrittenRightAfterCloseTimeAsAnInstant() {
+    var tasks =
+        List.of(new TaskRecord(1, "doWork", "worker", -1L, T1, T2, new TaskOutcome.Cancelled()));
+    var cancelled =
+        new ScopeRecord(1L, "scope", "main", -1L, T0, T2, tasks, null, T0.plusMillis(15));
+    var open = new ScopeRecord(2L, "open", "main", -1L, T0, null, List.of(), null, T1);
+
+    var json = TraceModelJson.toJson(new TraceModel(List.of(cancelled, open)));
+
+    assertThat(json)
+        .contains(
+            "\"closeTime\":\"2024-01-01T10:00:00.020Z\",\"cancelTime\":\"2024-01-01T10:00:00.015Z\","
+                + "\"parent\":null,")
+        .contains(
+            "\"closeTime\":null,\"cancelTime\":\"2024-01-01T10:00:00.010Z\",\"parent\":null,");
+  }
+
   private static TraceModel singleTaskModel(TaskOutcome outcome) {
     var tasks = List.of(new TaskRecord(1, "doWork", "worker", -1L, T1, T2, outcome));
     var scope = new ScopeRecord(1L, "scope", "main", -1L, T0, T2, tasks, null);

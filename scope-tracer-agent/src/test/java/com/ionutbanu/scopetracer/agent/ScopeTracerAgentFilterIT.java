@@ -148,6 +148,28 @@ class ScopeTracerAgentFilterIT {
         .containsExactlyInAnyOrderElementsOf(openedIds);
   }
 
+  // --- ScopeCancelled follows the filter decision (#65) ---
+
+  /**
+   * An excluded scope whose joiner cancels it emits no {@code ScopeCancelled}; a captured scope
+   * that fails the same way in the same run does.
+   */
+  @Test
+  void excludedScopeEmitsNoScopeCancelled() throws Exception {
+    var events =
+        launchAndRead(AgentTestSubject.class, "exclude.name=" + AgentTestSubject.FAIL_SCOPE);
+    var cancelled = events.ofType("ScopeCancelled");
+    assertThat(cancelled).noneMatch(e -> AgentTestSubject.FAIL_SCOPE.equals(e.scopeName()));
+    assertThat(events.scopeIdsNamed(AgentTestSubject.FAIL_SCOPE)).isEmpty();
+    assertThat(cancelled).anyMatch(e -> AgentTestSubject.NO_ARG_FAIL_SCOPE.equals(e.scopeName()));
+  }
+
+  @Test
+  void sampledOutScopesEmitNoScopeCancelled() throws Exception {
+    var events = launchAndRead(AgentTestSubject.class, "sample.rate=0.0");
+    assertThat(events.ofType("ScopeCancelled")).isEmpty();
+  }
+
   // --- helpers ---
 
   private static java.util.Optional<com.ionutbanu.scopetracer.analyzer.model.ScopeRecord>

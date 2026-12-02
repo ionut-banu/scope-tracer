@@ -130,6 +130,44 @@ class TraceModelJsonParserTest {
     assertThat(task.callSite()).isNull();
   }
 
+  /** {@code cancelTime} (#65) is an instant when the joiner cancelled the scope. */
+  @Test
+  void parsesCancelTime() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":1,"name":"fail-fast","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":"2026-01-01T00:00:00.250Z","parent":null,"tasks":[]}
+        ]}
+        """;
+
+    var scope = TraceModelJsonParser.parse(json).scopes().get(0);
+
+    assertThat(scope.cancelTime()).isEqualTo(Instant.parse("2026-01-01T00:00:00.250Z"));
+    assertThat(scope.closeTime()).isEqualTo(Instant.parse("2026-01-01T00:00:01Z"));
+  }
+
+  /** {@code "cancelTime":null}, and JSON from an analyzer older than the key, give {@code null}. */
+  @Test
+  void treatsNullAndMissingCancelTimeAsNull() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":1,"name":"calm","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":null,"parent":null,"tasks":[]},
+          {"scopeId":2,"name":"older","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "parent":null,"tasks":[]}
+        ]}
+        """;
+
+    var scopes = TraceModelJsonParser.parse(json).scopes();
+
+    assertThat(scopes).hasSize(2).allSatisfy(s -> assertThat(s.cancelTime()).isNull());
+  }
+
   @Test
   void parsesNestedScopeWithParentRef() {
     var json =

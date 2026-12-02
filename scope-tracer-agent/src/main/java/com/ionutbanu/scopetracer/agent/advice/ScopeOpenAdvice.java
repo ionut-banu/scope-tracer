@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.agent.advice;
 
 import com.ionutbanu.scopetracer.agent.AgentState;
+import com.ionutbanu.scopetracer.agent.CancelRecordingJoiner;
 import com.ionutbanu.scopetracer.agent.CaptureFilter;
 import com.ionutbanu.scopetracer.agent.FirstOpenCheck;
 import com.ionutbanu.scopetracer.agent.ScopeState;
@@ -30,7 +31,8 @@ import net.bytebuddy.asm.Advice;
  *       registered, so all downstream advice (fork, close, completion) become no-ops via their
  *       existing null-state short-circuits. <b>Zero</b> events are emitted for filtered scopes.
  *   <li>Records a {@link ScopeState} in {@link AgentState#SCOPE_STATES} keyed by the new scope
- *       instance.
+ *       instance, and binds the scope's forwarding joiner ({@link AgentState#PENDING_JOINER}, put
+ *       there by {@link ScopeConstructorAdvice}) to it, so it can emit {@code ScopeCancelled}.
  *   <li>Emits a {@code ScopeOpenedEvent} JFR event.
  * </ol>
  */
@@ -52,6 +54,8 @@ public final class ScopeOpenAdvice {
 
     String pending = AgentState.PENDING_SCOPE_NAME.get();
     AgentState.PENDING_SCOPE_NAME.remove();
+    CancelRecordingJoiner joiner = AgentState.PENDING_JOINER.get();
+    AgentState.PENDING_JOINER.remove();
 
     CaptureFilter filter = AgentState.FILTER;
     String name;
@@ -72,7 +76,10 @@ public final class ScopeOpenAdvice {
     if (!filter.shouldCapture(name, callerPackage)) return;
 
     long scopeId = AgentState.SCOPE_ID_COUNTER.incrementAndGet();
-    AgentState.SCOPE_STATES.put(scope, new ScopeState(name, scopeId, new AtomicLong()));
+    ScopeState state = new ScopeState(name, scopeId, new AtomicLong());
+    AgentState.SCOPE_STATES.put(scope, state);
+    // The scope's joiner emits ScopeCancelled only from here on, and never for a dropped scope.
+    if (joiner != null) joiner.bind(state);
 
     ScopeOpenedEvent event = new ScopeOpenedEvent();
     event.scopeId = scopeId;

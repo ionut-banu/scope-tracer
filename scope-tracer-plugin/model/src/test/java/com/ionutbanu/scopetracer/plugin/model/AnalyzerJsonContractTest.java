@@ -50,6 +50,7 @@ class AnalyzerJsonContractTest {
           "scopes[].ownerThreadId",
           "scopes[].openTime",
           "scopes[].closeTime",
+          "scopes[].cancelTime",
           "scopes[].parent",
           "scopes[].parent.parentScopeId",
           "scopes[].parent.scopeName",
@@ -115,6 +116,7 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].ownerThreadId", NUMBER),
           Map.entry("scopes[].openTime", STRING),
           Map.entry("scopes[].closeTime", STRING_OR_NULL),
+          Map.entry("scopes[].cancelTime", STRING_OR_NULL),
           Map.entry("scopes[].parent", OBJECT_OR_NULL),
           Map.entry("scopes[].parent.parentScopeId", NUMBER),
           Map.entry("scopes[].parent.scopeName", STRING),
@@ -149,10 +151,15 @@ class AnalyzerJsonContractTest {
 
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
-   * v0.6.0}. A golden in the directory that is not listed fails {@link #everyGoldenHasAValueTest}.
+   * v0.6.0}, {@code v0.7.0}. A golden in the directory that is not listed fails {@link
+   * #everyGoldenHasAValueTest}.
    */
   private static final Set<String> GOLDENS_WITH_A_VALUE_TEST =
-      Set.of("v0.1.0-nested-failed-cancelled", "v0.2.0-nested-and-failed", "v0.6.0-contract");
+      Set.of(
+          "v0.1.0-nested-failed-cancelled",
+          "v0.2.0-nested-and-failed",
+          "v0.6.0-contract",
+          "v0.7.0-cancelled");
 
   @Test
   void v010GoldenParsesToItsValues() throws IOException {
@@ -515,6 +522,73 @@ class AnalyzerJsonContractTest {
     var tasks = parse(golden).scopes().stream().flatMap(s -> s.tasks().stream()).toList();
 
     assertThat(tasks).isNotEmpty().allSatisfy(t -> assertThat(t.callSite()).isNull());
+  }
+
+  /**
+   * The golden of the first fixture with {@code ScopeCancelled} (#65): {@code fail-fast} and {@code
+   * race} have the {@code cancelTime} the golden holds, {@code calm} none, and the "Tasks" texts
+   * follow. Its instants are those of one recording, so they are read from the golden itself and
+   * compared with what the parser maps. Needs {@code contract/v0.7.0-cancelled.json}, which the
+   * analyzer's {@code TraceModelJsonContractTest} regenerates from a fixture only a JDK 27 can
+   * record: it fails until both are committed.
+   */
+  @Test
+  void v070GoldenParsesItsCancelTimes() throws IOException {
+    var golden = "v0.7.0-cancelled";
+    var model = parse(golden);
+    var raw = JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("scopes");
+
+    assertThat(model.scopes())
+        .extracting(PluginScopeRecord::name)
+        .containsExactly("fail-fast", "race", "calm");
+    for (int i = 0; i < raw.size(); i++) {
+      var cancelTime = raw.get(i).getAsJsonObject().get("cancelTime");
+      var scope = model.scopes().get(i);
+      if (scope.name().equals("calm")) {
+        assertThat(cancelTime.isJsonNull()).as("calm's cancelTime is null").isTrue();
+        assertThat(scope.cancelTime()).isNull();
+        assertThat(AfterCancel.scope(scope)).isNull();
+      } else {
+        assertThat(scope.cancelTime()).isEqualTo(Instant.parse(cancelTime.getAsString()));
+        assertThat(AfterCancel.scope(scope)).matches("cancelled \\+\\d+ms");
+      }
+    }
+    var failFast = model.scopes().get(0);
+    var race = model.scopes().get(1);
+    assertThat(AfterCancel.task(failFast, task(failFast, "Stubborn")))
+        .matches("returned \\+\\d+ms after cancel");
+    assertThat(AfterCancel.task(failFast, task(failFast, "Interrupted")))
+        .matches("stopped \\+\\d+ms after cancel");
+    assertThat(AfterCancel.task(race, task(race, "Loser")))
+        .matches("stopped \\+\\d+ms after cancel");
+    assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+  }
+
+  private static PluginTaskRecord task(PluginScopeRecord scope, String name) {
+    return scope.tasks().stream()
+        .filter(t -> name.equals(t.taskName()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no task " + name + " in " + scope.name()));
+  }
+
+  /**
+   * Recordings before {@code ScopeCancelled} (#65): the analyzer writes {@code "cancelTime":null}
+   * for every scope, and the "Tasks" view shows no after-cancel text.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"v0.1.0-nested-failed-cancelled", "v0.2.0-nested-and-failed", "v0.6.0-contract"})
+  void recordingsBeforeScopeCancelledHaveNoCancelTime(String golden) throws IOException {
+    var scopes = parse(golden).scopes();
+
+    assertThat(scopes)
+        .isNotEmpty()
+        .allSatisfy(
+            s -> {
+              assertThat(s.cancelTime()).isNull();
+              assertThat(AfterCancel.scope(s)).isNull();
+              assertThat(s.tasks()).allSatisfy(t -> assertThat(AfterCancel.task(s, t)).isNull());
+            });
   }
 
   /** Missing events: a scope still open and a task still running when the recording was dumped. */

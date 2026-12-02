@@ -58,6 +58,20 @@ final class TestModels {
         parent);
   }
 
+  /** {@code scope} with its {@code cancelTime} at {@code T0 + cancelMs} (#65). */
+  static ScopeRecord cancelledAt(ScopeRecord scope, long cancelMs) {
+    return new ScopeRecord(
+        scope.scopeId(),
+        scope.name(),
+        scope.ownerThreadName(),
+        scope.ownerThreadId(),
+        scope.openTime(),
+        scope.closeTime(),
+        scope.tasks(),
+        scope.parent(),
+        T0.plusMillis(cancelMs));
+  }
+
   static TraceModel model(ScopeRecord... scopes) {
     return new TraceModel(new ArrayList<>(List.of(scopes)));
   }

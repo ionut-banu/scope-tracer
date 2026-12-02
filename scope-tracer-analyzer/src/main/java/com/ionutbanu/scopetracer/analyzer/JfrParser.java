@@ -40,8 +40,16 @@ public final class JfrParser {
   private static final String TASK_FAILED = "com.ionutbanu.scopetracer.TaskFailed";
   private static final String TASK_CANCELLED = "com.ionutbanu.scopetracer.TaskCancelled";
   private static final String SCOPE_CLOSED = "com.ionutbanu.scopetracer.ScopeClosed";
+  private static final String SCOPE_CANCELLED = "com.ionutbanu.scopetracer.ScopeCancelled";
   private static final List<String> KNOWN_TYPES =
-      List.of(SCOPE_OPENED, TASK_FORKED, TASK_SUCCEEDED, TASK_FAILED, TASK_CANCELLED, SCOPE_CLOSED);
+      List.of(
+          SCOPE_OPENED,
+          TASK_FORKED,
+          TASK_SUCCEEDED,
+          TASK_FAILED,
+          TASK_CANCELLED,
+          SCOPE_CLOSED,
+          SCOPE_CANCELLED);
 
   private JfrParser() {}
 
@@ -79,9 +87,10 @@ public final class JfrParser {
    * task's thread name and id are those of its completion event, never of its {@code TaskForked},
    * which is emitted on the scope owner's thread: a task with no completion has thread name {@code
    * null} and thread id {@code -1}. Scopes whose {@code ScopeClosed} event is absent get a {@code
-   * null} {@code closeTime}. One WARN names their counts. At DEBUG, one line per parse names the
-   * file, the number of events read by type, the number of scopes and tasks, and the time the parse
-   * took.
+   * null} {@code closeTime}. A scope's {@code cancelTime} is the earliest {@code ScopeCancelled} of
+   * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none. One WARN
+   * names their counts. At DEBUG, one line per parse names the file, the number of events read by
+   * type, the number of scopes and tasks, and the time the parse took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -92,14 +101,14 @@ public final class JfrParser {
   }
 
   /**
-   * A parsed recording and the number of events of the six scope-tracer types read from it, counted
-   * while the file was read for the model.
+   * A parsed recording and the number of events of the seven scope-tracer types read from it,
+   * counted while the file was read for the model.
    */
   record Parsed(TraceModel model, long scopeTracerEvents) {}
 
   /**
-   * {@link #parse(Path)}, also returning the number of events of the six scope-tracer types, taken
-   * from the same read. An event of another {@code com.ionutbanu.scopetracer.*} type is not
+   * {@link #parse(Path)}, also returning the number of events of the seven scope-tracer types,
+   * taken from the same read. An event of another {@code com.ionutbanu.scopetracer.*} type is not
    * counted. For the CLI, to tell a recording with no scope-tracer events from one whose events
    * have no {@code ScopeOpened} to belong to, without opening the file again.
    */
@@ -115,9 +124,10 @@ public final class JfrParser {
     var scopeOwners = new HashMap<Long, String>();
     var scopeOwnerThreadIds = new HashMap<Long, Long>();
     var scopeCloses = new HashMap<Long, Instant>();
+    var scopeCancels = new HashMap<Long, Instant>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
     var completions = new HashMap<Long, Map<Long, CompletionData>>();
-    // Events of the six types per scopeId, whatever their type: what a scope with no ScopeOpened
+    // Events of the seven types per scopeId, whatever their type: what a scope with no ScopeOpened
     // held, for MissingEvents.eventsWithoutOpen.
     var eventsByScope = new HashMap<Long, Long>();
 
@@ -187,6 +197,8 @@ public final class JfrParser {
                       new CompletionData(
                           time, new TaskOutcome.Cancelled(), threadName, javaThreadId));
           case SCOPE_CLOSED -> scopeCloses.put(scopeId, time);
+          // At most one per scope from either producer; the earliest wins if a file has more.
+          case SCOPE_CANCELLED -> scopeCancels.merge(scopeId, time, (a, b) -> a.isAfter(b) ? b : a);
           default -> {
             // ignore unrecognised com.ionutbanu.scopetracer.* events for forward compatibility
           }
@@ -230,7 +242,8 @@ public final class JfrParser {
               entry.getValue(),
               scopeCloses.get(scopeId),
               List.copyOf(tasks),
-              parentRefs.get(scopeId)));
+              parentRefs.get(scopeId),
+              scopeCancels.get(scopeId)));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 

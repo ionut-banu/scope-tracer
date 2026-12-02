@@ -17,6 +17,11 @@ import java.util.List;
  *     recordings.
  * @param tasks subtasks in fork order; unmodifiable.
  * @param parent reference to the parent scope and task; {@code null} for root scopes.
+ * @param cancelTime the {@code startTime} of the earliest {@code ScopeCancelled} event of this
+ *     scope: when its {@code Joiner} first asked to cancel it. {@code null} when the scope has
+ *     none: not cancelled by its joiner, cancelled some other way (a timeout, an interrupted owner,
+ *     {@code close()} before {@code join()}), recorded before the event existed, or its event was
+ *     dropped by JFR.
  */
 public record ScopeRecord(
     long scopeId,
@@ -26,7 +31,28 @@ public record ScopeRecord(
     Instant openTime,
     Instant closeTime,
     List<TaskRecord> tasks,
-    ParentRef parent) {
+    ParentRef parent,
+    Instant cancelTime) {
+
+  /**
+   * A scope with no {@code cancelTime}: the components before {@code cancelTime} was added, which
+   * every caller written before it still uses.
+   *
+   * <pre>{@code
+   * var scope = new ScopeRecord(1, "checkout", "main", 1, open, close, tasks, null);
+   * }</pre>
+   */
+  public ScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      List<TaskRecord> tasks,
+      ParentRef parent) {
+    this(scopeId, name, ownerThreadName, ownerThreadId, openTime, closeTime, tasks, parent, null);
+  }
 
   /**
    * Identifies the task inside a parent scope that directly contains this scope.

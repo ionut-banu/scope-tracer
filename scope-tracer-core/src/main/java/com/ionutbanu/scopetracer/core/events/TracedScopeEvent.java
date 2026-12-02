@@ -7,4 +7,5 @@ public sealed interface TracedScopeEvent
         TaskSucceededEvent,
         TaskFailedEvent,
         TaskCancelledEvent,
-        ScopeClosedEvent {}
+        ScopeClosedEvent,
+        ScopeCancelledEvent {}

@@ -60,6 +60,30 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       TracedLaunch} adds. {@code jfr scrub} keeps only the scope-tracer events: the rest of a
  *       default recording (environment variables, system processes, flags) is machine-specific and
  *       not input to the analyzer.
+ *   <li>{@code recordings/v0.7.0-cancelled.jfr} (#65): made with this branch's agent fat-jar, the
+ *       first with {@code ScopeCancelled}. The program is {@code
+ *       recordings/v0.7.0-cancelled.java.txt} (class {@code com.acme.cancelled.CancelledFixture},
+ *       plain scopes, latches only): {@code fail-fast} (default joiner: {@code Fails} throws,
+ *       {@code Interrupted} blocks and is cancelled, {@code Stubborn} swallows every interrupt and
+ *       returns after it was interrupted), {@code race} ({@code anySuccessfulOrThrow}: {@code
+ *       Winner} returns, {@code Loser} blocks and is cancelled) and {@code calm} (default joiner,
+ *       both tasks return). Recorded on a JDK 27 from the repository root, after {@code mvn -q
+ *       -DskipTests package}:
+ *       <pre>{@code
+ * mkdir -p /tmp/v070/classes
+ * cp scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-cancelled.java.txt \
+ *     /tmp/v070/CancelledFixture.java
+ * javac --release 27 --enable-preview -d /tmp/v070/classes /tmp/v070/CancelledFixture.java
+ * java -javaagent:scope-tracer-agent/target/scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar=html=false \
+ *     --enable-preview -XX:StartFlightRecording=filename=/tmp/v070/full.jfr,dumponexit=true \
+ *     -cp /tmp/v070/classes com.acme.cancelled.CancelledFixture
+ * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070/full.jfr \
+ *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-cancelled.jfr
+ * }</pre>
+ *       It was recorded on Temurin 27.0.1.0.2+1 with {@code
+ *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code a2a1f24} (SHA-1
+ *       {@code 38799fbfbc9c2e290fbf9d1fe67da49ee642f289}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.7.0-cancelled.json}.
  * </ul>
  */
 class TraceModelJsonContractTest {
@@ -81,7 +105,12 @@ class TraceModelJsonContractTest {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"v0.1.0-nested-failed-cancelled", "v0.2.0-nested-and-failed", "v0.6.0-contract"})
+      strings = {
+        "v0.1.0-nested-failed-cancelled",
+        "v0.2.0-nested-and-failed",
+        "v0.6.0-contract",
+        "v0.7.0-cancelled"
+      })
   void analyzerJsonIsTheGoldenFile(String fixture) throws Exception {
     String json =
         TraceModelJson.toJson(JfrParser.parse(resource("recordings/" + fixture + ".jfr")));

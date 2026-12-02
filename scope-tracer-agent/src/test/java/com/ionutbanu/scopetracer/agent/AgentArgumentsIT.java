@@ -48,7 +48,10 @@ class AgentArgumentsIT {
     }
   }
 
-  /** The subject's {@code mixed} scope: one open, two forks, two completions, one close. */
+  /**
+   * The subject's {@code mixed} scope: one open, two forks, two completions, the cancellation the
+   * failure causes under the default joiner (#65), one close.
+   */
   private static void assertMixedScopeRecorded(Path jfr) throws Exception {
     var events = ScopeEvents.read(jfr);
     long id = events.opened(ExitSubject.MIXED_SCOPE).get(0).scopeId();
@@ -60,6 +63,7 @@ class AgentArgumentsIT {
             "TaskForked",
             "TaskSucceeded",
             "TaskFailed",
+            "ScopeCancelled",
             "ScopeClosed");
   }
 

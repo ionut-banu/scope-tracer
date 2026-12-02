@@ -96,7 +96,10 @@ class AgentRenamedJarIT {
     assertThat(Files.readString(dir.resolve("t.html"))).contains(ExitSubject.MIXED_SCOPE);
   }
 
-  /** Exactly the six events of {@link ExitSubject}'s {@code mixed} scope. */
+  /**
+   * Exactly the seven events of {@link ExitSubject}'s {@code mixed} scope: the failure makes the
+   * default joiner cancel the scope, which emits {@code ScopeCancelled} (#65).
+   */
   private static void assertMixedScopeFullyTraced(Path jfr) throws Exception {
     var events = ScopeEvents.read(jfr);
     assertThat(events.opened(ExitSubject.MIXED_SCOPE)).hasSize(1);
@@ -109,6 +112,7 @@ class AgentRenamedJarIT {
             "TaskForked",
             "TaskSucceeded",
             "TaskFailed",
+            "ScopeCancelled",
             "ScopeClosed");
   }
 
@@ -520,7 +524,7 @@ class AgentRenamedJarIT {
   }
 
   /**
-   * {@code -javaagent:agent.jar}, absolute, with {@code what} on {@code -cp}: exit 0, the six
+   * {@code -javaagent:agent.jar}, absolute, with {@code what} on {@code -cp}: exit 0, the seven
    * events of the {@code mixed} scope, and the agent lines name the {@code -javaagent} jar.
    */
   @ParameterizedTest(name = "{0}")

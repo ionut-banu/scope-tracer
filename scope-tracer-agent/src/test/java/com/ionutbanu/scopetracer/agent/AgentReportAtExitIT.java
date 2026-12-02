@@ -61,6 +61,28 @@ class AgentReportAtExitIT {
   }
 
   /**
+   * The agent's own recording ({@code record}) holds the {@code ScopeCancelled} of a fail-fast
+   * plain scope, and its at-exit report draws the cancel marker (#65): {@code AgentRecording}
+   * enables every permitted subclass of {@code TracedScopeEvent}.
+   */
+  @Test
+  void agentRecordingOfAFailFastScopeGetsTheCancelMarkerInItsAtExitReport(@TempDir Path dir)
+      throws Exception {
+    Path jfr = dir.resolve("mixed.jfr");
+    var run = ChildJvm.run(dir, List.of(javaagent("record=" + jfr + ",html=true")), "mixed");
+
+    Path html = dir.resolve("mixed.html").toAbsolutePath();
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(html).exists();
+    assertThat(Files.readString(html))
+        .contains(ExitSubject.MIXED_SCOPE)
+        .contains("<line class=\"cancel-marker\"");
+    assertThat(ScopeEvents.read(jfr).ofType("ScopeCancelled"))
+        .singleElement()
+        .satisfies(e -> assertThat(e.scopeName()).isEqualTo(ExitSubject.MIXED_SCOPE));
+  }
+
+  /**
    * A scope still open on a daemon thread when {@code main} returns, its task blocked, is in the
    * at-exit report as not finished, never as missing events (#68).
    */

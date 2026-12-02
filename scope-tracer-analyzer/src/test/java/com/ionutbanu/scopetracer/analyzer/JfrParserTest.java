@@ -29,6 +29,8 @@ import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JfrParserTest {
 
@@ -783,6 +785,72 @@ class JfrParserTest {
   }
 
   /**
+   * Recordings made before {@code ScopeCancelled} existed (#65): every scope's {@code cancelTime}
+   * is {@code null}, and the report draws no cancel marker and no after-cancel text.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "recordings/v0.1.0-nested-failed-cancelled.jfr",
+        "recordings/v0.2.0-nested-and-failed.jfr",
+        "recordings/v0.6.0-contract.jfr"
+      })
+  void recordingsWithoutScopeCancelledHaveNoCancelTime(String fixture) throws Exception {
+    var model = JfrParser.parse(TestRecordings.resource(fixture));
+
+    assertThat(model.scopes()).isNotEmpty().allSatisfy(s -> assertThat(s.cancelTime()).isNull());
+    assertThat(HtmlRenderer.render(model))
+        .doesNotContain("cancel-marker")
+        .doesNotContain("after-cancel");
+  }
+
+  /**
+   * The {@code v0.7.0-cancelled} fixture (#65), recorded with the agent from {@code
+   * recordings/v0.7.0-cancelled.java.txt} (see {@code TraceModelJsonContractTest} for the command).
+   * Needs {@code recordings/v0.7.0-cancelled.jfr}, which only a JDK 27 can record: it fails with a
+   * missing resource until that file is committed.
+   */
+  @Test
+  void v070CancelledFixtureHasTheCancelTimeOfEachCancelledScope() throws Exception {
+    var model = JfrParser.parse(TestRecordings.resource("recordings/v0.7.0-cancelled.jfr"));
+    var byName =
+        new java.util.HashMap<String, com.ionutbanu.scopetracer.analyzer.model.ScopeRecord>();
+    model.scopes().forEach(s -> byName.put(s.name(), s));
+
+    assertThat(byName).containsOnlyKeys("fail-fast", "race", "calm");
+    assertThat(byName.get("calm").cancelTime()).isNull();
+    var failFast = byName.get("fail-fast");
+    var race = byName.get("race");
+    assertThat(failFast.cancelTime()).isNotNull();
+    assertThat(race.cancelTime()).isNotNull();
+
+    var stubborn = taskNamed(failFast, "Stubborn");
+    var interrupted = taskNamed(failFast, "Interrupted");
+    var loser = taskNamed(race, "Loser");
+    assertThat(stubborn.outcome()).isInstanceOf(TaskOutcome.Success.class);
+    assertThat(interrupted.outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertThat(loser.outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertThat(stubborn.completionTime()).isAfter(failFast.cancelTime());
+    assertThat(interrupted.completionTime()).isAfter(failFast.cancelTime());
+    assertThat(loser.completionTime()).isAfter(race.cancelTime());
+    assertThat(taskNamed(failFast, "Fails").outcome()).isInstanceOf(TaskOutcome.Failed.class);
+    assertThat(taskNamed(race, "Winner").outcome()).isInstanceOf(TaskOutcome.Success.class);
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 0, 0));
+    assertThat(HtmlRenderer.render(model))
+        .contains("<line class=\"cancel-marker\"")
+        .contains("returned +")
+        .contains("after cancel");
+  }
+
+  private static TaskRecord taskNamed(
+      com.ionutbanu.scopetracer.analyzer.model.ScopeRecord scope, String name) {
+    return scope.tasks().stream()
+        .filter(t -> name.equals(t.taskName()))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no task " + name + " in " + scope.name()));
+  }
+
+  /**
    * Task A fails, which cancels the scope (default joiner); task B is forked after that. Whether
    * {@code StructuredTaskScope} runs B is the JDK's call, so the model is checked against what the
    * recording holds for B: no completion means an unknown thread, a completion means that event's
@@ -833,6 +901,16 @@ class JfrParserTest {
             .filter(t -> t.taskId() == 2)
             .findFirst()
             .orElseThrow();
+    // #65: A's failure made the joiner cancel the scope before B was forked, so B was not running
+    // at cancellation and its row has no after-cancel text, whatever its completion.
+    var cancelTime = model.scopes().get(0).cancelTime();
+    assertThat(cancelTime).isNotNull().isBefore(b.forkTime());
+    var rendered = HtmlRenderer.render(model);
+    int rowOfB =
+        rendered.indexOf(
+            "<tr data-scope-id=\"" + model.scopes().get(0).scopeId() + "\" data-task-id=\"2\">");
+    assertThat(rendered.substring(rowOfB, rendered.indexOf("</tr>", rowOfB)))
+        .doesNotContain("after-cancel");
     if (completionsOfB.isEmpty()) {
       assertThat(b.completionTime()).isNull();
       assertThat(b.threadName()).isNull();
@@ -1168,8 +1246,8 @@ class JfrParserTest {
     assertThat(known.get()).isGreaterThanOrEqualTo(5);
     assertThat(parsed.scopeTracerEvents()).isEqualTo(known.get());
     assertThat(parsed.model()).isEqualTo(JfrParser.parse(jfr));
-    // The orphan scope holds one event of the six types; the FutureEvent with its scopeId is of an
-    // unknown type and is not counted (#68).
+    // The orphan scope holds one event of the seven types; the FutureEvent with its scopeId is
+    // of an unknown type and is not counted (#68).
     assertThat(parsed.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 1));
   }
 }

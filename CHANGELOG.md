@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The trace records when a joiner cancels a scope, and the report shows what kept running**
+  (#65). A seventh event, `com.ionutbanu.scopetracer.ScopeCancelled` (`ScopeCancelledEvent`,
+  common fields only), is emitted by `TracedScope` and by the agent alike, once per scope, when
+  its `Joiner`'s `onFork` or `onComplete` first returns `true`; the joiner's answers, results and
+  exceptions are unchanged. A cancellation the joiner did not ask for (a timeout, an interrupted
+  owner, `close()` before `join()`) emits nothing. `ScopeRecord` gains `cancelTime` (the
+  eight-argument constructor stays) and the JSON (`--format=json`) a `cancelTime` key in every
+  scope, `null` when there was no cancellation. The HTML report draws a dashed marker on a
+  cancelled scope's timeline, says in its heading when it was cancelled and how long `close()`
+  waited after it, and gives each task still running at that moment `stopped`, `returned` or
+  `threw +… after cancel`, so a task that swallowed the interrupt and returned no longer looks
+  like an ordinary success. The plugin's "Tasks" view shows the same texts. Recordings without
+  the event look as before, and analyzers before this one ignore it. **Breaking for an exhaustive
+  `switch` over `TracedScopeEvent` in your code:** the sealed interface gains a permitted
+  subclass, so such a switch needs a `case ScopeCancelledEvent`.
+
 - **The report says when a recording is missing events** (#68). The HTML report, from the CLI,
   the agent's at-exit report and the plugin's "Timeline" alike, gains a notice at the top with
   counts, in two parts: events missing from the recording (a task with no completion event

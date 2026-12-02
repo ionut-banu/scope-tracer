@@ -6,6 +6,7 @@ import static com.ionutbanu.scopetracer.demos.Shape.nested;
 import static com.ionutbanu.scopetracer.demos.Shape.scope;
 import static com.ionutbanu.scopetracer.demos.Shape.succeeded;
 
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.demos.Shape.ExpectedScope;
@@ -89,7 +90,8 @@ final class GalleryCatalog {
                     cancelled("recommendations"),
                     cancelled("reviews")))
             .with(
-                cancelledWithin("fail-fast", "inventory-check", 50, "recommendations", "reviews")),
+                cancelledWithin("fail-fast", "inventory-check", 50, "recommendations", "reviews"),
+                cancelMarkedFirst("fail-fast")),
         GalleryScenarios::failFast);
   }
 
@@ -137,7 +139,8 @@ final class GalleryCatalog {
                     cancelled("mirror-4")))
             .with(
                 endsBefore("any-successful", "mirror-1", "mirror-2", 100),
-                cancelledWithin("any-successful", "mirror-2", 50, "mirror-3", "mirror-4")),
+                cancelledWithin("any-successful", "mirror-2", 50, "mirror-3", "mirror-4"),
+                cancelMarkedFirst("any-successful")),
         GalleryScenarios::anySuccessful);
   }
 
@@ -184,7 +187,9 @@ final class GalleryCatalog {
                     succeeded("replica-1"),
                     succeeded("replica-2"),
                     cancelled("replica-3")))
-            .with(cancelledWithin("custom-joiner", "replica-2", 50, "replica-3")),
+            .with(
+                cancelledWithin("custom-joiner", "replica-2", 50, "replica-3"),
+                cancelMarkedFirst("custom-joiner")),
         GalleryScenarios::customJoiner);
   }
 
@@ -243,19 +248,24 @@ final class GalleryCatalog {
         """
         Cancelling a scope interrupts its tasks; it cannot make them stop. <b>reserve-stock</b> \
         fails at once, <b>price-lookup</b> is interrupted and ends with it, but \
-        <b>stubborn</b> swallows the interrupt and works on. Look for the green <b>stubborn</b> \
-        row ending long after the red one, and for the scope's bar ending with it: \
+        <b>stubborn</b> swallows the interrupt and works on. Look for the dashed line where the \
+        scope was cancelled, the green <b>stubborn</b> row ending long after it with \
+        <code>returned +… after cancel</code>, and the scope's bar ending with it: \
         <code>close()</code> waits for every task.""",
         """
-        The report cannot tell a task that ignored the interrupt from one that was never \
-        interrupted. The only sign is the scope outliving its failure.""",
+        The report shows that <b>stubborn</b> was running when the scope was cancelled and \
+        returned anyway; it does not show why. A task that caught the interrupt and one that \
+        never reached a blocking call look the same.""",
         Shape.of(
                 scope(
                     "ignores-interrupt",
                     failed("reserve-stock", "IllegalStateException: out of stock"),
                     cancelled("price-lookup"),
                     succeeded("stubborn")))
-            .with(ignoresInterruptTiming("ignores-interrupt")),
+            .with(
+                ignoresInterruptTiming("ignores-interrupt"),
+                cancelMarkedFirst("ignores-interrupt"),
+                endsAfterTheCancel("ignores-interrupt", "stubborn")),
         GalleryScenarios::ignoresInterrupt);
   }
 
@@ -405,6 +415,44 @@ final class GalleryCatalog {
       return actual >= min && actual <= max
           ? List.of()
           : List.of("scope lasted " + actual + " ms, expected " + min + " to " + max);
+    };
+  }
+
+  /**
+   * The scope has a {@code cancelTime} (#65), at or before the completion of each of its cancelled
+   * tasks: the report draws the cancel marker before the orange rows end.
+   */
+  static TimingCheck cancelMarkedFirst(String scope) {
+    return model -> {
+      var s = Shape.byName(model).get(scope);
+      if (s.cancelTime() == null) {
+        return List.of("scope " + scope + " has no cancelTime");
+      }
+      var problems = new ArrayList<String>();
+      for (var t : s.tasks()) {
+        if (t.outcome() instanceof TaskOutcome.Cancelled
+            && t.completionTime().isBefore(s.cancelTime())) {
+          problems.add(
+              t.taskName()
+                  + " ended "
+                  + millis(t.completionTime(), s.cancelTime())
+                  + " ms before the scope was cancelled");
+        }
+      }
+      return problems;
+    };
+  }
+
+  /** {@code name} completes after the scope's {@code cancelTime}: it was still running then. */
+  static TimingCheck endsAfterTheCancel(String scope, String name) {
+    return model -> {
+      var cancelTime = Shape.byName(model).get(scope).cancelTime();
+      if (cancelTime == null) {
+        return List.of("scope " + scope + " has no cancelTime");
+      }
+      return task(model, scope, name).completionTime().isAfter(cancelTime)
+          ? List.of()
+          : List.of(name + " ended at or before the scope was cancelled");
     };
   }
 

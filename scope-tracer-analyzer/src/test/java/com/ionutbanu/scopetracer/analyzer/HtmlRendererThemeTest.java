@@ -117,6 +117,15 @@ class HtmlRendererThemeTest {
     assertNoLiteralColourOutsideThePalettes(h);
   }
 
+  /** The cancel marker and the after-cancel texts (#65) take their colours from the palette. */
+  @Test
+  void noLiteralColourOutsideThePalettesWithACancelledScope() {
+    var h = HtmlRenderer.render(HtmlRendererTest.modelWithACancelledScope());
+    assertThat(h).contains("<line class=\"cancel-marker\"").contains("class=\"after-cancel\"");
+    assertNoLiteralColourOutsideThePalettes(h);
+    assertThat(style(h)).contains("svg .cancel-marker { stroke: var(--cancel-line);");
+  }
+
   private static void assertNoLiteralColourOutsideThePalettes(String h) {
     var css = style(h);
     // drop the palette blocks, the trace JSON and the script

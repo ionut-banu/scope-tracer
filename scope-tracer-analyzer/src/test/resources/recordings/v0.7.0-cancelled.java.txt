@@ -1,0 +1,124 @@
+package com.acme.cancelled;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+
+/**
+ * The program of recordings/v0.7.0-cancelled.jfr (#65): plain StructuredTaskScopes, recorded with
+ * the agent. Latches only, no Thread.sleep. Each task is a named Callable class, so the agent names
+ * it by its simple class name.
+ *
+ * <ul>
+ *   <li>fail-fast (default joiner): Fails throws once Interrupted and Stubborn run; Interrupted
+ *       blocks and is cancelled; Stubborn catches every interrupt and returns once main releases
+ *       it, which main does only after Stubborn was interrupted, so it ends after the cancel.
+ *   <li>race (anySuccessfulOrThrow): Winner returns once Loser runs; Loser blocks and is
+ *       cancelled.
+ *   <li>calm (default joiner): Calm1 and Calm2 return; nothing is cancelled.
+ * </ul>
+ */
+public class CancelledFixture {
+
+  static final CountDownLatch RUNNING = new CountDownLatch(2);
+  static final CountDownLatch STUBBORN_INTERRUPTED = new CountDownLatch(1);
+  static final CountDownLatch RELEASE = new CountDownLatch(1);
+  static final CountDownLatch LOSER_RUNNING = new CountDownLatch(1);
+
+  static final class Fails implements Callable<String> {
+    @Override
+    public String call() throws Exception {
+      RUNNING.await();
+      throw new IllegalStateException("fail-fast failure");
+    }
+  }
+
+  static final class Interrupted implements Callable<String> {
+    @Override
+    public String call() throws Exception {
+      RUNNING.countDown();
+      new CountDownLatch(1).await();
+      return "never";
+    }
+  }
+
+  static final class Stubborn implements Callable<String> {
+    @Override
+    public String call() {
+      RUNNING.countDown();
+      while (true) {
+        try {
+          RELEASE.await();
+          return "stubborn";
+        } catch (InterruptedException swallowed) {
+          STUBBORN_INTERRUPTED.countDown();
+        }
+      }
+    }
+  }
+
+  static final class Winner implements Callable<String> {
+    @Override
+    public String call() throws Exception {
+      LOSER_RUNNING.await();
+      return "winner";
+    }
+  }
+
+  static final class Loser implements Callable<String> {
+    @Override
+    public String call() throws Exception {
+      LOSER_RUNNING.countDown();
+      new CountDownLatch(1).await();
+      return "never";
+    }
+  }
+
+  static final class Calm1 implements Callable<String> {
+    @Override
+    public String call() {
+      return "calm-1";
+    }
+  }
+
+  static final class Calm2 implements Callable<String> {
+    @Override
+    public String call() {
+      return "calm-2";
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("fail-fast"))) {
+      scope.fork(new Fails());
+      scope.fork(new Interrupted());
+      scope.fork(new Stubborn());
+      try {
+        scope.join();
+      } catch (java.util.concurrent.ExecutionException expected) {
+        // Fails failed; the scope is cancelled and Stubborn is interrupted
+      }
+      STUBBORN_INTERRUPTED.await();
+      RELEASE.countDown();
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.anySuccessfulOrThrow(), cf -> cf.withName("race"))) {
+      scope.fork(new Loser());
+      scope.fork(new Winner());
+      scope.join();
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("calm"))) {
+      scope.fork(new Calm1());
+      scope.fork(new Calm2());
+      scope.join();
+    }
+  }
+}
