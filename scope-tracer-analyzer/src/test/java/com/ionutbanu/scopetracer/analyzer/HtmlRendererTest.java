@@ -1453,8 +1453,10 @@ class HtmlRendererTest {
    * asked for in {@code onFork} (the owner's thread), its thread ran no task of the scope, the task
    * on it completed after the cancel, or that task's completion event was dropped (its thread is
    * then unknown, and the missing-events notice is what it was). On the owner's thread the report
-   * differs only by that notice: task 4, the latest fork before the cancel, is then the fork whose
-   * own {@code onFork} cancelled, which never ran and is not counted as missing (#260).
+   * differs only by that notice and by the missing count in the embedded {@code trace-data} JSON:
+   * task 4, the latest fork before the cancel, is then the fork whose own {@code onFork} cancelled,
+   * which never ran and is not counted as missing (#260). With those two cut out, it is byte for
+   * byte the same.
    */
   @Test
   void aCancelThreadWithNoMatchingTaskNamesNone() {
@@ -1483,9 +1485,38 @@ class HtmlRendererTest {
     assertThat(HtmlRenderer.cancellingTaskId(onFork)).isEqualTo(-1L);
     assertThat(onFork.cancelledByItsOwnFork(tasks.get(3))).isTrue();
     var html = HtmlRenderer.render(new TraceModel(List.of(onFork)));
-    assertThat(row(html, 1, 3)).contains(CANCELLED_CELL);
-    assertThat(row(html, 1, 4)).isEqualTo(row(unknown, 1, 4));
     assertThat(html).doesNotContain("cancelled ← #").doesNotContain("recording-notice");
+    assertThat(traceData(html)).isNotEqualTo(traceData(unknown));
+    assertThat(withoutNoticeAndTraceData(html)).isEqualTo(withoutNoticeAndTraceData(unknown));
+  }
+
+  private static final String TRACE_DATA_OPEN =
+      "<script type=\"application/json\" id=\"trace-data\">";
+
+  /** The embedded {@code trace-data} JSON of a report. */
+  private static String traceData(String html) {
+    int from = html.indexOf(TRACE_DATA_OPEN);
+    assertThat(from).as("trace-data script").isNotNegative();
+    int start = from + TRACE_DATA_OPEN.length();
+    return html.substring(start, html.indexOf("</script>", start));
+  }
+
+  /**
+   * {@code html} with its {@code trace-data} script and its {@code recording-notice} div, if any,
+   * cut out.
+   */
+  private static String withoutNoticeAndTraceData(String html) {
+    int script = html.indexOf(TRACE_DATA_OPEN);
+    assertThat(script).as("trace-data script").isNotNegative();
+    String scriptEnd = "</script>\n";
+    int afterScript = html.indexOf(scriptEnd, script) + scriptEnd.length();
+    String cut = html.substring(0, script) + html.substring(afterScript);
+    int notice = cut.indexOf("<div id=\"recording-notice\"");
+    if (notice < 0) return cut;
+    String noticeEnd = "tuning</a>.</p>\n</div>\n";
+    int afterNotice = cut.indexOf(noticeEnd, notice);
+    assertThat(afterNotice).as("end of the recording notice").isNotNegative();
+    return cut.substring(0, notice) + cut.substring(afterNotice + noticeEnd.length());
   }
 
   /**
