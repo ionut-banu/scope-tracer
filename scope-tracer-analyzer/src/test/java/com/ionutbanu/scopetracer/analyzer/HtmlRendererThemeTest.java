@@ -126,6 +126,26 @@ class HtmlRendererThemeTest {
     assertThat(style(h)).contains("svg .cancel-marker { stroke: var(--cancel-line);");
   }
 
+  @Test
+  void noLiteralColourOutsideThePalettesWithRepeatedScopes() {
+    var twice = new java.util.ArrayList<>(mixedModel().scopes());
+    var first = twice.get(0);
+    twice.add(
+        new ScopeRecord(
+            3L,
+            first.name(),
+            "main",
+            -1L,
+            T0.plusMillis(50),
+            T0.plusMillis(90),
+            first.tasks(),
+            null));
+    var h = HtmlRenderer.render(new TraceModel(twice));
+    assertThat(h).contains("<section id=\"repeated-scopes\">");
+    assertNoLiteralColourOutsideThePalettes(h);
+    assertThat(style(h)).contains(RepeatedScopesSection.STYLESHEET);
+  }
+
   private static void assertNoLiteralColourOutsideThePalettes(String h) {
     var css = style(h);
     // drop the palette blocks, the trace JSON and the script

@@ -354,7 +354,8 @@ with the smallest `scopeId`, then the smallest `taskId`.
 
 `HtmlRenderer.render(TraceModel)` produces the report: per scope, a
 metadata line, a task table and an SVG Gantt timeline; child scopes
-indented under their parent task; repeated root scopes grouped. A
+indented under their parent task; repeated root scopes grouped;
+statistics over repeated scopes (below). A
 root scope is one with no `ParentRef`, or whose `ParentRef` names a
 `scopeId` not in the model (only a hand-built model has one; it is
 drawn as a root, in the summary count, the overview and a section).
@@ -448,6 +449,53 @@ the detail bar's, from the same code. A scope with a `cancelTime` gets
 a `cancel-marker` segment, with the detail marker's `<title>`, in each
 of its own rows (its lifetime row and its tasks' rows) and in no
 other. The tree adds no script, link or URL.
+**Repeated scopes (#67):** when some scope key has two or more
+instances, the report has one `<section id="repeated-scopes">` after
+the recording timeline and before the first scope section, computed
+from the model alone by `RepeatedScopeStats` (so a recording from the
+agent and one from `TracedScope` give the same numbers) and written
+by `RepeatedScopesSection`; its stylesheet rules are added only with
+it, so a report without it is byte for byte as before. An *instance*
+is a `ScopeRecord`, root or nested. Its *scope key* is its name with a
+trailing `-<digits>` removed (`groupKey`; the correlated-suffix rule
+of the scope groups is not used), and for a nested scope its parent's
+key, then ` › `, then that, the parent found by `parentScopeId` (one
+not in the model counts as none). A *group* is every instance of one
+key anywhere in the recording, consecutive or not, shown with 2 or
+more. Within a group a task's *key* is its call site (class, method,
+line) when it has one, else its non-blank `taskName`, else "unnamed";
+tasks of one key, in one instance or several, are pooled into one
+row, labelled with the first pooled task's name (open order, then
+`taskId`), else its call site as `SimpleClassName#method:line` (the
+class alone with no method), else `(unnamed)`. *Percentiles* of n
+sorted nanosecond values: p50 the median as the summary line computes
+it (the mean of the two middle values for even n, rounded down), p95
+and p99 nearest rank (index `ceil(p * n) - 1`), max the last; p50
+and max from n = 1, p95 from 5, p99 from 100, otherwise `—`. The
+summary line's median and p95 and each group `<summary>`'s median
+come from the same code. A group line gives the instances, the
+outcomes by `scopeOutcome` (success, failed and cancelled with their
+share of all instances to one decimal, incomplete), and the scope
+duration percentiles over the instances with a `closeTime`. A task
+row gives runs, failed, cancelled, unfinished (no completion) and
+p50, p95, p99 and max of `completionTime - forkTime` over its
+succeeded runs only; a task for which `notStartedAfterCancel` holds
+is not a run. An instance has a critical path when it has a
+`closeTime` and `criticalTaskId` (the code that outlines the task in
+its own section) names a task; the group says `y of N instances have
+a critical path`, and each row's share is the instances whose
+critical task has its key, `x of y (p%)`, or `—` when y is 0. Groups
+are ordered by instance count, largest first, then key; rows by first
+appearance; never by a measured number, and no row is hidden. Every
+percentage has one decimal. One fixed sentence says the numbers
+describe the scopes in this recording, so a sampled or filtered
+recording describes the sample. The section's size depends on the
+groups and task keys, not on the instances; it carries no `<svg>`,
+`fill=`, `data-scope`, `data-scope-id`, `data-task-id`, `<details>`
+or `scope-group`, its heading is an `<h2 class="repeated-title">` and
+its rows start with a classed cell, so neither the filter script nor
+the gallery's report reader takes it for a scope. It does not repeat
+the recording notice.
 **Recording notice:** when `missingEvents()` has anything missing or
 unfinished, the report has `<div id="recording-notice">` after the
 legend and before the summary line (on the empty-model page, before
