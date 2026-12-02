@@ -241,6 +241,77 @@ class AgentWarnReasonIT {
     }
   }
 
+  // --- #136 ---
+
+  /**
+   * #136 criterion 8: a real backslash in the file name is doubled in the prefix and the reason.
+   */
+  @Test
+  void aBackslashInARecordPathIsDoubledInThePrefixAndTheReason(@TempDir Path dir) throws Exception {
+    Path readOnly = Files.createDirectory(dir.resolve("ro"));
+    Files.setPosixFilePermissions(readOnly, PosixFilePermissions.fromString("r-xr-xr-x"));
+    try {
+      String arg = "record=" + readOnly + "/a\\b.jfr";
+      var with = ChildJvm.run(dir, List.of(javaagent(fatJar, arg)), "scopes", "s");
+      var without = ChildJvm.run(dir, List.of(), "scopes", "s");
+
+      with.assertSameProgramAs(without);
+      assertThat(with.warnings()).hasSize(1);
+      String line = with.warnings().get(0);
+      assertThat(line)
+          .startsWith(WARN + "not recording: cannot record to ")
+          .contains("AccessDeniedException");
+      assertThat(line.split(java.util.regex.Pattern.quote("a\\\\b.jfr"), -1))
+          .as("the escaped path, once in the prefix and once in the message: %s", line)
+          .hasSize(3);
+    } finally {
+      Files.setPosixFilePermissions(readOnly, PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+  }
+
+  /** #136 criterion 12: the INFO line still prints the path as it is, with one backslash. */
+  @Test
+  void theRecordingToLineKeepsASingleBackslash(@TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("a\\b.jfr");
+    var with = ChildJvm.run(dir, List.of(javaagent(fatJar, "record=" + jfr)), "scopes", "s");
+    var without = ChildJvm.run(dir, List.of(), "scopes", "s");
+
+    with.assertSameProgramAs(without);
+    assertThat(with.warnings()).isEmpty();
+    assertThat(with.agentLines()).contains(ChildJvm.AGENT_PREFIX + " recording to " + jfr);
+    assertThat(jfr.toString()).contains("a\\b.jfr").doesNotContain("a\\\\b.jfr");
+  }
+
+  /**
+   * #136 criterion 10: a reason longer than 300 characters is no longer cut. The {@code
+   * FileSystemException} message is the path, over 400 characters here, then {@code : Not a
+   * directory}; on main the 300-character cut dropped the end.
+   */
+  @Test
+  void aLongReasonIsNotCutAt300(@TempDir Path dir) throws Exception {
+    Path deep = dir;
+    for (int i = 0; i < 6; i++) deep = deep.resolve(String.valueOf((char) ('a' + i)).repeat(60));
+    Files.createDirectories(deep);
+    Path file = Files.writeString(deep.resolve("afile"), "x");
+    Path jfr = dir.resolve("t.jfr");
+    String args = "record=" + jfr + ",output.dir=" + file.resolve("sub");
+    var with = ChildJvm.run(dir, List.of(javaagent(fatJar, args)), "scopes", "s");
+    var without = ChildJvm.run(dir, List.of(), "scopes", "s");
+
+    with.assertSameProgramAs(without);
+    String message = file.resolve("sub") + ": Not a directory";
+    assertThat(message.length()).as("the message is longer than main's cut").isGreaterThan(300);
+    assertThat(with.warnings())
+        .singleElement()
+        .isEqualTo(
+            WARN
+                + "cannot write HTML report to "
+                + file.resolve("sub").resolve("t.html")
+                + ": FileSystemException: "
+                + message);
+    assertThat(with.warnings().get(0)).endsWith(": Not a directory").doesNotContain("...");
+  }
+
   // --- helpers ---
 
   private static List<String> withAgent(List<String> jvmArgs, String javaagent) {

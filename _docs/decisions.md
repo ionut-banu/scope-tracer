@@ -1822,6 +1822,36 @@ for the maintainer.
 - **stdout is not part of this.** `Report written to <path>` still
   prints the path raw; #253 decides it together with #135.
 
+## 2026-12-02 - The agent's WARN lines use the analyzer's escaping (#136)
+
+Decided while grooming #136, after #149 gave the analyzer `CliText`.
+
+- **Same rules as `CliText`.** `AgentLog.escape` doubles `\`, writes a
+  non-printable code point above U+FFFF as `\u{...}` instead of
+  `\ufffd`, and never overshoots its bound. Before, `\` was kept as it
+  was, so the two characters `\` `n` read like a line feed and
+  `C:\new\x.jfr` like a path with one, and U+E0001 and U+F0000 both
+  printed `\ufffd`. Two tools with two escaping dialects in the same
+  terminal and CI log is the bug class this removes.
+- **Its own copy, not shared.** `AgentLog` is pre-loaded on the
+  bootstrap loader and must use only JDK classes (#132 criterion 14),
+  so it cannot call the analyzer, and the analyzer cannot depend on the
+  agent, which depends on it. `AgentLogTest` copies `CliTextTest`'s
+  table and decoder rather than taking a test-jar dependency; the two
+  tables must be kept the same.
+- **1,000 characters per message or type name, not 300.** Under six
+  nested 60-character directories, `Files.createDirectories(<file>/sub)`
+  throws a `FileSystemException` with a 417-character message ending
+  `: Not a directory`; 300 cut that off. The worst case grows to a
+  reason under 4,200 characters, once per cause.
+- **Argument values keep 100.** They echo the user's own argument, and
+  100 is enough to recognise it; they get the new escaping and the
+  never-overshoot cut.
+- **The Windows-path cost.** Every WARN line that names a Windows path
+  now shows its backslashes doubled, so it is no longer pastable and a
+  script grepping for the raw path stops matching. INFO and DEBUG lines
+  keep raw paths; whether to escape them is #135, with #253.
+
 
 ## 2026-12-01 - Scope cancellation is a new event, for joiner cancellations only (#65)
 
