@@ -151,10 +151,11 @@ class ProducerCancelIT {
           .containsExactly("failed", "cancelled ← #1", "success");
       assertThat(labels(model, ProducerCancelSubject.NESTED_INNER))
           .containsExactly("cancelled ← #2", "failed");
-      // the quorum is reached by whichever of r1 (#3) and r2 (#4) completes second
-      assertThat(labels(model, ProducerCancelSubject.QUORUM).get(1))
-          .isIn("cancelled ← #3", "cancelled ← #4");
     }
+    // the quorum is reached by whichever of r1 (#3) and r2 (#4) completes second: the task named
+    // is the one whose TaskSucceeded is on the thread of the scope's ScopeCancelled
+    assertQuorumNamesTheTaskOnTheCancelThread(agentModel, agent, "agent");
+    assertQuorumNamesTheTaskOnTheCancelThread(tracedModel, traced, "TracedScope");
     for (var name :
         List.of(
             ProducerCancelSubject.ANY,
@@ -165,6 +166,36 @@ class ProducerCancelIT {
   }
 
   // --- helpers ---
+
+  /**
+   * In the quorum scope, the cancelled replica (#2) names #N, where #N is #3 or #4 and its {@code
+   * TaskSucceeded} is on the Java thread of the scope's one {@code ScopeCancelled}, both read from
+   * the recording.
+   */
+  private static void assertQuorumNamesTheTaskOnTheCancelThread(
+      TraceModel model, List<RecordedEvent> events, String producer) {
+    long scopeId = scopeNamed(model, ProducerCancelSubject.QUORUM).scopeId();
+    var cancels =
+        ofType(events, SCOPE_CANCELLED).stream()
+            .filter(e -> e.getLong("scopeId") == scopeId)
+            .toList();
+    assertThat(cancels).as("%s: ScopeCancelled of the quorum", producer).hasSize(1);
+    assertThat(cancels.get(0).getThread()).as(producer).isNotNull();
+    long cancelThread = cancels.get(0).getThread().getJavaThreadId();
+
+    var label = labels(model, ProducerCancelSubject.QUORUM).get(1);
+    assertThat(label).as(producer).isIn("cancelled ← #3", "cancelled ← #4");
+    long named = Long.parseLong(label.substring(label.indexOf('#') + 1));
+    var succeeded =
+        ofType(events, PREFIX + "TaskSucceeded").stream()
+            .filter(e -> e.getLong("scopeId") == scopeId && e.getLong("taskId") == named)
+            .toList();
+    assertThat(succeeded).as("%s: TaskSucceeded of quorum task %d", producer, named).hasSize(1);
+    assertThat(succeeded.get(0).getThread()).as(producer).isNotNull();
+    assertThat(succeeded.get(0).getThread().getJavaThreadId())
+        .as("%s: thread of quorum task %d", producer, named)
+        .isEqualTo(cancelThread);
+  }
 
   private static final Pattern OUTCOME = Pattern.compile("<span class=\"outcome-(\\w+)\">([^<:]*)");
 
