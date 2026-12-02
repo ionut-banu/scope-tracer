@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The report draws a scope and its nested scopes on one timeline** (#69). A root scope
+  that has nested scopes gets a tree view at the top of its section: the root, its tasks and
+  every scope nested under them, at any depth, on one time axis, each nested scope's block
+  directly under the task that opened it and collapsible (a native `<details>`, no script;
+  closed from the start in a tree of more than 200 rows). The lifetime bar of each nested
+  scope on the critical path is outlined amber, and every bar's tooltip is the detail view's,
+  `cancelled ← #N` and `after cancel` included. Tree bars carry `data-scope-id` and
+  `data-task-id`, so a click on one in the plugin's "Timeline" goes to the task's call site.
+  The per-scope sections are unchanged, and a report with no nested scope is byte for byte as
+  before. A scope whose parent is not in the model (only a hand-built `TraceModel` has one)
+  is now drawn as a root; before, it was in no section of the report.
+
 - **The trace records when a joiner cancels a scope, and the report shows what kept running**
   (#65). A seventh event, `com.ionutbanu.scopetracer.ScopeCancelled` (`ScopeCancelledEvent`,
   common fields only), is emitted by `TracedScope` and by the agent alike, once per scope, when

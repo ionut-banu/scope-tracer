@@ -1939,3 +1939,40 @@ Decided while grooming #252; the maintainer took the PM's defaults on
   plugin's views; adding it changes `TraceModelJson` and the plugin's
   `:model` parser together and is a new issue if wanted. The arrow
   reads "cancelled ← #N" whether `#N` failed or succeeded.
+
+## 2026-12-02 - The tree view is drawn beside the detail view, with no script (#69)
+
+Decided while grooming #69; the maintainer took the PM's defaults.
+
+- **Beside the per-scope sections, not instead of them.** The task
+  tables, stack traces and per-scope scales are the detail view, and
+  they stay byte for byte as they were. That keeps the existing tests,
+  the plugin's click and every report without nesting unchanged, at
+  the cost of drawing each task of a nested tree twice. Only a root
+  that has a nested scope gets a tree: a root without one is already
+  one scope on one axis.
+- **A nested scope is on the critical path** when the task that
+  opened it is its parent's critical task (the report's existing rule:
+  no `cancelTime`, every task a success with a completion time, the
+  latest to complete), the parent is on the critical path, and it has
+  a critical task of its own; the root always is. Only such a scope's
+  lifetime bar is outlined. A scope's own critical task keeps its
+  outline in the tree unless a scope above it has a failure, a
+  cancellation or a missing completion: below such a scope nothing is
+  outlined, though the bar's tooltip, which is the detail view's,
+  still says `critical path`. The state is a stroke inside `<svg>` and
+  nothing else, so which of two near-simultaneous tasks ends last
+  cannot change the markup `GalleryMain --check` compares.
+- **No script.** Collapse is the native `<details>`/`<summary>`,
+  which is keyboard-accessible by itself. The report's only script is
+  the filter bar, and the plugin's scripts are tested only as strings
+  (#235). A `<summary>` holds a scope's lifetime row and never a task
+  bar, because the plugin's click script leaves clicks inside a
+  summary to the page.
+- **Tree bars carry `data-scope-id` and `data-task-id`**, so a click
+  on one in the plugin goes to source with no plugin change; the scope
+  blocks carry `data-tree-scope` instead, so nothing but a task's
+  elements carries the first two.
+- **A scope whose parent is not in the model is a root.** The report
+  left such a scope out of every section; `JfrParser` cannot produce
+  one, so this only changes hand-built models.
