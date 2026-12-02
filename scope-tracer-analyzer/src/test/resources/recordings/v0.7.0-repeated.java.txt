@@ -1,0 +1,80 @@
+package com.acme.repeated;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+
+/**
+ * The program of recordings/v0.7.0-repeated.jfr (#263): plain StructuredTaskScopes, recorded with
+ * the agent. Latches only, no Thread.sleep. Every task is a lambda, so the agent names it by its
+ * call site, RepeatedFixture#<method>:<line>, the method and line of the fork call.
+ *
+ * <ul>
+ *   <li>order-1 to order-5 (default joiner, one after the other), each forking:
+ *       <ul>
+ *         <li>load (one lambda, one line), which opens a nested scope fetch with one task;
+ *         <li>shard-0 and shard-1, from one fork call in a loop, so they are one task row;
+ *         <li>price. In order-5 it waits on a latch until every other task of that scope has
+ *             returned, then throws IllegalStateException("declined"), which fails order-5.
+ *       </ul>
+ *   <li>once: a scope that occurs once and so forms no group.
+ * </ul>
+ *
+ * The repeated-scope groups are therefore order (5 instances, 1 failed, 4 with a critical path,
+ * a shard row of 10 runs) and order › fetch (5 instances), and none for once.
+ */
+public class RepeatedFixture {
+
+  public static void main(String[] args) throws Exception {
+    for (int i = 1; i <= 5; i++) {
+      order(i);
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("once"))) {
+      scope.fork(() -> "once");
+      scope.join();
+    }
+  }
+
+  static void order(int i) throws InterruptedException {
+    // Counted down by load and both shards as the last thing each does before it returns.
+    var othersReturned = new CountDownLatch(3);
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("order-" + i))) {
+      scope.fork(() -> load(othersReturned));
+      for (int s = 0; s < 2; s++) {
+        scope.fork(() -> shard(othersReturned));
+      }
+      scope.fork(() -> price(i, othersReturned));
+      scope.join();
+    } catch (ExecutionException expected) {
+      // order-5: price declined after the others had returned
+    }
+  }
+
+  static String load(CountDownLatch othersReturned) throws Exception {
+    try (var fetch =
+        StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("fetch"))) {
+      fetch.fork(() -> "fetched");
+      fetch.join();
+    }
+    othersReturned.countDown();
+    return "loaded";
+  }
+
+  static String shard(CountDownLatch othersReturned) {
+    othersReturned.countDown();
+    return "shard";
+  }
+
+  static String price(int order, CountDownLatch othersReturned) throws InterruptedException {
+    if (order == 5) {
+      othersReturned.await();
+      throw new IllegalStateException("declined");
+    }
+    return "priced";
+  }
+}
