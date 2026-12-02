@@ -1905,6 +1905,41 @@ maintainer on 2026-12-01.
   hierarchy, would have made the hierarchy's promise ("all events")
   false.
 
+## 2026-12-02 - "cancelled ← #N" names the task on the cancel event's thread, or none (#252)
+
+Decided while grooming #252; the maintainer took the PM's defaults on
+2026-12-02.
+
+- **By the thread of `ScopeCancelled`, not by the earliest failure.**
+  The report named the scope's earliest failed task whatever its
+  joiner, which is false under `anySuccessfulOrThrow` (a failure
+  cancels nothing; the success does) and under a quorum. Both
+  producers emit `ScopeCancelled` on the thread that called the
+  joiner, and for `onComplete` that is the thread of the task that
+  just completed, as the v0.7.0 fixture shows for both joiners. The
+  cancelling task is the scope's one task that completed on that Java
+  thread at or before `cancelTime`. Virtual threads are unnamed, so
+  the match is on the Java thread id, which `ScopeRecord` now carries
+  as `cancelThreadId`.
+- **Not by timestamps.** The task that completed last before
+  `cancelTime` is not a reliable answer: JFR order across threads is
+  not time order, and two completions can tie at the clock's
+  resolution. The thread decides; the time only rules out a task that
+  completed after the cancel.
+- **No attribution where the recording does not say.** A scope with
+  no `cancelTime` (a recording before 0.7.0, a timeout, an interrupted
+  owner, `close()` before `join()`), a cancel asked for in `onFork`
+  (the owner's thread), a cancel thread no task completed on, and a
+  dropped completion event all give plain "cancelled". The old
+  fallback to the earliest failure is dropped rather than kept for
+  old recordings, because for a scope its joiner did not cancel it is
+  a false statement. A cancelled task that ended before `cancelTime`
+  (its own `InterruptedException`) is not blamed on the cancel either.
+- **Report only.** The attribution is not in the JSON and not in the
+  plugin's views; adding it changes `TraceModelJson` and the plugin's
+  `:model` parser together and is a new issue if wanted. The arrow
+  reads "cancelled ← #N" whether `#N` failed or succeeded.
+
 ## 2026-12-02 - A task forked after its scope was cancelled is told apart by the analyzer (#248)
 
 A task forked into a scope its joiner already cancelled is never

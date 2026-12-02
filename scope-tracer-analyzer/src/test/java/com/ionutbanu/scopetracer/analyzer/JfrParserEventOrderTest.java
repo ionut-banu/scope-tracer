@@ -414,6 +414,74 @@ class JfrParserEventOrderTest {
     var two = cancelTimes(rec, 2);
     assertThat(two.get(0)).isBefore(two.get(1));
     assertThat(byId.get(2L).cancelTime()).isEqualTo(two.get(0));
+    // #252: the cancel thread is that of the earlier event, not of the first in the file
+    var oneThreads = cancelThreads(rec, 1);
+    assertThat(oneThreads.get(1)).isNotEqualTo(oneThreads.get(0));
+    assertThat(byId.get(1L).cancelThreadId()).isEqualTo(oneThreads.get(1));
+    var twoThreads = cancelThreads(rec, 2);
+    assertThat(twoThreads.get(0)).isNotEqualTo(twoThreads.get(1));
+    assertThat(byId.get(2L).cancelThreadId()).isEqualTo(twoThreads.get(0));
+  }
+
+  /**
+   * #252: the scope's cancel thread is the Java thread of its {@code ScopeCancelled}, here the
+   * thread of the task that succeeded, not of the one that failed before it; the report names that
+   * task, wherever the events are in the file.
+   */
+  @Test
+  void theCancelThreadIsTheThreadOfTheScopeCancelledEvent() throws Exception {
+    var rec =
+        record(
+            "cancel-thread",
+            order -> order.indexOf("ScopeCancelled:1:0") < order.indexOf("ScopeOpened:1:0"),
+            step(LATE, () -> opened(1, "any")),
+            step(LATE, () -> forked(1, "any", 1)),
+            step(LATE, () -> forked(1, "any", 2)),
+            step(LATE, () -> forked(1, "any", 3)),
+            step("w1", () -> failed(1, "any", 1)),
+            step("w2", () -> succeeded(1, "any", 2)),
+            step("w2", () -> scopeCancelled(1, "any")),
+            step("w3", () -> cancelled(1, "any", 3)),
+            step(LATE, () -> closed(1, "any")));
+
+    var scope = onlyScope(rec.model());
+    var failedTask = scope.tasks().get(0);
+    var winner = scope.tasks().get(1);
+    assertThat(scope.cancelThreadId()).isEqualTo(cancelThreads(rec, 1).get(0));
+    assertThat(scope.cancelThreadId()).isEqualTo(winner.threadId());
+    assertThat(scope.cancelThreadId()).isNotEqualTo(failedTask.threadId());
+    assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(2L);
+    assertThat(HtmlRenderer.render(rec.model()))
+        .contains("<span class=\"outcome-cancelled\">cancelled ← #2</span>")
+        .doesNotContain("cancelled ← #1");
+  }
+
+  /**
+   * #252: the cancelling task's completion is not in the file (here never committed, as when JFR
+   * drops it): no task is named, nothing throws, and the missing-events count is the one the
+   * missing completion gives on its own.
+   */
+  @Test
+  void aMissingCompletionOfTheCancellingTaskNamesNone() throws Exception {
+    var rec =
+        record(
+            "cancel-no-completion",
+            order -> true,
+            step(LATE, () -> opened(1, "s")),
+            step(LATE, () -> forked(1, "s", 1)),
+            step(LATE, () -> forked(1, "s", 2)),
+            step("w1", () -> scopeCancelled(1, "s")),
+            step("w2", () -> cancelled(1, "s", 2)),
+            step(LATE, () -> closed(1, "s")));
+
+    var scope = onlyScope(rec.model());
+    assertThat(scope.cancelThreadId()).isNotNull();
+    assertThat(scope.tasks().get(0).threadId()).isEqualTo(-1L);
+    assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(-1L);
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(HtmlRenderer.render(rec.model()))
+        .contains("<span class=\"outcome-cancelled\">cancelled</span>")
+        .doesNotContain("cancelled ← #");
   }
 
   /** A {@code ScopeCancelled} whose scope has no {@code ScopeOpened} adds no scope. */
@@ -722,6 +790,18 @@ class JfrParserEventOrderTest {
       }
     }
     return times;
+  }
+
+  /** The Java thread id of every {@code ScopeCancelled} of {@code scopeId}, in file order. */
+  private static List<Long> cancelThreads(Recorded rec, long scopeId) throws IOException {
+    var threads = new ArrayList<Long>();
+    for (var e : RecordingFile.readAllEvents(rec.jfr())) {
+      if (e.getEventType().getName().equals("com.ionutbanu.scopetracer.ScopeCancelled")
+          && e.getLong("scopeId") == scopeId) {
+        threads.add(e.getThread().getJavaThreadId());
+      }
+    }
+    return threads;
   }
 
   private static void scopeCancelled(long scopeId, String name) {

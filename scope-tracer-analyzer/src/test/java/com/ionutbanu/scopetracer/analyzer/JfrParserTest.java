@@ -799,9 +799,32 @@ class JfrParserTest {
     var model = JfrParser.parse(TestRecordings.resource(fixture));
 
     assertThat(model.scopes()).isNotEmpty().allSatisfy(s -> assertThat(s.cancelTime()).isNull());
+    assertThat(model.scopes()).allSatisfy(s -> assertThat(s.cancelThreadId()).isNull());
+    // #252: with no ScopeCancelled no cancelled task names a cancelling task
     assertThat(HtmlRenderer.render(model))
         .doesNotContain("cancel-marker")
-        .doesNotContain("after-cancel");
+        .doesNotContain("after-cancel")
+        .doesNotContain("cancelled ← #");
+  }
+
+  /**
+   * #252: the v0.1.0 fixture has a failed task and cancelled siblings; their report read {@code
+   * cancelled ← #N} after the earliest failure and now reads plain {@code cancelled}.
+   */
+  @Test
+  void cancelledTasksOfARecordingWithoutScopeCancelledReadPlainCancelled() throws Exception {
+    var model =
+        JfrParser.parse(TestRecordings.resource("recordings/v0.1.0-nested-failed-cancelled.jfr"));
+    assertThat(model.scopes())
+        .anySatisfy(
+            s ->
+                assertThat(s.tasks())
+                    .anyMatch(t -> t.outcome() instanceof TaskOutcome.Cancelled)
+                    .anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed));
+
+    assertThat(HtmlRenderer.render(model))
+        .contains("<span class=\"outcome-cancelled\">cancelled</span>")
+        .doesNotContain("cancelled ← #");
   }
 
   /**
@@ -840,6 +863,34 @@ class JfrParserTest {
         .contains("<line class=\"cancel-marker\"")
         .contains("returned +")
         .contains("after cancel");
+
+    // #252: each ScopeCancelled is on the thread of the completion that caused it, the failure
+    // under the default joiner and the success under anySuccessfulOrThrow
+    var fails = taskNamed(failFast, "Fails");
+    var winner = taskNamed(race, "Winner");
+    assertThat(failFast.cancelThreadId()).isNotNull().isEqualTo(fails.threadId());
+    assertThat(race.cancelThreadId()).isNotNull().isEqualTo(winner.threadId());
+    assertThat(byName.get("calm").cancelThreadId()).isNull();
+    assertThat(HtmlRenderer.cancellingTaskId(failFast)).isEqualTo(fails.taskId());
+    assertThat(HtmlRenderer.cancellingTaskId(race)).isEqualTo(winner.taskId());
+    var html = HtmlRenderer.render(model);
+    assertThat(rowOf(html, failFast, interrupted))
+        .contains("cancelled ← #" + fails.taskId() + "</span>");
+    assertThat(rowOf(html, race, loser)).contains("cancelled ← #" + winner.taskId() + "</span>");
+  }
+
+  /** The table row of {@code task}, from its opening tag to its closing one. */
+  private static String rowOf(
+      String html, com.ionutbanu.scopetracer.analyzer.model.ScopeRecord scope, TaskRecord task) {
+    int at =
+        html.indexOf(
+            "<tr data-scope-id=\""
+                + scope.scopeId()
+                + "\" data-task-id=\""
+                + task.taskId()
+                + "\">");
+    assertThat(at).isNotNegative();
+    return html.substring(at, html.indexOf("</tr>", at));
   }
 
   private static TaskRecord taskNamed(

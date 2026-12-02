@@ -391,9 +391,22 @@ completed at or before it, and one with no completion get no text.
 The marker colour is the palette's `--cancel-line`; its rules are in
 the stylesheet only when some scope has a `cancelTime`, so a report
 of a recording without the event has neither `cancel-marker` nor
-`after-cancel`, and is otherwise byte for byte as before. A scope with
+`after-cancel`. A scope with
 a `cancelTime` gets no critical path, even when every task succeeded:
 it ended because its joiner said so, not with its slowest task.
+**Cancel attribution (#252):** the cancelling task of a scope with a
+`cancelTime` is its one task that completed, at or before `C`, on the
+Java thread that emitted the scope's earliest `ScopeCancelled`
+(`ScopeRecord.cancelThreadId`): the joiner is called on the completing
+task's thread, so the event names the completion that made it cancel,
+whether a failure, a success or a quorum. A cancelled task that
+completed at or after `C` reads `cancelled ← #N` in its Outcome cell
+and its bar's `<title>`, `N` that task. Every other cancelled task
+reads plain `cancelled`: one that ended before `C`, and every one of a
+scope with no `cancelTime` (a recording without the event, a timeout,
+an interrupted owner) or with no match (a cancel asked for in
+`onFork`, on the owner's thread; a completion JFR dropped). The rule
+never reads timestamps alone, and never another scope's tasks.
 **Recording notice:** when `missingEvents()` has anything missing or
 unfinished, the report has `<div id="recording-notice">` after the
 legend and before the summary line (on the empty-model page, before

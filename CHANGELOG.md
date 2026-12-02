@@ -175,6 +175,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **"cancelled ← #N" names the task that made the joiner cancel** (#252). The report named the
+  scope's earliest failed task, whatever its joiner: under `anySuccessfulOrThrow()` a failure
+  that cancelled nothing was blamed for the cancellation the success caused, and a quorum joiner's
+  cancelled replica pointed at a failed one. The cancelling task is now read from the recording:
+  the task that completed on the thread that emitted the scope's `ScopeCancelled`, at or before
+  it. Where the recording does not say (no `ScopeCancelled`: a recording made before 0.7.0, a
+  timeout, an interrupted owner; a cancel asked for in `onFork`; a dropped completion event), and
+  for a task that ended before the cancel, a cancelled task reads plain "cancelled". `ScopeRecord`
+  gains `cancelThreadId` (the eight- and nine-argument constructors stay). The JSON and the
+  plugin are unchanged.
+
 - **"Run with Scope Tracer" traces only the launch it started** (#238). When the configuration was
   already running and the "stop and rerun?" prompt was declined, the request stayed armed and the
   next ordinary Run of the configuration was traced instead; it now runs untraced. An approved
