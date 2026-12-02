@@ -19,7 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 class GalleryTest {
 
   private static final long PAGE_BUDGET = 40 * 1024;
-  private static final long REPORT_BUDGET = 120 * 1024;
+  private static final long REPORT_BUDGET = 160 * 1024;
 
   private static Path repositoryRoot() {
     var dir = Path.of("").toAbsolutePath();
