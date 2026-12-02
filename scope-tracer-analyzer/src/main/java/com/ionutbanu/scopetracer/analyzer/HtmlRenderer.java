@@ -959,10 +959,13 @@ public final class HtmlRenderer {
    * The task a cancelled task is shown as cancelled by ({@code cancelled ← #N}), or {@code -1} for
    * plain {@code cancelled}: the scope's cancelling task, for a cancelled task that completed at or
    * after {@code cancelTime}. A task that ended by its own {@code InterruptedException} before the
-   * joiner cancelled the scope was not cancelled by it.
+   * joiner cancelled the scope was not cancelled by it, and the cancelling task is never shown as
+   * cancelled by itself (a task that threw its own {@code InterruptedException} is recorded as
+   * cancelled, and its completion can tie with {@code cancelTime}).
    */
   static long cancelledBy(Instant cancelTime, long cancellingTaskId, TaskRecord task) {
     if (cancellingTaskId < 0
+        || task.taskId() == cancellingTaskId
         || cancelTime == null
         || !(task.outcome() instanceof TaskOutcome.Cancelled)
         || task.completionTime() == null

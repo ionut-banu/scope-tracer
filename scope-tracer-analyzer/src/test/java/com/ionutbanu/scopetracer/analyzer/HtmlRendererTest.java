@@ -1407,6 +1407,25 @@ class HtmlRendererTest {
   }
 
   /**
+   * The cancelling task is itself cancelled (its own {@code InterruptedException}, which the
+   * default joiner cancels on) and completed exactly at the cancel time: it is never shown as
+   * cancelled by itself, while a sibling cancelled after it names it.
+   */
+  @Test
+  void theCancellingTaskIsNeverShownAsCancelledByItself() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, C, new TaskOutcome.Cancelled()),
+            on(2, 12, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "self", 11L, tasks))));
+
+    assertThat(HtmlRenderer.cancellingTaskId(cancelledOn(1L, "self", 11L, tasks))).isEqualTo(1L);
+    assertThat(row(html, 1, 1)).contains(CANCELLED_CELL).doesNotContain("← #");
+    assertThat(barTitle(html, 1, 1)).endsWith("| cancelled");
+    assertThat(row(html, 1, 2)).contains(cancelledBy(1));
+  }
+
+  /**
    * No cancelTime: plain cancelled in the cell and the title, even with a failure and a thread that
    * would match.
    */
