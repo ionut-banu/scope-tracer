@@ -92,8 +92,8 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":35,"name":"timeout","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:32.108537708Z","closeTime":"2026-12-02T18:21:32.563793875Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"fast","threadName":"","threadId":138,"forkTime":"2026-12-02T18:21:32.108723833Z","completionTime":"2026-12-02T18:21:32.260393708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":145}},{"taskId":2,"taskName":"slow-1","threadName":"","threadId":139,"forkTime":"2026-12-02T18:21:32.108868083Z","completionTime":"2026-12-02T18:21:32.563704958Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":146}},{"taskId":3,"taskName":"slow-2","threadName":"","threadId":140,"forkTime":"2026-12-02T18:21:32.108955625Z","completionTime":"2026-12-02T18:21:32.563719875Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":147}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-cancelled">1 cancelled</span> &nbsp;|&nbsp; median: 455.26ms &nbsp;|&nbsp; wall: 455.26ms</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":35,"name":"timeout","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T19:23:20.643803250Z","closeTime":"2026-12-02T19:23:21.099804625Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"fast","threadName":"","threadId":140,"forkTime":"2026-12-02T19:23:20.644015209Z","completionTime":"2026-12-02T19:23:20.799408875Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":145}},{"taskId":2,"taskName":"slow-1","threadName":"","threadId":141,"forkTime":"2026-12-02T19:23:20.644322750Z","completionTime":"2026-12-02T19:23:21.099610834Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":146}},{"taskId":3,"taskName":"slow-2","threadName":"","threadId":142,"forkTime":"2026-12-02T19:23:20.644446459Z","completionTime":"2026-12-02T19:23:21.099643125Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":147}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
+<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-cancelled">1 cancelled</span> &nbsp;|&nbsp; median: 456.00ms &nbsp;|&nbsp; wall: 456.00ms</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -110,56 +110,56 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
 <rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#fb8c00;opacity:0.85">
-<title>timeout | 455.26ms</title>
+<title>timeout | 456.00ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">18:21:32.108</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">18:21:32.563</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">19:23:20.643</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">19:23:21.099</text>
 </svg>
 </div>
 <section id="scope-0" data-scope="timeout" data-outcome="cancelled">
 <h2>timeout <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:32.108 &nbsp;|&nbsp; duration: 455.26ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 19:23:20.643 &nbsp;|&nbsp; duration: 456.00ms &nbsp;|&nbsp; tasks: 3</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="35" data-task-id="1"><td>1</td><td>fast</td><td>vt-138</td><td>+186.13µs</td><td>151.67ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="35" data-task-id="2"><td>2</td><td>slow-1</td><td>vt-139</td><td>+330.38µs</td><td>454.84ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
-<tr data-scope-id="35" data-task-id="3"><td>3</td><td>slow-2</td><td>vt-140</td><td>+417.92µs</td><td>454.76ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
+<tr data-scope-id="35" data-task-id="1"><td>1</td><td>fast</td><td>vt-140</td><td>+211.96µs</td><td>155.39ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="35" data-task-id="2"><td>2</td><td>slow-1</td><td>vt-141</td><td>+519.50µs</td><td>455.29ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
+<tr data-scope-id="35" data-task-id="3"><td>3</td><td>slow-2</td><td>vt-142</td><td>+643.21µs</td><td>455.20ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>timeout | 455.26ms</title>
+<title>timeout | 456.00ms</title>
 </rect>
-<svg data-scope-id="35" data-task-id="1" x="0.33" y="32" width="266.52" height="18" overflow="hidden">
-<rect x="0" y="0" width="266.52" height="18" fill="#4caf50" rx="2">
-<title>task 1 | fast | vt-138 | success</title>
+<svg data-scope-id="35" data-task-id="1" x="0.37" y="32" width="272.62" height="18" overflow="hidden">
+<rect x="0" y="0" width="272.62" height="18" fill="#4caf50" rx="2">
+<title>task 1 | fast | vt-140 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fast</text>
 </svg>
-<svg data-scope-id="35" data-task-id="2" x="0.58" y="58" width="799.26" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.26" height="18" fill="#fb8c00" rx="2">
-<title>task 2 | slow-1 | vt-139 | cancelled</title>
+<svg data-scope-id="35" data-task-id="2" x="0.91" y="58" width="798.75" height="18" overflow="hidden">
+<rect x="0" y="0" width="798.75" height="18" fill="#fb8c00" rx="2">
+<title>task 2 | slow-1 | vt-141 | cancelled</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 slow-1</text>
 </svg>
-<svg data-scope-id="35" data-task-id="3" x="0.73" y="84" width="799.14" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.14" height="18" fill="#fb8c00" rx="2">
-<title>task 3 | slow-2 | vt-140 | cancelled</title>
+<svg data-scope-id="35" data-task-id="3" x="1.13" y="84" width="798.59" height="18" overflow="hidden">
+<rect x="0" y="0" width="798.59" height="18" fill="#fb8c00" rx="2">
+<title>task 3 | slow-2 | vt-142 | cancelled</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 slow-2</text>
 </svg>
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="175.73" y1="113" x2="175.73" y2="119" class="tick"/>
-<text x="177.73" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="351.45" y1="113" x2="351.45" y2="119" class="tick"/>
-<text x="353.45" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="527.18" y1="113" x2="527.18" y2="119" class="tick"/>
-<text x="529.18" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
-<line x1="702.90" y1="113" x2="702.90" y2="119" class="tick"/>
-<text x="704.90" y="128" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
+<line x1="175.44" y1="113" x2="175.44" y2="119" class="tick"/>
+<text x="177.44" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="350.88" y1="113" x2="350.88" y2="119" class="tick"/>
+<text x="352.88" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="526.31" y1="113" x2="526.31" y2="119" class="tick"/>
+<text x="528.31" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="701.75" y1="113" x2="701.75" y2="119" class="tick"/>
+<text x="703.75" y="128" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
 </svg>
 </div>
 </section>
