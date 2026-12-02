@@ -1081,6 +1081,7 @@ class HtmlRendererTest {
     assertThat(html).doesNotContain(" later</div>");
   }
 
+  /** No cancel thread is known here, so the cancelled task names no cancelling task (#252). */
   @Test
   void eachOutcomeOfATaskRunningAtCancellationGetsItsTextInTheCellAndTheBarTitle() {
     var tasks =
@@ -1092,7 +1093,7 @@ class HtmlRendererTest {
 
     assertThat(html)
         .contains(
-            "<span class=\"outcome-cancelled\">cancelled ← #3</span>"
+            "<span class=\"outcome-cancelled\">cancelled</span>"
                 + " <span class=\"after-cancel\">stopped +2.00ms after cancel</span></td>")
         .contains(
             "<span class=\"outcome-success\">success</span>"
@@ -1101,7 +1102,7 @@ class HtmlRendererTest {
             "<span class=\"outcome-failed\">failed: java.lang.IllegalStateException: x</span>"
                 + " <span class=\"after-cancel\">threw +15.00ms after cancel</span></td>");
     assertThat(html)
-        .contains("| cancelled ← #3 · stopped +2.00ms after cancel</title>")
+        .contains("| cancelled · stopped +2.00ms after cancel</title>")
         .contains("| success · returned +10.00ms after cancel</title>")
         .contains(
             "| failed: java.lang.IllegalStateException: x · threw +15.00ms after cancel</title>");
@@ -1167,7 +1168,11 @@ class HtmlRendererTest {
         .doesNotContain("critical path +");
   }
 
-  /** The eight-argument constructor and a null cancelTime render byte for byte the same. */
+  /**
+   * The eight-argument constructor and a null cancelTime render byte for byte the same. A scope
+   * with no cancelTime names no cancelling task, even with a failed task in it (#252): the earliest
+   * failure is no longer guessed.
+   */
   @Test
   void aScopeWithoutCancelTimeRendersAsBefore() {
     var tasks =
@@ -1186,7 +1191,9 @@ class HtmlRendererTest {
         .doesNotContain("after-cancel")
         .doesNotContain("cancelled: +")
         .contains("&nbsp;|&nbsp; tasks: 3</div>")
-        .contains("cancelled ← #1");
+        .contains("<span class=\"outcome-cancelled\">cancelled</span></td>")
+        .contains("| cancelled</title>")
+        .doesNotContain("cancelled ← #");
     assertThat(HtmlRenderer.render(new TraceModel(List.of(nine)))).isEqualTo(html);
   }
 
@@ -1266,6 +1273,328 @@ class HtmlRendererTest {
         .contains("<line class=\"cancel-marker\"")
         .contains("stopped +5.00ms after cancel")
         .contains("cancelled: +14.00ms");
+  }
+
+  // --- cancel attribution (#252) ---
+
+  private static final Instant AFTER_C = C.plusMillis(1);
+
+  private static TaskRecord on(
+      long id, long thread, Instant fork, Instant completion, TaskOutcome outcome) {
+    return new TaskRecord(id, null, "", thread, fork, completion, outcome);
+  }
+
+  private static ScopeRecord cancelledOn(
+      long scopeId, String name, Long cancelThreadId, List<TaskRecord> tasks) {
+    return new ScopeRecord(scopeId, name, "main", 1L, T0, T4, tasks, null, C, cancelThreadId);
+  }
+
+  private static TaskOutcome failure() {
+    return new TaskOutcome.Failed("java.lang.IllegalStateException", "x", null);
+  }
+
+  private static final String CANCELLED_CELL = "<span class=\"outcome-cancelled\">cancelled</span>";
+
+  private static String cancelledBy(long n) {
+    return "<span class=\"outcome-cancelled\">cancelled ← #" + n + "</span>";
+  }
+
+  /** The Outcome cell of a task's row, from its opening tag to its closing one. */
+  private static String row(String html, long scopeId, long taskId) {
+    int at = html.indexOf("<tr data-scope-id=\"" + scopeId + "\" data-task-id=\"" + taskId + "\">");
+    assertThat(at).as("row %d/%d", scopeId, taskId).isNotNegative();
+    return html.substring(at, html.indexOf("</tr>", at));
+  }
+
+  /** The {@code <title>} of a task's bar. */
+  private static String barTitle(String html, long scopeId, long taskId) {
+    int at = html.indexOf("<svg data-scope-id=\"" + scopeId + "\" data-task-id=\"" + taskId + "\"");
+    assertThat(at).as("bar %d/%d", scopeId, taskId).isNotNegative();
+    int title = html.indexOf("<title>", at);
+    return html.substring(title, html.indexOf("</title>", title));
+  }
+
+  /**
+   * {@code anySuccessfulOrThrow}: a failure that cancels nothing, then the success the joiner
+   * cancels on (its thread is the cancel event's), then the cancelled tasks.
+   */
+  @Test
+  void aSuccessThatCancelsIsNamedAndTheEarlierFailureIsNot() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, T1, failure()),
+            on(2, 12, T0, C, new TaskOutcome.Success()),
+            on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()),
+            on(4, 14, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "any", 12L, tasks))));
+
+    assertThat(row(html, 1, 3)).contains(cancelledBy(2));
+    assertThat(row(html, 1, 4)).contains(cancelledBy(2));
+    assertThat(barTitle(html, 1, 3)).contains("| cancelled ← #2 · stopped +1.00ms after cancel");
+    assertThat(barTitle(html, 1, 4)).contains("| cancelled ← #2 · stopped +1.00ms after cancel");
+    assertThat(html).doesNotContain("cancelled ← #1");
+  }
+
+  /** The default joiner: the failure is on the cancel event's thread, and is named as before. */
+  @Test
+  void aFailureThatCancelsIsNamed() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, T1, new TaskOutcome.Success()),
+            on(2, 12, T0, C, failure()),
+            on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "ff", 12L, tasks))));
+
+    assertThat(row(html, 1, 3)).contains(cancelledBy(2));
+    assertThat(barTitle(html, 1, 3)).contains("| cancelled ← #2 · ");
+  }
+
+  /**
+   * Two failures: the one on the cancel event's thread is named, whichever completed first by the
+   * clock. The time only rules out a task that completed after the cancel.
+   */
+  @Test
+  void ofTwoFailuresTheOneOnTheCancelThreadIsNamed() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, T1, failure()),
+            on(2, 12, T0, T0.plusMillis(12), failure()),
+            on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var onFirst = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "two", 11L, tasks))));
+    var onSecond = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "two", 12L, tasks))));
+
+    assertThat(row(onFirst, 1, 3)).contains(cancelledBy(1));
+    assertThat(onFirst).doesNotContain("cancelled ← #2");
+    assertThat(row(onSecond, 1, 3)).contains(cancelledBy(2));
+    assertThat(onSecond).doesNotContain("cancelled ← #1");
+  }
+
+  /**
+   * A quorum: the success that reached it is named, not an earlier success nor a failed replica.
+   */
+  @Test
+  void theSuccessThatReachedAQuorumIsNamed() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, T1, failure()),
+            on(2, 12, T0, T2.minusMillis(8), new TaskOutcome.Success()),
+            on(3, 13, T0, C, new TaskOutcome.Success()),
+            on(4, 14, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "quorum", 13L, tasks))));
+
+    assertThat(row(html, 1, 4)).contains(cancelledBy(3));
+    assertThat(html).doesNotContain("cancelled ← #1").doesNotContain("cancelled ← #2");
+  }
+
+  /**
+   * A task that ended by its own {@code InterruptedException} before the cancel reads plain
+   * cancelled; one that ended at the cancel time or after it names the cancelling task.
+   */
+  @Test
+  void aTaskCancelledBeforeTheCancelTimeIsNotBlamedOnIt() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, C.minusMillis(1), new TaskOutcome.Cancelled()),
+            on(2, 12, T0, C, failure()),
+            on(3, 13, T0, C, new TaskOutcome.Cancelled()),
+            on(4, 14, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "s", 12L, tasks))));
+
+    assertThat(row(html, 1, 1)).contains(CANCELLED_CELL).doesNotContain("← #");
+    assertThat(barTitle(html, 1, 1)).endsWith("| cancelled");
+    assertThat(row(html, 1, 3)).contains(cancelledBy(2));
+    assertThat(row(html, 1, 4)).contains(cancelledBy(2));
+  }
+
+  /**
+   * The cancelling task is itself cancelled (its own {@code InterruptedException}, which the
+   * default joiner cancels on) and completed exactly at the cancel time: it is never shown as
+   * cancelled by itself, while a sibling cancelled after it names it.
+   */
+  @Test
+  void theCancellingTaskIsNeverShownAsCancelledByItself() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, C, new TaskOutcome.Cancelled()),
+            on(2, 12, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "self", 11L, tasks))));
+
+    assertThat(HtmlRenderer.cancellingTaskId(cancelledOn(1L, "self", 11L, tasks))).isEqualTo(1L);
+    assertThat(row(html, 1, 1)).contains(CANCELLED_CELL).doesNotContain("← #");
+    assertThat(barTitle(html, 1, 1)).endsWith("| cancelled");
+    assertThat(row(html, 1, 2)).contains(cancelledBy(1));
+  }
+
+  /**
+   * No cancelTime: plain cancelled in the cell and the title, even with a failure and a thread that
+   * would match.
+   */
+  @Test
+  void aScopeWithNoCancelTimeNamesNoCancellingTaskEvenWithAFailure() {
+    var tasks =
+        List.of(on(1, 11, T0, T1, failure()), on(2, 12, T0, T3, new TaskOutcome.Cancelled()));
+    var scope = new ScopeRecord(1L, "s", "main", 1L, T0, T4, tasks, null, null, 11L);
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(row(html, 1, 2)).contains(CANCELLED_CELL);
+    assertThat(barTitle(html, 1, 2)).endsWith("| cancelled");
+    assertThat(html).doesNotContain("cancelled ← #");
+    assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(-1L);
+  }
+
+  /**
+   * No task to name, and a report byte for byte that of an unknown cancel thread: the cancel was
+   * asked for in {@code onFork} (the owner's thread), its thread ran no task of the scope, the task
+   * on it completed after the cancel, or that task's completion event was dropped (its thread is
+   * then unknown, and the missing-events notice is what it was).
+   */
+  @Test
+  void aCancelThreadWithNoMatchingTaskNamesNone() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, T1, failure()),
+            on(2, 12, T0, T3, new TaskOutcome.Success()),
+            on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()),
+            on(4, -1, T0, null, null));
+    var unknown = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "s", null, tasks))));
+    assertThat(row(unknown, 1, 3)).contains(CANCELLED_CELL);
+    assertThat(unknown).doesNotContain("cancelled ← #");
+
+    // 1 = the owner (onFork), 99 = no task's thread, 12 = completed after the cancel, -1 = the
+    // unknown thread of a task whose completion is missing
+    for (long thread : new long[] {1L, 99L, 12L, -1L}) {
+      var scope = cancelledOn(1L, "s", thread, tasks);
+      assertThat(HtmlRenderer.cancellingTaskId(scope)).as("thread %d", thread).isEqualTo(-1L);
+      assertThat(HtmlRenderer.render(new TraceModel(List.of(scope))))
+          .as("thread %d", thread)
+          .isEqualTo(unknown);
+    }
+  }
+
+  /**
+   * Two tasks on the cancel thread (a hand-made model): exactly one must match, so none is named.
+   */
+  @Test
+  void twoTasksOnTheCancelThreadNameNone() {
+    var tasks =
+        List.of(
+            on(1, 11, T0, T1, failure()),
+            on(2, 11, T0, C, failure()),
+            on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var scope = cancelledOn(1L, "s", 11L, tasks);
+
+    assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(-1L);
+    assertThat(row(HtmlRenderer.render(new TraceModel(List.of(scope))), 1, 3))
+        .contains(CANCELLED_CELL);
+  }
+
+  /**
+   * Two levels of nesting, each scope matched on its own tasks and cancel time. The root's failure
+   * labels the root's cancelled task only; the middle scope's cancel event is on the thread of a
+   * root task (its owner's), so nothing in it is named; the inner scope names its own task.
+   */
+  @Test
+  void nestedScopesAreEachMatchedOnTheirOwnTasks() {
+    // root: task 1 fails at C on thread 11 and cancels; task 2 (thread 12) opens mid; task 3 is
+    // cancelled
+    var root =
+        new ScopeRecord(
+            1L,
+            "root",
+            "main",
+            1L,
+            T0,
+            T4,
+            List.of(
+                on(1, 11, T0, C, failure()),
+                on(2, 12, T0, T3, new TaskOutcome.Cancelled()),
+                on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled())),
+            null,
+            C,
+            11L);
+    // mid, owned by thread 12: cancelled on thread 12 (onFork, its owner) and also on a thread
+    // where a root task completed before mid's cancel time; neither is one of mid's tasks
+    var midTasks =
+        List.of(on(1, 21, T1, T2, failure()), on(2, 22, T1, T3, new TaskOutcome.Cancelled()));
+    var midParent = new ScopeRecord.ParentRef(1L, "root", 2L);
+    var mid =
+        new ScopeRecord(2L, "mid", "", 12L, T1, T3, midTasks, midParent, T2.plusMillis(1), 12L);
+    var midOnRootThread =
+        new ScopeRecord(2L, "mid", "", 12L, T1, T3, midTasks, midParent, T2.plusMillis(1), 11L);
+    // inner, owned by thread 22: its task 1 succeeds on thread 31 and cancels (anySuccessful)
+    var inner =
+        new ScopeRecord(
+            3L,
+            "inner",
+            "",
+            22L,
+            T1,
+            T3,
+            List.of(
+                on(1, 31, T1, T2, new TaskOutcome.Success()),
+                on(2, 32, T1, T3, new TaskOutcome.Cancelled())),
+            new ScopeRecord.ParentRef(2L, "mid", 2L),
+            T2,
+            31L);
+
+    for (var m : List.of(mid, midOnRootThread)) {
+      var html = HtmlRenderer.render(new TraceModel(List.of(root, m, inner)));
+
+      assertThat(row(html, 1, 2)).contains(cancelledBy(1));
+      assertThat(row(html, 1, 3)).contains(cancelledBy(1));
+      assertThat(row(html, 2, 2)).contains(CANCELLED_CELL).doesNotContain("← #");
+      assertThat(barTitle(html, 2, 2)).doesNotContain("← #");
+      assertThat(row(html, 3, 2)).contains(cancelledBy(1));
+      assertThat(section(html, "mid")).doesNotContain("cancelled ← #");
+    }
+  }
+
+  /** Two scopes with one name: each names its own task, from its own cancel thread. */
+  @Test
+  void twoSameNamedScopesEachNameTheirOwnTask() {
+    var first =
+        cancelledOn(
+            1L,
+            "twin",
+            11L,
+            List.of(
+                on(1, 11, T0, C, failure()), on(2, 12, T0, AFTER_C, new TaskOutcome.Cancelled())));
+    var second =
+        new ScopeRecord(
+            2L,
+            "twin",
+            "main",
+            1L,
+            T0.plusMillis(1),
+            T4,
+            List.of(
+                on(1, 21, T0.plusMillis(1), T1, failure()),
+                on(2, 22, T0.plusMillis(1), C, new TaskOutcome.Success()),
+                on(3, 23, T0.plusMillis(1), AFTER_C, new TaskOutcome.Cancelled())),
+            null,
+            C,
+            22L);
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(first, second)));
+
+    assertThat(row(html, 1, 2)).contains(cancelledBy(1));
+    assertThat(row(html, 2, 3)).contains(cancelledBy(2));
+  }
+
+  /**
+   * The cancel thread is not in the JSON (#252): a model with one gives the JSON of one without.
+   */
+  @Test
+  void theCancelThreadChangesNothingButTheLabels() {
+    var tasks =
+        List.of(on(1, 11, T0, C, failure()), on(2, 12, T0, AFTER_C, new TaskOutcome.Cancelled()));
+    var known = new TraceModel(List.of(cancelledOn(1L, "s", 11L, tasks)));
+    var unknown = new TraceModel(List.of(cancelledOn(1L, "s", null, tasks)));
+
+    assertThat(TraceModelJson.toJson(known)).isEqualTo(TraceModelJson.toJson(unknown));
+    assertThat(HtmlRenderer.render(known).replace("cancelled ← #1", "cancelled"))
+        .isEqualTo(HtmlRenderer.render(unknown));
   }
 
   /** A cancelled scope in a model, for the theme test. */

@@ -88,9 +88,11 @@ public final class JfrParser {
    * which is emitted on the scope owner's thread: a task with no completion has thread name {@code
    * null} and thread id {@code -1}. Scopes whose {@code ScopeClosed} event is absent get a {@code
    * null} {@code closeTime}. A scope's {@code cancelTime} is the earliest {@code ScopeCancelled} of
-   * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none. One WARN
-   * names their counts. At DEBUG, one line per parse names the file, the number of events read by
-   * type, the number of scopes and tasks, and the time the parse took.
+   * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none; its {@code
+   * cancelThreadId} is the Java thread id of that same event, {@code null} when the scope has none
+   * or the event has no thread. One WARN names their counts. At DEBUG, one line per parse names the
+   * file, the number of events read by type, the number of scopes and tasks, and the time the parse
+   * took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -124,7 +126,7 @@ public final class JfrParser {
     var scopeOwners = new HashMap<Long, String>();
     var scopeOwnerThreadIds = new HashMap<Long, Long>();
     var scopeCloses = new HashMap<Long, Instant>();
-    var scopeCancels = new HashMap<Long, Instant>();
+    var scopeCancels = new HashMap<Long, CancelData>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
     var completions = new HashMap<Long, Map<Long, CompletionData>>();
     // Events of the seven types per scopeId, whatever their type: what a scope with no ScopeOpened
@@ -197,8 +199,13 @@ public final class JfrParser {
                       new CompletionData(
                           time, new TaskOutcome.Cancelled(), threadName, javaThreadId));
           case SCOPE_CLOSED -> scopeCloses.put(scopeId, time);
-          // At most one per scope from either producer; the earliest wins if a file has more.
-          case SCOPE_CANCELLED -> scopeCancels.merge(scopeId, time, (a, b) -> a.isAfter(b) ? b : a);
+          // At most one per scope from either producer; the earliest wins if a file has more, and
+          // its thread with it. A null thread is an unknown one.
+          case SCOPE_CANCELLED ->
+              scopeCancels.merge(
+                  scopeId,
+                  new CancelData(time, thread != null ? javaThreadId : null),
+                  (a, b) -> a.cancelTime().isAfter(b.cancelTime()) ? b : a);
           default -> {
             // ignore unrecognised com.ionutbanu.scopetracer.* events for forward compatibility
           }
@@ -232,6 +239,7 @@ public final class JfrParser {
                 fork.callSite()));
       }
       tasks.sort(Comparator.comparing(TaskRecord::forkTime));
+      var cancel = scopeCancels.get(scopeId);
 
       scopes.add(
           new ScopeRecord(
@@ -243,7 +251,8 @@ public final class JfrParser {
               scopeCloses.get(scopeId),
               List.copyOf(tasks),
               parentRefs.get(scopeId),
-              scopeCancels.get(scopeId)));
+              cancel != null ? cancel.cancelTime() : null,
+              cancel != null ? cancel.threadId() : null));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 
@@ -392,6 +401,8 @@ public final class JfrParser {
   }
 
   private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}
+
+  private record CancelData(Instant cancelTime, Long threadId) {}
 
   private record CompletionData(
       Instant completionTime, TaskOutcome outcome, String threadName, long executingThreadId) {}
