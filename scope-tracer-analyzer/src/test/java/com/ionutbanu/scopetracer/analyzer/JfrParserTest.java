@@ -923,13 +923,14 @@ class JfrParserTest {
       assertThat(html.substring(row, html.indexOf("</tr>", row)))
           .contains("<td>&lt;unknown&gt;</td>");
       // What CI on JDK 27 recorded (#203): B has a TaskForked and no completion, and the scope
-      // closed, so under #68's rules B is a completion missing from the recording, although no
-      // event was dropped. Pinned here; whether it should be told apart is for the maintainer.
-      assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
-      assertThat(html)
-          .contains(
-              "<li>Tasks with no completion event although their scope closed: 1. The report"
-                  + " draws them as incomplete.</li>");
+      // closed. #68 counted B as a completion missing from the recording, although no event was
+      // dropped; since #248 a task forked at or after its closed scope's cancelTime is not
+      // counted: the JDK never started it.
+      assertThat(model.scopes().get(0).notStartedAfterCancel(b)).isTrue();
+      assertThat(model.missingEvents().anyMissing()).isFalse();
+      assertThat(model.missingEvents().tasksWithoutCompletionInClosedScopes()).isZero();
+      assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
+      assertThat(html).doesNotContain("recording-notice");
     } else {
       assertThat(completionsOfB).hasSize(1);
       var completion = completionsOfB.get(0);

@@ -89,8 +89,10 @@ public final class JfrParser {
    * null} and thread id {@code -1}. Scopes whose {@code ScopeClosed} event is absent get a {@code
    * null} {@code closeTime}. A scope's {@code cancelTime} is the earliest {@code ScopeCancelled} of
    * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none. One WARN
-   * names their counts. At DEBUG, one line per parse names the file, the number of events read by
-   * type, the number of scopes and tasks, and the time the parse took.
+   * names their counts; a task forked after its closed scope was cancelled ({@link
+   * ScopeRecord#notStartedAfterCancel(TaskRecord)}) never ran and is not among them. At DEBUG, one
+   * line per parse names the file, the number of events read by type, the number of scopes and
+   * tasks, and the time the parse took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -291,13 +293,22 @@ public final class JfrParser {
 
   /**
    * The number of tasks in {@code model} without a completion event ({@code completionTime} or
-   * {@code outcome} is null). A failed or cancelled task has a completion and is not counted.
+   * {@code outcome} is null). A failed or cancelled task has a completion and is not counted, nor
+   * is a task forked after its closed scope was cancelled ({@link
+   * ScopeRecord#notStartedAfterCancel(TaskRecord)}, as {@link TraceModel#missingEvents()}): it
+   * never ran.
    */
   static long incompleteTasks(TraceModel model) {
-    return model.scopes().stream()
-        .flatMap(s -> s.tasks().stream())
-        .filter(t -> t.completionTime() == null || t.outcome() == null)
-        .count();
+    long count = 0;
+    for (var scope : model.scopes()) {
+      for (var task : scope.tasks()) {
+        if ((task.completionTime() == null || task.outcome() == null)
+            && !scope.notStartedAfterCancel(task)) {
+          count++;
+        }
+      }
+    }
+    return count;
   }
 
   /**
