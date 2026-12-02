@@ -179,6 +179,9 @@ public final class HtmlRenderer {
           .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
     }
+    // Only in a report with a repeated scope (#67), so a report without one is unchanged.
+    var repeatedScopes = RepeatedScopeStats.of(model);
+    if (!repeatedScopes.isEmpty()) sb.append(RepeatedScopesSection.STYLESHEET);
     // Only in a report with a tree view (#69), so a report without nesting is unchanged.
     if (rootScopes.stream().anyMatch(r -> TreeView.hasTree(r, children))) {
       sb.append(TreeView.STYLESHEET);
@@ -244,6 +247,9 @@ public final class HtmlRenderer {
 
     // ── Global wall-clock overview ─────────────────────────────────────────────
     renderGlobalOverview(sb, rootScopes, globalMin, totalNs);
+
+    // ── Repeated scopes (#67): only when a scope key occurs twice ──────────────
+    RepeatedScopesSection.render(sb, repeatedScopes);
 
     // ── Scope sections, strict chronological order ────────────────────────────
     // Scopes are iterated in open-time order (guaranteed by JfrParser). Consecutive scopes
@@ -439,16 +445,12 @@ public final class HtmlRenderer {
           .append(cancelled)
           .append(" cancelled</span>");
     if (!durations.isEmpty()) {
-      int mid = durations.size() / 2;
-      long median =
-          (durations.size() % 2 == 0)
-              ? (durations.get(mid - 1) + durations.get(mid)) / 2
-              : durations.get(mid);
-      sb.append(" &nbsp;|&nbsp; median: ").append(formatDuration(Duration.ofNanos(median)));
-      if (durations.size() >= 5) {
-        int p95idx = Math.min((int) Math.ceil(durations.size() * 0.95) - 1, durations.size() - 1);
+      var percentiles = RepeatedScopeStats.Percentiles.of(durations);
+      sb.append(" &nbsp;|&nbsp; median: ")
+          .append(formatDuration(Duration.ofNanos(percentiles.p50())));
+      if (percentiles.p95() != null) {
         sb.append(" &nbsp;|&nbsp; p95: ")
-            .append(formatDuration(Duration.ofNanos(durations.get(p95idx))));
+            .append(formatDuration(Duration.ofNanos(percentiles.p95())));
       }
     }
     sb.append(" &nbsp;|&nbsp; wall: ").append(formatDuration(Duration.ofNanos(totalNs)));
@@ -833,7 +835,7 @@ public final class HtmlRenderer {
    * Strips a trailing numeric suffix (e.g. {@code "order-19"} → {@code "order"}) to group
    * repeatedly-named scopes. Names without a numeric suffix are returned unchanged.
    */
-  private static String groupKey(String name) {
+  static String groupKey(String name) {
     int lastDash = name.lastIndexOf('-');
     if (lastDash <= 0) return name;
     String suffix = name.substring(lastDash + 1);
@@ -901,12 +903,8 @@ public final class HtmlRenderer {
     out.append(succeeded).append("/").append(group.size()).append(" success");
     if (failed > 0) out.append(", ").append(failed).append(" failed");
     if (!durations.isEmpty()) {
-      int mid = durations.size() / 2;
-      long median =
-          (durations.size() % 2 == 0)
-              ? (durations.get(mid - 1) + durations.get(mid)) / 2
-              : durations.get(mid);
-      out.append(" · median ").append(formatDuration(Duration.ofNanos(median)));
+      out.append(" · median ")
+          .append(formatDuration(Duration.ofNanos(RepeatedScopeStats.median(durations))));
     }
     return out.toString();
   }
@@ -914,7 +912,7 @@ public final class HtmlRenderer {
   // ── Outcome helpers ──────────────────────────────────────────────────────────
 
   /** Returns the worst outcome of a scope as a lowercase string for {@code data-outcome}. */
-  private static String scopeOutcome(ScopeRecord scope) {
+  static String scopeOutcome(ScopeRecord scope) {
     if (scope.tasks().isEmpty()) return "incomplete";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed))
       return "failed";

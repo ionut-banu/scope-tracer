@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The report summarises scopes that occur more than once** (#67). When a recording holds
+  two or more scopes with one key (the name without a trailing `-<digits>`; a nested scope's
+  key includes its parent's), a "Repeated scopes" section after the recording timeline shows,
+  per key: how many instances, how many succeeded, failed (with a percentage), were cancelled
+  (with a percentage) or are incomplete, and their duration p50, p95, p99 and max; and per task
+  (matched across instances by its call site, else its name) its runs, failures, cancellations,
+  unfinished runs, p50/p95/p99/max over its successful runs, and in how many instances it was
+  the critical path. The numbers describe the recording, so a sampled or filtered one gives
+  the sample's. A report with no repeated scope is byte for byte as before; the JSON is
+  unchanged.
+
 - **The report draws a scope and its nested scopes on one timeline** (#69). A root scope
   that has nested scopes gets a tree view at the top of its section: the root, its tasks and
   every scope nested under them, at any depth, on one time axis, each nested scope's block
