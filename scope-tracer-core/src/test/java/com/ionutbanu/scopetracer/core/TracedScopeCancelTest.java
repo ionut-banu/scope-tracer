@@ -385,10 +385,14 @@ class TracedScopeCancelTest {
                     return null;
                   });
               running.await();
-              scope.close();
+              // the JDK cancels the task, waits for it, then refuses the missing join()
+              assertThatThrownBy(scope::close)
+                  .isInstanceOf(IllegalStateException.class)
+                  .hasMessageContaining("did not join");
             });
 
     assertThat(ofType(events, TASK_CANCELLED)).hasSize(1);
+    assertThat(ofType(events, SCOPE_CANCELLED)).isEmpty();
   }
 
   // --- the joiner's behaviour is unchanged ---
