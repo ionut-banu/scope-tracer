@@ -29,6 +29,13 @@ class JfrParserMissingEventsTest {
   private static final String V010 = "recordings/v0.1.0-nested-failed-cancelled.jfr";
   private static final String V020 = "recordings/v0.2.0-nested-and-failed.jfr";
   private static final String V060 = "recordings/v0.6.0-contract.jfr";
+
+  /**
+   * Recorded with the agent on JDK 27 (#65); see {@code TraceModelJsonContractTest}. The tests that
+   * read it fail with a missing resource until it is committed.
+   */
+  private static final String V070 = "recordings/v0.7.0-cancelled.jfr";
+
   private static final String PREFIX = "com.ionutbanu.scopetracer.";
 
   @TempDir Path tempDir;
@@ -220,6 +227,49 @@ class JfrParserMissingEventsTest {
           succeeded(1, "cancelled", 2);
           closed(1, "cancelled");
         });
+  }
+
+  /** #65: the cancelled fixture with nothing dropped misses nothing. Needs {@link #V070}. */
+  @Test
+  void cancelledFixtureMissesNothing() throws Exception {
+    assertThat(JfrParser.parse(resource(V070)).missingEvents())
+        .isEqualTo(new MissingEvents(0, 0, 0, 0, 0, 0));
+  }
+
+  /**
+   * #65, after #68: the cancelled fixture without its {@code ScopeOpened} events counts its {@code
+   * ScopeCancelled} events among the events left out, and the CLI's line says so. Needs {@link
+   * #V070}.
+   */
+  @Test
+  void cancelledFixtureWithoutScopeOpenedCountsItsScopeCancelled() throws Exception {
+    var jfr = without(V070, "ScopeOpened");
+    long scopeTracerEvents = 0;
+    long cancels = 0;
+    try (var file = new RecordingFile(jfr)) {
+      while (file.hasMoreEvents()) {
+        var name = file.readEvent().getEventType().getName();
+        if (name.startsWith(PREFIX)) scopeTracerEvents++;
+        if (name.equals(PREFIX + "ScopeCancelled")) cancels++;
+      }
+    }
+
+    var parsed = JfrParser.parseCounting(jfr);
+    assertThat(cancels).isEqualTo(2);
+    assertThat(parsed.model().scopes()).isEmpty();
+    assertThat(parsed.scopeTracerEvents()).isEqualTo(scopeTracerEvents);
+    assertThat(parsed.model().missingEvents())
+        .isEqualTo(new MissingEvents(0, 0, 0, 0, 3, scopeTracerEvents));
+
+    var err = new java.io.ByteArrayOutputStream();
+    int code =
+        AnalyzerMain.run(
+            new String[] {jfr.toString(), tempDir.resolve("without-open.html").toString()},
+            new java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
+            new java.io.PrintStream(err, true, java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(code).isZero();
+    assertThat(err.toString(java.nio.charset.StandardCharsets.UTF_8))
+        .contains("holds " + scopeTracerEvents + " scope-tracer events but no ScopeOpened event");
   }
 
   // --- harness ---
