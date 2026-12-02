@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.ionutbanu.scopetracer.analyzer.HtmlRenderer;
 import com.ionutbanu.scopetracer.analyzer.JfrParser;
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.core.TracedScope;
@@ -18,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.AfterAll;
@@ -35,9 +39,10 @@ import org.slf4j.LoggerFactory;
  * <p>This is the oracle of #248 kept as a test: in every run the after-cancel task (task 2) has a
  * {@code TaskForked} at or after its scope's {@code ScopeCancelled}, both producers hold the same
  * events, and the analyzer counts nothing missing for that program. For the fork whose own {@code
- * onFork} cancels, the facts CI recorded are pinned, including that the analyzer still counts it as
- * missing (a known false alarm, #260). Each run's {@code task2} line from the subject is logged, so
- * the oracle's numbers are in the build output.
+ * onFork} cancels, the facts CI recorded are pinned, and the analyzer counts nothing missing for it
+ * either (#260), whose rule's premise is checked here in every run: an {@code onFork} cancel is on
+ * the owner's thread, an {@code onComplete} cancel is not. Each run's {@code task2} line from the
+ * subject is logged, so the oracle's numbers are in the build output.
  */
 class ForkAfterCancelIT {
 
@@ -119,7 +124,47 @@ class ForkAfterCancelIT {
         assertThat(b.threadName()).isNull();
         assertThat(b.threadId()).isEqualTo(-1L);
         assertThat(scope.notStartedAfterCancel(b)).isTrue();
+        assertThat(scope.tasks()).as(scope.name()).noneMatch(scope::cancelledByItsOwnFork);
       }
+    }
+  }
+
+  // --- the premise of #260's rule, in both programs ---
+
+  /**
+   * In every run of both producers, the on-fork scope's {@code ScopeCancelled} is on the thread of
+   * its {@code ScopeOpened}, the owner's, because the JDK calls {@code onFork} inside {@code
+   * fork()}; the after-cancel scope's, an {@code onComplete} cancel under the default joiner, is on
+   * the failing task's thread and not the owner's. Read from the raw events.
+   */
+  @Test
+  void anOnForkCancelIsOnTheOwnersThreadAndAnOnCompleteCancelIsNot() throws Exception {
+    for (String producer : List.of("agent", "traced")) {
+      var onFork = events(producer, ForkAfterCancelSubject.ON_FORK);
+      var onForkOpens = threadsOf(onFork, "ScopeOpened");
+      var onForkCancels = threadsOf(onFork, "ScopeCancelled");
+      assertThat(onForkCancels.keySet())
+          .as("%s: on-fork scopes with a ScopeCancelled", producer)
+          .hasSize(RUNS)
+          .isEqualTo(onForkOpens.keySet());
+      onForkCancels.forEach(
+          (scopeId, thread) ->
+              assertThat(thread)
+                  .as("%s: on-fork scope %d, ScopeCancelled's thread", producer, scopeId)
+                  .isEqualTo(onForkOpens.get(scopeId)));
+
+      var afterCancel = events(producer, ForkAfterCancelSubject.AFTER_CANCEL);
+      var afterCancelOpens = threadsOf(afterCancel, "ScopeOpened");
+      var afterCancelCancels = threadsOf(afterCancel, "ScopeCancelled");
+      assertThat(afterCancelCancels.keySet())
+          .as("%s: after-cancel scopes with a ScopeCancelled", producer)
+          .hasSize(RUNS)
+          .isEqualTo(afterCancelOpens.keySet());
+      afterCancelCancels.forEach(
+          (scopeId, thread) ->
+              assertThat(thread)
+                  .as("%s: after-cancel scope %d, ScopeCancelled's thread", producer, scopeId)
+                  .isNotEqualTo(afterCancelOpens.get(scopeId)));
     }
   }
 
@@ -133,19 +178,22 @@ class ForkAfterCancelIT {
     assertThat(agent).hasSize(RUNS).isEqualTo(traced);
     agent.forEach(
         (scope, events) ->
-            assertThat(events).as(scope).contains("TaskForked:2", "ScopeCancelled:0"));
+            assertThat(events)
+                .as(scope)
+                .contains("TaskForked:1", "TaskCancelled:1", "TaskForked:2", "ScopeCancelled:0"));
   }
 
   /**
    * The fork whose own {@code onFork} makes the joiner cancel, as CI recorded it under both
    * producers (40 of 40 runs, #248): it has a {@code TaskForked} and no completion, because the JDK
    * does not start it, and its {@code TaskForked} is before the {@code ScopeCancelled}, because
-   * both producers emit it before the JDK calls {@code onFork}. So the analyzer counts it as
-   * missing, one per run, although nothing was dropped. This pins today's known false alarm (#260);
-   * a fix for it changes the count here.
+   * both producers emit it before the JDK calls {@code onFork}. The analyzer takes it for the fork
+   * that cancelled ({@code ScopeRecord.cancelledByItsOwnFork}, #260) and counts nothing missing,
+   * the same for both producers.
    */
   @Test
-  void theForkThatCancelsHasNoCompletionAndIsStillCountedAsMissing() throws Exception {
+  void theForkThatCancelsHasNoCompletionAndIsNotCountedAsMissing() throws Exception {
+    var counts = new HashMap<String, MissingEvents>();
     for (String producer : List.of("agent", "traced")) {
       var events = events(producer, ForkAfterCancelSubject.ON_FORK);
       var cancels = timesOf(events, "ScopeCancelled", 0);
@@ -162,9 +210,83 @@ class ForkAfterCancelIT {
                   .isBefore(cancels.get(scopeId)));
 
       TraceModel model = JfrParser.parse(recording(producer, ForkAfterCancelSubject.ON_FORK));
+      assertThat(model.scopes()).as(producer).hasSize(RUNS);
       assertThat(model.missingEvents().tasksWithoutCompletionInClosedScopes())
           .as("%s: tasks counted missing", producer)
-          .isEqualTo(RUNS);
+          .isZero();
+      assertThat(model.missingEvents().anyMissing()).as(producer).isFalse();
+      for (ScopeRecord scope : model.scopes()) {
+        TaskRecord cancelling = task2(scope);
+        assertThat(cancelling.completionTime()).as(scope.name()).isNull();
+        assertThat(cancelling.threadId()).as(scope.name()).isEqualTo(-1L);
+        assertThat(scope.cancelledByItsOwnFork(cancelling)).as(scope.name()).isTrue();
+        assertThat(scope.tasks())
+            .as(scope.name())
+            .filteredOn(scope::cancelledByItsOwnFork)
+            .containsExactly(cancelling);
+      }
+      counts.put(producer, model.missingEvents());
+    }
+    assertThat(counts.get("agent")).isEqualTo(counts.get("traced")).isEqualTo(MissingEvents.NONE);
+  }
+
+  /**
+   * The on-fork recording of each producer, as the report and the CLI show it: no notice, no
+   * warning about tasks without a completion event; task 2 drawn as before (no outcome, thread
+   * {@code <unknown>}, no after-cancel text), and task 1 keeps its {@code TaskCancelled} and a
+   * plain {@code cancelled}, naming no task (#267).
+   */
+  @Test
+  void theOnForkReportHasNoNoticeAndTheCliNoWarning() throws Exception {
+    String analyzerJar = System.getProperty("analyzerExecutableJar", "");
+    assertThat(analyzerJar).as("the analyzerExecutableJar property").isNotBlank();
+    assertThat(Path.of(analyzerJar)).as("the analyzer's -executable jar").exists();
+    for (String producer : List.of("agent", "traced")) {
+      Path jfr = recording(producer, ForkAfterCancelSubject.ON_FORK);
+      TraceModel model = JfrParser.parse(jfr);
+      String html = HtmlRenderer.render(model);
+      assertThat(html)
+          .as(producer)
+          .doesNotContain("recording-notice")
+          .doesNotContain("cancelled ← #");
+      for (ScopeRecord scope : model.scopes()) {
+        assertThat(task1(scope).outcome())
+            .as(scope.name())
+            .isInstanceOf(TaskOutcome.Cancelled.class);
+        assertThat(row(html, scope, 1))
+            .as(scope.name())
+            .contains("<span class=\"outcome-cancelled\">cancelled</span>");
+        assertThat(row(html, scope, 2))
+            .as(scope.name())
+            .contains("<td>&lt;unknown&gt;</td>")
+            .doesNotContain("outcome-cancelled")
+            .doesNotContain("after-cancel");
+      }
+
+      Path out = Files.createTempFile("fork-after-cancel-" + producer + "-", ".html");
+      Path err = Files.createTempFile("fork-after-cancel-" + producer + "-", ".err");
+      try {
+        var command =
+            ChildJvm.javaCommand(
+                ChildJvm.javaHome().resolve("bin").resolve("java").toString(),
+                "-jar",
+                analyzerJar,
+                jfr.toString(),
+                out.toString());
+        var process =
+            new ProcessBuilder(command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(err.toFile())
+                .start();
+        assertThat(process.waitFor(ChildJvm.TIMEOUT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+        String stderr = Files.readString(err);
+        assertThat(process.exitValue()).as(stderr).isZero();
+        assertThat(stderr).as(producer).doesNotContain("analyzer: warning:");
+        assertThat(Files.readString(out)).as(producer).doesNotContain("recording-notice");
+      } finally {
+        Files.deleteIfExists(out);
+        Files.deleteIfExists(err);
+      }
     }
   }
 
@@ -232,6 +354,34 @@ class ForkAfterCancelIT {
       }
     }
     return times;
+  }
+
+  /** Per {@code scopeId}, the Java thread id of its event of {@code type}. */
+  private static Map<Long, Long> threadsOf(List<RecordedEvent> events, String type) {
+    var threads = new TreeMap<Long, Long>();
+    for (var e : events) {
+      if (!e.getEventType().getName().equals(PREFIX + type)) continue;
+      assertThat(e.getThread())
+          .as("%s of scope %d has a thread", type, e.getLong("scopeId"))
+          .isNotNull();
+      threads.put(e.getLong("scopeId"), e.getThread().getJavaThreadId());
+    }
+    return threads;
+  }
+
+  private static String row(String html, ScopeRecord scope, long taskId) {
+    int at =
+        html.indexOf(
+            "<tr data-scope-id=\"" + scope.scopeId() + "\" data-task-id=\"" + taskId + "\">");
+    assertThat(at).as("row %d of %s", taskId, scope.name()).isNotNegative();
+    return html.substring(at, html.indexOf("</tr>", at));
+  }
+
+  private static TaskRecord task1(ScopeRecord scope) {
+    return scope.tasks().stream()
+        .filter(t -> t.taskId() == 1)
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no task 1 in " + scope.name()));
   }
 
   private static TaskRecord task2(ScopeRecord scope) {

@@ -516,9 +516,13 @@ class JfrParserEventOrderTest {
             step(LATE, () -> opened(1, "s")),
             step(LATE, () -> forked(1, "s", 1)),
             step(LATE, () -> forked(1, "s", 3)),
-            step(LATE, () -> failed(1, "s", 1)),
-            step(LATE, () -> scopeCancelled(1, "s")),
+            // the cancel on the failing task's thread, as onComplete makes it (#260): on the
+            // owner's it would be an onFork cancel; that thread outlives "w" so the file holds
+            // task 2's TaskForked first
+            step("c", () -> failed(1, "s", 1)),
+            step("c", () -> scopeCancelled(1, "s")),
             step("w", () -> forked(1, "s", 2)),
+            step("c", () -> {}),
             step(LATE, () -> closed(1, "s")));
     var cancelFirst =
         record(

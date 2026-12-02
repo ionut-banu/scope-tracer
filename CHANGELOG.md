@@ -59,7 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   buffer tuning section. The library gains `MissingEvents`, `TraceModel.LeftOut` and
   `TraceModel.missingEvents()`. The CLI's output is unchanged. A task forked after its scope's
   joiner cancelled it, which the JDK never starts, is not counted as missing, in the report, the
-  JSON or the CLI's warning (#248); the library gains `ScopeRecord.notStartedAfterCancel`.
+  JSON or the CLI's warning (#248), nor is the fork whose own `onFork` made the joiner cancel the
+  scope, which the JDK does not start either (#260); the library gains
+  `ScopeRecord.notStartedAfterCancel`, `ScopeRecord.cancelledByItsOwnFork` and
+  `ScopeRecord.neverStarted`.
 
 - **Clicking a task in the plugin's timeline goes to its source** (#190). In the Scope Tracer
   tool window's "Timeline" view, a single click on a task's bar or on its row in the report's
