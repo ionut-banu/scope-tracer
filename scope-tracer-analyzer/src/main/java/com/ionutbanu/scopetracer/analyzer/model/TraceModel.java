@@ -38,7 +38,9 @@ public record TraceModel(List<ScopeRecord> scopes, LeftOut leftOut) {
   /**
    * What the recording lacks. The first three counts are derived from {@link #scopes()}: scopes
    * with no {@code closeTime}, and tasks with no {@code completionTime} split by whether their
-   * scope has a {@code closeTime}. The last three are {@link #leftOut()}'s.
+   * scope has a {@code closeTime}, leaving out a task forked after its closed scope was cancelled
+   * ({@link ScopeRecord#notStartedAfterCancel(TaskRecord)}), which never ran. The last three are
+   * {@link #leftOut()}'s.
    */
   public MissingEvents missingEvents() {
     long scopesWithoutClose = 0;
@@ -48,7 +50,7 @@ public record TraceModel(List<ScopeRecord> scopes, LeftOut leftOut) {
       boolean closed = scope.closeTime() != null;
       if (!closed) scopesWithoutClose++;
       for (var task : scope.tasks()) {
-        if (task.completionTime() != null) continue;
+        if (task.completionTime() != null || scope.notStartedAfterCancel(task)) continue;
         if (closed) inClosedScopes++;
         else inOpenScopes++;
       }

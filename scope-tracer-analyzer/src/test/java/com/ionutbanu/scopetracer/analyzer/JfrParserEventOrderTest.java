@@ -500,6 +500,119 @@ class JfrParserEventOrderTest {
     assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 1));
   }
 
+  // --- a task forked after its scope was cancelled (#248) ---
+
+  /**
+   * Task 2 is forked after the cancel and task 3 before it, neither with a completion. Whether the
+   * file holds task 2's {@code TaskForked} before the {@code ScopeCancelled} or after it, the
+   * counts are the same: task 3 is missing, task 2 is not.
+   */
+  @Test
+  void forkAfterCancelIsToldApartWhicheverComesFirstInTheFile() throws Exception {
+    var forkFirst =
+        record(
+            "fork-after-cancel-fork-first",
+            order -> order.indexOf("TaskForked:1:2") < order.indexOf("ScopeCancelled:1:0"),
+            step(LATE, () -> opened(1, "s")),
+            step(LATE, () -> forked(1, "s", 1)),
+            step(LATE, () -> forked(1, "s", 3)),
+            step(LATE, () -> failed(1, "s", 1)),
+            step(LATE, () -> scopeCancelled(1, "s")),
+            step("w", () -> forked(1, "s", 2)),
+            step(LATE, () -> closed(1, "s")));
+    var cancelFirst =
+        record(
+            "fork-after-cancel-cancel-first",
+            order -> order.indexOf("ScopeCancelled:1:0") < order.indexOf("TaskForked:1:2"),
+            step(LATE, () -> opened(1, "s")),
+            step(LATE, () -> forked(1, "s", 1)),
+            step(LATE, () -> forked(1, "s", 3)),
+            step("w", () -> failed(1, "s", 1)),
+            step("w", () -> scopeCancelled(1, "s")),
+            step(LATE, () -> forked(1, "s", 2)),
+            step(LATE, () -> closed(1, "s")));
+
+    for (var rec : List.of(forkFirst, cancelFirst)) {
+      var scope = onlyScope(rec.model());
+      var tasks = new HashMap<Long, TaskRecord>();
+      scope.tasks().forEach(t -> tasks.put(t.taskId(), t));
+      assertThat(tasks.get(2L).forkTime()).isAfterOrEqualTo(scope.cancelTime());
+      assertThat(tasks.get(3L).forkTime()).isBefore(scope.cancelTime());
+      assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+      assertThat(JfrParser.incompleteTasks(rec.model())).isEqualTo(1);
+    }
+  }
+
+  /**
+   * Two levels, both named {@code same}: inner scope 2 runs in outer scope 1's task 1. The inner
+   * scope's cancel excuses its own task forked after it (task 2), not outer task 2, forked later
+   * still in a scope with no cancel of its own.
+   */
+  @Test
+  void innerScopesCancelDoesNotExcuseTheOuterScope() throws Exception {
+    var rec =
+        record(
+            "nested-inner-cancelled",
+            order -> true,
+            step(LATE, () -> opened(1, "same")),
+            step(LATE, () -> forked(1, "same", 1)),
+            step("t1", () -> opened(2, "same")),
+            step("t1", () -> forked(2, "same", 1)),
+            step("w", () -> failed(2, "same", 1)),
+            step("w", () -> scopeCancelled(2, "same")),
+            step("t1", () -> forked(2, "same", 2)),
+            step(LATE, () -> forked(1, "same", 2)),
+            step("t1", () -> closed(2, "same")),
+            step("t1", () -> succeeded(1, "same", 1)),
+            step(LATE, () -> closed(1, "same")));
+
+    var byId = new HashMap<Long, ScopeRecord>();
+    rec.model().scopes().forEach(s -> byId.put(s.scopeId(), s));
+    assertThat(byId.get(2L).parent()).isNotNull();
+    assertThat(byId.get(2L).parent().parentScopeId()).isEqualTo(1L);
+    assertThat(byId.get(1L).cancelTime()).isNull();
+    assertThat(byId.get(2L).cancelTime()).isNotNull();
+    assertThat(byId.get(1L).tasks().get(1).forkTime()).isAfter(byId.get(2L).cancelTime());
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(rec.model())).isEqualTo(1);
+  }
+
+  /**
+   * Two levels, both named {@code same}: outer scope 1 is cancelled while inner scope 2 runs in its
+   * task 1. The outer cancel excuses outer task 3, forked after it, not inner task 2, forked later
+   * still in a scope with no cancel of its own.
+   */
+  @Test
+  void outerScopesCancelDoesNotExcuseTheInnerScope() throws Exception {
+    var rec =
+        record(
+            "nested-outer-cancelled",
+            order -> true,
+            step(LATE, () -> opened(1, "same")),
+            step(LATE, () -> forked(1, "same", 1)),
+            step(LATE, () -> forked(1, "same", 2)),
+            step("t1", () -> opened(2, "same")),
+            step("t1", () -> forked(2, "same", 1)),
+            step("w", () -> failed(1, "same", 2)),
+            step("w", () -> scopeCancelled(1, "same")),
+            step(LATE, () -> forked(1, "same", 3)),
+            step("t1", () -> forked(2, "same", 2)),
+            step("w2", () -> succeeded(2, "same", 1)),
+            step("t1", () -> closed(2, "same")),
+            step("t1", () -> succeeded(1, "same", 1)),
+            step(LATE, () -> closed(1, "same")));
+
+    var byId = new HashMap<Long, ScopeRecord>();
+    rec.model().scopes().forEach(s -> byId.put(s.scopeId(), s));
+    assertThat(byId.get(2L).parent()).isNotNull();
+    assertThat(byId.get(2L).parent().parentScopeId()).isEqualTo(1L);
+    assertThat(byId.get(1L).cancelTime()).isNotNull();
+    assertThat(byId.get(2L).cancelTime()).isNull();
+    assertThat(byId.get(2L).tasks().get(1).forkTime()).isAfter(byId.get(1L).cancelTime());
+    assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(rec.model())).isEqualTo(1);
+  }
+
   // --- harness ---
 
   private static final String LATE = "late";
