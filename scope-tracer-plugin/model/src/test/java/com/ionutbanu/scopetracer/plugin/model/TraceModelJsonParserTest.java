@@ -45,6 +45,79 @@ class TraceModelJsonParserTest {
     assertThat(model.missing()).isEqualTo(new PluginMissingEvents(1, 2, 3, 4, 5, 6));
   }
 
+  /**
+   * A JSON from an analyzer older than the {@code repeatedScopes} key (#263) parses with {@code
+   * null}, and the "Tasks" view shows no block for it.
+   */
+  @Test
+  void jsonWithoutRepeatedScopesParsesWithRepeatedScopesNull() {
+    var model =
+        TraceModelJsonParser.parse(
+            "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
+                + "\"tasksWithoutCompletionInOpenScopes\":0,"
+                + "\"tasksWithoutCompletionInClosedScopes\":0,\"completionsWithoutFork\":0,"
+                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0}}");
+
+    assertThat(model.repeatedScopes()).isNull();
+    assertThat(RepeatedScopesTable.shown(model)).isFalse();
+    assertThat(RepeatedScopesTable.rows(model.repeatedScopes())).isEmpty();
+  }
+
+  @Test
+  void anEmptyRepeatedScopesArrayParsesAsAnEmptyList() {
+    var model = TraceModelJsonParser.parse("{\"scopes\":[],\"repeatedScopes\":[]}");
+
+    assertThat(model.repeatedScopes()).isNotNull().isEmpty();
+    assertThat(RepeatedScopesTable.shown(model)).isFalse();
+  }
+
+  /** Every key of a group, its durations and its task rows maps onto its own component. */
+  @Test
+  void repeatedScopesAreParsedEachValueUnderItsOwnKey() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[],"repeatedScopes":[
+              {"key":"order \u203a fetch","instances":5,"success":4,"failed":1,"cancelled":2,
+               "incomplete":3,
+               "durationNanos":{"n":6,"p50":1234567,"p95":2345678,"p99":null,"max":3456789},
+               "withCriticalPath":7,
+               "tasks":[
+                 {"label":"load","runs":8,"failed":9,"cancelled":10,"unfinished":11,
+                  "durationNanos":{"n":12,"p50":1000,"p95":null,"p99":null,"max":2000},
+                  "critical":13},
+                 {"label":"<\\/x>","runs":1,"failed":0,"cancelled":0,"unfinished":1,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0}
+               ]}
+            ]}
+            """);
+
+    assertThat(model.repeatedScopes())
+        .containsExactly(
+            new PluginRepeatedScope(
+                "order › fetch",
+                5,
+                4,
+                1,
+                2,
+                3,
+                new PluginPercentiles(6, 1_234_567L, 2_345_678L, null, 3_456_789L),
+                7,
+                java.util.List.of(
+                    new PluginRepeatedTask(
+                        "load",
+                        8,
+                        9,
+                        10,
+                        11,
+                        new PluginPercentiles(12, 1000L, null, null, 2000L),
+                        13),
+                    new PluginRepeatedTask(
+                        "</x>", 1, 0, 0, 1, new PluginPercentiles(0, null, null, null, null), 0))));
+    assertThat(RepeatedScopesTable.shown(model)).isTrue();
+  }
+
   @Test
   void parsesSuccessFailedAndCancelledOutcomes() {
     var json =
