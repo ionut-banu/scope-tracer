@@ -91,6 +91,82 @@ public record ScopeRecord(
   }
 
   /**
+   * Whether {@code task}, one of this scope's tasks, is the fork whose own {@code onFork} made the
+   * joiner cancel this scope, and so never ran (#260). The JDK calls {@code onFork} inside {@code
+   * fork()}, on the owner's thread, after both producers have committed the task's {@code
+   * TaskForked}; when it returns {@code true} the JDK cancels the scope and does not start the
+   * task, which has no completion event although none was dropped. {@code onComplete} is called on
+   * a subtask's thread instead, so a {@code ScopeCancelled} on the owner's thread can only come
+   * from {@code onFork}.
+   *
+   * <p>True when all of these hold: this scope has a {@code closeTime} and a {@code cancelTime};
+   * its {@code cancelThreadId} is not {@code null}, its {@code ownerThreadId} is not {@code -1},
+   * and the two are equal; the task has no {@code completionTime} and a {@code forkTime} at or
+   * before the {@code cancelTime}; and no other task of this scope forked at or before the {@code
+   * cancelTime} has a higher {@code taskId}, because the owner forks one task at a time. Only this
+   * scope's own cancel counts: a parent's or a child's cancel excuses nothing, even on this scope's
+   * owner thread. If the cancelling fork's own {@code TaskForked} was dropped, the fork before it
+   * is taken for it, and is excused when its completion was dropped too; the recording cannot
+   * reveal that double loss.
+   *
+   * <p>The rule is valid only for a cancel the joiner asked for, the only kind a {@code
+   * ScopeCancelled} records today. A cancel committed on the owner's thread for another cause (an
+   * interrupted owner, {@code close()} before {@code join()}) must be excluded when the event
+   * carries its cause, #250.
+   *
+   * <pre>{@code
+   * scope.tasks().stream()
+   *     .filter(scope::cancelledByItsOwnFork)
+   *     .forEach(t -> System.out.println("#" + t.taskId() + " cancelled the scope in onFork"));
+   * }</pre>
+   *
+   * @param task a task of this scope.
+   * @return whether the task's own fork made this scope's joiner cancel it and it has no
+   *     completion.
+   */
+  public boolean cancelledByItsOwnFork(TaskRecord task) {
+    if (closeTime == null
+        || cancelTime == null
+        || cancelThreadId == null
+        || ownerThreadId == -1
+        || cancelThreadId.longValue() != ownerThreadId
+        || task.completionTime() != null
+        || task.forkTime() == null
+        || task.forkTime().isAfter(cancelTime)) {
+      return false;
+    }
+    for (var other : tasks) {
+      if (other.taskId() > task.taskId()
+          && other.forkTime() != null
+          && !other.forkTime().isAfter(cancelTime)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Whether {@code task}, one of this scope's tasks, was never started by the JDK because of this
+   * scope's cancellation, and so has no completion event although none was dropped: forked after
+   * the cancel ({@link #notStartedAfterCancel(TaskRecord)}), or the fork whose own {@code onFork}
+   * caused it ({@link #cancelledByItsOwnFork(TaskRecord)}). {@link TraceModel#missingEvents()} does
+   * not count such a task, nor does the analyzer's warning about tasks without a completion event.
+   *
+   * <pre>{@code
+   * long missing =
+   *     scope.tasks().stream()
+   *         .filter(t -> t.completionTime() == null && !scope.neverStarted(t))
+   *         .count();
+   * }</pre>
+   *
+   * @param task a task of this scope.
+   * @return whether the task never ran because this scope was cancelled.
+   */
+  public boolean neverStarted(TaskRecord task) {
+    return notStartedAfterCancel(task) || cancelledByItsOwnFork(task);
+  }
+
+  /**
    * A scope whose cancelling thread is unknown: the components before {@code cancelThreadId} was
    * added, which every caller written before it still uses. Its cancelled tasks name no cancelling
    * task.
