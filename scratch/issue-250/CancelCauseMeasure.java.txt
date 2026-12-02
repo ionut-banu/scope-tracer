@@ -1,0 +1,974 @@
+package issue250;
+
+import java.lang.management.ManagementFactory;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import jdk.jfr.Event;
+import jdk.jfr.Label;
+import jdk.jfr.Name;
+import jdk.jfr.Recording;
+import jdk.jfr.consumer.RecordedEvent;
+import jdk.jfr.consumer.RecordingFile;
+
+/**
+ * The measurement of issue #250's first criterion. Not shipped, not compiled by Maven: copy it to
+ * a {@code .java} file and compile it with {@code javac --release 27 --enable-preview}, with
+ * {@code scope-tracer-core}'s jar on the class path (only the {@code traced} mode loads it). The
+ * steps are in the issue thread; in short:
+ *
+ * <pre>{@code
+ * java --enable-preview -cp classes issue250.CancelCauseMeasure plain  /tmp/issue250/plain.jfr
+ * java --enable-preview -cp classes:core.jar issue250.CancelCauseMeasure traced /tmp/issue250/traced.jfr
+ * java --enable-preview -javaagent:agent.jar=html=false -cp classes \
+ *     issue250.CancelCauseMeasure agent /tmp/issue250/agent.jfr
+ * }</pre>
+ *
+ * <p>Each run prints markdown for the issue comment to stdout. Five rows, {@code -Druns=20} runs
+ * each, one scope per run, named {@code m250-<row>-<run>}, all with the default joiner ({@code
+ * awaitAllSuccessfulOrThrow}):
+ *
+ * <ul>
+ *   <li>A: the owner is interrupted (by this program's main thread) while blocked in {@code
+ *       join()}, two tasks running.
+ *   <li>B1: {@code join()} throws because a task failed (the joiner cancels); a stubborn task
+ *       swallows the interrupt and is still running when the owner reaches {@code close()}.
+ *   <li>B2: {@code join()} throws because the owner was interrupted in it; a stubborn task is
+ *       still running when the owner reaches {@code close()}.
+ *   <li>C: two tasks running, {@code join()} never called, {@code close()}.
+ *   <li>D: two tasks that return, {@code join()} returns, {@code close()} with nothing running.
+ * </ul>
+ *
+ * <p>How "who cancels" is seen without instrumenting the JDK: every task runs on a platform thread
+ * made by this program's {@code ThreadFactory} ({@code Configuration.withThreadFactory}), a {@code
+ * Thread} subclass whose {@code interrupt()} records the calling thread and the JDK frames that
+ * called it, then interrupts. A task's own re-interrupt (both producers' wrappers call {@code
+ * Thread.currentThread().interrupt()} after catching {@code InterruptedException}) is not
+ * recorded. Every observation also goes into the recording as an {@code issue250.Probe} event, so
+ * the second table compares the candidate hook points with the scope's first {@code
+ * TaskCancelled}, as read back with {@code RecordingFile}.
+ *
+ * <p>Bounded everywhere: a task waits at most {@code -DwaitMs} (5 s), a run at most {@code
+ * -DrowTimeoutMs} (30 s), after which it is counted as a timeout and the next run starts. No
+ * {@code Thread.sleep}: latches, and {@code LockSupport.parkNanos} polling of a thread's state.
+ */
+public final class CancelCauseMeasure {
+
+  static final int RUNS = Integer.getInteger("runs", 20);
+  static final long WAIT_MS = Long.getLong("waitMs", 5_000L);
+  static final long ROW_TIMEOUT_MS = Long.getLong("rowTimeoutMs", 30_000L);
+
+  static final String PREFIX = "com.ionutbanu.scopetracer.";
+  static final String PROBE = "issue250.Probe";
+  static final List<String> TRACER_EVENTS =
+      List.of(
+          "ScopeOpened",
+          "TaskForked",
+          "TaskSucceeded",
+          "TaskFailed",
+          "TaskCancelled",
+          "ScopeCancelled",
+          "ScopeClosed");
+
+  static final AtomicLong SEQ = new AtomicLong();
+  static boolean traced;
+
+  private CancelCauseMeasure() {}
+
+  enum Row {
+    A("(a) owner interrupted while blocked in `join()`, tasks running", 2),
+    B1("(b) `close()` with a task running after `join()` threw: a task failed (joiner cancel)", 2),
+    B2("(b) `close()` with a task running after `join()` threw: owner interrupted in `join()`", 2),
+    C("(c) `close()` with tasks running, no `join()`", 2),
+    D("(d) `close()` after a normal `join()`, nothing running", 0);
+
+    final String label;
+    final int running;
+
+    Row(String label, int running) {
+      this.label = label;
+      this.running = running;
+    }
+  }
+
+  /** One observation, in-process order by {@code seq}. */
+  record Obs(long seq, String point, String thread, String detail) {}
+
+  /** Every observation is also this JFR event, for the ordering against TaskCancelled. */
+  @Name(PROBE)
+  @Label("issue250 probe")
+  public static final class Probe extends Event {
+    @Label("Scope name")
+    public String scopeName;
+
+    @Label("Point")
+    public String point;
+
+    @Label("Thread name")
+    public String threadName;
+
+    @Label("Sequence")
+    public long seq;
+
+    @Label("Detail")
+    public String detail;
+  }
+
+  /** One run of one row: one scope. */
+  static final class Run {
+    final Row row;
+    final String name;
+    final ConcurrentLinkedQueue<Obs> obs = new ConcurrentLinkedQueue<>();
+    final ConcurrentLinkedQueue<String> messages = new ConcurrentLinkedQueue<>();
+    final CountDownLatch running;
+    final CountDownLatch joinEntered = new CountDownLatch(1);
+    final CountDownLatch closeEntered = new CountDownLatch(1);
+    final CountDownLatch abort = new CountDownLatch(1);
+    final CountDownLatch done = new CountDownLatch(1);
+    final AtomicInteger forked = new AtomicInteger();
+    final AtomicInteger finished = new AtomicInteger();
+    final AtomicInteger threads = new AtomicInteger();
+    volatile Thread owner;
+    volatile String joinOutcome;
+    volatile Boolean ownerInterruptedAfterJoin;
+    volatile String closeOutcome;
+    volatile Boolean ownerInterruptedAfterClose;
+    volatile Boolean cancelledAtCloseEntry;
+    volatile String cancelledAfterClose;
+    volatile Integer runningAtCloseEntry;
+    volatile long joinReturnSeq;
+    volatile long closeReturnSeq;
+    volatile Boolean ownerSeenBlockedInJoin;
+    volatile boolean timedOut;
+    volatile Throwable error;
+
+    Run(Row row, int index) {
+      this.row = row;
+      this.name = "m250-" + row.name() + "-" + String.format("%02d", index);
+      this.running = new CountDownLatch(row.running);
+    }
+
+    String ownerName() {
+      return "owner-" + name;
+    }
+
+    String taskPrefix() {
+      return "task-" + name + "-";
+    }
+
+    List<Obs> points(String point) {
+      return obs.stream().filter(o -> o.point().equals(point)).toList();
+    }
+  }
+
+  // ---- observation ---------------------------------------------------------------------------
+
+  static long obs(Run r, String point, String detail) {
+    long seq = SEQ.incrementAndGet();
+    String thread = Thread.currentThread().getName();
+    r.obs.add(new Obs(seq, point, thread, detail));
+    Probe p = new Probe();
+    p.scopeName = r.name;
+    p.point = point;
+    p.threadName = thread;
+    p.seq = seq;
+    p.detail = detail;
+    p.commit();
+    return seq;
+  }
+
+  /** A task thread that records who interrupts it, and from which JDK frames. */
+  static final class TaskThread extends Thread {
+    private final Run run;
+
+    TaskThread(Runnable task, String name, Run run) {
+      super(task, name);
+      this.run = run;
+      setDaemon(true);
+    }
+
+    @Override
+    public void interrupt() {
+      if (Thread.currentThread() != this) {
+        try {
+          obs(run, "interrupt", callChain());
+        } catch (Throwable ignored) {
+          // never stop the JDK from interrupting
+        }
+      }
+      super.interrupt();
+    }
+  }
+
+  /** The frames between {@code TaskThread.interrupt()} and this program, JDK and tracer only. */
+  static String callChain() {
+    String self = CancelCauseMeasure.class.getName();
+    List<String> frames =
+        StackWalker.getInstance()
+            .walk(
+                s ->
+                    s.map(f -> f.getClassName() + "." + f.getMethodName())
+                        .dropWhile(n -> n.startsWith(self))
+                        .takeWhile(n -> !n.startsWith(self))
+                        .filter(
+                            n ->
+                                (n.startsWith("java.util.concurrent.")
+                                        || n.startsWith("jdk.internal.misc.ThreadFlock")
+                                        || n.startsWith("com.ionutbanu."))
+                                    && !n.startsWith("java.util.concurrent.ConcurrentHashMap"))
+                        .map(CancelCauseMeasure::simpleFrame)
+                        .toList());
+    List<String> deduped = new ArrayList<>();
+    for (String f : frames) {
+      if (deduped.isEmpty() || !deduped.get(deduped.size() - 1).equals(f)) deduped.add(f);
+    }
+    return String.join(" < ", deduped.subList(0, Math.min(8, deduped.size())));
+  }
+
+  static String simpleFrame(String frame) {
+    int method = frame.lastIndexOf('.');
+    String cls = frame.substring(0, method);
+    return cls.substring(cls.lastIndexOf('.') + 1) + frame.substring(method);
+  }
+
+  static String describe(Throwable t) {
+    var sb = new StringBuilder(t.getClass().getName());
+    if (t.getMessage() != null) sb.append(": ").append(t.getMessage());
+    if (t.getCause() != null) sb.append(" (cause ").append(t.getCause().getClass().getName()).append(')');
+    return sb.toString();
+  }
+
+  static boolean awaitBlocked(Thread t, long ms) {
+    if (t == null) return false;
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ms);
+    while (System.nanoTime() - deadline < 0) {
+      Thread.State st = t.getState();
+      if (st == Thread.State.WAITING || st == Thread.State.TIMED_WAITING) return true;
+      if (st == Thread.State.TERMINATED) return false;
+      LockSupport.parkNanos(20_000L);
+    }
+    return false;
+  }
+
+  // ---- the scope, plain or traced --------------------------------------------------------------
+
+  interface Scope {
+    void fork(Callable<Object> task);
+
+    Object join() throws Throwable;
+
+    boolean isCancelled();
+
+    void close();
+  }
+
+  static final class PlainScope implements Scope {
+    private final StructuredTaskScope<Object, ?, ?> s;
+
+    PlainScope(String name, ThreadFactory factory) {
+      s =
+          StructuredTaskScope.open(
+              Joiner.<Object>awaitAllSuccessfulOrThrow(),
+              cf -> cf.withName(name).withThreadFactory(factory));
+    }
+
+    @Override
+    public void fork(Callable<Object> task) {
+      s.fork(task);
+    }
+
+    @Override
+    public Object join() throws Throwable {
+      return s.join();
+    }
+
+    @Override
+    public boolean isCancelled() {
+      return s.isCancelled();
+    }
+
+    @Override
+    public void close() {
+      s.close();
+    }
+  }
+
+  /** Loaded only in the {@code traced} mode, so the other modes need no core jar at run time. */
+  static final class TracedAdapter implements Scope {
+    private final com.ionutbanu.scopetracer.core.TracedScope<Object, ?, ?> s;
+
+    TracedAdapter(String name, ThreadFactory factory) {
+      // TracedScope sets its name and a virtual-thread factory first, then applies this function,
+      // so the factory here is the one the JDK uses.
+      s =
+          com.ionutbanu.scopetracer.core.TracedScope.open(
+              name,
+              Joiner.<Object>awaitAllSuccessfulOrThrow(),
+              cf -> cf.withThreadFactory(factory));
+    }
+
+    @Override
+    public void fork(Callable<Object> task) {
+      s.fork(task);
+    }
+
+    @Override
+    public Object join() throws Throwable {
+      return s.join();
+    }
+
+    @Override
+    public boolean isCancelled() {
+      return s.isCancelled();
+    }
+
+    @Override
+    public void close() {
+      s.close();
+    }
+  }
+
+  static Scope open(Run r) {
+    ThreadFactory factory =
+        task -> new TaskThread(task, r.taskPrefix() + r.threads.incrementAndGet(), r);
+    if (traced) {
+      return new TracedAdapter(r.name, factory);
+    }
+    return new PlainScope(r.name, factory);
+  }
+
+  // ---- the tasks -------------------------------------------------------------------------------
+
+  /** Blocks until interrupted; gives up after WAIT_MS and says so. */
+  static Callable<Object> interruptible(Run r) {
+    return () -> {
+      try {
+        r.running.countDown();
+        if (r.abort.await(WAIT_MS, TimeUnit.MILLISECONDS)) {
+          obs(r, "task-aborted", null);
+          return "aborted";
+        }
+        obs(r, "task-not-interrupted", "gave up after " + WAIT_MS + " ms");
+        return "not interrupted";
+      } catch (InterruptedException e) {
+        obs(r, "task-ie", null);
+        throw e;
+      } finally {
+        r.finished.incrementAndGet();
+      }
+    };
+  }
+
+  /** Waits for the other tasks to run, then fails: the default joiner cancels the scope. */
+  static Callable<Object> failing(Run r) {
+    return () -> {
+      try {
+        if (!r.running.await(WAIT_MS, TimeUnit.MILLISECONDS)) {
+          obs(r, "failing-task-gave-up-waiting", null);
+        }
+        obs(r, "task-fails", null);
+        throw new IllegalStateException("measured failure");
+      } finally {
+        r.finished.incrementAndGet();
+      }
+    };
+  }
+
+  /**
+   * Swallows every interrupt and returns only once the owner has entered close() and is blocked
+   * in it (or after WAIT_MS), so a task is still running when close() is reached.
+   */
+  static Callable<Object> stubborn(Run r) {
+    return () -> {
+      try {
+        r.running.countDown();
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS);
+        int interrupts = 0;
+        boolean released = false;
+        while (true) {
+          long left = deadline - System.nanoTime();
+          if (left <= 0) break;
+          try {
+            released = r.closeEntered.await(left, TimeUnit.NANOSECONDS);
+            break;
+          } catch (InterruptedException swallowed) {
+            interrupts++;
+            obs(r, "stubborn-ie", null);
+          }
+        }
+        boolean ownerBlocked = released && awaitBlocked(r.owner, WAIT_MS);
+        obs(
+            r,
+            "stubborn-returns",
+            "released=" + released + " interrupts=" + interrupts + " ownerBlocked=" + ownerBlocked);
+        return "stubborn";
+      } finally {
+        r.finished.incrementAndGet();
+      }
+    };
+  }
+
+  static Callable<Object> quick(Run r) {
+    return () -> {
+      try {
+        return "ok";
+      } finally {
+        r.finished.incrementAndGet();
+      }
+    };
+  }
+
+  // ---- the owner -------------------------------------------------------------------------------
+
+  static void fork(Run r, Scope s, Callable<Object> task) {
+    r.forked.incrementAndGet();
+    s.fork(task);
+  }
+
+  static void awaitRunning(Run r) throws InterruptedException {
+    if (!r.running.await(WAIT_MS, TimeUnit.MILLISECONDS)) {
+      obs(r, "tasks-not-running", null);
+    }
+  }
+
+  static void joinPhase(Run r, Scope s) {
+    obs(r, "join-enter", null);
+    r.joinEntered.countDown();
+    try {
+      s.join();
+      r.joinReturnSeq = obs(r, "join-returned", null);
+      r.joinOutcome = "returned";
+    } catch (Throwable t) {
+      r.joinReturnSeq = obs(r, "join-threw", describe(t));
+      r.joinOutcome = t.getClass().getName();
+      r.messages.add("join(): " + describe(t));
+    }
+    r.ownerInterruptedAfterJoin = Thread.currentThread().isInterrupted();
+  }
+
+  static void closePhase(Run r, Scope s) {
+    boolean cancelled = s.isCancelled();
+    int running = r.forked.get() - r.finished.get();
+    r.cancelledAtCloseEntry = cancelled;
+    r.runningAtCloseEntry = running;
+    obs(r, "close-enter", "cancelled=" + cancelled + " running=" + running);
+    r.closeEntered.countDown();
+    try {
+      s.close();
+      r.closeReturnSeq = obs(r, "close-returned", null);
+      r.closeOutcome = "returned";
+    } catch (Throwable t) {
+      r.closeReturnSeq = obs(r, "close-threw", describe(t));
+      r.closeOutcome = t.getClass().getName();
+      r.messages.add("close(): " + describe(t));
+    }
+    r.ownerInterruptedAfterClose = Thread.currentThread().isInterrupted();
+    try {
+      r.cancelledAfterClose = String.valueOf(s.isCancelled());
+    } catch (Throwable t) {
+      r.cancelledAfterClose = "threw " + t.getClass().getSimpleName();
+    }
+  }
+
+  static void ownerBody(Run r) throws Exception {
+    Scope s = open(r);
+    boolean closeReached = false;
+    try {
+      switch (r.row) {
+        case A -> {
+          fork(r, s, interruptible(r));
+          fork(r, s, interruptible(r));
+          awaitRunning(r);
+          joinPhase(r, s);
+        }
+        case B1 -> {
+          fork(r, s, failing(r));
+          fork(r, s, interruptible(r));
+          fork(r, s, stubborn(r));
+          joinPhase(r, s);
+        }
+        case B2 -> {
+          fork(r, s, interruptible(r));
+          fork(r, s, stubborn(r));
+          awaitRunning(r);
+          joinPhase(r, s);
+        }
+        case C -> {
+          fork(r, s, interruptible(r));
+          fork(r, s, interruptible(r));
+          awaitRunning(r);
+        }
+        case D -> {
+          fork(r, s, quick(r));
+          fork(r, s, quick(r));
+          joinPhase(r, s);
+        }
+      }
+      closeReached = true;
+      closePhase(r, s);
+    } finally {
+      if (!closeReached) {
+        try {
+          s.close();
+        } catch (Throwable ignored) {
+          // the run is already reported as an error
+        }
+      }
+    }
+  }
+
+  static Run runOne(Row row, int index) throws InterruptedException {
+    Run r = new Run(row, index);
+    Thread owner =
+        new Thread(
+            () -> {
+              try {
+                ownerBody(r);
+              } catch (Throwable t) {
+                r.error = t;
+              } finally {
+                r.done.countDown();
+              }
+            },
+            r.ownerName());
+    owner.setDaemon(true);
+    r.owner = owner;
+    owner.start();
+    if (row == Row.A || row == Row.B2) {
+      boolean entered = r.joinEntered.await(WAIT_MS, TimeUnit.MILLISECONDS);
+      boolean blocked = entered && awaitBlocked(owner, WAIT_MS);
+      r.ownerSeenBlockedInJoin = blocked;
+      obs(r, "owner-interrupt-sent", "ownerBlockedInJoin=" + blocked);
+      owner.interrupt();
+    }
+    if (!r.done.await(ROW_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
+      r.timedOut = true;
+      obs(r, "run-timeout", null);
+      r.abort.countDown();
+      owner.interrupt();
+      r.done.await(WAIT_MS, TimeUnit.MILLISECONDS);
+    }
+    return r;
+  }
+
+  // ---- main ------------------------------------------------------------------------------------
+
+  public static void main(String[] args) throws Exception {
+    String mode = args.length > 0 ? args[0] : "";
+    if (!List.of("plain", "traced", "agent").contains(mode)) {
+      System.err.println("usage: CancelCauseMeasure plain|traced|agent [recording.jfr]");
+      System.exit(2);
+    }
+    boolean agentAttached =
+        ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+            .anyMatch(a -> a.startsWith("-javaagent:"));
+    if (mode.equals("agent") != agentAttached) {
+      System.err.println(
+          "mode "
+              + mode
+              + (agentAttached ? " must not run with -javaagent" : " needs -javaagent:<agent jar>"));
+      System.exit(2);
+    }
+    traced = mode.equals("traced");
+    Path jfr = Path.of(args.length > 1 ? args[1] : "issue250-" + mode + ".jfr");
+
+    Map<Row, List<Run>> runs = new LinkedHashMap<>();
+    try (Recording recording = new Recording()) {
+      recording.setName("issue250");
+      for (String e : TRACER_EVENTS) recording.enable(PREFIX + e).withoutStackTrace();
+      recording.enable(Probe.class).withoutStackTrace();
+      recording.start();
+      for (Row row : Row.values()) {
+        List<Run> list = new ArrayList<>();
+        for (int i = 1; i <= RUNS; i++) list.add(runOne(row, i));
+        runs.put(row, list);
+      }
+      recording.stop();
+      recording.dump(jfr);
+    }
+    List<RecordedEvent> events = RecordingFile.readAllEvents(jfr);
+
+    var out = new StringBuilder();
+    header(out, mode, jfr);
+    behaviourTable(out, mode, runs);
+    orderTable(out, mode, runs, byScope(events));
+    details(out, runs);
+    jdkMethods(out);
+    System.out.print(out);
+    System.out.flush();
+    // stragglers of a timed-out run are daemon threads; do not wait for them
+    System.exit(0);
+  }
+
+  // ---- report ----------------------------------------------------------------------------------
+
+  static void header(StringBuilder out, String mode, Path jfr) {
+    out.append("## #250 measurement, mode `").append(mode).append("`\n\n");
+    out.append("- JDK: `")
+        .append(System.getProperty("java.runtime.version"))
+        .append("` (")
+        .append(System.getProperty("java.vm.name"))
+        .append(", ")
+        .append(System.getProperty("os.name"))
+        .append(' ')
+        .append(System.getProperty("os.arch"))
+        .append(")\n");
+    out.append("- Producer: ")
+        .append(
+            switch (mode) {
+              case "traced" -> "`TracedScope` (scope-tracer-core on the class path), no agent";
+              case "agent" -> "plain `StructuredTaskScope` with `-javaagent`";
+              default -> "plain `StructuredTaskScope`, no agent, no `TracedScope`";
+            })
+        .append('\n');
+    out.append("- Runs per row: ")
+        .append(RUNS)
+        .append("; default joiner (`awaitAllSuccessfulOrThrow`); task threads are platform")
+        .append(" threads from a `ThreadFactory` whose `Thread.interrupt()` records its caller")
+        .append(" (`Configuration.withThreadFactory`)\n");
+    out.append("- Recording: `").append(jfr.toAbsolutePath()).append("`\n\n");
+  }
+
+  static void behaviourTable(StringBuilder out, String mode, Map<Row, List<Run>> runs) {
+    out.append("### What the JDK does (")
+        .append(mode)
+        .append(")\n\n")
+        .append(
+            "| Row | Thread that interrupts the tasks | Tasks interrupted before `join()` returned"
+                + " | ... before `close()` returned | A task saw `InterruptedException` before"
+                + " `join()` returned | `join()` | `close()` | Owner interrupted after `join()`"
+                + " | ... after `close()` | `isCancelled()` at `close()` entry | ... after"
+                + " `close()` | Tasks running at `close()` entry | Timeouts / errors |\n")
+        .append("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+    for (var entry : runs.entrySet()) {
+      Row row = entry.getKey();
+      List<Run> list = entry.getValue();
+      List<String> interrupter = new ArrayList<>();
+      List<String> beforeJoin = new ArrayList<>();
+      List<String> beforeClose = new ArrayList<>();
+      List<String> ieBeforeJoin = new ArrayList<>();
+      List<String> join = new ArrayList<>();
+      List<String> close = new ArrayList<>();
+      List<String> intJoin = new ArrayList<>();
+      List<String> intClose = new ArrayList<>();
+      List<String> cancelledAtClose = new ArrayList<>();
+      List<String> cancelledAfterClose = new ArrayList<>();
+      List<String> runningAtClose = new ArrayList<>();
+      int timeouts = 0;
+      int errors = 0;
+      for (Run r : list) {
+        List<Obs> interrupts = r.points("interrupt");
+        interrupter.add(
+            interrupts.isEmpty()
+                ? "nobody"
+                : interrupts.stream()
+                    .map(o -> classify(o.thread(), r))
+                    .distinct()
+                    .sorted()
+                    .collect(Collectors.joining("+")));
+        if (r.joinReturnSeq != 0) {
+          beforeJoin.add(yesNo(interrupts.stream().anyMatch(o -> o.seq() < r.joinReturnSeq)));
+          ieBeforeJoin.add(
+              yesNo(r.points("task-ie").stream().anyMatch(o -> o.seq() < r.joinReturnSeq)));
+        }
+        if (r.closeReturnSeq != 0) {
+          beforeClose.add(yesNo(interrupts.stream().anyMatch(o -> o.seq() < r.closeReturnSeq)));
+        }
+        join.add(r.joinOutcome == null ? "not called" : r.joinOutcome);
+        if (r.closeOutcome != null) close.add(r.closeOutcome);
+        if (r.ownerInterruptedAfterJoin != null) intJoin.add(r.ownerInterruptedAfterJoin.toString());
+        if (r.ownerInterruptedAfterClose != null) {
+          intClose.add(r.ownerInterruptedAfterClose.toString());
+        }
+        if (r.cancelledAtCloseEntry != null) {
+          cancelledAtClose.add(r.cancelledAtCloseEntry.toString());
+        }
+        if (r.cancelledAfterClose != null) cancelledAfterClose.add(r.cancelledAfterClose);
+        if (r.runningAtCloseEntry != null) runningAtClose.add(r.runningAtCloseEntry.toString());
+        if (r.timedOut) timeouts++;
+        if (r.error != null) errors++;
+      }
+      out.append("| ")
+          .append(row.label)
+          .append(" | ")
+          .append(dist(interrupter))
+          .append(" | ")
+          .append(dist(beforeJoin))
+          .append(" | ")
+          .append(dist(beforeClose))
+          .append(" | ")
+          .append(dist(ieBeforeJoin))
+          .append(" | ")
+          .append(dist(join))
+          .append(" | ")
+          .append(dist(close))
+          .append(" | ")
+          .append(dist(intJoin))
+          .append(" | ")
+          .append(dist(intClose))
+          .append(" | ")
+          .append(dist(cancelledAtClose))
+          .append(" | ")
+          .append(dist(cancelledAfterClose))
+          .append(" | ")
+          .append(dist(runningAtClose))
+          .append(" | ")
+          .append(timeouts)
+          .append(" / ")
+          .append(errors)
+          .append(" |\n");
+    }
+    out.append("\n`owner` is the scope's owner thread, `task` one of the scope's task threads.")
+        .append(" \"Before ... returned\" is in-process order (one sequence counter), not")
+        .append(" wall-clock time.\n\n");
+  }
+
+  /** Per scope name, the scope-tracer events and the probes, as read back from the file. */
+  record Ev(String point, Instant time, String thread) {}
+
+  static Map<String, List<Ev>> byScope(List<RecordedEvent> events) {
+    Map<String, List<Ev>> byScope = new TreeMap<>();
+    for (RecordedEvent e : events) {
+      String type = e.getEventType().getName();
+      boolean probe = type.equals(PROBE);
+      if (!probe && !type.startsWith(PREFIX)) continue;
+      if (!e.hasField("scopeName")) continue;
+      String scope = e.getString("scopeName");
+      if (scope == null) continue;
+      String point = probe ? e.getString("point") : type.substring(PREFIX.length());
+      String thread = e.hasField("threadName") ? e.getString("threadName") : null;
+      byScope.computeIfAbsent(scope, k -> new ArrayList<>()).add(new Ev(point, e.getStartTime(), thread));
+    }
+    return byScope;
+  }
+
+  static Optional<Ev> first(List<Ev> evs, String point) {
+    return evs.stream()
+        .filter(e -> point.equals(e.point()))
+        .min((x, y) -> x.time().compareTo(y.time()));
+  }
+
+  record Candidate(String point, String label) {}
+
+  static final List<Candidate> CANDIDATES =
+      List.of(
+          new Candidate(
+              "interrupt",
+              "JDK's first `Thread.interrupt()` of a task (a hook on the JDK method under it,"
+                  + " same thread, is earlier still)"),
+          new Candidate("ScopeCancelled", "`ScopeCancelled` as emitted today"),
+          new Candidate("join-threw", "`join()` threw, caller side (wrapper catch / exit advice)"),
+          new Candidate("join-returned", "`join()` returned, caller side"),
+          new Candidate(
+              "close-enter", "`close()` entered, caller side (wrapper / enter advice)"),
+          new Candidate("close-returned", "`close()` returned"),
+          new Candidate("close-threw", "`close()` threw"));
+
+  static void orderTable(
+      StringBuilder out, String mode, Map<Row, List<Run>> runs, Map<String, List<Ev>> byScope) {
+    boolean tracer = !mode.equals("plain");
+    out.append("### Candidate points against the scope's first `TaskCancelled` (")
+        .append(mode)
+        .append(", read with `RecordingFile`)\n\n")
+        .append(
+            "| Row | Point | On thread | Runs with it | At or before first `TaskCancelled`"
+                + " | At or before first task `InterruptedException` | Runs with a"
+                + " `TaskCancelled` | `ScopeCancelled` per scope |\n")
+        .append("|---|---|---|---|---|---|---|---|\n");
+    for (var entry : runs.entrySet()) {
+      Row row = entry.getKey();
+      List<Run> list = entry.getValue();
+      List<String> tcRuns = new ArrayList<>();
+      List<String> scCount = new ArrayList<>();
+      for (Run r : list) {
+        List<Ev> evs = byScope.getOrDefault(r.name, List.of());
+        tcRuns.add(yesNo(first(evs, "TaskCancelled").isPresent()));
+        scCount.add(
+            String.valueOf(evs.stream().filter(e -> e.point().equals("ScopeCancelled")).count()));
+      }
+      boolean firstLine = true;
+      for (Candidate c : CANDIDATES) {
+        int present = 0;
+        int tcBoth = 0;
+        int tcLe = 0;
+        int ieBoth = 0;
+        int ieLe = 0;
+        List<String> threads = new ArrayList<>();
+        for (Run r : list) {
+          List<Ev> evs = byScope.getOrDefault(r.name, List.of());
+          Optional<Ev> p = first(evs, c.point());
+          if (p.isEmpty()) continue;
+          present++;
+          threads.add(classify(p.get().thread(), r));
+          Optional<Ev> tc = first(evs, "TaskCancelled");
+          if (tc.isPresent()) {
+            tcBoth++;
+            if (!p.get().time().isAfter(tc.get().time())) tcLe++;
+          }
+          Optional<Ev> ie = first(evs, "task-ie");
+          if (ie.isPresent()) {
+            ieBoth++;
+            if (!p.get().time().isAfter(ie.get().time())) ieLe++;
+          }
+        }
+        if (present == 0) continue;
+        out.append("| ")
+            .append(firstLine ? row.label : "")
+            .append(" | ")
+            .append(c.label())
+            .append(" | ")
+            .append(dist(threads))
+            .append(" | ")
+            .append(present)
+            .append('/')
+            .append(list.size())
+            .append(" | ")
+            .append(tracer ? ratio(tcLe, tcBoth) : "n/a (no tracer)")
+            .append(" | ")
+            .append(ratio(ieLe, ieBoth))
+            .append(" | ")
+            .append(firstLine ? (tracer ? dist(tcRuns) : "n/a") : "")
+            .append(" | ")
+            .append(firstLine ? dist(scCount) : "")
+            .append(" |\n");
+        firstLine = false;
+      }
+    }
+    out.append("\nTimes are the events' start times from the recording; \"at or before\" counts")
+        .append(" the runs that have both events, a tie counts as before.\n\n");
+  }
+
+  static void details(StringBuilder out, Map<Row, List<Run>> runs) {
+    out.append("### Details\n\n");
+    for (var entry : runs.entrySet()) {
+      Row row = entry.getKey();
+      List<Run> list = entry.getValue();
+      out.append("- ").append(row.name()).append(", ").append(row.label).append('\n');
+      List<String> chains = new ArrayList<>();
+      List<String> firstChain = new ArrayList<>();
+      List<String> messages = new ArrayList<>();
+      List<String> notes = new ArrayList<>();
+      for (Run r : list) {
+        List<Obs> interrupts = r.points("interrupt");
+        interrupts.forEach(o -> chains.add(o.detail()));
+        interrupts.stream().min((x, y) -> Long.compare(x.seq(), y.seq()))
+            .ifPresent(o -> firstChain.add(o.detail()));
+        messages.addAll(r.messages);
+        for (String point :
+            List.of(
+                "task-not-interrupted",
+                "task-aborted",
+                "tasks-not-running",
+                "failing-task-gave-up-waiting",
+                "stubborn-ie",
+                "run-timeout")) {
+          int n = r.points(point).size();
+          if (n > 0) notes.add(point + " x" + n);
+        }
+        if (interrupts.isEmpty() && !r.points("task-ie").isEmpty()) {
+          // the JDK interrupted without calling Thread.interrupt(): the cancelling-thread column
+          // and the first-interrupt row of the second table are blind for this run
+          notes.add("task saw InterruptedException but no Thread.interrupt() call was recorded");
+        }
+        r.points("stubborn-returns").forEach(o -> notes.add("stubborn-returns " + o.detail()));
+        r.points("owner-interrupt-sent").forEach(o -> notes.add(o.detail()));
+        if (r.error != null) notes.add("error " + describe(r.error));
+      }
+      out.append("  - JDK frames at the first interrupt: ").append(distLines(firstChain)).append('\n');
+      out.append("  - JDK frames at every interrupt: ").append(distLines(chains)).append('\n');
+      out.append("  - Exceptions: ").append(distLines(messages)).append('\n');
+      out.append("  - Notes: ").append(distLines(notes)).append('\n');
+    }
+    out.append('\n');
+  }
+
+  static void jdkMethods(StringBuilder out) {
+    out.append("### `java.util.concurrent.StructuredTaskScopeImpl` declared methods\n\n");
+    try {
+      Class<?> impl = Class.forName("java.util.concurrent.StructuredTaskScopeImpl");
+      List<String> methods = new ArrayList<>();
+      for (Method m : impl.getDeclaredMethods()) {
+        String params =
+            Arrays.stream(m.getParameterTypes())
+                .map(Class::getSimpleName)
+                .collect(Collectors.joining(", "));
+        methods.add(Modifier.toString(m.getModifiers()) + " " + m.getName() + "(" + params + ")");
+      }
+      methods.sort(null);
+      out.append("```\n");
+      methods.forEach(m -> out.append(m).append('\n'));
+      out.append("```\n");
+    } catch (Throwable t) {
+      out.append("not readable: ").append(describe(t)).append('\n');
+    }
+  }
+
+  // ---- helpers ---------------------------------------------------------------------------------
+
+  static String classify(String thread, Run r) {
+    if (thread == null) return "?";
+    if (thread.equals(r.ownerName())) return "owner";
+    if (thread.startsWith(r.taskPrefix())) return "task";
+    return "`" + thread + "`";
+  }
+
+  static String yesNo(boolean b) {
+    return b ? "yes" : "no";
+  }
+
+  static String ratio(int k, int n) {
+    return n == 0 ? "n/a" : k + "/" + n;
+  }
+
+  /** {@code value k/n, other m/n}, most frequent first; {@code n/a} when empty. */
+  static String dist(List<String> values) {
+    if (values.isEmpty()) return "n/a";
+    Map<String, Long> counts =
+        values.stream()
+            .map(v -> v == null ? "null" : v)
+            .collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()));
+    int n = values.size();
+    return counts.entrySet().stream()
+        .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+        .map(e -> cell(e.getKey()) + " " + e.getValue() + "/" + n)
+        .collect(Collectors.joining(", "));
+  }
+
+  /** As {@link #dist}, one value per line, for the details list. */
+  static String distLines(List<String> values) {
+    List<String> nonEmpty = values.stream().filter(Predicate.not(v -> v == null || v.isEmpty())).toList();
+    if (nonEmpty.isEmpty()) return "none";
+    Map<String, Long> counts =
+        nonEmpty.stream()
+            .collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()));
+    return counts.entrySet().stream()
+        .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+        .map(e -> "`" + e.getKey().replace("`", "'") + "` x" + e.getValue())
+        .collect(Collectors.joining("; "));
+  }
+
+  static String cell(String s) {
+    return s.replace("|", "\\|");
+  }
+}
