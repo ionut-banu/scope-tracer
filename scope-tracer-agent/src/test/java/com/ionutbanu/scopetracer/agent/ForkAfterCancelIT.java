@@ -23,6 +23,8 @@ import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * A task forked into a scope its joiner already cancelled (#248), recorded by both producers: the
@@ -33,12 +35,13 @@ import org.junit.jupiter.api.Test;
  * <p>This is the oracle of #248 kept as a test: in every run the after-cancel task (task 2) has a
  * {@code TaskForked} at or after its scope's {@code ScopeCancelled}, both producers hold the same
  * events, and the analyzer counts nothing missing for that program. For the fork whose own {@code
- * onFork} cancels, the analyzer's count is checked against what the recording holds, task by task:
- * a task 2 with no completion whose {@code TaskForked} is before the {@code ScopeCancelled} is
- * counted as missing, any other is not.
+ * onFork} cancels, the facts CI recorded are pinned, including that the analyzer still counts it as
+ * missing (a known false alarm, #TBD). Each run's {@code task2} line from the subject is logged, so
+ * the oracle's numbers are in the build output.
  */
 class ForkAfterCancelIT {
 
+  private static final Logger log = LoggerFactory.getLogger(ForkAfterCancelIT.class);
   private static final int RUNS = 20;
   private static final String SUBJECT = ForkAfterCancelSubject.class.getName();
   private static final String PREFIX = "com.ionutbanu.scopetracer.";
@@ -134,34 +137,34 @@ class ForkAfterCancelIT {
   }
 
   /**
-   * The rule checked against the fork that cancels, not assumed: the analyzer counts it as missing
-   * exactly when the recording holds no completion for it and its {@code TaskForked} is before the
-   * {@code ScopeCancelled}.
+   * The fork whose own {@code onFork} makes the joiner cancel, as CI recorded it under both
+   * producers (40 of 40 runs, #248): it has a {@code TaskForked} and no completion, because the JDK
+   * does not start it, and its {@code TaskForked} is before the {@code ScopeCancelled}, because
+   * both producers emit it before the JDK calls {@code onFork}. So the analyzer counts it as
+   * missing, one per run, although nothing was dropped. This pins today's known false alarm (#TBD);
+   * a fix for it changes the count here.
    */
   @Test
-  void theForkThatCancelsIsCountedAsTheRecordingSays() throws Exception {
+  void theForkThatCancelsHasNoCompletionAndIsStillCountedAsMissing() throws Exception {
     for (String producer : List.of("agent", "traced")) {
       var events = events(producer, ForkAfterCancelSubject.ON_FORK);
       var cancels = timesOf(events, "ScopeCancelled", 0);
       var forks = timesOf(events, "TaskForked", 2);
-      var completed = new ArrayList<Long>();
+      assertThat(forks).as("%s: task 2's TaskForked", producer).hasSize(RUNS);
+      assertThat(cancels.keySet()).as(producer).isEqualTo(forks.keySet());
       for (String type : List.of("TaskSucceeded", "TaskFailed", "TaskCancelled")) {
-        completed.addAll(timesOf(events, type, 2).keySet());
+        assertThat(timesOf(events, type, 2)).as("%s: task 2's %s", producer, type).isEmpty();
       }
-      long expected =
-          forks.entrySet().stream()
-              .filter(e -> !completed.contains(e.getKey()))
-              .filter(
-                  e -> {
-                    Instant cancel = cancels.get(e.getKey());
-                    return cancel == null || e.getValue().isBefore(cancel);
-                  })
-              .count();
+      forks.forEach(
+          (scopeId, fork) ->
+              assertThat(fork)
+                  .as("%s: scope %d, task 2's TaskForked against ScopeCancelled", producer, scopeId)
+                  .isBefore(cancels.get(scopeId)));
 
       TraceModel model = JfrParser.parse(recording(producer, ForkAfterCancelSubject.ON_FORK));
       assertThat(model.missingEvents().tasksWithoutCompletionInClosedScopes())
           .as("%s: tasks counted missing", producer)
-          .isEqualTo(expected);
+          .isEqualTo(RUNS);
     }
   }
 
@@ -179,6 +182,11 @@ class ForkAfterCancelIT {
     var proc = new ProcessBuilder(command).redirectErrorStream(true).start();
     String output = new String(proc.getInputStream().readAllBytes());
     int exitCode = proc.waitFor();
+    // The subject's per-run task2 lines are the oracle's numbers (#248): kept in the test output.
+    output
+        .lines()
+        .filter(l -> l.startsWith("task2 "))
+        .forEach(l -> log.info("{} {}: {}", producer, program, l));
     if (exitCode != 0) {
       fail(
           SUBJECT
