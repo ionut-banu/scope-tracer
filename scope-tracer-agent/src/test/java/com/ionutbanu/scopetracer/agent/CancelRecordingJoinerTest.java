@@ -126,7 +126,7 @@ class CancelRecordingJoinerTest {
 
   @SuppressWarnings({"rawtypes", "unchecked"})
   @Test
-  void boundJoinerEmitsOnceOnTheFirstTrueAndAnswersAsTheJoinerDid() throws Exception {
+  void boundJoinerEmitsOnceOnTheFirstTrueAndAnswersAsTheJoinerDid() throws Throwable {
     var fixed = new Fixed();
     var joiner = (Joiner) CancelRecordingJoiner.wrap(fixed);
     AgentState.PENDING_JOINER.get().bind(state("bound", 42L));
@@ -263,7 +263,7 @@ class CancelRecordingJoinerTest {
   /** A default method of {@code Joiner} the delegate does not override answers as it would. */
   @SuppressWarnings({"rawtypes", "unchecked"})
   @Test
-  void aDefaultMethodIsForwardedToo() {
+  void aDefaultMethodIsForwardedToo() throws Throwable {
     var minimal = new Minimal();
     var joiner = bound(minimal, s -> {});
 
