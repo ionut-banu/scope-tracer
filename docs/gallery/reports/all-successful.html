@@ -92,8 +92,8 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":31,"name":"all-successful","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T15:53:58.616822500Z","closeTime":"2026-12-02T15:53:59.022706833Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"product","threadName":"","threadId":126,"forkTime":"2026-12-02T15:53:58.616912792Z","completionTime":"2026-12-02T15:53:58.771621875Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":72}},{"taskId":2,"taskName":"pricing","threadName":"","threadId":127,"forkTime":"2026-12-02T15:53:58.617004042Z","completionTime":"2026-12-02T15:53:58.869728042Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":73}},{"taskId":3,"taskName":"shipping","threadName":"","threadId":128,"forkTime":"2026-12-02T15:53:58.617063458Z","completionTime":"2026-12-02T15:53:59.022392208Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">1 success</span> &nbsp;|&nbsp; median: 405.88ms &nbsp;|&nbsp; wall: 405.88ms</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":31,"name":"all-successful","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T18:21:30.287606333Z","closeTime":"2026-12-02T18:21:30.694005375Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"product","threadName":"","threadId":125,"forkTime":"2026-12-02T18:21:30.287836750Z","completionTime":"2026-12-02T18:21:30.442396750Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":72}},{"taskId":2,"taskName":"pricing","threadName":"","threadId":126,"forkTime":"2026-12-02T18:21:30.288261875Z","completionTime":"2026-12-02T18:21:30.544011167Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":73}},{"taskId":3,"taskName":"shipping","threadName":"","threadId":127,"forkTime":"2026-12-02T18:21:30.288552083Z","completionTime":"2026-12-02T18:21:30.693825042Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
+<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">1 success</span> &nbsp;|&nbsp; median: 406.40ms &nbsp;|&nbsp; wall: 406.40ms</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -110,57 +110,57 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
 <rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>all-successful | 405.88ms</title>
+<title>all-successful | 406.40ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">15:53:58.616</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">15:53:59.022</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">18:21:30.287</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">18:21:30.694</text>
 </svg>
 </div>
 <section id="scope-0" data-scope="all-successful" data-outcome="success">
 <h2>all-successful <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 15:53:58.616 &nbsp;|&nbsp; duration: 405.88ms &nbsp;|&nbsp; tasks: 3</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:21:30.287 &nbsp;|&nbsp; duration: 406.40ms &nbsp;|&nbsp; tasks: 3</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="31" data-task-id="1"><td>1</td><td>product</td><td>vt-126</td><td>+90.29µs</td><td>154.71ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="31" data-task-id="2"><td>2</td><td>pricing</td><td>vt-127</td><td>+181.54µs</td><td>252.72ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="31" data-task-id="3"><td>3</td><td>shipping</td><td>vt-128</td><td>+240.96µs</td><td>405.33ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +405.57ms</span></td></tr>
+<tr data-scope-id="31" data-task-id="1"><td>1</td><td>product</td><td>vt-125</td><td>+230.42µs</td><td>154.56ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="31" data-task-id="2"><td>2</td><td>pricing</td><td>vt-126</td><td>+655.54µs</td><td>255.75ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="31" data-task-id="3"><td>3</td><td>shipping</td><td>vt-127</td><td>+945.75µs</td><td>405.27ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +406.22ms</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>all-successful | 405.88ms</title>
+<title>all-successful | 406.40ms</title>
 </rect>
-<svg data-scope-id="31" data-task-id="1" x="0.18" y="32" width="304.93" height="18" overflow="hidden">
-<rect x="0" y="0" width="304.93" height="18" fill="#4caf50" rx="2">
-<title>task 1 | product | vt-126 | success</title>
+<svg data-scope-id="31" data-task-id="1" x="0.45" y="32" width="304.25" height="18" overflow="hidden">
+<rect x="0" y="0" width="304.25" height="18" fill="#4caf50" rx="2">
+<title>task 1 | product | vt-125 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 product</text>
 </svg>
-<svg data-scope-id="31" data-task-id="2" x="0.36" y="58" width="498.12" height="18" overflow="hidden">
-<rect x="0" y="0" width="498.12" height="18" fill="#4caf50" rx="2">
-<title>task 2 | pricing | vt-127 | success</title>
+<svg data-scope-id="31" data-task-id="2" x="1.29" y="58" width="503.44" height="18" overflow="hidden">
+<rect x="0" y="0" width="503.44" height="18" fill="#4caf50" rx="2">
+<title>task 2 | pricing | vt-126 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 pricing</text>
 </svg>
-<svg data-scope-id="31" data-task-id="3" x="0.47" y="84" width="798.90" height="18" overflow="hidden">
-<rect x="0" y="0" width="798.90" height="18" fill="#4caf50" rx="2">
-<title>task 3 | shipping | vt-128 | success · critical path +405.57ms</title>
+<svg data-scope-id="31" data-task-id="3" x="1.86" y="84" width="797.78" height="18" overflow="hidden">
+<rect x="0" y="0" width="797.78" height="18" fill="#4caf50" rx="2">
+<title>task 3 | shipping | vt-127 | success · critical path +406.22ms</title>
 </rect>
-<rect x="0" y="0" width="798.90" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="797.78" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 shipping</text>
 </svg>
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="197.10" y1="113" x2="197.10" y2="119" class="tick"/>
-<text x="199.10" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="394.20" y1="113" x2="394.20" y2="119" class="tick"/>
-<text x="396.20" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="591.30" y1="113" x2="591.30" y2="119" class="tick"/>
-<text x="593.30" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
-<line x1="788.40" y1="113" x2="788.40" y2="119" class="tick"/>
-<text x="790.40" y="128" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
+<line x1="196.85" y1="113" x2="196.85" y2="119" class="tick"/>
+<text x="198.85" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="393.70" y1="113" x2="393.70" y2="119" class="tick"/>
+<text x="395.70" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="590.55" y1="113" x2="590.55" y2="119" class="tick"/>
+<text x="592.55" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="787.40" y1="113" x2="787.40" y2="119" class="tick"/>
+<text x="789.40" y="128" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
 </svg>
 </div>
 </section>

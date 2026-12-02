@@ -42,12 +42,12 @@ public final class HtmlRenderer {
   // 4px right breathing room so labels don't kiss the rounded-corner stroke.
   private static final double LABEL_PADDING_PX = 8.0;
 
-  private static final String COLOR_SUCCESS = "#4caf50";
-  private static final String COLOR_CRITICAL_STROKE = "#d97706";
-  private static final String COLOR_FAILED = "#e53935";
-  private static final String COLOR_CANCELLED = "#fb8c00";
-  private static final String COLOR_INCOMPLETE = "#9e9e9e";
-  private static final String COLOR_SCOPE_BAR = "#1565c0";
+  static final String COLOR_SUCCESS = "#4caf50";
+  static final String COLOR_CRITICAL_STROKE = "#d97706";
+  static final String COLOR_FAILED = "#e53935";
+  static final String COLOR_CANCELLED = "#fb8c00";
+  static final String COLOR_INCOMPLETE = "#9e9e9e";
+  static final String COLOR_SCOPE_BAR = "#1565c0";
 
   private static final DateTimeFormatter TIMESTAMP_FMT =
       DateTimeFormatter.ofPattern("HH:mm:ss.SSS").withZone(ZoneOffset.UTC);
@@ -62,6 +62,29 @@ public final class HtmlRenderer {
    * @return the full HTML document as a string.
    */
   public static String render(TraceModel model) {
+    // A root is a scope with no parent, or whose parent is not in the model (a hand-built model:
+    // JfrParser finds parents only among scopes with a ScopeOpened). Without the second half such a
+    // scope would be in no section at all.
+    var scopeIds = new HashSet<Long>();
+    for (var scope : model.scopes()) scopeIds.add(scope.scopeId());
+    var rootScopes =
+        model.scopes().stream()
+            .filter(s -> s.parent() == null || !scopeIds.contains(s.parent().parentScopeId()))
+            .toList();
+
+    // Build children / nested-scope lookup maps, keyed by the parent's scopeId (not name) so
+    // same-named sibling scopes are never conflated.
+    var children = new HashMap<Long, List<ScopeRecord>>();
+    var nestedScopes = new HashMap<Long, Map<Long, String>>();
+    for (var scope : model.scopes()) {
+      if (scope.parent() != null && scopeIds.contains(scope.parent().parentScopeId())) {
+        children.computeIfAbsent(scope.parent().parentScopeId(), k -> new ArrayList<>()).add(scope);
+        nestedScopes
+            .computeIfAbsent(scope.parent().parentScopeId(), k -> new HashMap<>())
+            .put(scope.parent().taskId(), scope.name());
+      }
+    }
+
     var sb = new StringBuilder();
     sb.append(
         """
@@ -156,6 +179,10 @@ public final class HtmlRenderer {
           .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
     }
+    // Only in a report with a tree view (#69), so a report without nesting is unchanged.
+    if (rootScopes.stream().anyMatch(r -> TreeView.hasTree(r, children))) {
+      sb.append(TreeView.STYLESHEET);
+    }
     sb.append(
         """
         </style>
@@ -196,21 +223,6 @@ public final class HtmlRenderer {
             .max(Instant::compareTo)
             .get();
     var totalNs = Math.max(Duration.between(globalMin, globalMax).toNanos(), 1L);
-
-    var rootScopes = model.scopes().stream().filter(s -> s.parent() == null).toList();
-
-    // Build children / nested-scope lookup maps, keyed by the parent's scopeId (not name) so
-    // same-named sibling scopes are never conflated.
-    var children = new HashMap<Long, List<ScopeRecord>>();
-    var nestedScopes = new HashMap<Long, Map<Long, String>>();
-    for (var scope : model.scopes()) {
-      if (scope.parent() != null) {
-        children.computeIfAbsent(scope.parent().parentScopeId(), k -> new ArrayList<>()).add(scope);
-        nestedScopes
-            .computeIfAbsent(scope.parent().parentScopeId(), k -> new HashMap<>())
-            .put(scope.parent().taskId(), scope.name());
-      }
-    }
 
     // ── Summary stats ──────────────────────────────────────────────────────────
     renderSummaryStats(sb, rootScopes, totalNs);
@@ -560,24 +572,12 @@ public final class HtmlRenderer {
     }
     sb.append("</div>\n");
 
+    // The tree view (#69): a root and every scope nested under it on one axis
+    if (depth == 0) TreeView.render(sb, scope, children);
+
     // The task whose completion made the joiner cancel the scope, when the recording says (#252)
     long cancellingTaskId = cancellingTaskId(scope);
-
-    // Critical path task (all-success scopes only, and never in a scope its joiner cancelled: the
-    // last task to finish there is not what the scope waited for)
-    boolean allSucceeded =
-        cancelTime == null
-            && !scope.tasks().isEmpty()
-            && scope.tasks().stream()
-                .allMatch(
-                    t -> t.outcome() instanceof TaskOutcome.Success && t.completionTime() != null);
-    long criticalTaskId =
-        allSucceeded
-            ? scope.tasks().stream()
-                .max(Comparator.comparing(TaskRecord::completionTime))
-                .map(TaskRecord::taskId)
-                .orElse(-1L)
-            : -1L;
+    long criticalTaskId = criticalTaskId(scope);
 
     // ── Task table ─────────────────────────────────────────────────────────────
     sb.append(
@@ -649,9 +649,7 @@ public final class HtmlRenderer {
         .append("\" height=\"18\" fill=\"")
         .append(COLOR_SCOPE_BAR)
         .append("\" rx=\"2\">\n<title>")
-        .append(escape(scope.name()))
-        .append(" | ")
-        .append(formatDuration(Duration.between(openTime, closeTime)))
+        .append(scopeBarTitle(scope))
         .append("</title>\n</rect>\n");
 
     // Task bars — x and width relative to scope duration
@@ -669,18 +667,6 @@ public final class HtmlRenderer {
       }
       boolean isCriticalBar = task.taskId() == criticalTaskId;
       var color = outcomeColor(task.outcome());
-      String criticalBarDelta =
-          isCriticalBar && task.completionTime() != null
-              ? formatDuration(Duration.between(openTime, task.completionTime()))
-              : null;
-
-      String barAfterCancel = afterCancelText(cancelTime, task);
-      long barTriggerId = cancelledBy(cancelTime, cancellingTaskId, task);
-
-      String tooltipName =
-          (task.taskName() != null && !task.taskName().isBlank())
-              ? " | " + escape(task.taskName())
-              : "";
       sb.append("<svg data-scope-id=\"")
           .append(scope.scopeId())
           .append("\" data-task-id=\"")
@@ -696,14 +682,8 @@ public final class HtmlRenderer {
           .append(f(taskW))
           .append("\" height=\"18\" fill=\"")
           .append(color)
-          .append("\" rx=\"2\">\n<title>task ")
-          .append(task.taskId())
-          .append(tooltipName)
-          .append(" | ")
-          .append(escape(displayThread(task.threadName(), task.threadId())))
-          .append(" | ")
-          .append(outcomeTooltip(task.outcome(), barTriggerId, isCriticalBar, criticalBarDelta))
-          .append(barAfterCancel == null ? "" : " · " + barAfterCancel)
+          .append("\" rx=\"2\">\n<title>")
+          .append(taskBarTitle(scope, task, criticalTaskId, cancellingTaskId))
           .append("</title>\n</rect>\n");
 
       if (isCriticalBar) {
@@ -741,8 +721,8 @@ public final class HtmlRenderer {
           .append(cancelX)
           .append("\" y2=\"")
           .append(axisY)
-          .append("\">\n<title>scope cancelled +")
-          .append(formatDuration(Duration.between(openTime, cancelTime)))
+          .append("\">\n<title>")
+          .append(cancelMarkerTitle(scope))
           .append("</title>\n</line>\n");
     }
     sb.append("<line x1=\"0\" y1=\"")
@@ -781,6 +761,70 @@ public final class HtmlRenderer {
       renderScope(sb, child, null, depth + 1, children, nestedScopes);
     }
     if (depth > 0) sb.append("</div>\n");
+  }
+
+  // ── Shared with the tree view (#69) ──────────────────────────────────────────
+
+  /**
+   * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
+   * scope where every task succeeded and has a completion time, and never of a scope its joiner
+   * cancelled (the last task to finish there is not what the scope waited for).
+   */
+  static long criticalTaskId(ScopeRecord scope) {
+    boolean allSucceeded =
+        scope.cancelTime() == null
+            && !scope.tasks().isEmpty()
+            && scope.tasks().stream()
+                .allMatch(
+                    t -> t.outcome() instanceof TaskOutcome.Success && t.completionTime() != null);
+    return allSucceeded
+        ? scope.tasks().stream()
+            .max(Comparator.comparing(TaskRecord::completionTime))
+            .map(TaskRecord::taskId)
+            .orElse(-1L)
+        : -1L;
+  }
+
+  /**
+   * The text of a task bar's {@code <title>}, escaped: id, name, thread, outcome (with {@code
+   * cancelled ← #N}), the critical-path delta and the after-cancel text. The detail view and the
+   * tree view both write it, so the two cannot disagree.
+   */
+  static String taskBarTitle(
+      ScopeRecord scope, TaskRecord task, long criticalTaskId, long cancellingTaskId) {
+    boolean isCritical = task.taskId() == criticalTaskId;
+    String criticalDelta =
+        isCritical && task.completionTime() != null
+            ? formatDuration(Duration.between(scope.openTime(), task.completionTime()))
+            : null;
+    String afterCancel = afterCancelText(scope.cancelTime(), task);
+    long triggerId = cancelledBy(scope.cancelTime(), cancellingTaskId, task);
+    String tooltipName =
+        (task.taskName() != null && !task.taskName().isBlank())
+            ? " | " + escape(task.taskName())
+            : "";
+    return "task "
+        + task.taskId()
+        + tooltipName
+        + " | "
+        + escape(displayThread(task.threadName(), task.threadId()))
+        + " | "
+        + outcomeTooltip(task.outcome(), triggerId, isCritical, criticalDelta)
+        + (afterCancel == null ? "" : " · " + afterCancel);
+  }
+
+  /** The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration. */
+  static String scopeBarTitle(ScopeRecord scope) {
+    var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
+    return escape(scope.name())
+        + " | "
+        + formatDuration(Duration.between(scope.openTime(), closeTime));
+  }
+
+  /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */
+  static String cancelMarkerTitle(ScopeRecord scope) {
+    return "scope cancelled +"
+        + formatDuration(Duration.between(scope.openTime(), scope.cancelTime()));
   }
 
   // ── Grouping helpers ─────────────────────────────────────────────────────────
@@ -1004,7 +1048,7 @@ public final class HtmlRenderer {
         + " after cancel";
   }
 
-  private static String outcomeColor(TaskOutcome outcome) {
+  static String outcomeColor(TaskOutcome outcome) {
     if (outcome == null) return COLOR_INCOMPLETE;
     return switch (outcome) {
       case TaskOutcome.Success s -> COLOR_SUCCESS;
@@ -1052,7 +1096,7 @@ public final class HtmlRenderer {
    * Picks a "nice" tick interval so at most {@code maxTicks} ticks appear on the axis. The interval
    * is always a round number of ns/µs/ms/s to keep labels readable.
    */
-  private static long niceTickIntervalNs(long durationNs, int maxTicks) {
+  static long niceTickIntervalNs(long durationNs, int maxTicks) {
     long[] candidates = {
       1L,
       2L,
@@ -1092,7 +1136,7 @@ public final class HtmlRenderer {
     return candidates[candidates.length - 1];
   }
 
-  private static String formatAxisLabel(long ns) {
+  static String formatAxisLabel(long ns) {
     if (ns == 0) return "0";
     if (ns < 1_000L) return ns + "ns";
     if (ns < 1_000_000L) {
@@ -1111,7 +1155,7 @@ public final class HtmlRenderer {
         : String.format(Locale.ROOT, "%.3fs", ns / 1_000_000_000.0);
   }
 
-  private static String formatDuration(Duration d) {
+  static String formatDuration(Duration d) {
     long ns = d.toNanos();
     if (ns < 1_000L) return ns + "ns";
     if (ns < 1_000_000L) return String.format(Locale.ROOT, "%.2fµs", ns / 1_000.0);
@@ -1134,13 +1178,13 @@ public final class HtmlRenderer {
    * when the id is known, else {@code <unknown>} - a task with no completion event, whose thread is
    * not in the recording (#203).
    */
-  private static String displayThread(String threadName, long threadId) {
+  static String displayThread(String threadName, long threadId) {
     if (threadName != null && !threadName.isBlank()) return threadName;
     if (threadId > 0) return "vt-" + threadId;
     return "<unknown>";
   }
 
-  private static String escape(String s) {
+  static String escape(String s) {
     if (s == null) return "";
     return s.replace("&", "&amp;")
         .replace("<", "&lt;")
@@ -1148,7 +1192,7 @@ public final class HtmlRenderer {
         .replace("\"", "&quot;");
   }
 
-  private static String f(double v) {
+  static String f(double v) {
     return String.format(Locale.ROOT, "%.2f", v);
   }
 
