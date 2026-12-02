@@ -1758,12 +1758,29 @@ maintainer on 2026-12-01.
 - **A forwarding joiner in both producers.** `TracedScope` and the
   agent each put a joiner in front of the caller's that forwards every
   method and returns or throws exactly what it did, so the scope's
-  behaviour is unchanged. It is declared on the raw `Joiner`, so it
-  overrides by erasure whatever the running JDK's type arguments and
-  `throws` clauses, and a reflection test fails when a JDK adds a
-  method it does not forward. The agent binds its joiner to the scope
-  only after the filter and the sampler accepted it, so a dropped
-  scope stays without events.
+  behaviour is unchanged. `TracedScope`'s is a class declared on the
+  raw `Joiner`, so it overrides by erasure whatever the running JDK's
+  type arguments and `throws` clauses, and a reflection test fails
+  when a JDK adds a method it does not forward; core is preview-stamped
+  anyway, like any code using `StructuredTaskScope`. The agent binds its
+  joiner to the scope only after the filter and the sampler accepted
+  it, so a dropped scope stays without events.
+- **The agent's joiner is a `Proxy`, not a class implementing
+  `Joiner` (QA on #65).** A class naming the preview `Joiner` is
+  stamped with the compiling JDK's preview minor version, so a 0.7.0
+  agent built on 27 could not load it on 28: `suppress = Throwable`
+  would hide the error, every scope open would pay a failed class
+  load, and `ScopeCancelled` would be lost, while the README promises
+  the agent traces fully on 28 early-access builds. A
+  `java.lang.reflect.Proxy` over the `Joiner` interface found by name
+  at run time, with an `InvocationHandler` that names no preview API,
+  is made by the running JDK and forwards every method, present and
+  future, without a reflection check. The cost is a reflective call per
+  joiner method, and a checked exception that `onFork` or `onComplete`
+  throws without declaring it reaches the JDK wrapped in
+  `UndeclaredThrowableException`, as `Proxy` does; a joiner can only
+  do that by sneaky throwing. `AgentClassFilesTest` fails when any
+  agent class is preview-stamped.
 - **A permitted subclass of the public sealed `TracedScopeEvent`.**
   It breaks an exhaustive `switch` over the interface in user code;
   the CHANGELOG says so. The alternative, an event outside the sealed

@@ -647,20 +647,30 @@ or SLF4J version, is the same with the agent as without.
   `StructuredTaskScope.open` overload (`ScopeOpenAdvice`); the private
   3-arg constructor of `StructuredTaskScopeImpl`
   (`ScopeConstructorAdvice`, captures `Configuration.withName()` into
-  a `ThreadLocal`, and replaces the joiner argument with the agent's
-  `CancelRecordingJoiner`, which forwards to it, left in a second
-  `ThreadLocal`); and `fork(Callable)` and `close()` on both.
-- `ScopeCancelled` (#65), by the same rule as core: `ScopeOpenAdvice`
-  binds the forwarding joiner to the scope's state once the filter and
-  the sampler accept the scope, and an unbound joiner emits nothing, so
-  a dropped scope stays without events. The advice classes take the
-  joiner as `Object` and name no preview API; the joiner class itself
-  is loaded only by a JVM that opens a scope. `ProducerCancelIT` runs
-  one program under the agent, under `TracedScope` and plain, and
-  requires the same `ScopeCancelled` per scope name and the same
-  joiner calls and results.
+  a `ThreadLocal`, and replaces the joiner argument with a forwarding
+  joiner, whose handler is left in a second `ThreadLocal`); and
+  `fork(Callable)` and `close()` on both.
   `fork(Callable)` is matched by parameter type to avoid
   `fork(Runnable)`.
+- `ScopeCancelled` (#65), by the same rule as core. The forwarding
+  joiner is a `java.lang.reflect.Proxy` over `StructuredTaskScope.Joiner`,
+  looked up by name at run time, whose `InvocationHandler`
+  (`CancelRecordingJoiner`) forwards every call to the application's
+  joiner, unwraps `InvocationTargetException` so the joiner's own
+  exception reaches the JDK as the same object, and emits on the first
+  `true` from `onFork` or `onComplete`. It is not a class implementing
+  `Joiner`: `Joiner` is a preview API, javac stamps a class naming one
+  with the preview minor version (0xFFFF) of the compiling JDK, and such
+  a class built on 27 cannot be loaded on 28, where the advice would
+  swallow the error on every scope open and the event would be lost. No
+  agent class is preview-stamped (`AgentClassFilesTest`); the advice
+  classes take the joiner as `Object`. `ScopeOpenAdvice` binds the
+  handler to the scope's state once the filter and the sampler accept
+  the scope, and an unbound one emits nothing, so a dropped scope stays
+  without events. `ProducerCancelIT` runs one program under the agent,
+  under `TracedScope` and plain, and requires the same
+  `ScopeCancelled` per scope name and the same joiner calls and
+  results.
 - One `open` call is one decision and at most one `ScopeOpened`.
   `open()`, `open(Joiner)` and `open(UnaryOperator)` call
   `open(Joiner, UnaryOperator)`, so the same scope leaves two advised

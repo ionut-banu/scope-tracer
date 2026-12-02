@@ -12,9 +12,10 @@ import net.bytebuddy.implementation.bytecode.assign.Assigner;
  * <ul>
  *   <li>captures the user-configured scope name (the third argument) into {@link
  *       AgentState#PENDING_SCOPE_NAME};
- *   <li>replaces the joiner (the first argument) with a {@link CancelRecordingJoiner} that forwards
- *       to it and emits {@code ScopeCancelled} once the scope is captured, leaving it in {@link
- *       AgentState#PENDING_JOINER} for {@link ScopeOpenAdvice} to bind or drop.
+ *   <li>replaces the joiner (the first argument) with a {@code Joiner} proxy whose handler, a
+ *       {@link CancelRecordingJoiner}, forwards to it and emits {@code ScopeCancelled} once the
+ *       scope is captured, leaving it in {@link AgentState#PENDING_JOINER} for {@link
+ *       ScopeOpenAdvice} to bind or drop.
  * </ul>
  *
  * <p>The name is {@code null} when the user did not call {@code Configuration.withName()} — in that
