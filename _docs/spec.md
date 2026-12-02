@@ -178,7 +178,7 @@ because the data can prove loss for one and not the other (#68):
   cancel the scope: the JDK never starts it, but its `TaskForked`
   comes before the `ScopeCancelled` its `onFork` causes, so the rule
   under "Not counted" does not reach it and it is still counted here,
-  a known false alarm, #TBD); a
+  a known false alarm, #260); a
   completion whose scope has a `ScopeOpened` and whose `TaskForked` is
   not in the file; and the events of a scope with no `ScopeOpened`
   (dropped, or opened before the recording started). The last two

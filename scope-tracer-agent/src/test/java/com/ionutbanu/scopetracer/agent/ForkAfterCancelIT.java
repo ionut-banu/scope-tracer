@@ -36,7 +36,7 @@ import org.slf4j.LoggerFactory;
  * {@code TaskForked} at or after its scope's {@code ScopeCancelled}, both producers hold the same
  * events, and the analyzer counts nothing missing for that program. For the fork whose own {@code
  * onFork} cancels, the facts CI recorded are pinned, including that the analyzer still counts it as
- * missing (a known false alarm, #TBD). Each run's {@code task2} line from the subject is logged, so
+ * missing (a known false alarm, #260). Each run's {@code task2} line from the subject is logged, so
  * the oracle's numbers are in the build output.
  */
 class ForkAfterCancelIT {
@@ -141,7 +141,7 @@ class ForkAfterCancelIT {
    * producers (40 of 40 runs, #248): it has a {@code TaskForked} and no completion, because the JDK
    * does not start it, and its {@code TaskForked} is before the {@code ScopeCancelled}, because
    * both producers emit it before the JDK calls {@code onFork}. So the analyzer counts it as
-   * missing, one per run, although nothing was dropped. This pins today's known false alarm (#TBD);
+   * missing, one per run, although nothing was dropped. This pins today's known false alarm (#260);
    * a fix for it changes the count here.
    */
   @Test

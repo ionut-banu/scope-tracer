@@ -1936,7 +1936,7 @@ fail-fast program got "Events are missing" with nothing dropped.
   `join()`, recordings before 0.7.0) is still counted as missing; #250
   would bring those under the same rule with no change here. So is
   the fork whose own `onFork` cancels the scope, a known false alarm
-  (#TBD): both producers emit its `TaskForked` before the JDK calls
+  (#260): both producers emit its `TaskForked` before the JDK calls
   the joiner, so it is before the `ScopeCancelled` its `onFork`
   causes, and the JDK does not start it, so it has no completion. CI
   measured this in 40 of 40 runs under both producers, and
