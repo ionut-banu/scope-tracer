@@ -109,8 +109,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   // The "Repeated scopes" block of "Tasks" (#263): the analyzer's repeatedScopes as
   // RepeatedScopesTable formats them. Not editable, not sortable, no double-click action: a row has
   // no call site on the wire (#274). Shown in a vertical splitter above the task table only when
-  // the
-  // recording has a group; otherwise "Tasks" is the task table alone, as before.
+  // the recording has a group; otherwise "Tasks" is the task table alone, as before.
   private final DefaultTableModel repeatedModel =
       new DefaultTableModel(RepeatedScopesTable.COLUMNS.toArray(), 0) {
         @Override

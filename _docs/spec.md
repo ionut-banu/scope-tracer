@@ -532,7 +532,8 @@ integer nanoseconds, a percentile below its gate `null` (`n` is a
 group's instances with a `closeTime`, a row's succeeded runs). Every
 key is always written, in that order; `key` and `label` are escaped
 like every string, ` › ` written as the character. The row's internal
-matching key (`site:`, `name:`, `unnamed`) is not written. `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
+matching key (`site:`, `name:`, `unnamed`) is not written.
+`AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
 [--format=json] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
 exit 1. An argument starting with `-` (other than `-` alone) is an
