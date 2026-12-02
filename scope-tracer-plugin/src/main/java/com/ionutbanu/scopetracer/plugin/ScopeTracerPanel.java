@@ -11,6 +11,8 @@ import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.text.StringUtil;
+import com.intellij.ui.JBSplitter;
+import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTabbedPane;
 import com.intellij.ui.table.JBTable;
@@ -24,6 +26,7 @@ import com.ionutbanu.scopetracer.plugin.model.PluginTaskOutcome;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskRecord;
 import com.ionutbanu.scopetracer.plugin.model.PluginTraceModel;
 import com.ionutbanu.scopetracer.plugin.model.RecordingNotice;
+import com.ionutbanu.scopetracer.plugin.model.RepeatedScopesTable;
 import com.ionutbanu.scopetracer.plugin.model.ReportAnalysis;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews.Display;
@@ -32,6 +35,8 @@ import com.ionutbanu.scopetracer.plugin.model.TaskCallSites;
 import com.ionutbanu.scopetracer.plugin.model.TaskCallSites.Lookup;
 import com.ionutbanu.scopetracer.plugin.model.TaskClick;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Font;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
@@ -49,10 +54,14 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JEditorPane;
 import javax.swing.JPanel;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JToolBar;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.HyperlinkEvent;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -63,10 +72,12 @@ import org.jetbrains.annotations.Nullable;
  * the flat task table, one row per scope header and indented rows per task, with double-click to
  * source. A single click on a task in "Timeline" goes to the same call site (#190), looked up in
  * this panel's own recording by its {@code (scopeId, taskId)}. Without JCEF only "Tasks" is shown.
- * "Open in Browser" opens the same HTML file in the system browser either way. What is shown is
- * decided by {@link ReportViews}; the temp HTML file is owned by {@link ShownReport} and deleted
- * when the next recording replaces it or this panel is disposed with its content (the project
- * closes).
+ * "Open in Browser" opens the same HTML file in the system browser either way. When the recording
+ * has repeated scopes (#263), "Tasks" shows a "Repeated scopes" block above the task table, in a
+ * vertical splitter: the analyzer's numbers as {@link RepeatedScopesTable} formats them. What is
+ * shown is decided by {@link ReportViews}; the temp HTML file is owned by {@link ShownReport} and
+ * deleted when the next recording replaces it or this panel is disposed with its content (the
+ * project closes).
  */
 final class ScopeTracerPanel extends JPanel implements Disposable {
 
@@ -94,6 +105,26 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   // to the buffer-tuning section. Hidden when there is nothing to say; replaced with every
   // recording shown. An HTML text pane, so the sentence wraps to the view's width.
   private final JEditorPane recordingNotice = new JEditorPane("text/html", "");
+
+  // The "Repeated scopes" block of "Tasks" (#263): the analyzer's repeatedScopes as
+  // RepeatedScopesTable formats them. Not editable, not sortable, no double-click action: a row has
+  // no call site on the wire (#274). Shown in a vertical splitter above the task table only when
+  // the
+  // recording has a group; otherwise "Tasks" is the task table alone, as before.
+  private final DefaultTableModel repeatedModel =
+      new DefaultTableModel(RepeatedScopesTable.COLUMNS.toArray(), 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+          return false;
+        }
+      };
+  private final JBTable repeatedTable = new JBTable(repeatedModel);
+  // Parallel to repeatedModel's rows: each row's group flag and tooltip.
+  private final List<RepeatedScopesTable.Row> repeatedRows = new ArrayList<>();
+  private final JPanel repeatedBlock = new JPanel(new BorderLayout());
+  private final JBSplitter tasksSplitter = new JBSplitter(true, 0.35f);
+  private final JPanel tasksCenter = new JPanel(new BorderLayout());
+  private final JBScrollPane taskTableScroll = new JBScrollPane(table);
 
   // Parallel to tableModel's rows: the resolved CallSite (or null) behind each row, used for
   // click-to-source navigation. Scope header rows are always null — core never derives
@@ -162,9 +193,11 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
             recordingNotice.revalidate();
           }
         });
+    buildRepeatedBlock();
     var tasks = new JPanel(new BorderLayout());
     tasks.add(recordingNotice, BorderLayout.NORTH);
-    tasks.add(new JBScrollPane(table), BorderLayout.CENTER);
+    tasksCenter.add(taskTableScroll, BorderLayout.CENTER);
+    tasks.add(tasksCenter, BorderLayout.CENTER);
     // Asked before any JCEF object exists; without JCEF the panel is the table alone, as before.
     jcefSupported = JcefSupport.isSupported();
     if (jcefSupported) {
@@ -178,6 +211,82 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
       timeline = null;
       add(tasks, BorderLayout.CENTER);
     }
+  }
+
+  /** Lays out the "Repeated scopes" block: heading, the report's sentence, then the table. */
+  private void buildRepeatedBlock() {
+    var heading = new JBLabel(RepeatedScopesTable.HEADING);
+    heading.putClientProperty("html.disable", Boolean.TRUE);
+    heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+    var note = new JTextArea(RepeatedScopesTable.NOTE);
+    note.setEditable(false);
+    note.setFocusable(false);
+    note.setOpaque(false);
+    note.setLineWrap(true);
+    note.setWrapStyleWord(true);
+    note.setFont(UIManager.getFont("Label.font"));
+    note.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 0));
+    var top = new JPanel(new BorderLayout());
+    top.setBorder(BorderFactory.createEmptyBorder(4, 6, 0, 6));
+    top.add(heading, BorderLayout.NORTH);
+    top.add(note, BorderLayout.CENTER);
+
+    repeatedTable.setRowSorter(null);
+    repeatedTable.setAutoCreateRowSorter(false);
+    repeatedTable.getTableHeader().setReorderingAllowed(false);
+    repeatedTable.setDefaultRenderer(Object.class, new RepeatedCellRenderer());
+    repeatedBlock.add(top, BorderLayout.NORTH);
+    repeatedBlock.add(new JBScrollPane(repeatedTable), BorderLayout.CENTER);
+  }
+
+  /**
+   * Plain text only: a name beginning with {@code <html>} is shown as written, never rendered
+   * ({@code html.disable}). Group rows are bold, numbers right-aligned, group rows carry the
+   * tooltip {@link RepeatedScopesTable} gives them.
+   */
+  private final class RepeatedCellRenderer extends DefaultTableCellRenderer {
+    RepeatedCellRenderer() {
+      putClientProperty("html.disable", Boolean.TRUE);
+    }
+
+    @Override
+    public Component getTableCellRendererComponent(
+        JTable cellTable, Object value, boolean isSelected, boolean hasFocus, int row, int column) {
+      var component =
+          super.getTableCellRendererComponent(cellTable, value, isSelected, hasFocus, row, column);
+      var shownRow = row >= 0 && row < repeatedRows.size() ? repeatedRows.get(row) : null;
+      boolean group = shownRow != null && shownRow.group();
+      setFont(cellTable.getFont().deriveFont(group ? Font.BOLD : Font.PLAIN));
+      setHorizontalAlignment(column == 0 ? SwingConstants.LEADING : SwingConstants.TRAILING);
+      setToolTipText(shownRow == null ? null : shownRow.tooltip());
+      return component;
+    }
+  }
+
+  /**
+   * Fills the "Repeated scopes" block from {@code model} and shows it above the task table, or
+   * shows the task table alone when the recording has no group (or an analyzer older than #263
+   * wrote the JSON). On the EDT.
+   */
+  private void showRepeatedScopes(PluginTraceModel model) {
+    repeatedModel.setRowCount(0);
+    repeatedRows.clear();
+    tasksCenter.removeAll();
+    if (RepeatedScopesTable.shown(model)) {
+      for (var row : RepeatedScopesTable.rows(model.repeatedScopes())) {
+        repeatedRows.add(row);
+        repeatedModel.addRow(row.cells().toArray());
+      }
+      tasksSplitter.setFirstComponent(repeatedBlock);
+      tasksSplitter.setSecondComponent(taskTableScroll);
+      tasksCenter.add(tasksSplitter, BorderLayout.CENTER);
+    } else {
+      tasksSplitter.setFirstComponent(null);
+      tasksSplitter.setSecondComponent(null);
+      tasksCenter.add(taskTableScroll, BorderLayout.CENTER);
+    }
+    tasksCenter.revalidate();
+    tasksCenter.repaint();
   }
 
   /** The content is disposed (its tab or the project closes): delete the temp HTML file shown. */
@@ -385,6 +494,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
 
   private void populate(PluginTraceModel model) {
     showRecordingNotice(RecordingNotice.text(model));
+    showRepeatedScopes(model);
     tableModel.setRowCount(0);
     rowCallSites.clear();
     taskCallSites = TaskCallSites.of(model);
