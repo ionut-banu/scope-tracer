@@ -1076,7 +1076,29 @@ is a failed analysis saying so, not an empty trace.
   Run or Debug of the same configuration is not, nor is "Rerun" or
   "Rerun Failed Tests" from a traced run's test tree, and everything
   the action set up is released when that launch terminates or fails
-  to start (`TracedRunLifecycle` decides). The plugin attaches only
+  to start (`TracedRunLifecycle` decides). The action builds that
+  launch's `ExecutionEnvironment` itself, fixes its execution id and
+  gives it to the request before starting exactly that environment
+  (#238), so the request claims only its own execution id: the end or
+  failure to start of another launch of the configuration (the old
+  process an approved "Stop and Rerun" stops) changes nothing, and a
+  Run launch of the configuration with another id that starts before
+  the own launch was seen and before the patcher was asked releases
+  the request with a notice that the configuration was started again
+  before the traced run had been launched, and is not patched. A
+  request whose launch never starts (a declined "stop and rerun?"
+  prompt) is released, with no timer, at the earliest of its own
+  `processNotStarted`, such another Run launch of the configuration, a
+  new click for the configuration, and its project closing; until
+  then it holds an empty temp directory and can trace nothing.
+  Requests are held in one static registry (`RunRequests`; the Gradle
+  task manager extension finds a request by id alone), and a
+  project-level service, the parent of each request's message-bus
+  connection, removes and releases every request of its project when
+  the project closes, in every state, a running traced run and a
+  Gradle request abandoned to its running build included: the
+  subscription, the directory and the extracted agent jar go, nothing
+  is opened and nothing is shown. The plugin attaches only
   the agent, never `TracedScope`; code that uses `TracedScope` and is
   run this way records every event twice, which is not detected. The
   Tools entry is shown whenever a project is open, whatever is

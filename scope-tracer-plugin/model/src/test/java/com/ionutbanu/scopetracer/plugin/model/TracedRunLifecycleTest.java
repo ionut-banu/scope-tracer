@@ -440,6 +440,284 @@ class TracedRunLifecycleTest {
     assertThat(DelegatedTool.of(List.of())).isEqualTo(DelegatedTool.OTHER);
   }
 
+  // #238: the request knows its own launch's execution id, TRACED's.
+
+  private static final Launch COVERAGE = new Launch("Coverage", 8, true);
+  private static final Launch PROFILE = new Launch("Profile", 9, true);
+  private static final Launch DEBUG_OF_THE_OWN_ID = new Launch("Debug", 1, true);
+  private static final String STARTED_AGAIN =
+      "The configuration was started again before the traced run had been launched, so it"
+          + " runs without tracing.";
+
+  private final TracedRunLifecycle own = new TracedRunLifecycle(TRACED.executionId());
+
+  /** After its one release a request answers every question with "nothing to do". */
+  private static void assertSpent(TracedRunLifecycle request) {
+    for (var launch : new Launch[] {TRACED, ORDINARY_RUN, DEBUG, OTHER_CONFIGURATION, DELEGATED}) {
+      assertThat(request.launchSeen(launch).isNothing()).as("launchSeen %s", launch).isTrue();
+      assertThat(request.notStarted(launch).isNothing()).as("notStarted %s", launch).isTrue();
+      assertThat(request.terminated(launch).isNothing()).as("terminated %s", launch).isTrue();
+      assertThat(request.delegatedLaunchSeen(launch, DelegatedTool.GRADLE).isNothing())
+          .as("delegatedLaunchSeen %s", launch)
+          .isTrue();
+    }
+    assertThat(request.shouldPatch("Run")).isFalse();
+    assertThat(request.patchRefused().isNothing()).isTrue();
+    assertThat(request.abandon().isNothing()).isTrue();
+    assertThat(request.projectClosed().isNothing()).isTrue();
+    assertThat(request.isLive()).isFalse();
+  }
+
+  @Test
+  void theOwnLaunchIsClaimedPatchedOnceAndItsTerminationOpensTheRecording() {
+    assertThat(own.launchSeen(TRACED).isNothing()).isTrue();
+    assertThat(own.shouldPatch("Run")).isTrue();
+    assertThat(own.shouldPatch("Run")).isFalse();
+    own.agentJarExtracted();
+    own.patchApplied();
+    assertThat(own.launchSeen(TRACED).isNothing()).isTrue();
+
+    var release = own.terminated(TRACED);
+
+    assertThat(release.openRecording()).isTrue();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION, AGENT_JAR);
+    assertThat(release.notice()).isNull();
+    assertSpent(own);
+  }
+
+  @Test
+  void everyStartCallbackOfTheOwnLaunchClaimsItWithoutReleasing() {
+    // processStartScheduled, processStarting and processStarted all arrive as launchSeen.
+    for (int i = 0; i < 3; i++) {
+      assertThat(own.launchSeen(TRACED).isNothing()).isTrue();
+    }
+    assertThat(own.isLive()).isTrue();
+    assertThat(own.shouldPatch("Run")).isTrue();
+  }
+
+  @Test
+  void aDeclinedPromptIsReleasedWithTheNoticeByTheNextRunOfTheConfiguration() {
+    // The own launch never shows up: the next ordinary Run is the first launch any callback names.
+    var release = own.launchSeen(ORDINARY_RUN);
+
+    assertThat(release.openRecording()).isFalse();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
+    assertThat(release.notice()).isEqualTo(STARTED_AGAIN);
+    // The ordinary Run is not patched: the patcher finds nothing to hand out.
+    assertThat(own.shouldPatch("Run")).isFalse();
+    assertSpent(own);
+  }
+
+  @Test
+  void aDeclinedPromptsReleaseCleansUpTheAgentJarOnlyIfItWasExtracted() {
+    own.agentJarExtracted();
+
+    assertThat(own.launchSeen(ORDINARY_RUN).resources())
+        .containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+  }
+
+  @Test
+  void aDeclinedPromptThatSendsNotStartedForTheOwnIdReleasesEverythingWithoutANotice() {
+    var release = own.notStarted(TRACED);
+
+    assertThat(release.openRecording()).isFalse();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
+    assertThat(release.notice()).isNull();
+
+    // A later ordinary Run is not patched, and none of its callbacks does anything.
+    assertThat(own.launchSeen(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.shouldPatch("Run")).isFalse();
+    assertThat(own.notStarted(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.terminated(ORDINARY_RUN).isNothing()).isTrue();
+    assertSpent(own);
+  }
+
+  @Test
+  void anApprovedPromptIgnoresTheOldProcessEndingAndTracesTheOwnLaunch() {
+    // The old process of the configuration stops before the new launch starts.
+    assertThat(own.terminated(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.notStarted(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.isLive()).isTrue();
+
+    assertThat(own.launchSeen(TRACED).isNothing()).isTrue();
+    assertThat(own.shouldPatch("Run")).isTrue();
+    own.agentJarExtracted();
+    own.patchApplied();
+    assertThat(own.shouldPatch("Run")).isFalse();
+
+    var release = own.terminated(TRACED);
+    assertThat(release.openRecording()).isTrue();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION, AGENT_JAR);
+  }
+
+  @Test
+  void anotherRunAfterTheOwnLaunchWasSeenChangesNothing() {
+    own.launchSeen(TRACED);
+
+    assertThat(own.launchSeen(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.notStarted(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.terminated(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.shouldPatch("Run")).isTrue();
+    own.patchApplied();
+    assertThat(own.launchSeen(ORDINARY_RUN).isNothing()).isTrue();
+
+    assertThat(own.terminated(TRACED).openRecording()).isTrue();
+  }
+
+  @Test
+  void anotherRunAfterThePatcherWasAskedChangesNothing() {
+    // The patcher may be asked before the own launch is announced.
+    assertThat(own.shouldPatch("Run")).isTrue();
+    own.patchApplied();
+
+    assertThat(own.launchSeen(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.terminated(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.notStarted(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.launchSeen(TRACED).isNothing()).isTrue();
+
+    var release = own.terminated(TRACED);
+    assertThat(release.openRecording()).isTrue();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION);
+  }
+
+  @Test
+  void aNonRunExecutorWithAnyIdNeverClaimsReleasesOrConsumesThePatch() {
+    for (var launch : new Launch[] {DEBUG, DEBUG_OF_THE_OWN_ID, COVERAGE, PROFILE}) {
+      assertThat(own.launchSeen(launch).isNothing()).as("launchSeen %s", launch).isTrue();
+      assertThat(own.notStarted(launch).isNothing()).as("notStarted %s", launch).isTrue();
+      assertThat(own.terminated(launch).isNothing()).as("terminated %s", launch).isTrue();
+      assertThat(own.shouldPatch(launch.executorId())).as("shouldPatch %s", launch).isFalse();
+    }
+    // Nothing was claimed: another Run before the own launch still gives up, as unclaimed.
+    var unclaimed = new TracedRunLifecycle(TRACED.executionId());
+    unclaimed.launchSeen(DEBUG_OF_THE_OWN_ID);
+    assertThat(unclaimed.launchSeen(ORDINARY_RUN).notice()).isEqualTo(STARTED_AGAIN);
+    // And the request is untouched: the own launch is patched and traced.
+    assertThat(own.isLive()).isTrue();
+    own.launchSeen(TRACED);
+    assertThat(own.shouldPatch("Run")).isTrue();
+    own.patchApplied();
+    assertThat(own.terminated(TRACED).openRecording()).isTrue();
+  }
+
+  @Test
+  void aDelegatedLaunchBeforeTheOwnLaunchStillReleasesWithTheToolsNotice() {
+    var release = own.delegatedLaunchSeen(DELEGATED, DelegatedTool.GRADLE);
+
+    assertThat(release.openRecording()).isFalse();
+    assertThat(release.resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY);
+    assertThat(release.notice()).isEqualTo(DelegatedTool.GRADLE.notice());
+    assertSpent(own);
+
+    var seenFirst = new TracedRunLifecycle(TRACED.executionId());
+    seenFirst.launchSeen(TRACED);
+    assertThat(seenFirst.delegatedLaunchSeen(DELEGATED, DelegatedTool.MAVEN).isNothing()).isTrue();
+  }
+
+  @Test
+  void anAbandonedGradleRequestWithItsOwnIdIgnoresAnotherLaunchAndEndsWithItsOwn() {
+    assertThat(own.launchSeen(TRACED).isNothing()).isTrue();
+    assertThat(own.shouldPatch("Run")).isTrue();
+    own.agentJarExtracted();
+    own.initScriptHandedToBuild();
+    assertThat(own.abandon().isNothing()).isTrue();
+
+    assertThat(own.launchSeen(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.notStarted(ORDINARY_RUN).isNothing()).isTrue();
+    assertThat(own.terminated(ORDINARY_RUN).isNothing()).isTrue();
+
+    var end = own.terminated(TRACED);
+    assertThat(end.resources()).containsExactly(SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+    assertThat(end.openRecording()).isFalse();
+    assertThat(end.notice()).isNull();
+    assertSpent(own);
+  }
+
+  @Test
+  void projectClosedReleasesANewRequest() {
+    assertProjectClosedReleases(own, SUBSCRIPTION, RECORDING_DIRECTORY);
+  }
+
+  @Test
+  void projectClosedReleasesARequestWithoutAnOwnId() {
+    assertProjectClosedReleases(run, SUBSCRIPTION, RECORDING_DIRECTORY);
+  }
+
+  @Test
+  void projectClosedReleasesAClaimedRequest() {
+    own.launchSeen(TRACED);
+
+    assertProjectClosedReleases(own, SUBSCRIPTION, RECORDING_DIRECTORY);
+  }
+
+  @Test
+  void projectClosedReleasesAPatchedRunStillRunningAndOpensNothing() {
+    own.launchSeen(TRACED);
+    own.shouldPatch("Run");
+    own.agentJarExtracted();
+    own.patchApplied();
+
+    assertProjectClosedReleases(own, SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+  }
+
+  @Test
+  void projectClosedReleasesARefusedRequestNotYetReleased() {
+    // The patcher took the request and extracted the jar, then failed: the refusal is on its way.
+    own.launchSeen(TRACED);
+    own.shouldPatch("Run");
+    own.agentJarExtracted();
+
+    assertProjectClosedReleases(own, SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+  }
+
+  @Test
+  void projectClosedReleasesAGradleRequestAbandonedWhileItsBuildRuns() {
+    own.launchSeen(TRACED);
+    own.shouldPatch("Run");
+    own.agentJarExtracted();
+    own.initScriptHandedToBuild();
+    own.abandon();
+
+    assertProjectClosedReleases(own, SUBSCRIPTION, RECORDING_DIRECTORY, AGENT_JAR);
+  }
+
+  private static void assertProjectClosedReleases(
+      TracedRunLifecycle request, TracedRunLifecycle.Resource... expected) {
+    var release = request.projectClosed();
+
+    assertThat(release.resources()).containsExactly(expected);
+    assertThat(release.openRecording()).isFalse();
+    assertThat(release.notice()).isNull();
+    assertSpent(request);
+  }
+
+  @Test
+  void projectClosedAfterAnEarlierReleaseReturnsNothing() {
+    var terminated = new TracedRunLifecycle(TRACED.executionId());
+    terminated.launchSeen(TRACED);
+    terminated.shouldPatch("Run");
+    terminated.patchApplied();
+    terminated.terminated(TRACED);
+    var notStarted = new TracedRunLifecycle(TRACED.executionId());
+    notStarted.notStarted(TRACED);
+    var startedAgain = new TracedRunLifecycle(TRACED.executionId());
+    startedAgain.launchSeen(ORDINARY_RUN);
+    var delegated = new TracedRunLifecycle(TRACED.executionId());
+    delegated.delegatedLaunchSeen(DELEGATED, DelegatedTool.MAVEN);
+    var refused = new TracedRunLifecycle(TRACED.executionId());
+    refused.shouldPatch("Run");
+    refused.patchRefused();
+    var abandoned = new TracedRunLifecycle(TRACED.executionId());
+    abandoned.abandon();
+    var closed = new TracedRunLifecycle(TRACED.executionId());
+    closed.projectClosed();
+
+    for (var request :
+        List.of(terminated, notStarted, startedAgain, delegated, refused, abandoned, closed)) {
+      assertThat(request.projectClosed().isNothing()).isTrue();
+    }
+  }
+
   @Test
   void aReleaseOfNothingIsRecognised() {
     assertThat(Release.NOTHING.isNothing()).isTrue();
