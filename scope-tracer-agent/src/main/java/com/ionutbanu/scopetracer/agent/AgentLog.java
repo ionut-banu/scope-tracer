@@ -23,6 +23,10 @@ package com.ionutbanu.scopetracer.agent;
  *       and when the argument is absent or malformed, on {@code -Dscopetracer.agent.verbose=true}.
  *       {@code verbose=false} beats the property. Otherwise dropped.
  * </ul>
+ *
+ * <p>Every path, argument value, type name and message in a WARN line goes through {@link #escape},
+ * which follows the same rules as the analyzer's {@code CliText} (#136), so the two tools' stderr
+ * lines read the same way. INFO and DEBUG lines print their paths as they are (#135).
  */
 final class AgentLog {
 
@@ -50,8 +54,11 @@ final class AgentLog {
     System.err.println(PREFIX + "WARN " + msg);
   }
 
-  /** Longest an escaped type name or message gets in {@link #describe}. */
-  static final int MAX_PART = 300;
+  /**
+   * Longest an escaped type name or message gets in {@link #describe}, before {@code ...}: the same
+   * bound as the analyzer's {@code CliText.MAX_PART} (#136).
+   */
+  static final int MAX_PART = 1_000;
 
   /** Entries {@link #describe} prints: the throwable and three causes. */
   private static final int MAX_ENTRIES = 4;
@@ -138,38 +145,75 @@ final class AgentLog {
   }
 
   /**
-   * {@code s} as one safe line: tab, CR and LF as {@code \t}, {@code \r}, {@code \n}, every other
-   * control, format, unassigned, surrogate, separator or private-use code point as a backslash,
-   * {@code u} and four hex digits, and cut after {@code max} characters with {@code ...} appended.
-   * Pass {@link Integer#MAX_VALUE} to escape without cutting, as for a path.
+   * {@code s} escaped and cut at {@code max} characters, then {@code ...} if anything was left out.
+   * Pass {@link Integer#MAX_VALUE} to escape without cutting, as for a path. {@code null} gives the
+   * text {@code null}.
+   *
+   * <p>One code point at a time: {@code \} becomes {@code \\}; tab, LF and CR become {@code \t},
+   * {@code \n} and {@code \r}; every other ISO control character, and every code point of type
+   * {@code FORMAT}, {@code UNASSIGNED}, {@code SURROGATE} (an unpaired surrogate), {@code
+   * LINE_SEPARATOR}, {@code PARAGRAPH_SEPARATOR} or {@code PRIVATE_USE}, becomes {@code \}{@code
+   * uXXXX} (four lowercase hex digits) up to U+FFFF and {@code \}{@code u{X...}} (lowercase hex, no
+   * leading zeros) above it. Everything else is kept. Every {@code \} in the output starts an
+   * escape, so the original can always be recovered.
+   *
+   * <p>The first code point whose escape would make the result longer than {@code max} is not
+   * written: an escape or a surrogate pair is never split, and the part before {@code ...} is never
+   * longer than {@code max}. Walks the string and stops at the cut, so nothing is allocated past
+   * it. The same rules as the analyzer's {@code CliText} (#149, #136), in a copy of its own: this
+   * class is pre-loaded on the bootstrap loader and uses only JDK classes.
    */
   static String escape(String s, int max) {
-    var sb = new StringBuilder();
+    if (s == null) return "null";
+    var sb = new StringBuilder(Math.min(s.length(), max) + 3);
     int i = 0;
-    while (i < s.length() && sb.length() < max) {
+    while (i < s.length()) {
       int cp = s.codePointAt(i);
-      i += Character.charCount(cp);
-      switch (cp) {
-        case '\t' -> sb.append("\\t");
-        case '\r' -> sb.append("\\r");
-        case '\n' -> sb.append("\\n");
-        default -> {
-          int type = Character.getType(cp);
-          boolean printable =
-              !Character.isISOControl(cp)
-                  && type != Character.FORMAT
-                  && type != Character.UNASSIGNED
-                  && type != Character.SURROGATE
-                  && type != Character.LINE_SEPARATOR
-                  && type != Character.PARAGRAPH_SEPARATOR
-                  && type != Character.PRIVATE_USE;
-          if (printable) sb.appendCodePoint(cp);
-          else sb.append(String.format("\\u%04x", cp > 0xFFFF ? 0xFFFD : cp));
-        }
+      String escaped = escapeOf(cp);
+      int added = escaped != null ? escaped.length() : Character.charCount(cp);
+      if (sb.length() + added > max) {
+        sb.append("...");
+        break;
       }
+      if (escaped != null) sb.append(escaped);
+      else sb.appendCodePoint(cp);
+      i += Character.charCount(cp);
     }
-    if (i < s.length()) sb.append("...");
     return sb.toString();
+  }
+
+  /** The escape for {@code cp}, or {@code null} when it is kept as it is. */
+  private static String escapeOf(int cp) {
+    switch (cp) {
+      case '\\':
+        return "\\\\";
+      case '\t':
+        return "\\t";
+      case '\n':
+        return "\\n";
+      case '\r':
+        return "\\r";
+      default:
+        break;
+    }
+    if (!needsEscape(cp)) return null;
+    String hex = Integer.toHexString(cp);
+    if (cp > 0xFFFF) return "\\u{" + hex + "}";
+    return "\\u" + "0000".substring(hex.length()) + hex;
+  }
+
+  private static boolean needsEscape(int cp) {
+    if (Character.isISOControl(cp)) return true;
+    return switch (Character.getType(cp)) {
+      case Character.FORMAT,
+          Character.UNASSIGNED,
+          Character.SURROGATE,
+          Character.LINE_SEPARATOR,
+          Character.PARAGRAPH_SEPARATOR,
+          Character.PRIVATE_USE ->
+          true;
+      default -> false;
+    };
   }
 
   /** A path or other value in a WARN prefix: escaped, never cut. */
