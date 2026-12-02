@@ -174,11 +174,7 @@ because the data can prove loss for one and not the other (#68):
   ending in an `Error` has none either, #91, and so has a task forked
   after a cancellation that emitted no `ScopeCancelled`: a timeout, an
   interrupted owner, `close()` before `join()`, or any recording
-  before 0.7.0; and so has a fork whose own `onFork` makes the joiner
-  cancel the scope: the JDK never starts it, but its `TaskForked`
-  comes before the `ScopeCancelled` its `onFork` causes, so the rule
-  under "Not counted" does not reach it and it is still counted here,
-  a known false alarm, #260); a
+  before 0.7.0); a
   completion whose scope has a `ScopeOpened` and whose `TaskForked` is
   not in the file; and the events of a scope with no `ScopeOpened`
   (dropped, or opened before the recording started). The last two
@@ -193,10 +189,37 @@ at or after that `cancelTime`. The JDK does not start a task forked
 into a cancelled scope, so it has no completion although nothing was
 dropped, as CI on #203 recorded. The rule is per scope (another
 scope's `cancelTime`, a parent's or a child's, excuses nothing) and
-needs the scope's own `ScopeCancelled`. Such a task in a scope with no
-`ScopeClosed` still counts as had not finished. It stays in the model
-and is drawn as incomplete like any task with no completion; only the
-counts leave it out.
+needs the scope's own `ScopeCancelled`.
+
+Not counted either: the fork whose own `onFork` made the joiner cancel
+the scope (#260). The JDK does not start it, and both producers commit
+its `TaskForked` before the JDK calls `onFork`, so it comes before the
+`ScopeCancelled` and the rule above does not reach it. A scope's
+cancel came from `onFork` when it has a `cancelTime`, its
+`cancelThreadId` is not `null`, its `ownerThreadId` is not `-1`, and
+the two are equal: `ScopeCancelled` is committed on the thread that
+called the joiner method that returned `true`, `onFork` is called
+inside `fork()`, which only the owner calls, and `onComplete` is called
+on a subtask's thread. The fork that cancelled is the scope's task
+with the highest `taskId` among those whose `forkTime` is at or before
+the `cancelTime`, since the owner forks one task at a time. That one
+task is not counted when it has no completion and the scope has a
+`ScopeClosed`; no other task is excused, and a task forked earlier
+with no completion is still counted. The rule is per scope and reads
+only the scope's own cancel thread, owner thread, cancel time and
+tasks: a parent's or a child's cancel excuses nothing, even when it
+was committed on this scope's owner thread. It holds because a
+`ScopeCancelled` is emitted only for a cancel the joiner asked for;
+a cancel cause committed on the owner's thread for another reason
+(#250) must be left out of it. One limit the recording cannot reveal:
+if the cancelling fork's own `TaskForked` and the previous fork's
+completion were both dropped, the previous fork is taken for the
+cancelling one and is not counted, one too few.
+
+A task excused by either rule in a scope with no `ScopeClosed` still
+counts as had not finished. It stays in the model and is drawn as
+incomplete like any task with no completion; only the counts leave it
+out.
 
 ---
 
@@ -332,9 +355,13 @@ gives both. No usable frame leaves the three fields null / `0`.
   three derived from the scopes (by `scopeId`, nested ones included;
   a task counts when its `completionTime` is null, split by whether
   its scope has a `closeTime`, except a task for which
-  `ScopeRecord.notStartedAfterCancel(task)` is true: its scope has a
-  `closeTime` and a `cancelTime` and the task's `forkTime` is at or
-  after the `cancelTime`, #248), the last three from `LeftOut`
+  `ScopeRecord.neverStarted(task)` is true: either
+  `notStartedAfterCancel(task)`, its scope has a `closeTime` and a
+  `cancelTime` and the task's `forkTime` is at or after the
+  `cancelTime`, #248; or `cancelledByItsOwnFork(task)`, the scope was
+  cancelled on its owner's thread and the task is its latest fork at
+  or before the `cancelTime`, with no completion, #260), the last
+  three from `LeftOut`
   (distinct `(scopeId, taskId)` completions with a `ScopeOpened` and
   no `TaskForked`; distinct `scopeId`s with events of the seven types
   and no `ScopeOpened`, and the number of those events).
@@ -566,9 +593,9 @@ line.
   the `TraceModel`, never by reformatting log output. Each is one line
   starting `analyzer: warning: ` and names the input file: one for
   scopes with no `closeTime` and tasks with no completion (counted by
-  scope instance, nested ones included, leaving out a task forked
-  after its closed scope was cancelled by the same
-  `notStartedAfterCancel` rule as `missingEvents()`, #248; with both
+  scope instance, nested ones included, leaving out a task the JDK
+  never started because its closed scope was cancelled, by the same
+  `neverStarted` rule as `missingEvents()`, #248 and #260; with both
   causes - still
   running when the recording was written, or dropped by JFR - and a
   link to the buffer-tuning section of `docs/jfr-events.md`), and,

@@ -2052,6 +2052,48 @@ Decided while grooming #67; the maintainer took the PM's defaults.
 - **p99 only from 100 values.** Below it p99 is the max and would
   mislead; p95 keeps the report's existing gate of 5.
 
+## 2026-12-02 - The fork whose own onFork cancelled its scope is told apart by the cancel's thread (#260)
+
+A joiner whose `onFork` returns `true` makes the JDK cancel the scope
+and not start the task being forked. That task has a `TaskForked`
+before the `ScopeCancelled` and no completion, so #248's rule did not
+reach it and the report said "Events are missing" with nothing
+dropped. This supersedes the last sentence of the #248 entry's "What
+stays reported" bullet: since #258 the events do say which fork
+cancelled, through the thread of the `ScopeCancelled`.
+
+- **The cancel's thread says it was `onFork`.** `ScopeCancelled` is
+  committed on the thread that called the joiner method that returned
+  `true`. `onFork` is called inside `fork()`, which only the owner
+  calls; `onComplete` is called on a subtask's thread. So a scope
+  whose `cancelThreadId` equals its `ownerThreadId` (both known) was
+  cancelled in `onFork`. `ForkAfterCancelIT` checks both halves in
+  every run of both producers rather than taking them from the JDK's
+  documentation.
+- **The cancelling fork is the latest fork at or before the cancel.**
+  Both producers commit `TaskForked` before the JDK calls `onFork`,
+  and the owner forks one task at a time, so the scope's task with the
+  highest `taskId` forked at or before `cancelTime` is the one whose
+  `onFork` cancelled. Only it is excused, only with no completion, and
+  only in a scope with a `ScopeClosed`; an earlier fork with no
+  completion is still counted.
+- **Per scope.** A parent's or a child's cancel excuses nothing, even
+  when committed on this scope's owner thread, which is what a nested
+  scope's owner thread is.
+- **One predicate, still.** `ScopeRecord.cancelledByItsOwnFork(task)`
+  joins `notStartedAfterCancel` in `ScopeRecord.neverStarted(task)`,
+  which `missingEvents()` and `JfrParser.incompleteTasks` both use.
+  `notStartedAfterCancel` keeps its meaning.
+- **An accepted limit.** If the cancelling fork's own `TaskForked`
+  and the previous fork's completion are both dropped, the previous
+  fork is taken for the cancelling one and excused, and the count is
+  one low. The recording cannot reveal that.
+- **Valid only for a joiner's cancel.** On `main` a `ScopeCancelled`
+  is emitted only for a cancel the joiner asked for. #250 adds causes
+  committed on the owner's thread (`owner-interrupted`, `close`);
+  whichever of #250 and #260 merges second restricts this rule to the
+  `joiner` cause (or none).
+
 ## 2026-12-02 - The plugin shows the repeated-scope numbers from the JSON (#263)
 
 - **The analyzer computes, the plugin shows.** `TraceModelJson`

@@ -334,7 +334,11 @@ class JfrParserMissingEventsTest {
     assertThat(err.toString(java.nio.charset.StandardCharsets.UTF_8)).isEmpty();
   }
 
-  /** Task 3 forked before T with no completion: a dropped completion is still found. */
+  /**
+   * Task 3 forked before T with no completion: a dropped completion is still found. Task 1 fails
+   * and the joiner cancels on its thread, as {@code onComplete} does; on the owner's thread the
+   * cancel would be an {@code onFork} cancel by task 3 (#260).
+   */
   @Test
   void taskForkedBeforeCancelWithoutCompletionIsStillMissing() throws Exception {
     var jfr =
@@ -344,8 +348,11 @@ class JfrParserMissingEventsTest {
               opened(1, "s");
               forked(1, "s", 1);
               forked(1, "s", 3);
-              failed(1, "s", 1);
-              scopeCancelled(1, "s");
+              onTaskThread(
+                  () -> {
+                    failed(1, "s", 1);
+                    scopeCancelled(1, "s");
+                  });
               closed(1, "s");
             });
     var model = JfrParser.parse(jfr);
@@ -384,7 +391,10 @@ class JfrParserMissingEventsTest {
     assertThat(html.split("<li>", -1)).hasSize(2);
   }
 
-  /** Two tasks forked before T and two after, none with a completion: the first two count. */
+  /**
+   * Two tasks forked before T and two after, none with a completion: the first two count. The
+   * cancel is on task 1's thread, an {@code onComplete} cancel.
+   */
   @Test
   void mixedForksBeforeAndAfterCancelCountOnlyThoseBefore() throws Exception {
     var jfr =
@@ -395,8 +405,11 @@ class JfrParserMissingEventsTest {
               forked(1, "s", 1);
               forked(1, "s", 3);
               forked(1, "s", 5);
-              failed(1, "s", 1);
-              scopeCancelled(1, "s");
+              onTaskThread(
+                  () -> {
+                    failed(1, "s", 1);
+                    scopeCancelled(1, "s");
+                  });
               forked(1, "s", 2);
               forked(1, "s", 4);
               closed(1, "s");
@@ -506,6 +519,132 @@ class JfrParserMissingEventsTest {
     assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
   }
 
+  // --- the fork whose own onFork cancels (#260) ---
+
+  /**
+   * One scope by hand as a joiner that cancels in {@code onFork} for the second fork leaves it, on
+   * the threads the JDK uses: the owner opens, forks task 1 and task 2, and commits the {@code
+   * ScopeCancelled} itself; task 1 is cancelled on its own thread; task 2 never runs. Then a second
+   * scope of the same name whose cancel is on task 1's thread, as {@code onComplete} makes it, with
+   * task 2's completion dropped.
+   */
+  private static Path onFork(Path jfr) throws Exception {
+    return TestRecordings.record(
+        jfr,
+        (r, f) -> {
+          opened(1, "on-fork");
+          forked(1, "on-fork", 1);
+          forked(1, "on-fork", 2);
+          scopeCancelled(1, "on-fork");
+          onTaskThread(() -> cancelled(1, "on-fork", 1));
+          closed(1, "on-fork");
+        });
+  }
+
+  /** Not missing, not unfinished, no notice, no WARN count, no CLI warning; drawn as before. */
+  @Test
+  void theForkWhoseOwnOnForkCancelledIsNotMissingNorWarnedAbout() throws Exception {
+    var jfr = onFork(tempDir.resolve("on-fork.jfr"));
+    var model = JfrParser.parse(jfr);
+
+    var scope = onlyScope(model);
+    assertThat(scope.cancelThreadId()).isEqualTo(scope.ownerThreadId());
+    var cancelling = task(scope, 2);
+    assertThat(cancelling.forkTime()).isBeforeOrEqualTo(scope.cancelTime());
+    assertThat(cancelling.completionTime()).isNull();
+    assertThat(cancelling.threadId()).isEqualTo(-1L);
+    assertThat(scope.cancelledByItsOwnFork(cancelling)).isTrue();
+    assertThat(scope.notStartedAfterCancel(cancelling)).isFalse();
+    assertThat(scope.neverStarted(cancelling)).isTrue();
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 1))).isFalse();
+    assertThat(task(scope, 1).outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
+    assertThat(JfrParser.incompleteTasks(model)).isZero();
+    assertThat(AnalyzerMain.warnings(jfr, model, -1)).isEmpty();
+
+    var html = HtmlRenderer.render(model);
+    assertThat(html).doesNotContain("recording-notice").doesNotContain("cancelled ← #");
+    String row2 = row(html, scope, 2);
+    assertThat(row2)
+        .contains("<td>&lt;unknown&gt;</td>")
+        .contains("<span class=\"outcome-unknown\">")
+        .doesNotContain("outcome-cancelled")
+        .doesNotContain("after-cancel");
+    assertThat(row(html, scope, 1)).contains("<span class=\"outcome-cancelled\">cancelled</span>");
+
+    var err = new java.io.ByteArrayOutputStream();
+    int code =
+        AnalyzerMain.run(
+            new String[] {jfr.toString(), tempDir.resolve("on-fork.html").toString()},
+            new java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
+            new java.io.PrintStream(err, true, java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(code).isZero();
+    assertThat(err.toString(java.nio.charset.StandardCharsets.UTF_8)).isEmpty();
+  }
+
+  /**
+   * The same recording with its {@code ScopeCancelled} dropped (or made before 0.7.0): nothing says
+   * the cancel came from {@code onFork}, and task 2 is missing as it was before #260.
+   */
+  @Test
+  void withoutScopeCancelledTheForkThatCancelledIsMissingAsBefore() throws Exception {
+    var jfr = without(onFork(tempDir.resolve("on-fork.jfr")), "ScopeCancelled");
+    var model = JfrParser.parse(jfr);
+
+    assertThat(onlyScope(model).cancelThreadId()).isNull();
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
+    assertThat(AnalyzerMain.warnings(jfr, model, -1))
+        .singleElement()
+        .asString()
+        .contains("1 task without a completion event");
+  }
+
+  /**
+   * Two scopes named alike in one recording: the one cancelled on its owner's thread excuses its
+   * last fork, the one cancelled on a task's thread does not; the parser keeps them apart by id.
+   */
+  @Test
+  void sameNamedScopesAreJudgedByTheirOwnCancelThread() throws Exception {
+    var jfr =
+        TestRecordings.record(
+            tempDir.resolve("same-name.jfr"),
+            (r, f) -> {
+              opened(1, "same");
+              forked(1, "same", 1);
+              forked(1, "same", 2);
+              scopeCancelled(1, "same");
+              onTaskThread(() -> cancelled(1, "same", 1));
+              closed(1, "same");
+              opened(2, "same");
+              forked(2, "same", 1);
+              forked(2, "same", 2);
+              onTaskThread(
+                  () -> {
+                    failed(2, "same", 1);
+                    scopeCancelled(2, "same");
+                  });
+              closed(2, "same");
+            });
+    var model = JfrParser.parse(jfr);
+
+    assertThat(model.scopes()).hasSize(2);
+    var byId = new java.util.HashMap<Long, ScopeRecord>();
+    model.scopes().forEach(s -> byId.put(s.scopeId(), s));
+    assertThat(byId.get(1L).cancelledByItsOwnFork(task(byId.get(1L), 2))).isTrue();
+    assertThat(byId.get(2L).cancelledByItsOwnFork(task(byId.get(2L), 2))).isFalse();
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
+  }
+
+  private static String row(String html, ScopeRecord scope, long taskId) {
+    int at =
+        html.indexOf(
+            "<tr data-scope-id=\"" + scope.scopeId() + "\" data-task-id=\"" + taskId + "\">");
+    assertThat(at).as("row %d of %s", taskId, scope.name()).isNotNegative();
+    return html.substring(at, html.indexOf("</tr>", at));
+  }
+
   /**
    * One scope by hand, as the default joiner and a fork after its cancel leave it: task 1 fails,
    * the joiner cancels, the owner forks task 2, which never runs, and the scope closes.
@@ -557,6 +696,18 @@ class JfrParserMissingEventsTest {
     return dest;
   }
 
+  /** Runs {@code body} on a new thread, as a task's thread, and waits for it. */
+  static void onTaskThread(Runnable body) {
+    var thread = new Thread(body, "task");
+    thread.start();
+    try {
+      thread.join();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(e);
+    }
+  }
+
   private static void opened(long scopeId, String name) {
     var e = new ScopeOpenedEvent();
     e.scopeId = scopeId;
@@ -590,6 +741,15 @@ class JfrParserMissingEventsTest {
     e.taskId = taskId;
     e.threadName = Thread.currentThread().getName();
     e.exceptionType = "java.lang.IllegalStateException";
+    e.commit();
+  }
+
+  private static void cancelled(long scopeId, String name, long taskId) {
+    var e = new TaskCancelledEvent();
+    e.scopeId = scopeId;
+    e.scopeName = name;
+    e.taskId = taskId;
+    e.threadName = Thread.currentThread().getName();
     e.commit();
   }
 
