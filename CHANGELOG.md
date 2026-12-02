@@ -17,8 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (matched across instances by its call site, else its name) its runs, failures, cancellations,
   unfinished runs, p50/p95/p99/max over its successful runs, and in how many instances it was
   the critical path. The numbers describe the recording, so a sampled or filtered one gives
-  the sample's. A report with no repeated scope is byte for byte as before; the JSON is
-  unchanged.
+  the sample's. A report with no repeated scope is byte for byte as before. The JSON gains
+  the same numbers as `repeatedScopes` (#263, below).
+
+- **The plugin's "Tasks" view shows the repeated-scope numbers** (#263). The analyzer's JSON
+  (`--format=json`, the report's "Export JSON" and its embedded `trace-data`) always ends with
+  a `repeatedScopes` array after `missing`: `[]` when no scope key occurs twice, otherwise one
+  object per group with its counts, its duration percentiles in integer nanoseconds (`null`
+  below a percentile's gate) and its task rows, in the report's order. When there is a group,
+  the plugin's "Tasks" view shows a "Repeated scopes" table above the task table with the
+  report's numbers, formatted as the report writes them; the plugin computes none of them. A
+  JSON from an older analyzer still parses, with no block.
 
 - **The report draws a scope and its nested scopes on one timeline** (#69). A root scope
   that has nested scopes gets a tree view at the top of its section: the root, its tasks and
