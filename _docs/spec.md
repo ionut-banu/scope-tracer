@@ -444,12 +444,33 @@ line.
   neither, orphan events or not. Warnings do not change the exit
   code.
 - A fourth warning, `analyzer: warning: could not check <input> for
-  problems: <exception>` (the input path, then the exception's
-  `toString`), is printed when computing the warnings above throws
-  after the report is written. It replaces them, and the exit code
-  stays 0. No recording makes it happen today; it is there so a
-  failure after `Report written` is never an exit code. It is not
-  escaped or bounded, like the analyzer's other stderr lines (#149).
+  problems: <reason>` (the input path, then the exception's reason,
+  below), is printed when computing the warnings above throws after
+  the report is written. It replaces them, and the exit code stays 0.
+  No recording makes it happen today; it is there so a failure after
+  `Report written` is never an exit code.
+- Every `analyzer:` line on stderr is one line with no raw control
+  characters (#149). A path in it (the input, or the file of a
+  `file not found`) is escaped and never cut; `file not found` says
+  `<unknown>` when the exception names no file. Escaping goes one code
+  point at a time: `\` becomes `\\`; tab, LF and CR become `\t`,
+  `\n` and `\r`; any other ISO control character, and any code point
+  whose type is format, unassigned, surrogate (unpaired), line or
+  paragraph separator or private use, becomes `\u` and four lowercase
+  hex digits, or `\u{...}` in lowercase hex above U+FFFF. Everything
+  else is kept, so every `\` in a line starts an escape and the
+  original text can be recovered. Messages and type names are escaped
+  and cut at 1,000 characters, then `...`, never inside an escape or a
+  surrogate pair. The warning above shows a reason: entries `<Type>` or
+  `<Type>: <message>` (`<Type>` the simple name, or the binary name
+  when it has none), joined by `; caused by `, at most four and then
+  `; caused by ...`, a message left out when it is blank or repeats its
+  cause, stopping at a throwable already shown. The `I/O error` and
+  `failed to parse` lines show the same chain with the first entry's
+  message alone, or its type when it has no message. The
+  `Report written to` line on stdout (#253) and the `--verbose` output
+  are not escaped. The agent's own stderr lines follow `AgentLog`'s
+  rules, not these (#136).
 - The library's SLF4J output is hidden. `--verbose` shows it on
   stderr at DEBUG and up, as `LEVEL logger - message`, and adds the
   stack trace after the error line of a run that exits 3 or 4. It is

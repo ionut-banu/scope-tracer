@@ -1786,6 +1786,42 @@ below are the engineer's, within those decisions.
   observed in `runIde` for steps 1 and 2 of #238's manual script is to
   be added here before the pull request merges.
 
+## 2026-12-01 - The analyzer's stderr lines are escaped by their own helper (#149)
+
+Decided while grooming #149, from QA on #138; the four open questions
+took the groomer's recommendations, and the pull request names them
+for the maintainer.
+
+- **A separate copy, not shared with `AgentLog`.** The analyzer gets a
+  package-private, JDK-only `CliText` (about 80 lines). The analyzer
+  cannot depend on the agent, which depends on it. The agent should not
+  call into the analyzer either: `AgentLog` is pre-loaded on the
+  bootstrap loader and must stay JDK-only (#132 criterion 14), so that
+  no call crosses between the two copies of the agent's classes. Core
+  was rejected because a helper there is public API with Javadoc for
+  one caller.
+- **Unambiguous, and different from the agent on purpose.** `\` always
+  becomes `\\` and a code point above U+FFFF that needs escaping becomes
+  `\u{...}`, so every `\` in a line starts an escape and the original
+  can be recovered. The cost is that Windows paths read `C:\\Users\\...`.
+  `AgentLog.escape` does neither (#136 records it as ambiguous); whether
+  the agent adopts these rules is #136's decision, and `CliTextTest`'s
+  table is written so that it can be reused there.
+- **1,000 characters per message or type name, not the agent's 300.** A
+  real `Files.writeString` failure on a directory six 60-character
+  directories deep has a 425-character message whose reason
+  (`Is a directory`) is at the end; 300 would cut it off. Paths are
+  never cut: a cut path is useless, and its length is the user's own
+  argument.
+- **E4/E5 keep the message alone; W4 gets the full chain.** The
+  `I/O error` and `failed to parse` lines keep their message-only first
+  entry, so every real failure measured on #138 prints the same bytes as
+  before; only a missing message changes (`IOException`, not `null`).
+  The `could not check` warning switches from `toString()` to the simple
+  name plus causes, the #132 format.
+- **stdout is not part of this.** `Report written to <path>` still
+  prints the path raw; #253 decides it together with #135.
+
 
 ## 2026-12-01 - Scope cancellation is a new event, for joiner cancellations only (#65)
 

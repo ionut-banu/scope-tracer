@@ -99,6 +99,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The analyzer's stderr lines are escaped and bounded** (#149). Every `analyzer:` error or
+  warning line is now one line whatever the paths and exception messages in it hold: a line feed
+  shows as `\n`, an escape character as `\u001b`, and a backslash as `\\`, so a Windows path reads
+  `C:\\Users\\me\\x.jfr`. Paths are never cut; a message longer than 1,000 characters is cut with
+  `...`. The `could not check <input> for problems` warning names the exception by its simple name
+  with its causes (`IllegalStateException: boom`, not `java.lang.IllegalStateException: boom`). An
+  `I/O error` with no message names its type instead of `null`. Lines with plain paths and
+  messages are unchanged, and so are stdout, the exit codes and `--verbose`.
+
 - **Nesting is found in time linear in the number of scopes and tasks** (#92). The analyzer
   compared every scope with every task completion, so analysis time grew with the square of the
   scope count; on one 40,000-scope agent recording, JSON output went from 6.2 s to 1.2 s, and the
