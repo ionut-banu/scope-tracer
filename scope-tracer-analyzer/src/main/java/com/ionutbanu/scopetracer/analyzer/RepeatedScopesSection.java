@@ -35,6 +35,7 @@ final class RepeatedScopesSection {
       #repeated-scopes h3 { font-size: 0.9rem; margin: 1rem 0 0.25rem; color: var(--strong); }
       .repeated-note, .repeated-meta { color: var(--muted); font-size: 0.8rem; margin: 0.25rem 0; }
       table.repeated-tasks td.num, table.repeated-tasks th.num { text-align: right; }
+      .repeated-scroll { overflow-x: auto; max-width: 100%; }
       """;
 
   /** The one sentence about what the numbers describe; the same for every recording. */
@@ -104,7 +105,10 @@ final class RepeatedScopesSection {
         .append(" of ")
         .append(n)
         .append(" instances have a critical path</p>\n");
-    sb.append("<table class=\"repeated-tasks\">\n<tr><th>task</th>")
+    // The table scrolls inside its own box, so a narrow window (the plugin's Timeline) does not
+    // scroll the whole page sideways.
+    sb.append(
+            "<div class=\"repeated-scroll\">\n<table class=\"repeated-tasks\">\n<tr><th>task</th>")
         .append("<th class=\"num\">runs</th><th class=\"num\">failed</th>")
         .append("<th class=\"num\">cancelled</th><th class=\"num\">unfinished</th>")
         .append("<th class=\"num\">p50</th><th class=\"num\">p95</th>")
@@ -133,7 +137,7 @@ final class RepeatedScopesSection {
                   + ")");
       sb.append("</tr>\n");
     }
-    sb.append("</table>\n</div>\n");
+    sb.append("</table>\n</div>\n</div>\n");
   }
 
   private static void cell(StringBuilder sb, String text) {

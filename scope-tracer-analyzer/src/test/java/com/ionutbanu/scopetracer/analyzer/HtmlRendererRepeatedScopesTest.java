@@ -79,6 +79,20 @@ class HtmlRendererRepeatedScopesTest {
     assertThat(count(html, RepeatedScopesSection.STYLESHEET)).isEqualTo(1);
   }
 
+  /** The ten-column table scrolls in its own box, so a narrow window keeps the page's width. */
+  @Test
+  void theTaskTableScrollsInsideItsOwnContainer() {
+    var html = HtmlRenderer.render(RepeatedScopeStatsTest.criticalModel());
+    var style = html.substring(html.indexOf("<style>"), html.indexOf("</style>"));
+    var s = section(html);
+
+    assertThat(style).contains(".repeated-scroll { overflow-x: auto;");
+    assertThat(count(s, "<div class=\"repeated-scroll\">\n<table class=\"repeated-tasks\">"))
+        .isEqualTo(count(s, "<table"))
+        .isEqualTo(1);
+    assertThat(s).contains("</table>\n</div>\n</div>\n");
+  }
+
   // ── numbers ────────────────────────────────────────────────────────────────
 
   @Test
@@ -169,7 +183,7 @@ class HtmlRendererRepeatedScopesTest {
     var s = section(HtmlRenderer.render(model));
 
     assertThat(s).contains("0 of 3 instances have a critical path");
-    assertThat(s).endsWith("<td class=\"num\">—</td></tr>\n</table>\n</div>\n</section>");
+    assertThat(s).endsWith("<td class=\"num\">—</td></tr>\n</table>\n</div>\n</div>\n</section>");
     assertThat(s).doesNotContain(" of 0");
   }
 
