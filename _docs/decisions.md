@@ -2014,3 +2014,20 @@ Decided while grooming #69; the maintainer took the PM's defaults.
 - **A scope whose parent is not in the model is a root.** The report
   left such a scope out of every section; `JfrParser` cannot produce
   one, so this only changes hand-built models.
+
+## 2026-12-02 - A gallery report may be up to 160 KiB (#59, #69)
+
+The 120 KiB budget for each committed report (#59) was set when the
+order-processing example was 98 KB. #69's tree view draws every task
+of a nested root a second time, and the example grew to 131.5 KB
+(14.7 KB gzipped, up from 12.0 KB), so `GalleryTest` failed on main.
+
+- **Raised, not worked around.** The budget exists because the
+  gallery page loads each report in a lazy iframe, so a visitor
+  downloads a report only when its section scrolls into view. At
+  under 15 KB on the wire that still holds. Shrinking the tree's
+  markup or the example's scenario would hide a real feature to fit
+  a number.
+- **160 KiB leaves room** for #67's repeated-scopes section on the
+  same example, about 2 KB, and keeps a cap that still catches a
+  renderer change that doubles the page.
