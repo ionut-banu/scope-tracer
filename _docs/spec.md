@@ -411,8 +411,9 @@ axis's right edge in the incomplete colour; a task with no completion
 is a 4-unit stub at its fork. Bars are the detail view's colours
 written as `style="fill:..."`. A nested scope's block is a `<details
 class="tree-scope" data-tree-scope="<scopeId>" open>` whose
-`<summary>` is its lifetime row only (name, duration, task count, `↳
-task N of <parent>`), so no task bar is inside a summary; the root's
+`<summary>` is its lifetime row only (name, `↳ task N of <parent>`,
+duration, task count; labels wrap rather than being cut, and carry
+their whole text as `title`), so no task bar is inside a summary; the root's
 block is a `<div>` with the same attribute and is not collapsible.
 Above 200 rows (scopes plus tasks) every `<details>` starts closed.
 The label's indent stops growing after 8 levels. In the tree a

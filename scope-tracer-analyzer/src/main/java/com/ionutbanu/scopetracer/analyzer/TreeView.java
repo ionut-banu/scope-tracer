@@ -61,7 +61,7 @@ final class TreeView {
       """
       .tree { margin-bottom: 0.75rem; font-size: 0.75rem; border: 1px solid var(--border); padding: 0.25rem 0.5rem; }
       .tree-row { display: grid; grid-template-columns: 18rem 1fr; gap: 0.5rem; align-items: center; }
-      .tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tree-label { white-space: normal; overflow-wrap: anywhere; }
       .tree-meta { color: var(--muted); }
       svg.tree-track { display: block; width: 100%; height: auto; }
       details.tree-scope > summary { cursor: pointer; list-style: none; }
@@ -254,26 +254,32 @@ final class TreeView {
 
   private static void renderScopeRow(
       StringBuilder sb, Axis axis, ScopeRecord scope, int depth, boolean outlined) {
-    sb.append("<div class=\"tree-row\"><span class=\"tree-label\" style=\"padding-left:")
-        .append(indent(depth, false))
-        .append("\">")
-        .append(escape(scope.name()))
-        .append(" <span class=\"tree-meta\">")
-        .append(
-            scope.closeTime() != null
+    // What it is nested in comes right after the name, before the duration and task count, so it
+    // is the last thing a narrow label loses; the title holds the whole label.
+    String parentRef =
+        scope.parent() == null
+            ? null
+            : "↳ task " + scope.parent().taskId() + " of " + escape(scope.parent().scopeName());
+    String meta =
+        (scope.closeTime() != null
                 ? formatDuration(Duration.between(scope.openTime(), scope.closeTime()))
                 : "not closed")
-        .append(" · tasks: ")
-        .append(scope.tasks().size())
-        .append("</span>");
-    if (scope.parent() != null) {
-      sb.append(" <span class=\"parent-ref\">↳ task ")
-          .append(scope.parent().taskId())
-          .append(" of ")
-          .append(escape(scope.parent().scopeName()))
-          .append("</span>");
+            + " · tasks: "
+            + scope.tasks().size();
+    String name = escape(scope.name());
+    sb.append("<div class=\"tree-row\"><span class=\"tree-label\" style=\"padding-left:")
+        .append(indent(depth, false))
+        .append("\" title=\"")
+        .append(name)
+        .append(parentRef == null ? "" : " " + parentRef)
+        .append(" ")
+        .append(meta)
+        .append("\">")
+        .append(name);
+    if (parentRef != null) {
+      sb.append(" <span class=\"parent-ref\">").append(parentRef).append("</span>");
     }
-    sb.append("</span>");
+    sb.append(" <span class=\"tree-meta\">").append(meta).append("</span></span>");
     openTrack(sb);
     var end = scope.closeTime() != null ? scope.closeTime() : axis.end();
     double x = axis.x(scope.openTime());
@@ -301,14 +307,19 @@ final class TreeView {
       long outlinedTaskId,
       long criticalTaskId,
       long cancellingTaskId) {
+    String label =
+        "#"
+            + task.taskId()
+            + (task.taskName() != null && !task.taskName().isBlank()
+                ? " " + escape(task.taskName())
+                : "");
     sb.append("<div class=\"tree-row\"><span class=\"tree-label\" style=\"padding-left:")
         .append(indent(depth, true))
-        .append("\">#")
-        .append(task.taskId());
-    if (task.taskName() != null && !task.taskName().isBlank()) {
-      sb.append(" ").append(escape(task.taskName()));
-    }
-    sb.append("</span>");
+        .append("\" title=\"")
+        .append(label)
+        .append("\">")
+        .append(label)
+        .append("</span>");
     openTrack(sb);
     double x = axis.x(task.forkTime());
     double w =

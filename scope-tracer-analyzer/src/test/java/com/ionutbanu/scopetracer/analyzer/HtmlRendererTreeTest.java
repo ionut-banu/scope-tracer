@@ -810,7 +810,7 @@ class HtmlRendererTreeTest {
       var summary = summaries.group(1);
       assertThat(count(summary, "<div class=\"tree-row\">")).isEqualTo(1);
       assertThat(summary).contains(" · tasks: ").containsPattern("\\d+\\.\\d{2}ms");
-      var name = Pattern.compile("rem\">([^<]*) <span").matcher(summary);
+      var name = Pattern.compile("rem\" title=\"[^\"]*\">([^<]*) <span").matcher(summary);
       assertThat(name.find()).isTrue();
       names.add(name.group(1));
     }
@@ -918,6 +918,57 @@ class HtmlRendererTreeTest {
       assertThat(scopeRow(rows, k + 1).text())
           .contains("<span class=\"parent-ref\">↳ task 1 of level-" + (k - 1) + "</span>");
     }
+  }
+
+  private static final Pattern LABEL =
+      Pattern.compile(
+          "<span class=\"tree-label\" style=\"[^\"]*\" title=\"([^\"]*)\">(.*?)</span></span>");
+
+  /**
+   * What a scope is nested in is never the part of its label that gets cut: it comes right after
+   * the name, before the duration and task count; the label wraps instead of being cut at any
+   * depth; and its title is the whole label (QA on #69).
+   */
+  @Test
+  void aScopeRowSaysWhatItIsNestedInBeforeItsDurationAndHasItsWholeLabelAsTitle() throws Exception {
+    var chain = new ArrayList<ScopeRecord>();
+    ScopeRecord parent = null;
+    for (int k = 0; k < 12; k++) {
+      var s =
+          scope(
+              k + 1,
+              "level-" + k,
+              k,
+              1000L - k,
+              parent == null ? null : under(parent, 1),
+              task(1, k, 1000L - k, ok()));
+      chain.add(s);
+      parent = s;
+    }
+    var contract =
+        HtmlRenderer.render(
+            JfrParser.parse(TestRecordings.resource("recordings/v0.6.0-contract.jfr")));
+    int labels = 0;
+    for (var tree :
+        List.of(onlyTree(HtmlRenderer.render(new TraceModel(chain))), onlyTree(contract))) {
+      for (var row : rows(tree)) {
+        if (row.scopeId() < 0 || row.taskId() >= 0) continue;
+        var label = LABEL.matcher(row.text());
+        assertThat(label.find()).as(row.text()).isTrue();
+        var inner = label.group(2);
+        var text = inner.replaceAll("<[^>]*>", "");
+        assertThat(label.group(1)).isEqualTo(text);
+        if (inner.contains("parent-ref")) {
+          assertThat(inner.indexOf("class=\"parent-ref\""))
+              .isLessThan(inner.indexOf("class=\"tree-meta\""));
+          assertThat(text).containsPattern("^\\S+ ↳ task \\d+ of \\S+ ");
+        }
+        labels++;
+      }
+    }
+    assertThat(labels).isEqualTo(12 + 3);
+    assertThat(TreeView.STYLESHEET).doesNotContain("ellipsis").doesNotContain("nowrap");
+    assertThat(contract).contains("title=\"contract-grandchild ↳ task 1 of contract-child ");
   }
 
   private static double indentOf(Row row) {
