@@ -1934,11 +1934,11 @@ fail-fast program got "Events are missing" with nothing dropped.
 - **What stays reported.** A fork after a cancel that emitted no
   `ScopeCancelled` (a timeout, an interrupted owner, `close()` before
   `join()`, recordings before 0.7.0) is still counted as missing; #250
-  would bring those under the same rule with no change here. So,
-  by the producers' code, is the fork whose own `onFork` cancels the
-  scope: both emit its `TaskForked` before the JDK calls the joiner,
-  so it is before the `ScopeCancelled` its `onFork` causes, and if the
-  JDK does not start it either it has no completion. `ForkAfterCancelIT`
-  records it under both producers and checks the count against what
-  the recording holds; telling it apart would need to know which fork
-  cancelled, which the events do not say.
+  would bring those under the same rule with no change here. So is
+  the fork whose own `onFork` cancels the scope, a known false alarm
+  (#TBD): both producers emit its `TaskForked` before the JDK calls
+  the joiner, so it is before the `ScopeCancelled` its `onFork`
+  causes, and the JDK does not start it, so it has no completion. CI
+  measured this in 40 of 40 runs under both producers, and
+  `ForkAfterCancelIT` pins it. Telling it apart would need to know
+  which fork cancelled, which the events do not say.

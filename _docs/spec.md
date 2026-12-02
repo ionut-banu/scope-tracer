@@ -174,7 +174,11 @@ because the data can prove loss for one and not the other (#68):
   ending in an `Error` has none either, #91, and so has a task forked
   after a cancellation that emitted no `ScopeCancelled`: a timeout, an
   interrupted owner, `close()` before `join()`, or any recording
-  before 0.7.0); a
+  before 0.7.0; and so has a fork whose own `onFork` makes the joiner
+  cancel the scope: the JDK never starts it, but its `TaskForked`
+  comes before the `ScopeCancelled` its `onFork` causes, so the rule
+  under "Not counted" does not reach it and it is still counted here,
+  a known false alarm, #TBD); a
   completion whose scope has a `ScopeOpened` and whose `TaskForked` is
   not in the file; and the events of a scope with no `ScopeOpened`
   (dropped, or opened before the recording started). The last two
