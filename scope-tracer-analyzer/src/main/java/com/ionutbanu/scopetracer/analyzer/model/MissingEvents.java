@@ -12,12 +12,12 @@ package com.ionutbanu.scopetracer.analyzer.model;
  *
  * <p><b>Missing</b> ({@link #anyMissing()}): a task with no completion event in a scope that has a
  * {@code ScopeClosed} ({@code ScopeClosed} is emitted after every task thread has finished, so the
- * completion is not in the file), unless it was forked at or after the scope's {@code cancelTime}
- * ({@link ScopeRecord#notStartedAfterCancel(TaskRecord)}): the JDK does not start a task forked
- * into a cancelled scope, so it never ran and is counted nowhere; a completion event whose scope
- * has a {@code ScopeOpened} but whose {@code TaskForked} is not in the file; and the events of a
- * scope with no {@code ScopeOpened}. The last two cannot be placed in the model and are left out of
- * it.
+ * completion is not in the file), unless the JDK never started it because the scope was cancelled
+ * ({@link ScopeRecord#neverStarted(TaskRecord)}): it was forked at or after the scope's {@code
+ * cancelTime}, or it is the fork whose own {@code onFork} made the joiner cancel; such a task is
+ * counted nowhere; a completion event whose scope has a {@code ScopeOpened} but whose {@code
+ * TaskForked} is not in the file; and the events of a scope with no {@code ScopeOpened}. The last
+ * two cannot be placed in the model and are left out of it.
  *
  * <h2>Usage</h2>
  *
@@ -36,8 +36,8 @@ package com.ionutbanu.scopetracer.analyzer.model;
  * @param tasksWithoutCompletionInOpenScopes tasks in the model with no completion event, in a scope
  *     with no {@code ScopeClosed}.
  * @param tasksWithoutCompletionInClosedScopes tasks in the model with no completion event, in a
- *     scope that has a {@code ScopeClosed}, except a task forked at or after that scope's {@code
- *     cancelTime}, which never ran.
+ *     scope that has a {@code ScopeClosed}, except a task the JDK never started because that scope
+ *     was cancelled ({@link ScopeRecord#neverStarted(TaskRecord)}).
  * @param completionsWithoutFork distinct {@code (scopeId, taskId)} pairs with a completion event
  *     ({@code TaskSucceeded}, {@code TaskFailed} or {@code TaskCancelled}) whose scope has a {@code
  *     ScopeOpened} and no {@code TaskForked} for that task; left out of the model.

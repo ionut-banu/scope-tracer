@@ -2,6 +2,7 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.StructuredTaskScope.Joiner;
 import java.util.concurrent.StructuredTaskScope.Subtask;
+import java.util.concurrent.atomic.AtomicInteger;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
@@ -281,6 +283,76 @@ class JfrParserCancelThreadTest {
     assertThat(HtmlRenderer.cancellingTaskId(inner)).isEqualTo(2L);
     assertThat(rec.row(outer, 1)).contains("cancelled ← #2</span>");
     assertThat(rec.row(inner, 1)).contains("cancelled ← #2</span>");
+  }
+
+  /** Cancels the scope from {@code onFork} for the second fork, and never otherwise. */
+  static final class CancelOnSecondFork implements Joiner<Object, String, RuntimeException> {
+    private final AtomicInteger forks = new AtomicInteger();
+
+    @Override
+    public boolean onFork(Subtask<Object> subtask) {
+      return forks.incrementAndGet() == 2;
+    }
+
+    @Override
+    public boolean onComplete(Subtask<Object> subtask) {
+      return false;
+    }
+
+    @Override
+    public String result() {
+      return "joined";
+    }
+
+    @Override
+    public String timeout() {
+      return "timed out";
+    }
+  }
+
+  /**
+   * #260: a joiner that cancels in {@code onFork} for task 2. The recording holds the cancel on the
+   * owner's thread, task 2 with a {@code TaskForked} and no completion (the JDK never starts it),
+   * and task 1 cancelled. Task 2 is not counted as missing, the report has no notice, the CLI warns
+   * about nothing, and task 1 names no cancelling task (#267).
+   */
+  @Test
+  void theForkWhoseOwnOnForkCancelsIsNotCountedAsMissing() throws Exception {
+    var rec =
+        record(
+            "on-fork",
+            () -> {
+              var running = new CountDownLatch(1);
+              try (var s = TracedScope.open("on-fork", new CancelOnSecondFork())) {
+                s.fork(
+                    () -> {
+                      running.countDown();
+                      new CountDownLatch(1).await();
+                      return "never";
+                    });
+                running.await();
+                s.fork(() -> "the fork whose onFork cancels");
+                joinQuietly(s);
+              }
+            });
+
+    var scope = rec.scope("on-fork");
+    // what the recording shows: the cancel event is on the owner's thread
+    assertThat(rec.cancelThread(scope)).isEqualTo(scope.ownerThreadId());
+    var cancelling = task(scope, 2);
+    assertThat(cancelling.forkTime()).isBeforeOrEqualTo(scope.cancelTime());
+    assertThat(cancelling.completionTime()).isNull();
+    assertThat(cancelling.threadId()).isEqualTo(-1L);
+    assertThat(scope.cancelledByItsOwnFork(cancelling)).isTrue();
+    assertThat(scope.neverStarted(cancelling)).isTrue();
+    assertThat(task(scope, 1).outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 1))).isFalse();
+    assertThat(rec.model().missingEvents()).isEqualTo(MissingEvents.NONE);
+    assertThat(JfrParser.incompleteTasks(rec.model())).isZero();
+    assertThat(AnalyzerMain.warnings(tempDir.resolve("on-fork.jfr"), rec.model(), -1)).isEmpty();
+    assertThat(rec.html()).doesNotContain("recording-notice").doesNotContain("cancelled ← #");
+    assertThat(rec.row(scope, 1)).contains("<span class=\"outcome-cancelled\">cancelled</span>");
+    assertThat(rec.row(scope, 2)).contains("<td>&lt;unknown&gt;</td>");
   }
 
   // --- harness ---

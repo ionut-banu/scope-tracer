@@ -90,10 +90,11 @@ public final class JfrParser {
    * null} {@code closeTime}. A scope's {@code cancelTime} is the earliest {@code ScopeCancelled} of
    * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none; its {@code
    * cancelThreadId} is the Java thread id of that same event, {@code null} when the scope has none
-   * or the event has no thread. One WARN names their counts; a task forked after its closed scope
-   * was cancelled ({@link ScopeRecord#notStartedAfterCancel(TaskRecord)}) never ran and is not
-   * among them. At DEBUG, one line per parse names the file, the number of events read by type, the
-   * number of scopes and tasks, and the time the parse took.
+   * or the event has no thread. One WARN names their counts; a task the JDK never started because
+   * its closed scope was cancelled ({@link ScopeRecord#neverStarted(TaskRecord)}: forked after the
+   * cancel, or the fork whose own {@code onFork} caused it) is not among them. At DEBUG, one line
+   * per parse names the file, the number of events read by type, the number of scopes and tasks,
+   * and the time the parse took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -302,16 +303,15 @@ public final class JfrParser {
   /**
    * The number of tasks in {@code model} without a completion event ({@code completionTime} or
    * {@code outcome} is null). A failed or cancelled task has a completion and is not counted, nor
-   * is a task forked after its closed scope was cancelled ({@link
-   * ScopeRecord#notStartedAfterCancel(TaskRecord)}, as {@link TraceModel#missingEvents()}): it
-   * never ran.
+   * is a task the JDK never started because its closed scope was cancelled ({@link
+   * ScopeRecord#neverStarted(TaskRecord)}, as {@link TraceModel#missingEvents()}).
    */
   static long incompleteTasks(TraceModel model) {
     long count = 0;
     for (var scope : model.scopes()) {
       for (var task : scope.tasks()) {
         if ((task.completionTime() == null || task.outcome() == null)
-            && !scope.notStartedAfterCancel(task)) {
+            && !scope.neverStarted(task)) {
           count++;
         }
       }

@@ -1447,7 +1447,9 @@ class HtmlRendererTest {
    * No task to name, and a report byte for byte that of an unknown cancel thread: the cancel was
    * asked for in {@code onFork} (the owner's thread), its thread ran no task of the scope, the task
    * on it completed after the cancel, or that task's completion event was dropped (its thread is
-   * then unknown, and the missing-events notice is what it was).
+   * then unknown, and the missing-events notice is what it was). On the owner's thread the report
+   * differs only by that notice: task 4, the latest fork before the cancel, is then the fork whose
+   * own {@code onFork} cancelled, which never ran and is not counted as missing (#260).
    */
   @Test
   void aCancelThreadWithNoMatchingTaskNamesNone() {
@@ -1459,17 +1461,26 @@ class HtmlRendererTest {
             on(4, -1, T0, null, null));
     var unknown = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "s", null, tasks))));
     assertThat(row(unknown, 1, 3)).contains(CANCELLED_CELL);
-    assertThat(unknown).doesNotContain("cancelled ← #");
+    assertThat(unknown).doesNotContain("cancelled ← #").contains("recording-notice");
 
-    // 1 = the owner (onFork), 99 = no task's thread, 12 = completed after the cancel, -1 = the
-    // unknown thread of a task whose completion is missing
-    for (long thread : new long[] {1L, 99L, 12L, -1L}) {
+    // 99 = no task's thread, 12 = completed after the cancel, -1 = the unknown thread of a task
+    // whose completion is missing
+    for (long thread : new long[] {99L, 12L, -1L}) {
       var scope = cancelledOn(1L, "s", thread, tasks);
       assertThat(HtmlRenderer.cancellingTaskId(scope)).as("thread %d", thread).isEqualTo(-1L);
       assertThat(HtmlRenderer.render(new TraceModel(List.of(scope))))
           .as("thread %d", thread)
           .isEqualTo(unknown);
     }
+
+    // 1 = the owner (onFork)
+    var onFork = cancelledOn(1L, "s", 1L, tasks);
+    assertThat(HtmlRenderer.cancellingTaskId(onFork)).isEqualTo(-1L);
+    assertThat(onFork.cancelledByItsOwnFork(tasks.get(3))).isTrue();
+    var html = HtmlRenderer.render(new TraceModel(List.of(onFork)));
+    assertThat(row(html, 1, 3)).contains(CANCELLED_CELL);
+    assertThat(row(html, 1, 4)).isEqualTo(row(unknown, 1, 4));
+    assertThat(html).doesNotContain("cancelled ← #").doesNotContain("recording-notice");
   }
 
   /**
