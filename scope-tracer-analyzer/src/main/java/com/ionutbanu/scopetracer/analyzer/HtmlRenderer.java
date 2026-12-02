@@ -560,15 +560,8 @@ public final class HtmlRenderer {
     }
     sb.append("</div>\n");
 
-    // Earliest failed task — trigger for cancellations
-    long triggerId =
-        scope.tasks().stream()
-            .filter(t -> t.outcome() instanceof TaskOutcome.Failed)
-            .min(
-                Comparator.comparing(
-                    t -> t.completionTime() != null ? t.completionTime() : Instant.MAX))
-            .map(TaskRecord::taskId)
-            .orElse(-1L);
+    // The task whose completion made the joiner cancel the scope, when the recording says (#252)
+    long cancellingTaskId = cancellingTaskId(scope);
 
     // Critical path task (all-success scopes only, and never in a scope its joiner cancelled: the
     // last task to finish there is not what the scope waited for)
@@ -603,6 +596,7 @@ public final class HtmlRenderer {
               ? formatDuration(Duration.between(openTime, task.completionTime()))
               : null;
       String afterCancel = afterCancelText(cancelTime, task);
+      long triggerId = cancelledBy(cancelTime, cancellingTaskId, task);
       sb.append("<tr data-scope-id=\"")
           .append(scope.scopeId())
           .append("\" data-task-id=\"")
@@ -681,6 +675,7 @@ public final class HtmlRenderer {
               : null;
 
       String barAfterCancel = afterCancelText(cancelTime, task);
+      long barTriggerId = cancelledBy(cancelTime, cancellingTaskId, task);
 
       String tooltipName =
           (task.taskName() != null && !task.taskName().isBlank())
@@ -707,7 +702,7 @@ public final class HtmlRenderer {
           .append(" | ")
           .append(escape(displayThread(task.threadName(), task.threadId())))
           .append(" | ")
-          .append(outcomeTooltip(task.outcome(), triggerId, isCriticalBar, criticalBarDelta))
+          .append(outcomeTooltip(task.outcome(), barTriggerId, isCriticalBar, criticalBarDelta))
           .append(barAfterCancel == null ? "" : " · " + barAfterCancel)
           .append("</title>\n</rect>\n");
 
@@ -929,6 +924,52 @@ public final class HtmlRenderer {
     }
     if (nestedScopeName == null) return cell;
     return cell + " <span class=\"nested-scope-ref\">↳ " + escape(nestedScopeName) + "</span>";
+  }
+
+  /**
+   * The task whose completion made the scope's {@code Joiner} cancel it, or {@code -1} when the
+   * recording does not say. It is the task of this scope that completed on the thread that emitted
+   * the scope's earliest {@code ScopeCancelled} ({@link ScopeRecord#cancelThreadId()}), at or
+   * before {@code cancelTime}: both producers emit that event on the thread that called the joiner,
+   * which for {@code onComplete} is the thread of the task that just completed. Exactly one task
+   * must match. There is none when the scope has no {@code cancelTime} or no known cancel thread,
+   * when the cancel was asked for in {@code onFork} (on the owner's thread, where no task of the
+   * scope runs), or when the completing task's completion event is not in the recording. Only the
+   * scope's own tasks are considered, so a task of a parent or a child scope is never named.
+   * Timestamps alone never decide it: JFR order across threads is not time order.
+   */
+  static long cancellingTaskId(ScopeRecord scope) {
+    var cancelTime = scope.cancelTime();
+    var cancelThreadId = scope.cancelThreadId();
+    if (cancelTime == null || cancelThreadId == null || cancelThreadId < 0) return -1L;
+    long found = -1L;
+    int matches = 0;
+    for (var task : scope.tasks()) {
+      if (task.threadId() == cancelThreadId
+          && task.completionTime() != null
+          && !task.completionTime().isAfter(cancelTime)) {
+        found = task.taskId();
+        matches++;
+      }
+    }
+    return matches == 1 ? found : -1L;
+  }
+
+  /**
+   * The task a cancelled task is shown as cancelled by ({@code cancelled ← #N}), or {@code -1} for
+   * plain {@code cancelled}: the scope's cancelling task, for a cancelled task that completed at or
+   * after {@code cancelTime}. A task that ended by its own {@code InterruptedException} before the
+   * joiner cancelled the scope was not cancelled by it.
+   */
+  static long cancelledBy(Instant cancelTime, long cancellingTaskId, TaskRecord task) {
+    if (cancellingTaskId < 0
+        || cancelTime == null
+        || !(task.outcome() instanceof TaskOutcome.Cancelled)
+        || task.completionTime() == null
+        || task.completionTime().isBefore(cancelTime)) {
+      return -1L;
+    }
+    return cancellingTaskId;
   }
 
   /**
