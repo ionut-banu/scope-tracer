@@ -562,7 +562,11 @@ class HtmlRendererTest {
             t6,
             List.of(task(6, t5.plusMillis(1), t6.minusMillis(1), new TaskOutcome.Success())),
             null);
-    var html = HtmlRenderer.render(new TraceModel(List.of(root, child, groupFirst, groupSecond)));
+    // The detail view only: the tree view's bars carry the ids too (#69), counted in
+    // HtmlRendererTreeTest
+    var html =
+        HtmlRendererTreeTest.withoutTrees(
+            HtmlRenderer.render(new TraceModel(List.of(root, child, groupFirst, groupSecond))));
     assertThat(countOccurrences(html, "<details class=\"scope-group\"")).isEqualTo(1);
 
     var expected = Map.of(1L, 10L, 2L, 10L, 3L, 20L, 4L, 20L, 5L, 30L, 6L, 31L);
@@ -1243,7 +1247,8 @@ class HtmlRendererTest {
         .contains("cancelled: +4.00ms")
         .contains("returned +35.00ms after cancel")
         .doesNotContain("stopped +");
-    assertThat(section(html, "root"))
+    // the root's section holds the tree view (#69), which draws mid's and inner's markers
+    assertThat(HtmlRendererTreeTest.withoutTrees(section(html, "root")))
         .doesNotContain("cancel-marker")
         .doesNotContain("after-cancel");
   }

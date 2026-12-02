@@ -381,11 +381,15 @@ with the smallest `scopeId`, then the smallest `taskId`.
 
 `HtmlRenderer.render(TraceModel)` produces the report: per scope, a
 metadata line, a task table and an SVG Gantt timeline; child scopes
-indented under their parent task; repeated root scopes grouped.
+indented under their parent task; repeated root scopes grouped. A
+root scope is one with no `ParentRef`, or whose `ParentRef` names a
+`scopeId` not in the model (only a hand-built model has one; it is
+drawn as a root, in the summary count, the overview and a section).
 **Task identity:** every task's bar (its outer `<svg>`) and its table
 row (`<tr>`) carry `data-scope-id` and `data-task-id`, the task's
 `scopeId` and `taskId` as plain numbers, in root scopes, child scopes
-and grouped scopes alike; nothing else carries them (#190). The page
+and grouped scopes alike, and so does its bar in the tree view (#69);
+nothing else carries them (#190). The page
 itself does nothing with them; they are what the plugin's Timeline
 click reads.
 **Themes:** the stylesheet has a light and a dark palette as CSS custom
@@ -434,6 +438,43 @@ scope with no `cancelTime` (a recording without the event, a timeout,
 an interrupted owner) or with no match (a cancel asked for in
 `onFork`, on the owner's thread; a completion JFR dropped). The rule
 never reads timestamps alone, and never another scope's tasks.
+**Tree view (#69):** a root scope with at least one nested scope, at
+any depth, gets one `<div class="tree">` inside its `<section>`, right
+after its metadata line, so the filter bar hides it with the section;
+a report with no nested scope has neither the markup nor its
+stylesheet rules. The tree is the root and every scope reachable from
+it through `ParentRef.parentScopeId`. It is drawn beside the detail
+view (the sections above), which is unchanged. One row per scope (its
+lifetime bar) and one per task (its bar), each a label and an SVG
+track with the same viewBox; a task's row is followed by the blocks of
+the scopes it opened, in open order (one naming a task its parent does
+not have goes after the parent's last task). The axis runs from the
+earliest open or fork in the tree to the latest close, cancel, fork
+or completion, at least 1 ns, and a time `t` is at `(t - start) /
+length` of the track in every row; its tick labels, drawn once, are
+offsets from the root's open. A scope with no close runs to the
+axis's right edge in the incomplete colour; a task with no completion
+is a 4-unit stub at its fork. Bars are the detail view's colours
+written as `style="fill:..."`. A nested scope's block is a `<details
+class="tree-scope" data-tree-scope="<scopeId>" open>` whose
+`<summary>` is its lifetime row only (name, `↳ task N of <parent>`,
+duration, task count; labels wrap rather than being cut, and carry
+their whole text as `title`), so no task bar is inside a summary; the root's
+block is a `<div>` with the same attribute and is not collapsible.
+Above 200 rows (scopes plus tasks) every `<details>` starts closed.
+The label's indent stops growing after 8 levels. In the tree a
+scope's critical task (the detail view's) is outlined with
+`stroke:#d97706` unless a scope above it has no critical task, and a
+nested scope is on the critical path, and only then has its lifetime
+bar outlined, when the task that opened it is its parent's critical
+task, its parent is on it, and it has a critical task of its own. A
+failure, a cancellation or a missing completion in a scope so turns
+the outline off for that scope and everything beneath it. The state is
+written only as a stroke inside `<svg>`. Each task bar's `<title>` is
+the detail bar's, from the same code. A scope with a `cancelTime` gets
+a `cancel-marker` segment, with the detail marker's `<title>`, in each
+of its own rows (its lifetime row and its tasks' rows) and in no
+other. The tree adds no script, link or URL.
 **Recording notice:** when `missingEvents()` has anything missing or
 unfinished, the report has `<div id="recording-notice">` after the
 legend and before the summary line (on the empty-model page, before
