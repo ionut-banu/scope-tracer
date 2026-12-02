@@ -367,7 +367,9 @@ On success it prints one line on stdout and nothing else:
 Report written to /home/me/myapp/report.html
 ```
 
-Errors and warnings go to stderr. A warning is one line starting `analyzer: warning:`,
+Errors and warnings go to stderr, one line each, with control characters and backslashes in
+paths and messages escaped (a line feed shows as `\n`, a backslash as `\\`) and messages cut at
+1,000 characters. A warning is one line starting `analyzer: warning:`,
 printed after the report is written, and the exit code stays 0. There are three: a recording
 with scopes that have no close event or tasks that have no completion event (they were still
 running when the recording was written, or JFR dropped their events — see
@@ -385,8 +387,9 @@ running, as in a dump of a running program, or their end events dropped). A reco
 nothing missing has no notice. The plugin's "Tasks" view shows the same counts above its table.
 
 If computing these warnings itself fails, after the report is written, one line
-`analyzer: warning: could not check <input> for problems: <exception>` is printed instead and the
-exit code is still 0. No recording is known to cause this.
+`analyzer: warning: could not check <input> for problems: <reason>` is printed instead, the
+reason being the exception's simple name, message and causes, and the exit code is still 0. No
+recording is known to cause this.
 
 Exit codes:
 

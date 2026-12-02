@@ -2,14 +2,18 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.core.TracedScope;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import jdk.jfr.Event;
@@ -448,9 +452,303 @@ class AnalyzerMainTest {
               throw exception;
             });
     assertThat(code).isZero();
+    // #149: the exception by its simple name, as CliText.reason gives it, not by its toString()
+    String reason =
+        Map.of(
+                "RuntimeException", "IllegalStateException: boom",
+                "IOException", "IOException: disk gone")
+            .get(name);
     assertThat(err.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n"))
+        .isEqualTo("analyzer: warning: could not check " + jfr + " for problems: " + reason + "\n");
+  }
+
+  // --- #149: stderr lines are one line, escaped and bounded ---
+
+  /**
+   * {@code err} is {@code lines} lines, and between the line terminators it holds no code point
+   * that {@link CliText#escape} would escape other than a backslash.
+   */
+  private static void assertSafeLines(String err, int lines) {
+    String text = err.replace(System.lineSeparator(), "\n");
+    assertThat(text.chars().filter(c -> c == '\n').count()).as(text).isEqualTo(lines);
+    CliTextTest.assertSafe(text.replace("\n", ""));
+  }
+
+  @Test
+  void errorLineEscapesAMissingFile() {
+    assertThat(AnalyzerMain.errorLine(Path.of("in.jfr"), new NoSuchFileException("/o/a\nb/o.html")))
+        .isEqualTo("analyzer: file not found: /o/a\\nb/o.html");
+  }
+
+  @Test
+  void errorLineOfAMissingFileWithNoNameSaysUnknown() {
+    assertThat(AnalyzerMain.errorLine(Path.of("in.jfr"), new NoSuchFileException(null)))
+        .isEqualTo("analyzer: file not found: <unknown>");
+  }
+
+  @Test
+  void errorLineOfAnIoErrorWithNoMessageNamesItsType() {
+    assertThat(AnalyzerMain.errorLine(Path.of("in.jfr"), new IOException()))
+        .isEqualTo("analyzer: I/O error: IOException");
+  }
+
+  @Test
+  void errorLineOfAnIoErrorIsItsMessageAlone() {
+    assertThat(
+            AnalyzerMain.errorLine(
+                Path.of("in.jfr"), new IOException("Not a complete Chunk header")))
+        .isEqualTo("analyzer: I/O error: Not a complete Chunk header");
+  }
+
+  @Test
+  void errorLineOfAParserFailureEscapesThePath() {
+    assertThat(AnalyzerMain.errorLine(Path.of("/r/a\nb.jfr"), new IllegalArgumentException("x")))
+        .isEqualTo("analyzer: failed to parse JFR recording /r/a\\nb.jfr: x");
+  }
+
+  @Test
+  void errorLineCutsALongHostileMessage() {
+    var jfr = Path.of("/r/in.jfr");
+    for (Exception e :
+        List.<Exception>of(
+            new IOException(CliTextTest.HOSTILE), new IllegalStateException(CliTextTest.HOSTILE))) {
+      String line = AnalyzerMain.errorLine(jfr, e);
+      assertThat(line).endsWith(CliTextTest.HOSTILE_ESCAPED).doesNotContain("\n");
+      assertSafeLines(line + "\n", 1);
+    }
+    assertThat(AnalyzerMain.errorLine(jfr, new IOException(CliTextTest.HOSTILE)))
+        .isEqualTo("analyzer: I/O error: " + CliTextTest.HOSTILE_ESCAPED);
+    assertThat(AnalyzerMain.errorLine(jfr, new IllegalStateException(CliTextTest.HOSTILE)))
         .isEqualTo(
-            "analyzer: warning: could not check " + jfr + " for problems: " + exception + "\n");
+            "analyzer: failed to parse JFR recording /r/in.jfr: " + CliTextTest.HOSTILE_ESCAPED);
+  }
+
+  @Test
+  void aMissingInputWithControlCharactersInItsNameIsOneSafeLine() {
+    var missing = tempDir.resolve("a\nb\u001b[31m\\c.jfr");
+    var run = run(missing.toString(), tempDir.resolve("o.html").toString());
+    assertThat(run.code()).isEqualTo(2);
+    assertThat(run.out()).isEmpty();
+    assertThat(run.err())
+        .isEqualTo("analyzer: input.jfr not found: " + tempDir + "/a\\nb\\u001b[31m\\\\c.jfr\n");
+    assertSafeLines(run.err(), 1);
+  }
+
+  @Test
+  void aFiveThousandCharacterMissingInputIsPrintedWhole() {
+    var missing = tempDir;
+    for (int i = 0; i < 25; i++)
+      missing = missing.resolve(String.valueOf((char) ('a' + i)).repeat(200));
+    assertThat(missing.toString().length()).isGreaterThan(5000);
+    var run = run(missing.toString(), tempDir.resolve("o.html").toString());
+    assertThat(run.code()).isEqualTo(2);
+    assertThat(run.out()).isEmpty();
+    assertThat(run.err()).isEqualTo("analyzer: input.jfr not found: " + missing + "\n");
+  }
+
+  @Test
+  void anOutputInAMissingDirectoryWithControlCharactersIsOneSafeLine() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-escaped-dir", 1);
+    var output = tempDir.resolve("no\nsuch\u001b").resolve("o.html");
+    var run = run(jfr.toString(), output.toString());
+    assertThat(run.code()).isEqualTo(2);
+    assertThat(run.out()).isEmpty();
+    assertThat(run.err())
+        .isEqualTo("analyzer: file not found: " + tempDir + "/no\\nsuch\\u001b/o.html\n");
+    assertSafeLines(run.err(), 1);
+  }
+
+  @Test
+  void anInputDirectoryWithControlCharactersIsOneSafeLine() throws Exception {
+    var input = Files.createDirectory(tempDir.resolve("in\ndir\u001b[31m"));
+    var run = run(input.toString(), tempDir.resolve("o.html").toString());
+    assertThat(run.code()).isEqualTo(3);
+    assertThat(run.out()).isEmpty();
+    assertThat(run.err()).startsWith("analyzer: I/O error: ").contains("in\\ndir\\u001b[31m");
+    assertSafeLines(run.err(), 1);
+  }
+
+  @Test
+  void anOutputDirectorySixLevelsDeepKeepsTheWholePathAndTheReason() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-deep-output", 1);
+    var output = tempDir;
+    for (int i = 0; i < 6; i++) output = output.resolve(String.valueOf(i).repeat(60));
+    Files.createDirectories(output);
+    var run = run(jfr.toString(), output.toString());
+    assertThat(run.code()).isEqualTo(3);
+    assertThat(run.out()).isEmpty();
+    assertThat(run.err())
+        .startsWith("analyzer: I/O error: ")
+        .contains(output.toString())
+        .endsWith(": Is a directory\n")
+        .doesNotContain("...");
+    assertSafeLines(run.err(), 1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aParserFailureOnAPathWithALineFeedIsOneSafeLine(boolean verbose) throws Exception {
+    var jfr =
+        TestRecordings.record(
+            tempDir.resolve("four\n.jfr"), (r, f) -> new WithoutScopeId().commit());
+    var run = run(withVerbose(verbose, jfr.toString(), tempDir.resolve("o.html").toString()));
+    assertThat(run.code()).isEqualTo(4);
+    assertThat(run.out()).isEmpty();
+    var lines = run.err().lines().toList();
+    assertThat(lines.get(0))
+        .startsWith("analyzer: failed to parse JFR recording " + tempDir + "/four\\n.jfr: ");
+    if (verbose) {
+      assertThat(lines.get(1)).startsWith("java.lang.IllegalArgumentException");
+      assertThat(lines.subList(2, lines.size())).isNotEmpty().anyMatch(l -> l.startsWith("\tat "));
+    } else {
+      assertSafeLines(run.err(), 1);
+    }
+  }
+
+  @Test
+  void warningsEscapeTheInputAndKeepTheirText() throws Exception {
+    var weird = Path.of("/r/a\nb\u001b\\c.jfr");
+    String shown = "/r/a\\nb\\u001b\\\\c.jfr";
+    var open = JfrParser.parse(TestRecordings.leftOpen(tempDir.resolve("o.jfr"), "cli-w", 1, 1));
+    var empty = new TraceModel(List.of());
+
+    assertThat(AnalyzerMain.warnings(weird, open, -1))
+        .containsExactly(
+            "analyzer: warning: "
+                + shown
+                + " has 1 scope without a close event and 1 task without a completion event;"
+                + " the report draws them as incomplete. Either they were still running when the"
+                + " recording was written, or JFR dropped their events (see "
+                + URL
+                + ")");
+    assertThat(AnalyzerMain.warnings(weird, empty, 0))
+        .containsExactly(
+            "analyzer: warning: "
+                + shown
+                + " contains no scope-tracer events: the program was not run with the"
+                + " scope-tracer agent or TracedScope, or the recording did not enable"
+                + " com.ionutbanu.scopetracer.* events");
+    assertThat(AnalyzerMain.warnings(weird, empty, 3))
+        .containsExactly(
+            "analyzer: warning: "
+                + shown
+                + " holds 3 scope-tracer events but no ScopeOpened event, so the report shows no"
+                + " scopes. Their scopes were opened before the recording started, or JFR dropped"
+                + " the events; see "
+                + URL);
+  }
+
+  @Test
+  void aScopeLeftOpenInAFileWithALineFeedWarnsOnOneSafeLine() throws Exception {
+    var jfr = TestRecordings.leftOpen(tempDir.resolve("open\n.jfr"), "cli-open-lf", 1, 1);
+    var run = run(jfr.toString(), tempDir.resolve("open.html").toString());
+    assertThat(run.code()).isZero();
+    assertThat(run.err())
+        .startsWith(
+            "analyzer: warning: " + tempDir + "/open\\n.jfr has 1 scope without a close event ");
+    assertSafeLines(run.err(), 1);
+  }
+
+  /** Runs the CLI on a complete recording at {@code jfr}, with a post-report step that throws. */
+  private Run runFailingAfterTheReport(Path jfr, Path output, Exception failure) {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    int code =
+        AnalyzerMain.run(
+            new String[] {jfr.toString(), output.toString()},
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(err, true, StandardCharsets.UTF_8),
+            (path, model, events) -> {
+              throw failure;
+            });
+    return new Run(
+        code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void theCouldNotCheckLineOfAHostileMessageIsOneSafeLine() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-hostile", 1);
+    var output = tempDir.resolve("o.html");
+    var run = runFailingAfterTheReport(jfr, output, new IllegalStateException(CliTextTest.HOSTILE));
+    assertThat(run.code()).isZero();
+    assertThat(output).isNotEmptyFile();
+    assertThat(run.out())
+        .isEqualTo("Report written to " + output.toAbsolutePath() + System.lineSeparator());
+    assertThat(run.err())
+        .isEqualTo(
+            "analyzer: warning: could not check "
+                + jfr
+                + " for problems: IllegalStateException: "
+                + CliTextTest.HOSTILE_ESCAPED
+                + System.lineSeparator());
+    assertSafeLines(run.err(), 1);
+  }
+
+  @Test
+  void theCouldNotCheckLineNamesAnAnonymousExceptionWhoseMessageThrows() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-anonymous", 1);
+    var failure =
+        new IllegalStateException("hidden") {
+          @Override
+          public String getMessage() {
+            throw new UnsupportedOperationException();
+          }
+        };
+    var run = runFailingAfterTheReport(jfr, tempDir.resolve("o.html"), failure);
+    assertThat(run.code()).isZero();
+    assertThat(run.err().replace(System.lineSeparator(), "\n"))
+        .isEqualTo(
+            "analyzer: warning: could not check "
+                + jfr
+                + " for problems: "
+                + failure.getClass().getName()
+                + "\n");
+  }
+
+  @Test
+  void theCouldNotCheckLineShowsTheCause() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-cause", 1);
+    var run =
+        runFailingAfterTheReport(
+            jfr, tempDir.resolve("o.html"), new RuntimeException(new IOException("disk gone")));
+    assertThat(run.code()).isZero();
+    assertThat(run.err().replace(System.lineSeparator(), "\n"))
+        .isEqualTo(
+            "analyzer: warning: could not check "
+                + jfr
+                + " for problems: RuntimeException; caused by IOException: disk gone\n");
+  }
+
+  @Test
+  void theCouldNotCheckLineEscapesTheInput() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in\n.jfr"), "cli-lf", 1);
+    var run =
+        runFailingAfterTheReport(jfr, tempDir.resolve("o.html"), new IllegalStateException("boom"));
+    assertThat(run.code()).isZero();
+    assertThat(run.err().replace(System.lineSeparator(), "\n"))
+        .isEqualTo(
+            "analyzer: warning: could not check "
+                + tempDir
+                + "/in\\n.jfr for problems: IllegalStateException: boom\n");
+    assertSafeLines(run.err(), 1);
+  }
+
+  @Test
+  void theReportLineStaysRawAndStderrStaysEmpty() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-raw-out", 1);
+    var output = tempDir.resolve("o\n.html");
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    int code =
+        AnalyzerMain.run(
+            new String[] {jfr.toString(), output.toString()},
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(err, true, StandardCharsets.UTF_8));
+    assertThat(code).isZero();
+    assertThat(output).isNotEmptyFile();
+    assertThat(out.toString(StandardCharsets.UTF_8))
+        .isEqualTo("Report written to " + output.toAbsolutePath() + System.lineSeparator());
+    assertThat(err.toString(StandardCharsets.UTF_8)).isEmpty();
   }
 
   // --- #58: warnings a user can act on ---
