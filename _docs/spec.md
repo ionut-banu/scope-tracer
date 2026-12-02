@@ -1158,20 +1158,20 @@ in place, asserts every value, and fails on a key it does not map.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-11-28, #193 on main ccf7285, JDK 27) |
+| Suite | Runner | Count (2026-12-02, #65 at db2998c, JDK 27) |
 | --- | --- | --- |
-| core unit | surefire | 106 |
-| analyzer unit | surefire | 181 |
-| analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 28 |
-| agent unit | surefire | 250 |
-| agent integration (`*IT`) | failsafe, needs the fat-jar | 317 |
-| demos unit | surefire | 67 |
+| core unit | surefire | 124 |
+| analyzer unit | surefire | 363 |
+| analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 30 |
+| agent unit | surefire | 261 |
+| agent integration (`*IT`) | failsafe, needs the fat-jar | 326 |
+| demos unit | surefire | 69 |
 | stress (`-Pstress`) | failsafe | 3 |
-| plugin `:model` | Gradle | 277 |
+| plugin `:model` | Gradle | 324 |
 
-`mvn -q verify` runs the first six: 949 tests (surefire plus
-failsafe, measured on 2026-11-28 on the branch of #193 from `main` at ccf7285, on Temurin 27; the
-`:model` row from `./gradlew build` in `scope-tracer-plugin`). The
+`mvn -q verify` runs the first six: 1,173 tests (surefire plus
+failsafe, measured on 2026-12-02 on the branch of #65 at db2998c, on Temurin 27.0.1; the
+`:model` row from CI's `./gradlew build` in `scope-tracer-plugin` on the same branch). The
 figures are a snapshot, not a target; the stress row is the number of
 test methods, as that profile needs an `install` to run. A change must leave the
 count the same or higher than `main` had before it. CI runs `verify`

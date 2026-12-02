@@ -80,11 +80,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070/full.jfr \
  *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-cancelled.jfr
  * }</pre>
- *       Before committing, write here, as for v0.6.0 above, the JDK build it was recorded on
- *       ({@code java -version}) and the SHA-1 of the agent jar used ({@code sha1sum
- *       scope-tracer-agent/target/scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar}), with the commit it
- *       was built from: {@code TODO(maintainer): JDK build, agent jar SHA-1, commit}. Then
- *       regenerate the goldens (above), which adds {@code contract/v0.7.0-cancelled.json}.
+ *       It was recorded on Temurin 27.0.1.0.2+1 with {@code
+ *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code a2a1f24} (SHA-1
+ *       {@code 38799fbfbc9c2e290fbf9d1fe67da49ee642f289}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.7.0-cancelled.json}.
  * </ul>
  */
 class TraceModelJsonContractTest {
