@@ -26,8 +26,10 @@ import org.junit.jupiter.api.Test;
  * scopes, with {@code TracedScope} and no agent, and with plain scopes and no agent. The first two
  * record; per scope name they must hold the same number of {@code ScopeCancelled}, each the
  * expected one, and both recordings the two invariants: at most one {@code ScopeCancelled} per
- * {@code scopeId}, at or before every {@code TaskCancelled} of that scope. All three must print the
- * same {@code counting=} and {@code throwing=} lines.
+ * {@code scopeId}, at or before every {@code TaskCancelled} the cancellation caused. No task of the
+ * subject throws {@code InterruptedException} on its own, so here that is every {@code
+ * TaskCancelled} of the scope. All three must print the same {@code counting=} and {@code
+ * throwing=} lines.
  */
 class ProducerCancelIT {
 
@@ -142,6 +144,10 @@ class ProducerCancelIT {
     return byName;
   }
 
+  /**
+   * At most one {@code ScopeCancelled} per {@code scopeId}, at or before every {@code
+   * TaskCancelled} of that scope: in this subject every one of them is caused by the cancel.
+   */
   static void assertInvariants(List<RecordedEvent> events, String producer) {
     var cancels = new TreeMap<Long, List<Instant>>();
     for (var e : ofType(events, SCOPE_CANCELLED)) {

@@ -4,6 +4,7 @@ import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import java.util.concurrent.StructuredTaskScope.Joiner;
 import java.util.concurrent.StructuredTaskScope.Subtask;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * The joiner {@link TracedScope} hands to {@code StructuredTaskScope.open}: it forwards every
@@ -25,14 +26,22 @@ final class CancelRecordingJoiner implements Joiner {
 
   private final Joiner delegate;
   private final String scopeName;
+  private final Consumer<ScopeCancelledEvent> commit;
   private final AtomicBoolean emitted = new AtomicBoolean();
 
   /** Set once the {@code TracedScope} has its id; {@code 0} until then, which emits nothing. */
   private volatile long scopeId;
 
   CancelRecordingJoiner(Joiner<?, ?, ?> delegate, String scopeName) {
+    this(delegate, scopeName, ScopeCancelledEvent::commit);
+  }
+
+  /** {@code commit} commits the filled-in event; a test passes one that throws. */
+  CancelRecordingJoiner(
+      Joiner<?, ?, ?> delegate, String scopeName, Consumer<ScopeCancelledEvent> commit) {
     this.delegate = delegate;
     this.scopeName = scopeName;
+    this.commit = commit;
   }
 
   /** The scope's id, stamped on the event; called once, before any task can be forked. */
@@ -86,7 +95,7 @@ final class CancelRecordingJoiner implements Joiner {
       event.scopeName = scopeName;
       event.taskId = 0L;
       event.threadName = Thread.currentThread().getName();
-      event.commit();
+      commit.accept(event);
     } catch (Throwable ignored) {
       // a tracer failure loses the event; the joiner's answer is returned unchanged
     }

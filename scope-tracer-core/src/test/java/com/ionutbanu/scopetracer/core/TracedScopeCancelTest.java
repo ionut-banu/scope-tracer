@@ -34,7 +34,9 @@ import org.junit.jupiter.api.io.TempDir;
  * {@code ScopeCancelled} from {@link TracedScope} (#65): emitted once, when the scope's joiner
  * first returns {@code true}, and the joiner's behaviour unchanged. Real scopes under a real
  * recording; every recording made here is also checked for the two invariants: at most one {@code
- * ScopeCancelled} per {@code scopeId}, at or before every {@code TaskCancelled} of that scope.
+ * ScopeCancelled} per {@code scopeId}, at or before every {@code TaskCancelled} the cancellation
+ * caused. A task that ended by its own {@code InterruptedException} before the cancel may come
+ * earlier; a test names such tasks, and only they are exempt.
  */
 class TracedScopeCancelTest {
 
@@ -90,6 +92,45 @@ class TracedScopeCancelTest {
     assertThat(task(events, TASK_CANCELLED, 2).getStartTime())
         .isAfterOrEqualTo(cancel.getStartTime());
     assertThat(task(events, TASK_SUCCEEDED, 3).getStartTime())
+        .isAfterOrEqualTo(cancel.getStartTime());
+  }
+
+  /**
+   * A task that throws {@code InterruptedException} on its own, next to a blocked sibling: its
+   * {@code TaskCancelled} comes first, and its completion is what makes the default joiner cancel
+   * the scope. The one {@code ScopeCancelled} is at or after it and at or before the sibling's.
+   */
+  @Test
+  void taskEndingByItsOwnInterruptedExceptionComesBeforeTheCancelItCauses() throws Exception {
+    var name = "cancel-own-interrupt";
+    var blocked = new CountDownLatch(1);
+    var events =
+        capture(
+            name,
+            java.util.Set.of("own-interrupt"),
+            () -> {
+              try (var scope = TracedScope.open(name)) {
+                scope.fork(
+                    "own-interrupt",
+                    () -> {
+                      blocked.await();
+                      throw new InterruptedException("on its own");
+                    });
+                scope.fork(
+                    "blocked",
+                    () -> {
+                      blocked.countDown();
+                      new CountDownLatch(1).await();
+                      return "never";
+                    });
+                assertThatThrownBy(scope::join).isInstanceOf(ExecutionException.class);
+              }
+            });
+
+    var cancel = only(events, SCOPE_CANCELLED);
+    assertThat(task(events, TASK_CANCELLED, 1).getStartTime())
+        .isBeforeOrEqualTo(cancel.getStartTime());
+    assertThat(task(events, TASK_CANCELLED, 2).getStartTime())
         .isAfterOrEqualTo(cancel.getStartTime());
   }
 
@@ -636,6 +677,95 @@ class TracedScopeCancelTest {
     assertThat(notOverridden(Partial.class)).contains("onFork", "onComplete");
   }
 
+  // --- the forwarding joiner itself, called directly ---
+
+  /** Answers {@code cancel} from {@code onComplete}. */
+  static final class Fixed implements Joiner<Object, Object, RuntimeException> {
+    volatile boolean cancel;
+
+    @Override
+    public boolean onComplete(Subtask<Object> subtask) {
+      return cancel;
+    }
+
+    @Override
+    public Object result() {
+      return "result";
+    }
+
+    @Override
+    public Object timeout() {
+      return "timeout";
+    }
+  }
+
+  @Test
+  void onlyFalseAnswersEmitNothing() {
+    var commits = new AtomicInteger();
+    var joiner = new CancelRecordingJoiner(new Fixed(), "calm", e -> commits.incrementAndGet());
+    joiner.bind(5L);
+
+    assertThat(joiner.onComplete(null)).isFalse();
+    assertThat(joiner.onComplete(null)).isFalse();
+    assertThat(commits).hasValue(0);
+  }
+
+  /** A failure while emitting loses the event; the joiner's {@code true} still comes back. */
+  @Test
+  void aFailureWhileEmittingIsSwallowedAndTheAnswerReturned() {
+    var fixed = new Fixed();
+    fixed.cancel = true;
+    var tries = new AtomicInteger();
+    var joiner =
+        new CancelRecordingJoiner(
+            fixed,
+            "failing-tracer",
+            e -> {
+              tries.incrementAndGet();
+              throw new IllegalStateException("tracer bug");
+            });
+    joiner.bind(6L);
+
+    assertThat(joiner.onComplete(null)).isTrue();
+    assertThat(joiner.onComplete(null)).isTrue();
+    assertThat(tries).as("one attempt, never retried").hasValue(1);
+  }
+
+  /** Many threads answered {@code true} at once: exactly one emission. */
+  @Test
+  void concurrentTrueAnswersEmitExactlyOnce() throws Exception {
+    var fixed = new Fixed();
+    fixed.cancel = true;
+    var commits = new AtomicInteger();
+    var joiner = new CancelRecordingJoiner(fixed, "race", e -> commits.incrementAndGet());
+    joiner.bind(7L);
+    int threads = 16;
+    var ready = new CountDownLatch(threads);
+    var go = new CountDownLatch(1);
+    var answers = new AtomicInteger();
+    var workers = new ArrayList<Thread>();
+    for (int i = 0; i < threads; i++) {
+      workers.add(
+          Thread.ofVirtual()
+              .start(
+                  () -> {
+                    ready.countDown();
+                    try {
+                      go.await();
+                    } catch (InterruptedException e) {
+                      return;
+                    }
+                    if (joiner.onComplete(null)) answers.incrementAndGet();
+                  }));
+    }
+    ready.await();
+    go.countDown();
+    for (var w : workers) w.join();
+
+    assertThat(answers).hasValue(threads);
+    assertThat(commits).hasValue(1);
+  }
+
   private static List<String> notOverridden(Class<?> candidate) {
     var missing = new ArrayList<String>();
     for (Method m : Joiner.class.getMethods()) {
@@ -695,6 +825,15 @@ class TracedScopeCancelTest {
    * The events of scopes named {@code name} recorded while {@code body} ran; invariants checked.
    */
   private List<RecordedEvent> capture(String name, Body body) throws Exception {
+    return capture(name, java.util.Set.of(), body);
+  }
+
+  /**
+   * As {@link #capture(String, Body)}; the tasks named in {@code endedOnTheirOwn} ended by their
+   * own {@code InterruptedException} and may come before the cancel.
+   */
+  private List<RecordedEvent> capture(String name, java.util.Set<String> endedOnTheirOwn, Body body)
+      throws Exception {
     var jfr = tempDir.resolve(name + ".jfr");
     try (var recording = new Recording()) {
       recording.enable(PREFIX + "*");
@@ -707,7 +846,7 @@ class TracedScopeCancelTest {
       }
     }
     var all = RecordingFile.readAllEvents(jfr);
-    assertInvariants(all);
+    assertInvariants(all, endedOnTheirOwn);
     return all.stream()
         .filter(e -> e.getEventType().getName().startsWith(PREFIX))
         .filter(e -> name.equals(e.getString("scopeName")))
@@ -716,9 +855,16 @@ class TracedScopeCancelTest {
 
   /**
    * At most one {@code ScopeCancelled} per {@code scopeId}, at or before every {@code
-   * TaskCancelled} of that scope.
+   * TaskCancelled} the cancellation caused: every one of that scope except those of tasks named in
+   * {@code endedOnTheirOwn}, which threw {@code InterruptedException} themselves and may end first.
    */
-  static void assertInvariants(List<RecordedEvent> events) {
+  static void assertInvariants(List<RecordedEvent> events, java.util.Set<String> endedOnTheirOwn) {
+    var forkNames = new java.util.HashMap<List<Long>, String>();
+    for (var e : events) {
+      if (e.getEventType().getName().equals(PREFIX + "TaskForked")) {
+        forkNames.put(List.of(e.getLong("scopeId"), e.getLong("taskId")), e.getString("taskName"));
+      }
+    }
     var cancels = new TreeMap<Long, List<Instant>>();
     for (var e : events) {
       if (e.getEventType().getName().equals(SCOPE_CANCELLED)) {
@@ -731,6 +877,8 @@ class TracedScopeCancelTest {
       if (!e.getEventType().getName().equals(TASK_CANCELLED)) continue;
       var times = cancels.get(e.getLong("scopeId"));
       if (times == null) continue;
+      var taskName = forkNames.get(List.of(e.getLong("scopeId"), e.getLong("taskId")));
+      if (endedOnTheirOwn.contains(taskName)) continue;
       assertThat(e.getStartTime())
           .as("TaskCancelled of scope %d, task %d", e.getLong("scopeId"), e.getLong("taskId"))
           .isAfterOrEqualTo(times.get(0));

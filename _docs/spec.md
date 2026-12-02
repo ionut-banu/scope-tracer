@@ -121,7 +121,10 @@ key; `scopeName` is not unique and is never used as a key.
 
 `ScopeCancelledEvent` (#65) is emitted at most once per `scopeId`,
 before the JDK interrupts the remaining tasks, so at or before every
-`TaskCancelledEvent` of that scope. It records a cancellation the
+`TaskCancelledEvent` the cancellation caused. A task that ended by its
+own `InterruptedException` before the cancel has its
+`TaskCancelledEvent` earlier; under the default joiner that completion
+is itself what cancels the scope. It records a cancellation the
 joiner asked for, and only that: a timeout, an interrupted owner and
 `close()` before `join()` cancel the scope without the joiner and
 emit nothing (the JDK does not call `onComplete` once a scope is
