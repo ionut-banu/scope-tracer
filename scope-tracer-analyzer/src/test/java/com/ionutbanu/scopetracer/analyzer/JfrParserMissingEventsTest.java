@@ -5,13 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
+import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeOpenedEvent;
+import com.ionutbanu.scopetracer.core.events.TaskCancelledEvent;
+import com.ionutbanu.scopetracer.core.events.TaskFailedEvent;
 import com.ionutbanu.scopetracer.core.events.TaskForkedEvent;
 import com.ionutbanu.scopetracer.core.events.TaskSucceededEvent;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -272,6 +278,269 @@ class JfrParserMissingEventsTest {
         .contains("holds " + scopeTracerEvents + " scope-tracer events but no ScopeOpened event");
   }
 
+  // --- a task forked after its scope was cancelled (#248) ---
+
+  /**
+   * A closed scope its joiner cancelled at T, and task 2 forked at or after T with no completion:
+   * the JDK does not start a task forked into a cancelled scope. Neither missing nor unfinished,
+   * and the report has no notice.
+   */
+  @Test
+  void taskForkedAfterCancelWithoutCompletionIsNotMissing() throws Exception {
+    var model = JfrParser.parse(afterCancel(tempDir.resolve("after-cancel.jfr")));
+
+    var scope = onlyScope(model);
+    var forkedAfter = task(scope, 2);
+    assertThat(forkedAfter.completionTime()).isNull();
+    assertThat(forkedAfter.forkTime()).isAfterOrEqualTo(scope.cancelTime());
+    var missing = model.missingEvents();
+    assertThat(missing.tasksWithoutCompletionInClosedScopes()).isZero();
+    assertThat(missing.anyMissing()).isFalse();
+    assertThat(missing.anyUnfinished()).isFalse();
+    assertThat(missing).isEqualTo(MissingEvents.NONE);
+    assertThat(HtmlRenderer.render(model)).doesNotContain("recording-notice");
+  }
+
+  /**
+   * The task is still in the model, drawn as before: thread {@code <unknown>}, no completion. Only
+   * the counts change, and neither the CLI nor {@code JfrParser}'s WARN counts it.
+   */
+  @Test
+  void taskForkedAfterCancelIsStillDrawnAsIncompleteAndNotWarnedAbout() throws Exception {
+    var jfr = afterCancel(tempDir.resolve("after-cancel.jfr"));
+    var model = JfrParser.parse(jfr);
+
+    var forkedAfter = task(onlyScope(model), 2);
+    assertThat(forkedAfter.threadName()).isNull();
+    assertThat(forkedAfter.threadId()).isEqualTo(-1L);
+    assertThat(forkedAfter.outcome()).isNull();
+    var html = HtmlRenderer.render(model);
+    int row =
+        html.indexOf(
+            "<tr data-scope-id=\"" + onlyScope(model).scopeId() + "\" data-task-id=\"2\">");
+    assertThat(row).isNotNegative();
+    assertThat(html.substring(row, html.indexOf("</tr>", row)))
+        .contains("<td>&lt;unknown&gt;</td>");
+    assertThat(JfrParser.incompleteTasks(model)).isZero();
+    assertThat(AnalyzerMain.warnings(jfr, model, -1)).isEmpty();
+
+    var err = new java.io.ByteArrayOutputStream();
+    int code =
+        AnalyzerMain.run(
+            new String[] {jfr.toString(), tempDir.resolve("after-cancel.html").toString()},
+            new java.io.PrintStream(java.io.OutputStream.nullOutputStream()),
+            new java.io.PrintStream(err, true, java.nio.charset.StandardCharsets.UTF_8));
+    assertThat(code).isZero();
+    assertThat(err.toString(java.nio.charset.StandardCharsets.UTF_8)).isEmpty();
+  }
+
+  /** Task 3 forked before T with no completion: a dropped completion is still found. */
+  @Test
+  void taskForkedBeforeCancelWithoutCompletionIsStillMissing() throws Exception {
+    var jfr =
+        TestRecordings.record(
+            tempDir.resolve("before-cancel.jfr"),
+            (r, f) -> {
+              opened(1, "s");
+              forked(1, "s", 1);
+              forked(1, "s", 3);
+              failed(1, "s", 1);
+              scopeCancelled(1, "s");
+              closed(1, "s");
+            });
+    var model = JfrParser.parse(jfr);
+
+    var scope = onlyScope(model);
+    assertThat(task(scope, 3).forkTime()).isBefore(scope.cancelTime());
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
+    assertThat(HtmlRenderer.render(model))
+        .contains("data-kind=\"missing\"")
+        .contains("Events are missing from this recording.")
+        .contains(
+            "<li>Tasks with no completion event although their scope closed: 1. The report"
+                + " draws them as incomplete.</li>");
+  }
+
+  /**
+   * The after-cancel recording without its {@code ScopeCancelled} (a 0.6.x recording, a cancel by
+   * timeout): the task with no completion is missing, and the notice is the one it always was.
+   */
+  @Test
+  void withoutScopeCancelledTheTaskIsMissingAsBefore() throws Exception {
+    var model =
+        JfrParser.parse(
+            without(afterCancel(tempDir.resolve("after-cancel.jfr")), "ScopeCancelled"));
+
+    assertThat(onlyScope(model).cancelTime()).isNull();
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
+    var html = HtmlRenderer.render(model);
+    assertThat(html)
+        .contains(
+            "<ul>\n<li>Tasks with no completion event although their scope closed: 1. The report"
+                + " draws them as incomplete.</li>\n</ul>")
+        .doesNotContain("data-kind=\"unfinished\"");
+    assertThat(html.split("<li>", -1)).hasSize(2);
+  }
+
+  /** Two tasks forked before T and two after, none with a completion: the first two count. */
+  @Test
+  void mixedForksBeforeAndAfterCancelCountOnlyThoseBefore() throws Exception {
+    var jfr =
+        TestRecordings.record(
+            tempDir.resolve("mixed.jfr"),
+            (r, f) -> {
+              opened(1, "s");
+              forked(1, "s", 1);
+              forked(1, "s", 3);
+              forked(1, "s", 5);
+              failed(1, "s", 1);
+              scopeCancelled(1, "s");
+              forked(1, "s", 2);
+              forked(1, "s", 4);
+              closed(1, "s");
+            });
+    var model = JfrParser.parse(jfr);
+
+    var scope = onlyScope(model);
+    assertThat(scope.tasks()).hasSize(5);
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 2, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(2);
+  }
+
+  /**
+   * A failed task, a sibling cancelled by the scope's cancellation, and a fork after it: the
+   * failure and the {@code TaskCancelled} keep their completions, and nothing is missing.
+   */
+  @Test
+  void failedAndCancelledSiblingsAreUnaffected() throws Exception {
+    var jfr =
+        TestRecordings.record(
+            tempDir.resolve("siblings.jfr"),
+            (r, f) -> {
+              opened(1, "s");
+              forked(1, "s", 1);
+              forked(1, "s", 2);
+              failed(1, "s", 1);
+              scopeCancelled(1, "s");
+              var stopped = new TaskCancelledEvent();
+              stopped.scopeId = 1;
+              stopped.scopeName = "s";
+              stopped.taskId = 2;
+              stopped.threadName = Thread.currentThread().getName();
+              stopped.commit();
+              forked(1, "s", 3);
+              closed(1, "s");
+            });
+    var model = JfrParser.parse(jfr);
+
+    var scope = onlyScope(model);
+    assertThat(task(scope, 1).outcome()).isInstanceOf(TaskOutcome.Failed.class);
+    assertThat(task(scope, 1).completionTime()).isNotNull();
+    assertThat(task(scope, 2).outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
+    assertThat(task(scope, 2).completionTime()).isNotNull();
+    assertThat(task(scope, 3).completionTime()).isNull();
+    assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
+  }
+
+  /**
+   * The rule on the model, at its edges: a fork at exactly {@code cancelTime} is not counted, one a
+   * nanosecond before it is; a task that has a completion is never counted, whenever it was forked.
+   */
+  @Test
+  void forkAtCancelTimeIsNotCountedAndANanosecondBeforeIs() {
+    var cancel = T0.plusMillis(10);
+    var scope =
+        new ScopeRecord(
+            1,
+            "s",
+            "main",
+            1,
+            T0,
+            T0.plusMillis(20),
+            List.of(
+                incomplete(1, cancel),
+                incomplete(2, cancel.minusNanos(1)),
+                new TaskRecord(
+                    3,
+                    null,
+                    "w",
+                    2,
+                    cancel.plusMillis(1),
+                    cancel.plusMillis(2),
+                    new TaskOutcome.Success())),
+            null,
+            cancel);
+
+    assertThat(scope.notStartedAfterCancel(scope.tasks().get(0))).isTrue();
+    assertThat(scope.notStartedAfterCancel(scope.tasks().get(1))).isFalse();
+    assertThat(scope.notStartedAfterCancel(scope.tasks().get(2))).isFalse();
+    var model = new TraceModel(List.of(scope));
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
+  }
+
+  /**
+   * A scope with a {@code cancelTime} and no {@code ScopeClosed}: a task forked after the cancel
+   * with no completion stays in "had not finished", as before.
+   */
+  @Test
+  void forkAfterCancelInAScopeWithoutCloseIsStillUnfinished() {
+    var cancel = T0.plusMillis(10);
+    var scope =
+        new ScopeRecord(
+            1,
+            "s",
+            "main",
+            1,
+            T0,
+            null,
+            List.of(incomplete(1, cancel.plusMillis(1))),
+            null,
+            cancel);
+
+    assertThat(scope.notStartedAfterCancel(scope.tasks().get(0))).isFalse();
+    var model = new TraceModel(List.of(scope));
+    assertThat(model.missingEvents()).isEqualTo(new MissingEvents(1, 1, 0, 0, 0, 0));
+    assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
+  }
+
+  /**
+   * One scope by hand, as the default joiner and a fork after its cancel leave it: task 1 fails,
+   * the joiner cancels, the owner forks task 2, which never runs, and the scope closes.
+   */
+  private static Path afterCancel(Path jfr) throws Exception {
+    return TestRecordings.record(
+        jfr,
+        (r, f) -> {
+          opened(1, "after-cancel");
+          forked(1, "after-cancel", 1);
+          failed(1, "after-cancel", 1);
+          scopeCancelled(1, "after-cancel");
+          forked(1, "after-cancel", 2);
+          closed(1, "after-cancel");
+        });
+  }
+
+  private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");
+
+  private static TaskRecord incomplete(long taskId, Instant forkTime) {
+    return new TaskRecord(taskId, null, null, -1, forkTime, null, null);
+  }
+
+  private static ScopeRecord onlyScope(TraceModel model) {
+    assertThat(model.scopes()).hasSize(1);
+    return model.scopes().get(0);
+  }
+
+  private static TaskRecord task(ScopeRecord scope, long taskId) {
+    return scope.tasks().stream()
+        .filter(t -> t.taskId() == taskId)
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("no task " + taskId + " in " + scope.name()));
+  }
+
   // --- harness ---
 
   /** {@code fixture} rewritten by the JDK with every event of {@code type} dropped. */
@@ -310,6 +579,24 @@ class JfrParserMissingEventsTest {
     e.scopeId = scopeId;
     e.scopeName = name;
     e.taskId = taskId;
+    e.threadName = Thread.currentThread().getName();
+    e.commit();
+  }
+
+  private static void failed(long scopeId, String name, long taskId) {
+    var e = new TaskFailedEvent();
+    e.scopeId = scopeId;
+    e.scopeName = name;
+    e.taskId = taskId;
+    e.threadName = Thread.currentThread().getName();
+    e.exceptionType = "java.lang.IllegalStateException";
+    e.commit();
+  }
+
+  private static void scopeCancelled(long scopeId, String name) {
+    var e = new ScopeCancelledEvent();
+    e.scopeId = scopeId;
+    e.scopeName = name;
     e.threadName = Thread.currentThread().getName();
     e.commit();
   }

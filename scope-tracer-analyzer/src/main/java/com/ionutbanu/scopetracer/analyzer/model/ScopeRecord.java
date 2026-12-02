@@ -62,6 +62,35 @@ public record ScopeRecord(
   }
 
   /**
+   * Whether {@code task}, one of this scope's tasks, was forked into it after its joiner had
+   * cancelled it, and so never ran: this scope has a {@code closeTime} and a {@code cancelTime},
+   * and the task has no {@code completionTime} and a {@code forkTime} at or after the {@code
+   * cancelTime}. The JDK does not start a task forked into a cancelled scope, so such a task has no
+   * completion event although none was dropped (spec §2, "Event loss"). {@link
+   * TraceModel#missingEvents()} does not count it, nor does the analyzer's warning about tasks
+   * without a completion event.
+   *
+   * <p>False for a task forked before the {@code cancelTime}, whose completion was dropped; for
+   * every task of a scope with no {@code cancelTime} (cancelled some other way, or recorded before
+   * {@code ScopeCancelled} existed); and for every task of a scope with no {@code closeTime}, which
+   * had not finished.
+   *
+   * <pre>{@code
+   * long neverRan = scope.tasks().stream().filter(scope::notStartedAfterCancel).count();
+   * }</pre>
+   *
+   * @param task a task of this scope.
+   * @return whether the task was forked after this scope's cancellation and has no completion.
+   */
+  public boolean notStartedAfterCancel(TaskRecord task) {
+    return closeTime != null
+        && cancelTime != null
+        && task.completionTime() == null
+        && task.forkTime() != null
+        && !task.forkTime().isBefore(cancelTime);
+  }
+
+  /**
    * A scope whose cancelling thread is unknown: the components before {@code cancelThreadId} was
    * added, which every caller written before it still uses. Its cancelled tasks name no cancelling
    * task.
