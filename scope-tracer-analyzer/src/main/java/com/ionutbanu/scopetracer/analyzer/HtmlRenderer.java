@@ -156,6 +156,9 @@ public final class HtmlRenderer {
           .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
     }
+    // Only in a report with a repeated scope (#67), so a report without one is unchanged.
+    var repeatedScopes = RepeatedScopeStats.of(model);
+    if (!repeatedScopes.isEmpty()) sb.append(RepeatedScopesSection.STYLESHEET);
     sb.append(
         """
         </style>
@@ -232,6 +235,9 @@ public final class HtmlRenderer {
 
     // ── Global wall-clock overview ─────────────────────────────────────────────
     renderGlobalOverview(sb, rootScopes, globalMin, totalNs);
+
+    // ── Repeated scopes (#67): only when a scope key occurs twice ──────────────
+    RepeatedScopesSection.render(sb, repeatedScopes);
 
     // ── Scope sections, strict chronological order ────────────────────────────
     // Scopes are iterated in open-time order (guaranteed by JfrParser). Consecutive scopes
@@ -427,16 +433,12 @@ public final class HtmlRenderer {
           .append(cancelled)
           .append(" cancelled</span>");
     if (!durations.isEmpty()) {
-      int mid = durations.size() / 2;
-      long median =
-          (durations.size() % 2 == 0)
-              ? (durations.get(mid - 1) + durations.get(mid)) / 2
-              : durations.get(mid);
-      sb.append(" &nbsp;|&nbsp; median: ").append(formatDuration(Duration.ofNanos(median)));
-      if (durations.size() >= 5) {
-        int p95idx = Math.min((int) Math.ceil(durations.size() * 0.95) - 1, durations.size() - 1);
+      var percentiles = RepeatedScopeStats.Percentiles.of(durations);
+      sb.append(" &nbsp;|&nbsp; median: ")
+          .append(formatDuration(Duration.ofNanos(percentiles.p50())));
+      if (percentiles.p95() != null) {
         sb.append(" &nbsp;|&nbsp; p95: ")
-            .append(formatDuration(Duration.ofNanos(durations.get(p95idx))));
+            .append(formatDuration(Duration.ofNanos(percentiles.p95())));
       }
     }
     sb.append(" &nbsp;|&nbsp; wall: ").append(formatDuration(Duration.ofNanos(totalNs)));
@@ -563,21 +565,7 @@ public final class HtmlRenderer {
     // The task whose completion made the joiner cancel the scope, when the recording says (#252)
     long cancellingTaskId = cancellingTaskId(scope);
 
-    // Critical path task (all-success scopes only, and never in a scope its joiner cancelled: the
-    // last task to finish there is not what the scope waited for)
-    boolean allSucceeded =
-        cancelTime == null
-            && !scope.tasks().isEmpty()
-            && scope.tasks().stream()
-                .allMatch(
-                    t -> t.outcome() instanceof TaskOutcome.Success && t.completionTime() != null);
-    long criticalTaskId =
-        allSucceeded
-            ? scope.tasks().stream()
-                .max(Comparator.comparing(TaskRecord::completionTime))
-                .map(TaskRecord::taskId)
-                .orElse(-1L)
-            : -1L;
+    long criticalTaskId = criticalTaskId(scope);
 
     // ── Task table ─────────────────────────────────────────────────────────────
     sb.append(
@@ -783,13 +771,35 @@ public final class HtmlRenderer {
     if (depth > 0) sb.append("</div>\n");
   }
 
+  // ── Shared with the tree view (#69) ──────────────────────────────────────────
+
+  /**
+   * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
+   * scope where every task succeeded and has a completion time, and never of a scope its joiner
+   * cancelled (the last task to finish there is not what the scope waited for).
+   */
+  static long criticalTaskId(ScopeRecord scope) {
+    boolean allSucceeded =
+        scope.cancelTime() == null
+            && !scope.tasks().isEmpty()
+            && scope.tasks().stream()
+                .allMatch(
+                    t -> t.outcome() instanceof TaskOutcome.Success && t.completionTime() != null);
+    return allSucceeded
+        ? scope.tasks().stream()
+            .max(Comparator.comparing(TaskRecord::completionTime))
+            .map(TaskRecord::taskId)
+            .orElse(-1L)
+        : -1L;
+  }
+
   // ── Grouping helpers ─────────────────────────────────────────────────────────
 
   /**
    * Strips a trailing numeric suffix (e.g. {@code "order-19"} → {@code "order"}) to group
    * repeatedly-named scopes. Names without a numeric suffix are returned unchanged.
    */
-  private static String groupKey(String name) {
+  static String groupKey(String name) {
     int lastDash = name.lastIndexOf('-');
     if (lastDash <= 0) return name;
     String suffix = name.substring(lastDash + 1);
@@ -857,12 +867,8 @@ public final class HtmlRenderer {
     out.append(succeeded).append("/").append(group.size()).append(" success");
     if (failed > 0) out.append(", ").append(failed).append(" failed");
     if (!durations.isEmpty()) {
-      int mid = durations.size() / 2;
-      long median =
-          (durations.size() % 2 == 0)
-              ? (durations.get(mid - 1) + durations.get(mid)) / 2
-              : durations.get(mid);
-      out.append(" · median ").append(formatDuration(Duration.ofNanos(median)));
+      out.append(" · median ")
+          .append(formatDuration(Duration.ofNanos(RepeatedScopeStats.median(durations))));
     }
     return out.toString();
   }
@@ -870,7 +876,7 @@ public final class HtmlRenderer {
   // ── Outcome helpers ──────────────────────────────────────────────────────────
 
   /** Returns the worst outcome of a scope as a lowercase string for {@code data-outcome}. */
-  private static String scopeOutcome(ScopeRecord scope) {
+  static String scopeOutcome(ScopeRecord scope) {
     if (scope.tasks().isEmpty()) return "incomplete";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed))
       return "failed";
@@ -1111,7 +1117,7 @@ public final class HtmlRenderer {
         : String.format(Locale.ROOT, "%.3fs", ns / 1_000_000_000.0);
   }
 
-  private static String formatDuration(Duration d) {
+  static String formatDuration(Duration d) {
     long ns = d.toNanos();
     if (ns < 1_000L) return ns + "ns";
     if (ns < 1_000_000L) return String.format(Locale.ROOT, "%.2fµs", ns / 1_000.0);
@@ -1140,7 +1146,7 @@ public final class HtmlRenderer {
     return "<unknown>";
   }
 
-  private static String escape(String s) {
+  static String escape(String s) {
     if (s == null) return "";
     return s.replace("&", "&amp;")
         .replace("<", "&lt;")
