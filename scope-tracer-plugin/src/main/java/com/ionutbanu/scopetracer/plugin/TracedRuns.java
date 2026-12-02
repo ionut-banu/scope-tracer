@@ -2,25 +2,28 @@ package com.ionutbanu.scopetracer.plugin;
 
 import com.intellij.execution.configurations.RunProfile;
 import com.intellij.notification.NotificationType;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Key;
 import com.intellij.openapi.util.UserDataHolder;
 import com.intellij.util.messages.MessageBusConnection;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
+import com.ionutbanu.scopetracer.plugin.model.RunRequests;
 import com.ionutbanu.scopetracer.plugin.model.TracedRunLifecycle;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Hands a "Run with Scope Tracer" request from the action to {@link ScopeTracerProgramPatcher},
  * which only sees the run profile, or to the Gradle task manager extension, which only sees the run
  * configuration's user data ({@link #REQUEST_ID}, #193), and carries out the releases that {@link
  * TracedRunLifecycle} decides on. All decisions are in the lifecycle; this class only holds the
- * resources and frees them.
+ * resources and frees them. The registry is static, because the Gradle extension has no project to
+ * ask, but each project releases its own requests when it closes ({@link ProjectTracedRuns}, #238).
  */
 final class TracedRuns {
+
+  private static final Logger LOG = Logger.getInstance(TracedRuns.class);
 
   /**
    * The request's id, put in the run configuration's user data for the request's lifetime. IntelliJ
@@ -32,7 +35,7 @@ final class TracedRuns {
 
   /** Everything the patcher and the lifecycle callbacks need for one request. */
   static final class Active {
-    private final TracedRunLifecycle lifecycle = new TracedRunLifecycle();
+    private final TracedRunLifecycle lifecycle;
     private final Project project;
     private final Path recordingDirectory;
     private final String configurationName;
@@ -49,12 +52,16 @@ final class TracedRuns {
      *     recordings.
      * @param configurationKey identifies the configuration across runs, so a new run's tabs replace
      *     the previous run's.
+     * @param executionId the execution id of the launch the request started, fixed before it was
+     *     started: the only launch it traces.
      */
     Active(
         Project project,
         Path recordingDirectory,
         String configurationName,
-        String configurationKey) {
+        String configurationKey,
+        long executionId) {
+      this.lifecycle = new TracedRunLifecycle(executionId);
       this.project = project;
       this.recordingDirectory = recordingDirectory;
       this.configurationName = configurationName;
@@ -90,13 +97,18 @@ final class TracedRuns {
     }
   }
 
-  private static final Map<RunProfile, Active> ACTIVE = new ConcurrentHashMap<>();
+  private static final RunRequests<RunProfile, Active> ACTIVE =
+      new RunRequests<>(active -> active.requestId, active -> active.project);
 
   private TracedRuns() {}
 
-  /** Registers a request, returning the one it replaces (or {@code null}). */
+  /**
+   * Registers a request, returning the one it replaces (or {@code null}). Its project's {@link
+   * ProjectTracedRuns} must exist already: it is the parent of the request's subscription and
+   * releases the request when the project closes.
+   */
   static Active register(RunProfile profile, Active active) {
-    return ACTIVE.put(profile, active);
+    return ACTIVE.register(profile, active);
   }
 
   static Active get(RunProfile profile) {
@@ -105,15 +117,7 @@ final class TracedRuns {
 
   /** The registered request with id {@code requestId}, or {@code null}. */
   static Active byRequestId(String requestId) {
-    if (requestId == null) {
-      return null;
-    }
-    for (var active : ACTIVE.values()) {
-      if (active.requestId.equals(requestId)) {
-        return active;
-      }
-    }
-    return null;
+    return ACTIVE.byRequestId(requestId);
   }
 
   /**
@@ -122,11 +126,59 @@ final class TracedRuns {
    * release is carried out for the profile it is registered under.
    */
   static void applyRefused(Active active) {
-    for (var entry : ACTIVE.entrySet()) {
-      if (entry.getValue() == active) {
-        apply(entry.getKey(), active, active.lifecycle().patchRefused());
-        return;
+    var profile = ACTIVE.keyOf(active);
+    if (profile != null) {
+      apply(profile, active, active.lifecycle().patchRefused());
+    }
+  }
+
+  /**
+   * {@code project} is closing ({@link ProjectTracedRuns#dispose}): every request of it is removed
+   * and its {@link TracedRunLifecycle#projectClosed} release carried out, whatever state it is in.
+   * No project service is asked, nothing is opened or shown, and nothing is thrown.
+   */
+  static void projectClosed(Project project) {
+    for (var entry : ACTIVE.removeOwnedBy(project)) {
+      try {
+        releaseOnClose(entry.key(), entry.request(), entry.request().lifecycle().projectClosed());
+      } catch (RuntimeException e) {
+        LOG.warn("Scope Tracer: could not release a traced run of a closed project", e);
       }
+    }
+  }
+
+  private static void releaseOnClose(
+      RunProfile profile, Active active, TracedRunLifecycle.Release release) {
+    for (var resource : release.resources()) {
+      try {
+        switch (resource) {
+          case SUBSCRIPTION -> {
+            var connection = active.connection;
+            if (connection != null) {
+              connection.disconnect();
+            }
+            unmark(profile, active);
+          }
+          case RECORDING_DIRECTORY ->
+              TracedRunDirectories.deleteRecursively(active.recordingDirectory);
+          case AGENT_JAR -> {
+            var agentJar = active.agentJar;
+            if (agentJar != null) {
+              BundledAgent.cleanUp(agentJar);
+            }
+          }
+        }
+      } catch (RuntimeException e) {
+        LOG.warn("Scope Tracer: could not release " + resource + " of a closed project's run", e);
+      }
+    }
+  }
+
+  /** Removes this request's own mark only: a newer request of the configuration has its own. */
+  private static void unmark(RunProfile profile, Active active) {
+    if (profile instanceof UserDataHolder holder
+        && active.requestId.equals(holder.getUserData(REQUEST_ID))) {
+      holder.putUserData(REQUEST_ID, null);
     }
   }
 
@@ -150,11 +202,7 @@ final class TracedRuns {
           if (connection != null) {
             connection.disconnect();
           }
-          // Only this request's own mark: a newer request of the configuration has its own.
-          if (profile instanceof UserDataHolder holder
-              && active.requestId.equals(holder.getUserData(REQUEST_ID))) {
-            holder.putUserData(REQUEST_ID, null);
-          }
+          unmark(profile, active);
         }
         case RECORDING_DIRECTORY ->
             TracedRunDirectories.delete(active.project, active.recordingDirectory);

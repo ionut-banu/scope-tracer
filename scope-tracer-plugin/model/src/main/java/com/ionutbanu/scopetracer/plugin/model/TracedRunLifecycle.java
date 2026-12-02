@@ -11,18 +11,27 @@ import java.util.List;
  *
  * <p>The platform hands the program patcher only the executor and the run configuration, not the
  * {@code ExecutionEnvironment}, so at patch time a launch cannot be told apart from another launch
- * of the same configuration. The rules therefore do not depend on the order of {@code
- * processStartScheduled}, {@code processStarting}, the patcher, {@code processNotStarted}, {@code
- * processStarted} and {@code processTerminated}:
+ * of the same configuration. The starter therefore builds the launch's environment itself and gives
+ * its execution id to the request before starting it ({@link #TracedRunLifecycle(long)}, #238). The
+ * rules do not depend on the order of {@code processStartScheduled}, {@code processStarting}, the
+ * patcher, {@code processNotStarted}, {@code processStarted} and {@code processTerminated}:
  *
  * <ul>
  *   <li>Only the Run executor is ever patched, and only once ({@link #shouldPatch}).
- *   <li>The first Run-executor launch of the configuration that any callback mentions is claimed as
- *       the traced one, by its execution id. Callbacks for any other execution id, any other
- *       executor or any other configuration change nothing.
- *   <li>If a second Run launch of the configuration shows up before the patcher has been asked, the
- *       patcher could be called for either of them, so the request gives up: it releases everything
- *       and nothing is patched (when in doubt, do not patch).
+ *   <li>Only the Run-executor launch of the configuration with the request's own execution id is
+ *       the traced one. Its {@code processNotStarted} or {@code processTerminated} releases
+ *       everything; those of any other execution id, any other executor or any other configuration
+ *       change nothing.
+ *   <li>If a Run launch of the configuration with another execution id starts before the own launch
+ *       was seen and before the patcher has been asked, the own launch is not coming first (a
+ *       declined "stop and rerun?" prompt never starts it), and the patcher could be called for the
+ *       other one, so the request gives up: it releases everything with a notice and nothing is
+ *       patched (when in doubt, do not patch). A request whose launch never starts is thus released
+ *       at the earliest of its own {@code processNotStarted}, such a launch, a new click ({@link
+ *       #abandon}) and the project closing ({@link #projectClosed}); there is no timer.
+ *   <li>Without an own execution id (the no-argument constructor), the first Run-executor launch of
+ *       the configuration that any callback mentions is claimed as the traced one instead, and a
+ *       second one before the patcher has been asked gives up as above.
  *   <li>If a Run launch of <em>another</em> run profile shows up before the configuration's own
  *       launch was seen or the patcher was asked, IntelliJ has handed the run to a build tool (it
  *       builds its own run profile for it) and the patcher will never be called: the request
@@ -30,6 +39,8 @@ import java.util.List;
  *       #delegatedLaunchSeen}, #196). The delegated run itself is left alone.
  *   <li>A new click abandons the request ({@link #abandon}); once a Gradle init script was handed
  *       to the build, its directory and agent jar are released only when that build ends (#193).
+ *   <li>The project closing releases everything in every state, opens nothing and shows nothing
+ *       ({@link #projectClosed}).
  *   <li>Every release is returned once; after it every method answers "nothing to do".
  * </ul>
  *
@@ -88,6 +99,23 @@ public final class TracedRunLifecycle {
   private boolean initScriptHandedToBuild;
   private boolean agentJarExtracted;
   private Long claimedExecutionId;
+  private final Long ownExecutionId;
+
+  /**
+   * A request that does not know its own launch: the first Run launch of the configuration that a
+   * callback mentions is claimed as the traced one.
+   */
+  public TracedRunLifecycle() {
+    this.ownExecutionId = null;
+  }
+
+  /**
+   * A request whose launch has execution id {@code ownExecutionId}, fixed before the launch was
+   * started: only that launch is traced, and only its end or failure to start releases the request.
+   */
+  public TracedRunLifecycle(long ownExecutionId) {
+    this.ownExecutionId = ownExecutionId;
+  }
 
   /**
    * Whether the patcher should patch this launch now. {@code true} at most once, and only for the
@@ -143,17 +171,31 @@ public final class TracedRunLifecycle {
     return finish(false, null);
   }
 
-  /** {@code processStartScheduled}, {@code processStarting} or {@code processStarted}. */
+  /**
+   * {@code processStartScheduled}, {@code processStarting} or {@code processStarted} for a launch
+   * of the configuration. The own launch is claimed; a Run launch of another execution id before
+   * the own launch was seen and before the patcher was asked releases everything with a notice.
+   */
   public synchronized Release launchSeen(Launch launch) {
     if (finished || abandonedWhileBuildRuns || !isRunOfConfiguration(launch)) {
       return Release.NOTHING;
     }
-    if (claimedExecutionId == null) {
-      claimedExecutionId = launch.executionId();
-      return Release.NOTHING;
-    }
-    if (claimedExecutionId == launch.executionId() || patchHandedOut) {
-      return Release.NOTHING;
+    if (ownExecutionId != null) {
+      if (ownExecutionId == launch.executionId()) {
+        claimedExecutionId = ownExecutionId;
+        return Release.NOTHING;
+      }
+      if (claimedExecutionId != null || patchHandedOut) {
+        return Release.NOTHING;
+      }
+    } else {
+      if (claimedExecutionId == null) {
+        claimedExecutionId = launch.executionId();
+        return Release.NOTHING;
+      }
+      if (claimedExecutionId == launch.executionId() || patchHandedOut) {
+        return Release.NOTHING;
+      }
     }
     return finish(
         false,
@@ -222,6 +264,15 @@ public final class TracedRunLifecycle {
     return finish(false, null);
   }
 
+  /**
+   * The project the request was made in is closing: everything is released now, in every state,
+   * whether or not a run is still going (a Gradle build the request was abandoned to included). The
+   * recording is not opened and nothing is shown; after it every method answers "nothing to do".
+   */
+  public synchronized Release projectClosed() {
+    return finish(false, null);
+  }
+
   private boolean isRunOfConfiguration(Launch launch) {
     return launch.sameConfiguration() && RUN_EXECUTOR_ID.equals(launch.executorId());
   }
@@ -229,6 +280,9 @@ public final class TracedRunLifecycle {
   private boolean isTheTracedLaunch(Launch launch) {
     if (!isRunOfConfiguration(launch)) {
       return false;
+    }
+    if (ownExecutionId != null) {
+      return ownExecutionId == launch.executionId();
     }
     return claimedExecutionId == null || claimedExecutionId == launch.executionId();
   }

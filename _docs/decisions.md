@@ -1733,3 +1733,55 @@ Decided while grooming #68.
   analyzer cannot tell the empty never-closed twin scope of 0.1.0 and
   0.2.0 agent recordings from a scope whose close was dropped; the
   "had not finished" wording does not call it loss.
+
+## 2026-12-01 - A traced-run request claims only its own execution id; project close releases it (#238)
+
+Decided while grooming #238, from QA on #193 (2026-11-28); the details
+below are the engineer's, within those decisions.
+
+- **The request knows its own launch.** `TracedRunStarter` builds the
+  `ExecutionEnvironment` (`ExecutionEnvironmentBuilder.createOrNull`,
+  then `contentToReuse(null)`, `dataContext(null)`, `activeTarget()`
+  and `build`, as `executeConfiguration(settings, executor)` does),
+  fixes its id (`assignNewExecutionId`), gives it to the request, and
+  starts exactly that environment with
+  `ProgramRunnerUtil.executeConfiguration(env, true, false)`:
+  `showSettings` true as before, so a configuration set to show its
+  settings before launch still does (cancelling that dialog sends
+  `processNotStarted` for the own id, which releases the request), and
+  `assignNewId` false keeps the id the request knows. Guessing the own
+  launch as "the first Run launch any callback names" was rejected: a
+  declined "stop and rerun?" prompt never starts it, so the next
+  ordinary Run was claimed and patched, and in an approved one the old
+  process's `processTerminated`, arriving first, released the new
+  request. The first-claim rules stay as `TracedRunLifecycle`'s
+  no-argument fallback, so no existing test changed.
+- **No runner, no request.** When `createOrNull` returns null the click
+  calls `executeConfiguration(settings, executor)`, as before, and no
+  request, directory or subscription is made, so there is nothing to
+  release.
+- **No timer** for a launch that never starts. It cannot tell a
+  declined prompt from a slow before-launch build or a prompt left
+  open, and an ordinary Run started before it fires would still be
+  traced. The request goes at the earliest of its own
+  `processNotStarted`, another Run launch of the configuration, a new
+  click and the project closing; until then it holds an empty temp
+  directory.
+- **Project close.** The registry stays static (`RunRequests`, plain
+  Java in `:model`): the Gradle task manager extension finds a request
+  from `GradleExecutionSettings` alone and has no project. A light
+  project service, `ProjectTracedRuns`, is the parent of each request's
+  message-bus connection and on dispose removes every request of its
+  project and carries out `TracedRunLifecycle.projectClosed()`. That
+  release deletes the directory with
+  `TracedRunDirectories.deleteRecursively`, not `delete`, because a
+  project service must not be asked while the project is being
+  disposed, and it never opens a recording or notifies.
+- **Callbacks a declined prompt sends (step 0): not yet observed.** The
+  implementation was written where no IDE could run; the rules above
+  release the request whichever callbacks arrive. Each callback the
+  request's subscription receives is logged at DEBUG (category
+  `#com.ionutbanu.scopetracer.plugin.TracedRunStarter`) with the
+  executor id, the execution id and the profile name; the sequence
+  observed in `runIde` for steps 1 and 2 of #238's manual script is to
+  be added here before the pull request merges.
