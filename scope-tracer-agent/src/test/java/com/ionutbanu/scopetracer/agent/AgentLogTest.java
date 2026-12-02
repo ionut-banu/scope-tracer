@@ -11,9 +11,15 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The one formatter behind every {@code [scope-tracer] WARN} reason (issue #132): {@code Type:
@@ -111,28 +117,31 @@ class AgentLogTest {
         .doesNotContain("\u001b");
   }
 
+  /** #136 raised the bound from 300 to 1,000; this was {@code ...CutAt300CharactersEach}. */
   @Test
-  void aTypeAndAMessageAreCutAt300CharactersEach() {
+  void aTypeAndAMessageAreCutAt1000CharactersEach() {
     String reason = describe(new RuntimeException("x".repeat(1_000_000)));
 
-    assertThat(reason).isEqualTo("RuntimeException: " + "x".repeat(300) + "...");
-    assertThat(describe(new RuntimeException("y".repeat(300)))).endsWith("y".repeat(300));
+    assertThat(reason).isEqualTo("RuntimeException: " + "x".repeat(1000) + "...");
+    assertThat(describe(new RuntimeException("y".repeat(1000)))).endsWith("y".repeat(1000));
   }
 
+  /** #136: four 1,000-character parts; this was {@code ...StaysUnder2500Characters}. */
   @Test
-  void aHugeMessageOnEveryEntryStaysUnder2500Characters() {
+  void aHugeMessageOnEveryEntryStaysUnder4200Characters() {
     Throwable t = new RuntimeException("m".repeat(1_000_000));
     for (int i = 0; i < 10; i++) t = new RuntimeException("z".repeat(1_000_000), t);
 
-    assertThat(describe(t).length()).isLessThan(2_500);
+    assertThat(describe(t).length()).isLessThanOrEqualTo(4_200);
   }
 
+  /** #136 raised the bound from 300 to 1,000; this was {@code aLongTypeNameIsCutToo}. */
   @Test
-  void aLongTypeNameIsCutToo() {
+  void aLongTypeNameIsCutAt1000Too() {
     class T extends RuntimeException {}
     // the name is short; the cut for types is the same code as for messages
-    assertThat(AgentLog.escape("T".repeat(400), AgentLog.MAX_PART))
-        .isEqualTo("T".repeat(300) + "...");
+    assertThat(AgentLog.escape("T".repeat(1400), AgentLog.MAX_PART))
+        .isEqualTo("T".repeat(1000) + "...");
     assertThat(describe(new T())).isEqualTo("T");
   }
 
@@ -289,5 +298,336 @@ class AgentLogTest {
             "[scope-tracer] WARN not recording: cannot record to " + AgentLog.path(target) + ": ")
         .contains("a\\nfile")
         .doesNotContain("\u001b");
+  }
+
+  // --- #136: the same escaping as the analyzer's CliText ---
+
+  /**
+   * Copied from the analyzer's {@code CliTextTest.rows()} (#149), not shared: the agent may not
+   * depend on the analyzer's test classes. The two tables must stay the same.
+   */
+  static List<Arguments> rows() {
+    return List.of(
+        Arguments.of("backslash", "a\\b", "a\\\\b"),
+        Arguments.of("backslash then n", "\\n", "\\\\n"),
+        Arguments.of("LF", "\n", "\\n"),
+        Arguments.of("CR LF", "\r\n", "\\r\\n"),
+        Arguments.of("tab", "\t", "\\t"),
+        Arguments.of("NUL", "\0", "\\u0000"),
+        Arguments.of("ESC [31m", "\u001b[31m", "\\u001b[31m"),
+        Arguments.of("DEL", "\u007f", "\\u007f"),
+        Arguments.of("NEL", "\u0085", "\\u0085"),
+        Arguments.of("LINE SEPARATOR", "\u2028", "\\u2028"),
+        Arguments.of("PARAGRAPH SEPARATOR", "\u2029", "\\u2029"),
+        Arguments.of("ZERO WIDTH SPACE", "\u200b", "\\u200b"),
+        Arguments.of("private use U+E000", "\ue000", "\\ue000"),
+        Arguments.of("lone high surrogate", "\ud800", "\\ud800"),
+        Arguments.of("lone low surrogate then x", "\udc00x", "\\udc00x"),
+        Arguments.of("LANGUAGE TAG U+E0001", cp(0xE0001), "\\u{e0001}"),
+        Arguments.of("private use U+F0000", cp(0xF0000), "\\u{f0000}"),
+        Arguments.of("U+10FFFF", cp(0x10FFFF), "\\u{10ffff}"),
+        Arguments.of("the text of an escape", "\\u{e0001}", "\\\\u{e0001}"),
+        Arguments.of("U+1F600", cp(0x1F600), cp(0x1F600)),
+        Arguments.of("a real U+FFFD", "\ufffd", "\ufffd"),
+        Arguments.of("e acute", "\u00e9", "\u00e9"),
+        Arguments.of("CJK", "\u65e5\u672c", "\u65e5\u672c"),
+        Arguments.of("Windows path", "C:\\Users\\me\\x.jfr", "C:\\\\Users\\\\me\\\\x.jfr"),
+        Arguments.of("empty", "", ""));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("rows")
+  void escapeGivesExactlyTheRow(String name, String input, String expected) {
+    assertThat(AgentLog.escape(input, Integer.MAX_VALUE)).isEqualTo(expected);
+    assertThat(AgentLog.escape(input, AgentLog.MAX_PART)).isEqualTo(expected);
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("rows")
+  void everyRowDecodesBackToItsInputAndIsSafe(String name, String input, String expected) {
+    String escaped = AgentLog.escape(input, Integer.MAX_VALUE);
+    assertThat(decode(escaped)).isEqualTo(input);
+    assertSafe(escaped);
+  }
+
+  @Test
+  void noTwoRowsGiveTheSameOutput() {
+    var outputs = new HashSet<String>();
+    for (var row : rows()) outputs.add(AgentLog.escape((String) row.get()[1], Integer.MAX_VALUE));
+    assertThat(outputs).hasSize(rows().size());
+  }
+
+  @Test
+  void tenThousandRandomStringsDecodeBackAndAreSafe() {
+    var random = new Random(136);
+    for (int n = 0; n < 10_000; n++) {
+      String input = randomString(random);
+      String escaped = AgentLog.escape(input, Integer.MAX_VALUE);
+      assertThat(decode(escaped)).as("round trip of %s", escaped).isEqualTo(input);
+      assertSafe(escaped);
+      String cut = AgentLog.escape(input, 20);
+      assertThat(cut.endsWith("...") ? cut.length() - 3 : cut.length()).isLessThanOrEqualTo(20);
+    }
+  }
+
+  /** The code points the random strings are drawn from, as in {@code CliTextTest}. */
+  private static final int[] POOL = pool();
+
+  private static int[] pool() {
+    var pool = new ArrayList<Integer>();
+    for (char c = 'a'; c <= 'z'; c++) pool.add((int) c);
+    for (char c = 'A'; c <= 'Z'; c++) pool.add((int) c);
+    for (char c : "\\u{}0123456789abcdefABCDEF".toCharArray()) pool.add((int) c);
+    for (int c = 0; c <= 0x1F; c++) pool.add(c);
+    for (int c = 0x7F; c <= 0x9F; c++) pool.add(c);
+    pool.add(0x2028);
+    pool.add(0x2029);
+    pool.add(0xFFFD);
+    // unpaired surrogates, alone; two in a row may happen to make a pair
+    pool.add(0xD800);
+    pool.add(0xDBFF);
+    pool.add(0xDC00);
+    pool.add(0xDFFF);
+    // paired: printable and non-printable supplementary code points
+    pool.add(0x1F600);
+    pool.add(0x20000);
+    pool.add(0x10000);
+    pool.add(0xE0001);
+    pool.add(0xF0000);
+    pool.add(0x10FFFF);
+    return pool.stream().mapToInt(Integer::intValue).toArray();
+  }
+
+  private static String randomString(Random random) {
+    var sb = new StringBuilder();
+    int length = random.nextInt(51);
+    for (int i = 0; i < length; i++) sb.appendCodePoint(POOL[random.nextInt(POOL.length)]);
+    return sb.toString();
+  }
+
+  /** Any code point at all, lone surrogates included: for the no-throw test. */
+  private static String anyCodePoints(Random random) {
+    var sb = new StringBuilder();
+    int length = random.nextInt(51);
+    for (int i = 0; i < length; i++) {
+      sb.appendCodePoint(random.nextInt(Character.MAX_CODE_POINT + 1));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * True when the rules of #136 escape {@code cp}: written here from the rules, not taken from
+   * {@link AgentLog}, so that a test of the output does not trust the code that made it.
+   */
+  private static boolean escapes(int cp) {
+    if (cp == '\\' || Character.isISOControl(cp)) return true;
+    int type = Character.getType(cp);
+    return type == Character.FORMAT
+        || type == Character.UNASSIGNED
+        || type == Character.SURROGATE
+        || type == Character.LINE_SEPARATOR
+        || type == Character.PARAGRAPH_SEPARATOR
+        || type == Character.PRIVATE_USE;
+  }
+
+  /** {@code s} holds no code point that would be escaped other than a backslash. */
+  private static void assertSafe(String s) {
+    for (int i = 0; i < s.length(); ) {
+      int cp = s.codePointAt(i);
+      if (cp != '\\') {
+        assertThat(escapes(cp)).as("U+%04X at %d in %s", cp, i, s).isFalse();
+      }
+      assertThat(Character.isSurrogate((char) cp) && Character.charCount(cp) == 1)
+          .as("an unpaired surrogate at %d", i)
+          .isFalse();
+      i += Character.charCount(cp);
+    }
+  }
+
+  /**
+   * Test-only decoder, copied from {@code CliTextTest}: a backslash followed by a backslash, {@code
+   * t}, {@code n}, {@code r}, {@code u} and four hex digits, or {@code u} and hex digits in braces.
+   * Any other backslash fails the test.
+   */
+  private static String decode(String s) {
+    var sb = new StringBuilder();
+    int i = 0;
+    while (i < s.length()) {
+      char c = s.charAt(i);
+      if (c != '\\') {
+        sb.append(c);
+        i++;
+        continue;
+      }
+      char next = s.charAt(i + 1);
+      switch (next) {
+        case '\\' -> {
+          sb.append('\\');
+          i += 2;
+        }
+        case 't' -> {
+          sb.append('\t');
+          i += 2;
+        }
+        case 'n' -> {
+          sb.append('\n');
+          i += 2;
+        }
+        case 'r' -> {
+          sb.append('\r');
+          i += 2;
+        }
+        case 'u' -> {
+          if (s.charAt(i + 2) == '{') {
+            int close = s.indexOf('}', i + 3);
+            sb.appendCodePoint(Integer.parseInt(s.substring(i + 3, close), 16));
+            i = close + 1;
+          } else {
+            sb.append((char) Integer.parseInt(s.substring(i + 2, i + 6), 16));
+            i += 6;
+          }
+        }
+        default -> throw new AssertionError("not an escape at " + i + " in " + s);
+      }
+    }
+    return sb.toString();
+  }
+
+  // --- #136: the cut at 1,000 ---
+
+  @Test
+  void maxPartIsAThousand() {
+    assertThat(AgentLog.MAX_PART).isEqualTo(1000);
+  }
+
+  @Test
+  void aThousandCharactersAreNotCut() {
+    assertThat(AgentLog.escape("a".repeat(1000), AgentLog.MAX_PART)).isEqualTo("a".repeat(1000));
+  }
+
+  @Test
+  void oneMoreIsCutWithDots() {
+    assertThat(AgentLog.escape("a".repeat(1001), AgentLog.MAX_PART))
+        .isEqualTo("a".repeat(1000) + "...");
+  }
+
+  @Test
+  void aSurrogatePairThatFitsIsKept() {
+    String s = "a".repeat(998) + cp(0x1F600);
+    assertThat(AgentLog.escape(s, AgentLog.MAX_PART)).isEqualTo(s).hasSize(1000);
+  }
+
+  @Test
+  void aSurrogatePairIsNotSplit() {
+    assertThat(AgentLog.escape("a".repeat(999) + cp(0x1F600), AgentLog.MAX_PART))
+        .isEqualTo("a".repeat(999) + "...");
+  }
+
+  @Test
+  void anEscapeIsNotSplit() {
+    assertThat(AgentLog.escape("a".repeat(995) + "\u001b", AgentLog.MAX_PART))
+        .isEqualTo("a".repeat(995) + "...");
+  }
+
+  @Test
+  void aMillionCharactersGiveExactlyAThousandAndThree() {
+    assertThat(AgentLog.escape("x".repeat(1_000_000), AgentLog.MAX_PART))
+        .hasSize(1003)
+        .endsWith("...");
+  }
+
+  @Test
+  void thePartBeforeTheDotsIsNeverLongerThanTheBound() {
+    var inputs = new ArrayList<String>();
+    for (var row : rows()) inputs.add(((String) row.get()[1]).repeat(400));
+    inputs.add("a".repeat(1001));
+    inputs.add("a".repeat(999) + cp(0x1F600));
+    inputs.add("a".repeat(995) + "\u001b");
+    inputs.add("a".repeat(999) + "\\");
+    inputs.add("a".repeat(995) + cp(0xE0001));
+    inputs.add("x".repeat(1_000_000));
+    for (String input : inputs) {
+      String cut = AgentLog.escape(input, AgentLog.MAX_PART);
+      String kept = cut.endsWith("...") ? cut.substring(0, cut.length() - 3) : cut;
+      assertThat(kept.length()).as("kept part of %s", cut).isLessThanOrEqualTo(AgentLog.MAX_PART);
+      assertSafe(kept);
+      decode(kept);
+    }
+  }
+
+  // --- #136: a reason and a path ---
+
+  @Test
+  void aBackslashAndASupplementaryCodePointInAReasonAreEscaped() {
+    var t = new RuntimeException("C:\\dir\\x.jfr", new IOException("\uDB40\uDC01"));
+
+    assertThat(describe(t))
+        .isEqualTo("RuntimeException: C:\\\\dir\\\\x.jfr; caused by IOException: \\u{e0001}");
+  }
+
+  @Test
+  void a1200CharacterMessageIsCutAt1000() {
+    assertThat(describe(new RuntimeException("q".repeat(1200))))
+        .isEqualTo("RuntimeException: " + "q".repeat(1000) + "...");
+  }
+
+  @Test
+  void fiveMillionCharacterMessagesGiveAtMost4200Characters() {
+    Throwable t = null;
+    for (int i = 0; i < 5; i++) t = new RuntimeException(("m" + i).repeat(500_000), t);
+
+    assertThat(describe(t)).endsWith("; caused by ...").doesNotContain("\n");
+    assertThat(describe(t).length()).isLessThanOrEqualTo(4_200);
+  }
+
+  @Test
+  void aLongPathWithABackslashIsEscapedAndNotCut() {
+    String path = "/a/" + "d".repeat(1500) + "\\b\n.jfr";
+
+    assertThat(AgentLog.path(path)).isEqualTo("/a/" + "d".repeat(1500) + "\\\\b\\n.jfr");
+  }
+
+  // --- #136: never throws ---
+
+  @Test
+  void escapeNeverThrowsOnHostileOrRandomInput() {
+    String[] badValues = {
+      "",
+      "\0",
+      "NaN",
+      "-NaN",
+      "Infinity",
+      "-Infinity",
+      "1e999",
+      "-1e999",
+      "abc",
+      "-1",
+      "0",
+      "99999999999999999999",
+      "\t\r\n",
+      "[",
+      "***",
+      "9".repeat(1_000_000),
+      "x".repeat(1_000_000),
+      "true",
+      "false",
+      "\ud800",
+      null
+    };
+    for (String bad : badValues) {
+      for (int max : new int[] {0, 1, 3, 100, AgentLog.MAX_PART, Integer.MAX_VALUE}) {
+        assertThatCode(() -> AgentLog.escape(bad, max)).doesNotThrowAnyException();
+      }
+    }
+    var random = new Random(1360);
+    for (int n = 0; n < 10_000; n++) {
+      String input = anyCodePoints(random);
+      assertThatCode(() -> AgentLog.escape(input, AgentLog.MAX_PART)).doesNotThrowAnyException();
+      assertThatCode(() -> AgentLog.escape(input, 7)).doesNotThrowAnyException();
+    }
+  }
+
+  private static String cp(int codePoint) {
+    return Character.toString(codePoint);
   }
 }

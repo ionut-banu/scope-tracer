@@ -417,8 +417,8 @@ line.
   `failed to parse` lines show the same chain with the first entry's
   message alone, or its type when it has no message. The
   `Report written to` line on stdout (#253) and the `--verbose` output
-  are not escaped. The agent's own stderr lines follow `AgentLog`'s
-  rules, not these (#136).
+  are not escaped. The agent's WARN lines use the same escaping
+  (#136).
 - The library's SLF4J output is hidden. `--verbose` shows it on
   stderr at DEBUG and up, as `LEVEL logger - message`, and adds the
   stack trace after the error line of a run that exits 3 or 4. It is
@@ -583,14 +583,24 @@ or SLF4J version, is the same with the agent as without.
   ...`. `Type` is the simple class name, or the binary name when that
   is empty (an anonymous class). A `null` or blank message is left out
   with its `: `, and so is one that only repeats `cause.toString()`.
-  Each type and message is escaped as an argument value is (`\t`, `\r`,
-  `\n`, `\uXXXX` for other control characters) and cut at 300
-  characters with `...`. The chain stops at a throwable already
+  Each type and message is escaped with the analyzer's rules (#136):
+  one code point at a time, `\` becomes `\\`; tab, LF and CR become
+  `\t`, `\n` and `\r`; any other ISO control character, and any code
+  point whose type is format, unassigned, surrogate (unpaired), line or
+  paragraph separator or private use, becomes `\u` and four lowercase
+  hex digits, or `\u{...}` in lowercase hex above U+FFFF; everything
+  else is kept, so every `\` in a line starts an escape and the
+  original text can be recovered. Each is then cut at 1,000
+  characters: the first code point whose escape would pass the bound
+  is not written and `...` is appended, so an escape or a surrogate
+  pair is never split and the part before `...` is never longer than
+  1,000. The chain stops at a throwable already
   printed. Suppressed exceptions and stack traces are never printed,
   and `toString()` and `getLocalizedMessage()` of the throwable are
   never called, so a hostile throwable gives a shorter reason, never
-  an exception. The paths in a WARN prefix are escaped and never cut;
-  `INFO` lines are not changed (#135). The JVM gives no cause for a
+  an exception. The paths in a WARN prefix are escaped by the same
+  rules and never cut; `INFO` and `DEBUG` lines are not changed
+  (#135). The JVM gives no cause for a
   class the bootstrap loader cannot find (`NoClassDefFoundError`),
   so those lines have none.
 - `premain` sets ByteBuddy's experimental property to `true`.
@@ -677,9 +687,9 @@ value (`output.dir`, `output.suffix`, `min.scopes`, `sample.rate`, the
 four globs) given none warns and keeps the default; `record=` stays
 `record`. `min.scopes` below 1 and `sample.rate` outside 0.0-1.0 warn
 and are clamped; `sample.rate=NaN` is malformed and keeps 1.0 (it
-would otherwise drop every scope). An argument value is escaped and cut
-to 100 characters, so a warning is always one line (a reason is cut at
-300, see below). A key given twice keeps the last value.
+would otherwise drop every scope). An argument value is escaped (a `\`
+shows as `\\`) and cut to 100 characters, so a warning is always one
+line; each type and message of a reason is cut at 1,000 (see below). A key given twice keeps the last value.
 Parsing never throws, and runs only in the bootstrap copy of the
 agent, so each warning appears once, also under a renamed jar.
 

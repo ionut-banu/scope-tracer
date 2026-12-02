@@ -143,6 +143,22 @@ class AgentArgumentsIT {
     assertThat(run.stderr()).doesNotContain("\r");
   }
 
+  // --- #136 criterion 9 ---
+
+  @Test
+  void aBackslashInAnArgumentValueIsDoubled(@TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("t.jfr");
+    var run = ChildJvm.run(dir, List.of(javaagent("record=" + jfr + ",min.scopes=a\\nb")), "mixed");
+    var without = ChildJvm.run(dir, List.of(), "mixed");
+
+    run.assertSameProgramAs(without);
+    assertThat(run.warnings())
+        .containsExactly(WARN + "ignoring malformed min.scopes value: a\\\\nb");
+    assertMixedScopeRecorded(jfr);
+    // the default min.scopes=1 is kept, so the one scope gets its report
+    assertThat(run.writtenReports()).hasSize(1);
+  }
+
   // --- criterion 6 ---
 
   @ParameterizedTest(name = "{0}")

@@ -606,4 +606,23 @@ class AgentConfigTest {
       System.setErr(original);
     }
   }
+
+  // --- #136: argument values keep their 100-character bound, with the new escaping ---
+
+  @Test
+  void anArgumentValueIsStillCutAt100() {
+    assertThat(AgentConfig.shown("x".repeat(150))).isEqualTo("x".repeat(100) + "...").hasSize(103);
+  }
+
+  @Test
+  void anEscapeAtTheBoundIsNotSplitAndDoesNotOvershoot() {
+    assertThat(AgentConfig.shown("x".repeat(98) + "\u001b")).isEqualTo("x".repeat(98) + "...");
+  }
+
+  @Test
+  void aBackslashInAnArgumentValueIsDoubled() {
+    assertThat(AgentConfig.shown("a\\nb")).isEqualTo("a\\\\nb");
+    assertThat(parseCapturing("min.scopes=a\\nb").warnings())
+        .containsExactly(warn("ignoring malformed min.scopes value: a\\\\nb"));
+  }
 }

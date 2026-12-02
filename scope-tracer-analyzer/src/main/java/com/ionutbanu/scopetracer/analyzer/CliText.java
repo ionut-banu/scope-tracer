@@ -18,8 +18,8 @@ package com.ionutbanu.scopetracer.analyzer;
  * ...} is appended. An escape or a surrogate pair is never split.
  *
  * <p>This is the analyzer's own copy, deliberately not shared with the agent's {@code AgentLog},
- * whose rules differ (#136); see {@code _docs/decisions.md}. It uses only JDK classes and never
- * throws.
+ * which follows the same rules in a copy of its own (#136); see {@code _docs/decisions.md}. It uses
+ * only JDK classes and never throws.
  */
 final class CliText {
 
