@@ -1904,3 +1904,41 @@ maintainer on 2026-12-01.
   the CHANGELOG says so. The alternative, an event outside the sealed
   hierarchy, would have made the hierarchy's promise ("all events")
   false.
+
+## 2026-12-02 - A task forked after its scope was cancelled is told apart by the analyzer (#248)
+
+A task forked into a scope its joiner already cancelled is never
+started by the JDK, so it has a `TaskForked` and no completion. #68
+counted it as a completion missing from the recording, and a normal
+fail-fast program got "Events are missing" with nothing dropped.
+
+- **The analyzer tells it apart; the producers do not change.** A
+  task with no completion in a scope with a `ScopeClosed` and a
+  `cancelTime` (#65), whose `forkTime` is at or after that
+  `cancelTime`, is counted in no tier. The recording already holds
+  what the rule needs, so it works for every 0.7.0+ recording,
+  including ones already made, with no new event, field or JSON key.
+- **Not a completion emitted by the producers.** A completion for a
+  task that never ran records something that did not happen, and
+  needs a new outcome or a misleading existing one; it cannot fix
+  recordings that exist; and the agent cannot see the JDK declining
+  to start the task at all.
+- **"At or after", per scope.** A fork at the same instant as the
+  cancel cannot have been started after it either. Only the task's
+  own scope's `cancelTime` counts; a parent's or a child's excuses
+  nothing.
+- **One predicate.** `ScopeRecord.notStartedAfterCancel(task)` is
+  used by `missingEvents()` and by `JfrParser.incompleteTasks`, which
+  feeds the parse WARN and the CLI's warning line, so the three never
+  disagree.
+- **What stays reported.** A fork after a cancel that emitted no
+  `ScopeCancelled` (a timeout, an interrupted owner, `close()` before
+  `join()`, recordings before 0.7.0) is still counted as missing; #250
+  would bring those under the same rule with no change here. So,
+  by the producers' code, is the fork whose own `onFork` cancels the
+  scope: both emit its `TaskForked` before the JDK calls the joiner,
+  so it is before the `ScopeCancelled` its `onFork` causes, and if the
+  JDK does not start it either it has no completion. `ForkAfterCancelIT`
+  records it under both producers and checks the count against what
+  the recording holds; telling it apart would need to know which fork
+  cancelled, which the events do not say.

@@ -34,7 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing looks as before. The JSON (`--format=json`) gains a top-level `missing` object with the
   six counts, and the plugin's "Tasks" view shows them above its table with a link to the JFR
   buffer tuning section. The library gains `MissingEvents`, `TraceModel.LeftOut` and
-  `TraceModel.missingEvents()`. The CLI's output is unchanged.
+  `TraceModel.missingEvents()`. The CLI's output is unchanged. A task forked after its scope's
+  joiner cancelled it, which the JDK never starts, is not counted as missing, in the report, the
+  JSON or the CLI's warning (#248); the library gains `ScopeRecord.notStartedAfterCancel`.
 
 - **Clicking a task in the plugin's timeline goes to its source** (#190). In the Scope Tracer
   tool window's "Timeline" view, a single click on a task's bar or on its row in the report's

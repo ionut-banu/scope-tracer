@@ -171,8 +171,10 @@ because the data can prove loss for one and not the other (#68):
 - **Missing.** A task with no completion in a scope that has a
   `ScopeClosed` (which is emitted after every task thread finished, so
   the completion is not in the file - usually dropped, but a task
-  ending in an `Error` has none either, #91, and neither has a task
-  forked after its scope was cancelled, as CI on #203 recorded); a
+  ending in an `Error` has none either, #91, and so has a task forked
+  after a cancellation that emitted no `ScopeCancelled`: a timeout, an
+  interrupted owner, `close()` before `join()`, or any recording
+  before 0.7.0); a
   completion whose scope has a `ScopeOpened` and whose `TaskForked` is
   not in the file; and the events of a scope with no `ScopeOpened`
   (dropped, or opened before the recording started). The last two
@@ -180,7 +182,17 @@ because the data can prove loss for one and not the other (#68):
 
 Not counted: a failed or cancelled task (it has a completion), a scope
 the agent's filter or sampling dropped (it has no events at all), an
-unknown `com.ionutbanu.scopetracer.*` event type.
+unknown `com.ionutbanu.scopetracer.*` event type, and a task forked
+after its scope was cancelled (#248): a task with no completion in a
+scope that has a `ScopeClosed` and a `cancelTime`, whose `forkTime` is
+at or after that `cancelTime`. The JDK does not start a task forked
+into a cancelled scope, so it has no completion although nothing was
+dropped, as CI on #203 recorded. The rule is per scope (another
+scope's `cancelTime`, a parent's or a child's, excuses nothing) and
+needs the scope's own `ScopeCancelled`. Such a task in a scope with no
+`ScopeClosed` still counts as had not finished. It stays in the model
+and is drawn as incomplete like any task with no completion; only the
+counts leave it out.
 
 ---
 
@@ -315,7 +327,10 @@ gives both. No usable frame leaves the three fields null / `0`.
   scopesWithoutOpen, eventsWithoutOpen)` (§2 "Event loss"): the first
   three derived from the scopes (by `scopeId`, nested ones included;
   a task counts when its `completionTime` is null, split by whether
-  its scope has a `closeTime`), the last three from `LeftOut`
+  its scope has a `closeTime`, except a task for which
+  `ScopeRecord.notStartedAfterCancel(task)` is true: its scope has a
+  `closeTime` and a `cancelTime` and the task's `forkTime` is at or
+  after the `cancelTime`, #248), the last three from `LeftOut`
   (distinct `(scopeId, taskId)` completions with a `ScopeOpened` and
   no `TaskForked`; distinct `scopeId`s with events of the seven types
   and no `ScopeOpened`, and the number of those events).
@@ -431,7 +446,10 @@ line.
   the `TraceModel`, never by reformatting log output. Each is one line
   starting `analyzer: warning: ` and names the input file: one for
   scopes with no `closeTime` and tasks with no completion (counted by
-  scope instance, nested ones included, with both causes - still
+  scope instance, nested ones included, leaving out a task forked
+  after its closed scope was cancelled by the same
+  `notStartedAfterCancel` rule as `missingEvents()`, #248; with both
+  causes - still
   running when the recording was written, or dropped by JFR - and a
   link to the buffer-tuning section of `docs/jfr-events.md`), and,
   when the model has no scopes, one of two lines from a count of the
