@@ -273,7 +273,9 @@ renamed it). A JDK change that keeps every instrumented method but changes what 
 still give an incomplete trace with no line. The `<reason>` of
 this line and of every other `WARN` that names an exception includes the exception's causes
 (`IllegalStateException: Could not install class file transformer; caused by
-UnsupportedOperationException: ...`), at most four entries, each cut at 300 characters.
+UnsupportedOperationException: ...`), at most four entries, each cut at 1,000 characters.
+Every path, argument value and message in a `WARN` line is escaped as the analyzer's are: a
+line feed shows as `\n`, and a backslash as `\\`, so a Windows path reads `C:\\Users\\me\\x.jfr`.
 
 Running `record` together with `-XX:StartFlightRecording` gives two recordings and two
 reports. JFR shares its buffers between running recordings, so each file then also holds the

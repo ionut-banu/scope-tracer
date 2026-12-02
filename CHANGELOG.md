@@ -83,6 +83,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The agent's WARN lines are escaped like the analyzer's** (#136). In every `[scope-tracer]
+  WARN` line, a backslash now shows as `\\`, so a Windows path reads `C:\\Users\\me\\x.jfr`
+  and a script that greps a WARN line for a raw Windows path must look for the doubled form. A
+  non-printable code point above U+FFFF shows as `\u{e0001}` instead of a lossy `\ufffd`. Each
+  type and message in a reason is cut at 1,000 characters instead of 300, so a long path message
+  keeps its end (`: Not a directory`), and a cut part is never longer than its bound (it could be
+  five characters over). Argument values are still cut at 100. Lines without a backslash, such a
+  code point or a part over 300 characters are unchanged, and so are the INFO and DEBUG lines.
+
 - **The analyzer's stderr lines are escaped and bounded** (#149). Every `analyzer:` error or
   warning line is now one line whatever the paths and exception messages in it hold: a line feed
   shows as `\n`, an escape character as `\u001b`, and a backslash as `\\`, so a Windows path reads
