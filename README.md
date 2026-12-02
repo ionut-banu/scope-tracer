@@ -129,6 +129,16 @@ than 200 rows starts collapsed. Hovering a bar shows the same text as in the det
 view below it, and in the IntelliJ plugin a click on a tree bar jumps to the `fork` call
 as well.
 
+When a recording holds the same scope more than once (a service handling many requests,
+`order-ORD-001` to `order-ORD-500`, or a `fetch` scope nested in each of them), a
+**Repeated scopes** section after the recording timeline sums them up per scope name, with the
+trailing number dropped: how many there were, how many failed or were cancelled, and their
+p50, p95, p99 and max duration; then, for each task (matched across instances by the line
+that forked it), its failures and its own percentiles over successful runs, and in what share
+of the instances it was the critical path. It answers "which task makes this scope slow, and
+how often" without opening hundreds of sections. The numbers describe what is in the
+recording: with the agent's `sample.rate` or a package filter, they describe that sample.
+
 ---
 
 ## `TracedScope`: tracing by wrapping the scope
