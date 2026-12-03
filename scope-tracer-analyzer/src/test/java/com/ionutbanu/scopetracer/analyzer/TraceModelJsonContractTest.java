@@ -168,10 +168,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070c/full.jfr \
  *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-cancel-cause.jfr
  * }</pre>
- *       It was recorded on JDK_BUILD with {@code scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built
- *       from commit {@code AGENT_COMMIT} (SHA-1 {@code AGENT_SHA1}). Regenerating the goldens
- *       (above) then added {@code contract/v0.7.0-cancel-cause.json}; the {@code "cancelCause"} key
- *       in the other six was added by regenerating them in the same change.
+ *       It was recorded on Temurin 27.0.1.0.2+1 with {@code
+ *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code e529f47} (SHA-1
+ *       {@code 43b3d8bb0e5017ccd517b052c2a949254738acef}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.7.0-cancel-cause.json}; the {@code "cancelCause"} key in the other
+ *       six was added by regenerating them in the same change.
  * </ul>
  */
 class TraceModelJsonContractTest {
