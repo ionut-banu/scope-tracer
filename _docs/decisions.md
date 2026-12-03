@@ -2206,3 +2206,61 @@ of a nested root a second time, and the example grew to 131.5 KB
   keys do not move it. A report of a recording without the field is
   byte for byte as before outside the embedded JSON, which gains
   `"joiner":null`.
+
+## 2026-12-03 - `ScopeCancelled` also records the JDK's cancel in `close()`, with a cause (#250)
+
+Supersedes the "Joiner cancellations only" bullet of the 2026-12-01
+entry (#65) for an interrupted owner and `close()` before `join()`;
+timeouts stay out until #66.
+
+- **The JDK cancels in `close()`, not at the owner's interrupt.**
+  Measured on JDK 27.0.1 under a plain scope, `TracedScope` and the
+  agent, 20 runs per row (the measurement comment on #250): when the
+  owner is interrupted in `join()`, `join()` throws
+  `InterruptedException` with every task still running and none
+  interrupted, `isCancelled()` is still `false`, and the JDK cancels
+  the scope and interrupts the tasks from `close()` on the owner
+  thread. `close()` with tasks running and no `join()` does the same
+  and then throws `IllegalStateException`. A `close()` after a
+  `join()` that returned cancels nothing. So the honest moment for
+  these cancels is `close()` entry: the moment `join()` threw is too
+  early (the tasks run on, and every after-cancel time would be
+  inflated), the moment `close()` returns is after the interrupts
+  (0/20 at or before the first `TaskCancelled`), and a hook on the
+  JDK's private `cancel()` would be agent-only, brittle on JDK 28 and
+  no earlier.
+- **One event, a new nullable `cause` field.** `joiner`,
+  `owner-interrupted`, `close`; #66 adds `timeout`. No new event type,
+  so no user's `switch` breaks. A recording without the field was made
+  when `joiner` was the only cause, so readers take the absent field
+  as `joiner`; an unknown, empty or blank value is a cancel of unknown
+  cause, drawn, with no text, no #252 attribution and no #260 excuse.
+- **The JDK's flag decides, not the producer's guess.** The close
+  causes are emitted only when the owner's `join()` did not complete
+  (interrupted, or never called) and `isCancelled()` is `false` at
+  `close()` entry; row (d) and a scope already cancelled by its joiner
+  or a timeout emit nothing. The agent finds `isCancelled()` by name
+  at run time and needs its `join()` exit hook: without either it
+  emits no close cause and the matcher-miss warning says so.
+- **One once-guard per scope across causes.** Whichever cause reaches
+  it first, on whatever thread, is the scope's one event. In the agent
+  the guard moved from the joiner's handler to `ScopeState`, which both
+  hooks share.
+- **Owner-only.** Both producers record `join()` outcomes and act at
+  `close()` only on the owner thread. This also fixes two things the
+  close hook exposed: a `close()` from another thread (which the JDK
+  refuses) no longer marks a `TracedScope` closed or drops the agent's
+  state for the scope, and `TracedScope` now emits `ScopeClosed` when
+  the JDK's `close()` throws (row (c)).
+- **Each value and text in one place per module.** The analyzer's
+  `CancelCause` holds the values it reads and the report texts
+  (`close() after interrupted join()`, `close() before join()`), core's
+  `ScopeCancelledEvent` the emitted values; the agent and the plugin
+  have their own copies, since neither may load the other's classes.
+- **#252 and #260 apply to `joiner` only.** Both close causes are
+  committed on the owner thread, which for a nested scope is its
+  parent task's thread; read as a joiner's cancel they would name the
+  wrong task and excuse the wrong fork.
+- **"Byte for byte as on `main`" holds outside the embedded JSON.**
+  The report embeds `TraceModelJson`, which gains `cancelCause`, so a
+  report of an old recording differs by that key and nothing else.
