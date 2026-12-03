@@ -88,6 +88,7 @@ class TracedScopeCancelTest {
     assertThat(cancel.getLong("taskId")).isZero();
     assertThat(cancel.getString("scopeName")).isEqualTo(name);
     assertThat(cancel.getString("threadName")).isNotNull();
+    assertThat(cancel.getString("cause")).isEqualTo("joiner");
     assertThat(cancel.getStartTime()).isAfterOrEqualTo(task(events, TASK_FAILED, 1).getStartTime());
     assertThat(task(events, TASK_CANCELLED, 2).getStartTime())
         .isAfterOrEqualTo(cancel.getStartTime());
@@ -408,6 +409,8 @@ class TracedScopeCancelTest {
             });
 
     assertThat(ofType(events, TASK_CANCELLED)).hasSize(1);
+    // the JDK cancels it in close(), and close() records that (#250)
+    assertThat(only(events, SCOPE_CANCELLED).getString("cause")).isEqualTo("owner-interrupted");
   }
 
   @Test
@@ -433,7 +436,8 @@ class TracedScopeCancelTest {
             });
 
     assertThat(ofType(events, TASK_CANCELLED)).hasSize(1);
-    assertThat(ofType(events, SCOPE_CANCELLED)).isEmpty();
+    // the JDK cancels it in close(), and close() records that (#250)
+    assertThat(only(events, SCOPE_CANCELLED).getString("cause")).isEqualTo("close");
   }
 
   // --- the joiner's behaviour is unchanged ---

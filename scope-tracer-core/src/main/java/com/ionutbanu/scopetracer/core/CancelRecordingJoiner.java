@@ -10,8 +10,14 @@ import java.util.function.Consumer;
  * The joiner {@link TracedScope} hands to {@code StructuredTaskScope.open}: it forwards every
  * {@link Joiner} method to the caller's joiner and returns or throws exactly what that joiner did.
  * The first time {@code onFork} or {@code onComplete} returns {@code true}, it emits {@link
- * ScopeCancelledEvent} on the calling thread before returning that {@code true} to the JDK. A later
- * {@code true}, and a joiner method that throws, emit nothing.
+ * ScopeCancelledEvent} with {@code cause} {@value ScopeCancelledEvent#CAUSE_JOINER} on the calling
+ * thread before returning that {@code true} to the JDK. A later {@code true}, and a joiner method
+ * that throws, emit nothing.
+ *
+ * <p>It also holds the scope's once-guard for {@code ScopeCancelled} across every cause (#250):
+ * {@link TracedScope#close()} emits the {@code owner-interrupted} and {@code close} causes through
+ * {@link #recordCancel(String)}, so the first cause to reach the guard wins, on whatever thread,
+ * and a later one emits nothing.
  *
  * <p>It is declared on the raw {@code Joiner} so that it overrides the JDK's methods by their
  * erasure: what it forwards does not depend on the type arguments or the {@code throws} clauses of
@@ -52,14 +58,14 @@ final class CancelRecordingJoiner implements Joiner {
   @Override
   public boolean onFork(Subtask subtask) {
     boolean cancel = delegate.onFork(subtask);
-    if (cancel) recordCancel();
+    if (cancel) recordCancel(ScopeCancelledEvent.CAUSE_JOINER);
     return cancel;
   }
 
   @Override
   public boolean onComplete(Subtask subtask) {
     boolean cancel = delegate.onComplete(subtask);
-    if (cancel) recordCancel();
+    if (cancel) recordCancel(ScopeCancelledEvent.CAUSE_JOINER);
     return cancel;
   }
 
@@ -86,7 +92,11 @@ final class CancelRecordingJoiner implements Joiner {
     return delegate.toString();
   }
 
-  private void recordCancel() {
+  /**
+   * Emits {@code ScopeCancelled} with {@code cause} on the calling thread, unless the scope is not
+   * bound yet or a {@code ScopeCancelled} was already emitted for it, for any cause. Never throws.
+   */
+  void recordCancel(String cause) {
     try {
       long id = scopeId;
       if (id == 0 || !emitted.compareAndSet(false, true)) return;
@@ -95,6 +105,7 @@ final class CancelRecordingJoiner implements Joiner {
       event.scopeName = scopeName;
       event.taskId = 0L;
       event.threadName = Thread.currentThread().getName();
+      event.cause = cause;
       commit.accept(event);
     } catch (Throwable ignored) {
       // a tracer failure loses the event; the joiner's answer is returned unchanged
