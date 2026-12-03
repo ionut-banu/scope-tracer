@@ -1853,7 +1853,29 @@ Decided while grooming #136, after #149 gave the analyzer `CliText`.
   keep raw paths; whether to escape them is #135, with #253.
 
 
-## 2026-12-01 - Scope cancellation is a new event, for joiner cancellations only (#65)
+## 2026-12-03 - The agent's INFO and DEBUG paths are escaped only when they hold a control character (#135)
+
+Decided while implementing #135, choosing among the three options the issue lists.
+
+- **Escape only when needed.** `AgentLog.copyablePath` prints the path
+  raw unless it contains a code point that `AgentLog.escape` would
+  escape other than `\\`; then the whole path goes through `escape`,
+  never cut, with #136's rules and no third dialect. A newline, `ESC`
+  or a private-use code point can no longer split a line or reach the
+  terminal; an ordinary path, a Windows path included, still pastes.
+- **Why not always escape.** Under #136's rules a Windows path shows
+  `C:\\Users\\...`, which cannot be pasted, and these are the lines
+  people copy from. Why not always raw: a path with a newline splits
+  the line, the very bug #132 closed for WARN lines.
+- **Cost.** A path with a control character and a backslash prints
+  both escaped, so it is not pastable either, but a path like that
+  was not before (the newline split it). Unlike WARN, a script
+  grepping for the raw path keeps matching for every path that does
+  not hold a control character.
+- **#253 is not decided here.** The analyzer's `Report written to`
+  line is a separate contract; the same rule fits it, and the
+  maintainer can adopt it there.
+, for joiner cancellations only (#65)
 
 Decided while grooming #65; the permitted subclass approved by the
 maintainer on 2026-12-01.

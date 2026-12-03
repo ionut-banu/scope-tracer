@@ -26,7 +26,9 @@ package com.ionutbanu.scopetracer.agent;
  *
  * <p>Every path, argument value, type name and message in a WARN line goes through {@link #escape},
  * which follows the same rules as the analyzer's {@code CliText} (#136), so the two tools' stderr
- * lines read the same way. INFO and DEBUG lines print their paths as they are (#135).
+ * lines read the same way. INFO and DEBUG lines print a path as it is unless it contains a code
+ * point that would be escaped other than {@code \}, and then escape it whole ({@link
+ * #copyablePath}, #135).
  */
 final class AgentLog {
 
@@ -219,6 +221,22 @@ final class AgentLog {
   /** A path or other value in a WARN prefix: escaped, never cut. */
   static String path(Object value) {
     return escape(String.valueOf(value), Integer.MAX_VALUE);
+  }
+
+  /**
+   * A path in an INFO or DEBUG line, which people copy from the terminal (#135): the path as it is
+   * when no code point in it would be escaped except {@code \} (so a Windows path stays pastable),
+   * otherwise {@link #path escaped} whole, backslashes doubled, so a newline or an escape sequence
+   * in a file name can neither split the line nor reach the terminal.
+   */
+  static String copyablePath(Object value) {
+    String s = String.valueOf(value);
+    for (int i = 0; i < s.length(); ) {
+      int cp = s.codePointAt(i);
+      if (cp != '\\' && escapeOf(cp) != null) return escape(s, Integer.MAX_VALUE);
+      i += Character.charCount(cp);
+    }
+    return s;
   }
 
   static void debug(String msg) {

@@ -169,7 +169,7 @@ final class BootstrapEntry {
     }
     AgentLog.info(
         "added "
-            + jar
+            + AgentLog.copyablePath(jar)
             + " to the bootstrap class path, because the jar is not named "
             + expectedName);
     return jar;
@@ -236,9 +236,9 @@ final class BootstrapEntry {
     }
     AgentLog.info(
         "ignoring "
-            + AgentLog.path(running)
+            + AgentLog.copyablePath(running)
             + " on the class path: the -javaagent jar is "
-            + AgentLog.path(last));
+            + AgentLog.copyablePath(last));
     return last;
   }
 
