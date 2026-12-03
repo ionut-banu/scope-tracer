@@ -84,6 +84,34 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code a2a1f24} (SHA-1
  *       {@code 38799fbfbc9c2e290fbf9d1fe67da49ee642f289}). Regenerating the goldens (above) then
  *       added {@code contract/v0.7.0-cancelled.json}.
+ *   <li>{@code recordings/v0.7.0-repeated.jfr} (#263): made with this branch's agent fat-jar, the
+ *       first with repeated scopes, so its golden's {@code repeatedScopes} is not empty (the other
+ *       four goldens' is {@code []}). The program is {@code recordings/v0.7.0-repeated.java.txt}
+ *       (class {@code com.acme.repeated.RepeatedFixture}, plain scopes, latches only, every task a
+ *       lambda named by its call site): roots {@code order-1} to {@code order-5} (default joiner),
+ *       each forking {@code load} (line 47), which opens a nested scope {@code fetch} with one task
+ *       (line 61), two shards from one fork call in a loop (line 49) and {@code price} (line 51);
+ *       in {@code order-5}, {@code price} waits until every other task of that scope has returned
+ *       and then throws {@code IllegalStateException("declined")}. Then one scope {@code once}. The
+ *       golden therefore has two groups, {@code order} (5 instances, 1 failed, 4 with a critical
+ *       path, a shard row of 10 runs) and {@code order › fetch} (5 instances), and none for {@code
+ *       once}. Recorded on a JDK 27 from the repository root, after {@code mvn -q -DskipTests
+ *       package}:
+ *       <pre>{@code
+ * mkdir -p /tmp/v070r/classes
+ * cp scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-repeated.java.txt \
+ *     /tmp/v070r/RepeatedFixture.java
+ * javac --release 27 --enable-preview -d /tmp/v070r/classes /tmp/v070r/RepeatedFixture.java
+ * java -javaagent:scope-tracer-agent/target/scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar=html=false \
+ *     --enable-preview -XX:StartFlightRecording=filename=/tmp/v070r/full.jfr,dumponexit=true \
+ *     -cp /tmp/v070r/classes com.acme.repeated.RepeatedFixture
+ * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070r/full.jfr \
+ *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-repeated.jfr
+ * }</pre>
+ *       It was recorded on Temurin 27.0.1.0.2+1 with {@code
+ *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code 91d15d2} (SHA-1
+ *       {@code f2a0d3129859f7065d53f8823cbf55f843c565e4}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.7.0-repeated.json}.
  * </ul>
  */
 class TraceModelJsonContractTest {
@@ -109,7 +137,8 @@ class TraceModelJsonContractTest {
         "v0.1.0-nested-failed-cancelled",
         "v0.2.0-nested-and-failed",
         "v0.6.0-contract",
-        "v0.7.0-cancelled"
+        "v0.7.0-cancelled",
+        "v0.7.0-repeated"
       })
   void analyzerJsonIsTheGoldenFile(String fixture) throws Exception {
     String json =

@@ -45,7 +45,22 @@ import java.time.Instant;
  *     "scopesWithoutClose": 1, "tasksWithoutCompletionInOpenScopes": 1,
  *     "tasksWithoutCompletionInClosedScopes": 0, "completionsWithoutFork": 0,
  *     "scopesWithoutOpen": 0, "eventsWithoutOpen": 0
- *   }
+ *   },
+ *   "repeatedScopes": [
+ *     {
+ *       "key": "order › fetch", "instances": 5, "success": 4, "failed": 1, "cancelled": 0,
+ *       "incomplete": 0,
+ *       "durationNanos": { "n": 5, "p50": 1234567, "p95": 2345678, "p99": null, "max": 2345678 },
+ *       "withCriticalPath": 4,
+ *       "tasks": [
+ *         {
+ *           "label": "load", "runs": 5, "failed": 0, "cancelled": 0, "unfinished": 0,
+ *           "durationNanos": { "n": 5, "p50": 1000, "p95": 2000, "p99": null, "max": 2000 },
+ *           "critical": 3
+ *         }
+ *       ]
+ *     }
+ *   ]
  * }
  * }</pre>
  *
@@ -53,6 +68,19 @@ import java.time.Instant;
  * six numbers in the order above, every one {@code 0} for a recording with nothing missing. Counts
  * only, no sentences: a reader words them itself. The first two say what had not finished when the
  * recording was written; the other four what is missing from it ({@link MissingEvents}).
+ *
+ * <p>{@code repeatedScopes} is {@code RepeatedScopeStats.of(model)} (spec §3, "Repeated scopes",
+ * #67; written since #263): always written, after {@code missing}, {@code []} when the recording
+ * has no scope key with two or more instances, otherwise one object per group in the order {@code
+ * of} returns them (instance count, largest first, then key), each with its task rows in order of
+ * first appearance; this writer sorts nothing. The numbers are the ones the report's "Repeated
+ * scopes" section shows, computed once here so that a reader (the plugin's "Tasks" view) computes
+ * no statistic of its own. Every key is always written. Durations are integer nanoseconds under
+ * {@code durationNanos}: {@code n} is how many values the percentiles are over (a group's instances
+ * with a {@code closeTime}, a task row's succeeded runs), and a percentile with too few values for
+ * it is {@code null} (p50 and max from 1, p95 from 5, p99 from 100). {@code key} is the scope key,
+ * a nested scope's after its parent's and {@code " › "}; {@code label} is what the report shows for
+ * a task row. The row's internal matching key is not written.
  *
  * <p>{@code callSite.className} is the fully qualified JVM binary name of the class, uncut ({@code
  * com.acme.Plain$Named}), as recorded in {@code callSiteClassName}; it is not the simple name.
@@ -90,8 +118,75 @@ public final class TraceModelJson {
     }
     sb.append("],\"missing\":");
     writeMissing(sb, model.missingEvents());
-    sb.append('}');
+    sb.append(",\"repeatedScopes\":[");
+    boolean firstGroup = true;
+    for (var group : RepeatedScopeStats.of(model)) {
+      if (!firstGroup) sb.append(',');
+      firstGroup = false;
+      writeGroup(sb, group);
+    }
+    sb.append("]}");
     return sb.toString();
+  }
+
+  private static void writeGroup(StringBuilder sb, RepeatedScopeStats.Group group) {
+    sb.append('{');
+    field(sb, "key", group.key());
+    sb.append(',');
+    field(sb, "instances", group.instances());
+    sb.append(',');
+    field(sb, "success", group.success());
+    sb.append(',');
+    field(sb, "failed", group.failed());
+    sb.append(',');
+    field(sb, "cancelled", group.cancelled());
+    sb.append(',');
+    field(sb, "incomplete", group.incomplete());
+    sb.append(',');
+    writePercentiles(sb, group.duration());
+    sb.append(',');
+    field(sb, "withCriticalPath", group.withCriticalPath());
+    sb.append(",\"tasks\":[");
+    boolean firstRow = true;
+    for (var row : group.tasks()) {
+      if (!firstRow) sb.append(',');
+      firstRow = false;
+      writeTaskRow(sb, row);
+    }
+    sb.append("]}");
+  }
+
+  // TaskRow.key is a matching key, "not for display": it is deliberately not written.
+  private static void writeTaskRow(StringBuilder sb, RepeatedScopeStats.TaskRow row) {
+    sb.append('{');
+    field(sb, "label", row.label());
+    sb.append(',');
+    field(sb, "runs", row.runs());
+    sb.append(',');
+    field(sb, "failed", row.failed());
+    sb.append(',');
+    field(sb, "cancelled", row.cancelled());
+    sb.append(',');
+    field(sb, "unfinished", row.unfinished());
+    sb.append(',');
+    writePercentiles(sb, row.duration());
+    sb.append(',');
+    field(sb, "critical", row.critical());
+    sb.append('}');
+  }
+
+  private static void writePercentiles(StringBuilder sb, RepeatedScopeStats.Percentiles p) {
+    sb.append("\"durationNanos\":{");
+    field(sb, "n", p.n());
+    sb.append(',');
+    fieldNullable(sb, "p50", p.p50());
+    sb.append(',');
+    fieldNullable(sb, "p95", p.p95());
+    sb.append(',');
+    fieldNullable(sb, "p99", p.p99());
+    sb.append(',');
+    fieldNullable(sb, "max", p.max());
+    sb.append('}');
   }
 
   private static void writeMissing(StringBuilder sb, MissingEvents missing) {
@@ -216,6 +311,10 @@ public final class TraceModelJson {
 
   private static void field(StringBuilder sb, String key, long value) {
     sb.append('"').append(key).append("\":").append(value);
+  }
+
+  private static void fieldNullable(StringBuilder sb, String key, Long value) {
+    sb.append('"').append(key).append("\":").append(value == null ? "null" : value.toString());
   }
 
   private static void fieldInstant(StringBuilder sb, String key, Instant value) {

@@ -18,7 +18,10 @@ import java.time.Instant;
  * (JBR 25 in IntelliJ IDEA 2026.3, which rejects class-file major 71, the analyzer's Java 27).
  *
  * <p>The top-level {@code missing} object (#68) maps onto {@link PluginMissingEvents}; a JSON
- * without it, from an analyzer older than that key, parses with {@code missing} {@code null}.
+ * without it, from an analyzer older than that key, parses with {@code missing} {@code null}. The
+ * top-level {@code repeatedScopes} array (#263) maps onto {@link PluginRepeatedScope}, {@link
+ * PluginRepeatedTask} and {@link PluginPercentiles} by key name; a JSON without it parses with
+ * {@code repeatedScopes} {@code null}, and {@code []} as an empty list.
  */
 public final class TraceModelJsonParser {
 

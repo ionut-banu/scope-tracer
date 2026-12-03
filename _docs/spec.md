@@ -546,7 +546,21 @@ tasks are drawn. The agent's at-exit report and the plugin's
 plugin. Every scope object has `cancelTime` right after `closeTime`,
 an ISO-8601 instant or `null` (#65). After `scopes` it always writes `missing`, the six
 `MissingEvents` counts as numbers in the order above (counts, not
-sentences: the plugin words them itself). `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
+sentences: the plugin words them itself). After `missing` it always
+writes `repeatedScopes` (#263): `[]` when the recording has no group,
+otherwise one object per `RepeatedScopeStats.of(model)` group in the
+order `of` returns them, so the plugin shows the report's
+repeated-scope numbers without computing any. A group is `key`,
+`instances`, `success`, `failed`, `cancelled`, `incomplete`,
+`durationNanos`, `withCriticalPath` and `tasks`; a task row is
+`label`, `runs`, `failed`, `cancelled`, `unfinished`, `durationNanos`
+and `critical`; `durationNanos` is `n`, `p50`, `p95`, `p99`, `max`,
+integer nanoseconds, a percentile below its gate `null` (`n` is a
+group's instances with a `closeTime`, a row's succeeded runs). Every
+key is always written, in that order; `key` and `label` are escaped
+like every string, ` › ` written as the character. The row's internal
+matching key (`site:`, `name:`, `unnamed`) is not written.
+`AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
 [--format=json] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
 exit 1. An argument starting with `-` (other than `-` alone) is an
@@ -1082,7 +1096,30 @@ is a failed analysis saying so, not an empty trace.
   that opens the buffer-tuning section in the browser (#68). It is
   hidden when there is nothing to say and replaced with every
   recording shown, in the main content and the per-JVM tabs alike;
-  "Timeline" shows the report's own notice. A
+  "Timeline" shows the report's own notice. When the JSON's
+  `repeatedScopes` has a group, "Tasks" shows a "Repeated scopes"
+  block below that label and above the task table, in a vertical
+  splitter with the task table under it (#263): the heading, the
+  report's sentence about what the numbers describe, word for word,
+  and a table with the columns `Scope / Task`, `Runs`, `Success`,
+  `Failed`, `Cancelled`, `Unfinished`, `p50`, `p95`, `p99`, `Max`,
+  `Critical Path`. Each group is a row (key, instances, success,
+  `failed (x%)`, `cancelled (x%)`, incomplete, its duration
+  percentiles, `y of N`, with the tooltip `duration over n closed; y
+  of N instances have a critical path`), followed by one row per task
+  in JSON order (four spaces and its label, runs, succeeded runs,
+  failed, cancelled, unfinished, its percentiles, `x of y (p%)` or
+  `—` when the group's `withCriticalPath` is 0). Durations read as the
+  report writes them (`HtmlRenderer.formatDuration`'s rules, a `null`
+  percentile `—`), percentages with one decimal, `Locale.ROOT`
+  (`RepeatedScopesTable` in `:model`, from `PluginRepeatedScope`,
+  which `TraceModelJsonParser` maps, `null` for a JSON without the
+  key). The plugin computes no statistic: the only arithmetic is
+  those percentages. The table is not editable or sortable, a
+  double-click on it does nothing, and its cells disable Swing's
+  HTML. With no group, or no key, "Tasks" is the task table alone,
+  as before; the block is replaced with every recording shown, in the
+  main content and the per-JVM tabs alike. A
   toolbar button "Open in Browser" opens the same file in the system
   browser. JCEF is the bundled plugin "Web Browser (JCEF)"
   (`com.intellij.modules.jcef`), an optional dependency; when it is

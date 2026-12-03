@@ -93,6 +93,36 @@ class HtmlRendererRepeatedScopesTest {
     assertThat(s).contains("</table>\n</div>\n</div>\n");
   }
 
+  // ── embedded JSON (#263) ───────────────────────────────────────────────────
+
+  /** The {@code trace-data} script, from its opening tag to its closing one. */
+  private static String traceData(String html) {
+    int start = html.indexOf("<script type=\"application/json\" id=\"trace-data\">");
+    assertThat(start).as("trace-data script").isNotNegative();
+    return html.substring(start, html.indexOf("</script>", start));
+  }
+
+  /**
+   * The embedded JSON is {@code TraceModelJson}'s, so it carries {@code repeatedScopes}: the groups
+   * when there are any, {@code []} when there are none.
+   */
+  @Test
+  void theEmbeddedTraceDataCarriesTheRepeatedScopes() {
+    var withGroup = durations("order-ORD", 10, 20, 30, 40, 50);
+    var withoutGroup =
+        new TraceModel(
+            List.of(
+                scope(1, "a-1", 0, 10, ok(1, "t", LOAD, 0, 5)),
+                scope(2, "b-1", 20, 30, ok(1, "t", LOAD, 20, 25))));
+
+    assertThat(traceData(HtmlRenderer.render(withGroup)))
+        .contains("\"repeatedScopes\":[{\"key\":\"order-ORD\"")
+        .endsWith(TraceModelJson.toJson(withGroup));
+    assertThat(traceData(HtmlRenderer.render(withoutGroup)))
+        .contains("\"repeatedScopes\":[]")
+        .endsWith(TraceModelJson.toJson(withoutGroup));
+  }
+
   // ── numbers ────────────────────────────────────────────────────────────────
 
   @Test

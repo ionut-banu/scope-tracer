@@ -9,8 +9,12 @@ import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class TraceModelJsonTest {
 
@@ -26,7 +30,7 @@ class TraceModelJsonTest {
             "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
                 + "\"tasksWithoutCompletionInOpenScopes\":0,"
                 + "\"tasksWithoutCompletionInClosedScopes\":0,\"completionsWithoutFork\":0,"
-                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0}}");
+                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},\"repeatedScopes\":[]}");
   }
 
   /**
@@ -45,7 +49,7 @@ class TraceModelJsonTest {
             "],\"missing\":{\"scopesWithoutClose\":2,"
                 + "\"tasksWithoutCompletionInOpenScopes\":3,"
                 + "\"tasksWithoutCompletionInClosedScopes\":1,\"completionsWithoutFork\":4,"
-                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6}}");
+                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6},\"repeatedScopes\":[]}");
     assertThat(json).startsWith("{\"scopes\":[");
   }
 
@@ -188,6 +192,423 @@ class TraceModelJsonTest {
                 + "\"parent\":null,")
         .contains(
             "\"closeTime\":null,\"cancelTime\":\"2024-01-01T10:00:00.010Z\",\"parent\":null,");
+  }
+
+  // ── repeatedScopes (#263) ──────────────────────────────────────────────────
+
+  /** None of the committed fixtures has a repeated scope: the array is there, empty, last. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "v0.1.0-nested-failed-cancelled",
+        "v0.2.0-nested-and-failed",
+        "v0.6.0-contract",
+        "v0.7.0-cancelled"
+      })
+  void aCommittedFixtureWithNoGroupEndsWithAnEmptyArrayAfterMissing(String fixture)
+      throws Exception {
+    var json =
+        TraceModelJson.toJson(
+            JfrParser.parse(TestRecordings.resource("recordings/" + fixture + ".jfr")));
+
+    assertThat(json).endsWith(",\"eventsWithoutOpen\":0},\"repeatedScopes\":[]}");
+    assertThat(TestJson.list(TestJson.object(json).get("repeatedScopes"))).isEmpty();
+  }
+
+  /** The issue's example: 5 roots of 10 to 50 ms give p50 30 ms, p95 and max 50 ms, no p99. */
+  @Test
+  void fiveOrdersGiveOneGroupWithTheirPercentilesInNanoseconds() {
+    var scopes = new ArrayList<ScopeRecord>();
+    for (int i = 0; i < 5; i++) {
+      int open = i * 1000;
+      scopes.add(
+          RepeatedScopeStatsTest.scope(
+              i + 1,
+              "order-ORD-00" + (i + 1),
+              open,
+              open + (i + 1) * 10,
+              RepeatedScopeStatsTest.ok(1, "load", RepeatedScopeStatsTest.LOAD, open, open + 5)));
+    }
+    var model = new TraceModel(scopes);
+
+    var json = TraceModelJson.toJson(model);
+
+    assertThat(json)
+        .contains(
+            ",\"repeatedScopes\":[{\"key\":\"order-ORD\",\"instances\":5,\"success\":5,"
+                + "\"failed\":0,\"cancelled\":0,\"incomplete\":0,\"durationNanos\":{\"n\":5,"
+                + "\"p50\":30000000,\"p95\":50000000,\"p99\":null,\"max\":50000000},"
+                + "\"withCriticalPath\":5,\"tasks\":[{\"label\":\"load\",\"runs\":5,"
+                + "\"failed\":0,\"cancelled\":0,\"unfinished\":0,\"durationNanos\":{\"n\":5,"
+                + "\"p50\":5000000,\"p95\":5000000,\"p99\":null,\"max\":5000000},"
+                + "\"critical\":5}]}]}");
+    assertSameAsStats(json, model);
+  }
+
+  /**
+   * Two groups, one nested ({@code request › fetch}); a failed, a cancelled and an unclosed
+   * instance; a fork in a loop pooled into one row; an unnamed task; a task forked after the cancel
+   * that never ran; and a group whose {@code withCriticalPath} is 0. Every value of every group and
+   * row is the one {@link RepeatedScopeStats#of} gives, so the JSON cannot drift from the HTML
+   * section, which is written from the same values.
+   */
+  @Test
+  void everyGroupAndRowEqualsRepeatedScopeStatsFieldByField() {
+    var model = mixedModel();
+    var groups = RepeatedScopeStats.of(model);
+    // The model has what the doc comment says, so the comparison below covers each case.
+    assertThat(groups)
+        .extracting(RepeatedScopeStats.Group::key)
+        .containsExactly("request", "request › fetch");
+    var request = groups.get(0);
+    assertThat(request.failed()).isEqualTo(1);
+    assertThat(request.cancelled()).isEqualTo(1);
+    assertThat(request.incomplete()).isEqualTo(1);
+    assertThat(request.tasks())
+        .extracting(RepeatedScopeStats.TaskRow::label)
+        .contains("(unnamed)", "shard-a");
+    assertThat(RepeatedScopeStatsTest.row(request, "shard-a").runs())
+        .isGreaterThan(request.instances());
+    assertThat(groups.get(1).withCriticalPath()).isZero();
+
+    assertSameAsStats(TraceModelJson.toJson(model), model);
+  }
+
+  /** Groups and rows come out in {@code of}'s order: count, then key; rows by first appearance. */
+  @Test
+  void groupsAndRowsAreInTheOrderOfRepeatedScopeStats() {
+    var model =
+        new TraceModel(
+            List.of(
+                RepeatedScopeStatsTest.scope(
+                    1, "zeta-1", 0, 10, RepeatedScopeStatsTest.ok(1, "late", null, 0, 9)),
+                RepeatedScopeStatsTest.scope(
+                    2, "beta-1", 10, 20, RepeatedScopeStatsTest.ok(1, "x", null, 10, 19)),
+                RepeatedScopeStatsTest.scope(
+                    3,
+                    "zeta-2",
+                    20,
+                    30,
+                    RepeatedScopeStatsTest.ok(1, "first", null, 20, 21),
+                    RepeatedScopeStatsTest.ok(2, "late", null, 20, 29)),
+                RepeatedScopeStatsTest.scope(
+                    4, "alpha-1", 30, 40, RepeatedScopeStatsTest.ok(1, "x", null, 30, 39)),
+                RepeatedScopeStatsTest.scope(
+                    5, "zeta-3", 40, 50, RepeatedScopeStatsTest.ok(1, "late", null, 40, 49)),
+                RepeatedScopeStatsTest.scope(
+                    6, "alpha-2", 50, 60, RepeatedScopeStatsTest.ok(1, "x", null, 50, 59)),
+                RepeatedScopeStatsTest.scope(
+                    7, "beta-2", 60, 70, RepeatedScopeStatsTest.ok(1, "x", null, 60, 69))));
+
+    var groups = repeatedScopes(TraceModelJson.toJson(model));
+
+    assertThat(groups).extracting(g -> g.get("key")).containsExactly("zeta", "alpha", "beta");
+    assertThat(TestJson.list(groups.get(0).get("tasks")))
+        .extracting(r -> TestJson.object(r).get("label"))
+        .containsExactly("late", "first");
+  }
+
+  /** Every key of a group, a row and their durations is written, in the documented order. */
+  @Test
+  void everyKeyIsWrittenInItsOrderAndTheInternalTaskKeyIsNot() {
+    var groups = repeatedScopes(TraceModelJson.toJson(mixedModel()));
+
+    for (var group : groups) {
+      assertThat(group.keySet())
+          .containsExactly(
+              "key",
+              "instances",
+              "success",
+              "failed",
+              "cancelled",
+              "incomplete",
+              "durationNanos",
+              "withCriticalPath",
+              "tasks");
+      assertThat(TestJson.object(group.get("durationNanos")).keySet())
+          .containsExactly("n", "p50", "p95", "p99", "max");
+      for (var r : TestJson.list(group.get("tasks"))) {
+        var row = TestJson.object(r);
+        assertThat(row.keySet())
+            .containsExactly(
+                "label", "runs", "failed", "cancelled", "unfinished", "durationNanos", "critical");
+        assertThat(TestJson.object(row.get("durationNanos")).keySet())
+            .containsExactly("n", "p50", "p95", "p99", "max");
+      }
+    }
+    assertThat(TraceModelJson.toJson(mixedModel()))
+        .doesNotContain("site:")
+        .doesNotContain("name:")
+        .doesNotContain("\"unnamed\"");
+  }
+
+  /**
+   * A key and a label with a quote, a backslash and {@code </script>} are valid JSON, every {@code
+   * /} is {@code \/}, they read back to the original text, and no raw {@code </script>} is left.
+   */
+  @Test
+  void keysAndLabelsAreEscapedAndReadBackToTheOriginal() {
+    String taskName = "<x>/\"y\"";
+    var model =
+        new TraceModel(
+            List.of(
+                RepeatedScopeStatsTest.scope(
+                    1,
+                    "a\"b\\c</script>-1",
+                    0,
+                    10,
+                    RepeatedScopeStatsTest.ok(1, taskName, null, 0, 5)),
+                RepeatedScopeStatsTest.scope(
+                    2,
+                    "a\"b\\c</script>-2",
+                    20,
+                    30,
+                    RepeatedScopeStatsTest.ok(1, taskName, null, 20, 25))));
+
+    var json = TraceModelJson.toJson(model);
+    var repeated = json.substring(json.indexOf(",\"repeatedScopes\":"));
+
+    assertThat(json).doesNotContain("</script>");
+    assertThat(repeated)
+        .contains("\"key\":\"a\\\"b\\\\c<\\/script>\"")
+        .contains("\"label\":\"<x>\\/\\\"y\\\"\"")
+        .doesNotContainPattern("[^\\\\]/");
+    var group = repeatedScopes(json).get(0);
+    assertThat(group.get("key")).isEqualTo("a\"b\\c</script>");
+    assertThat(TestJson.object(TestJson.list(group.get("tasks")).get(0)).get("label"))
+        .isEqualTo(taskName);
+  }
+
+  /** The nested key's separator is written as the character, as other non-ASCII text is. */
+  @Test
+  void theNestedSeparatorIsWrittenAsTheCharacter() {
+    var json = TraceModelJson.toJson(mixedModel());
+
+    assertThat(json).contains("\"key\":\"request › fetch\"");
+  }
+
+  /** 10,000 instances of one scope with 3 tasks give 1 group of 3 rows, as 10 instances do. */
+  @Test
+  void theArrayDoesNotGrowWithTheNumberOfInstances() {
+    var few = repeatedScopes(TraceModelJson.toJson(RepeatedScopeStatsTest.manyInstances(10)));
+    var many = repeatedScopes(TraceModelJson.toJson(RepeatedScopeStatsTest.manyInstances(10_000)));
+
+    assertThat(many).hasSize(1).hasSameSizeAs(few);
+    assertThat(TestJson.list(many.get(0).get("tasks")))
+        .hasSize(3)
+        .hasSameSizeAs(TestJson.list(few.get(0).get("tasks")));
+    assertThat(many.get(0).get("instances")).isEqualTo(10_000L);
+  }
+
+  /** A group none of whose instances closed: counts, all-null durations, no critical path. */
+  @Test
+  void aGroupWithNoClosedInstanceHasAllNullDurationsAndNoCriticalPath() {
+    var model =
+        new TraceModel(
+            List.of(
+                RepeatedScopeStatsTest.scope(
+                    1, "s", 0, null, RepeatedScopeStatsTest.task(1, "A", null, 0, null, null)),
+                RepeatedScopeStatsTest.scope(
+                    2,
+                    "s",
+                    100,
+                    null,
+                    RepeatedScopeStatsTest.task(1, "A", null, 100, null, null))));
+
+    var json = TraceModelJson.toJson(model);
+
+    assertThat(json)
+        .contains(
+            "\"incomplete\":2,\"durationNanos\":{\"n\":0,\"p50\":null,\"p95\":null,\"p99\":null,"
+                + "\"max\":null},\"withCriticalPath\":0,")
+        .contains(
+            "\"unfinished\":2,\"durationNanos\":{\"n\":0,\"p50\":null,\"p95\":null,\"p99\":null,"
+                + "\"max\":null},\"critical\":0}");
+  }
+
+  /** A row with no succeeded run has all-null durations, beside its failed and cancelled counts. */
+  @Test
+  void aTaskRowWithNoSucceededRunHasAllNullDurations() {
+    var model =
+        new TraceModel(
+            List.of(
+                RepeatedScopeStatsTest.scope(
+                    1,
+                    "s",
+                    0,
+                    10,
+                    RepeatedScopeStatsTest.task(1, "a", null, 0, 5, new TaskOutcome.Cancelled())),
+                RepeatedScopeStatsTest.scope(
+                    2,
+                    "s",
+                    20,
+                    30,
+                    RepeatedScopeStatsTest.task(
+                        1, "a", null, 20, 25, RepeatedScopeStatsTest.failure()))));
+
+    var json = TraceModelJson.toJson(model);
+
+    assertThat(json)
+        .contains(
+            "{\"label\":\"a\",\"runs\":2,\"failed\":1,\"cancelled\":1,\"unfinished\":0,"
+                + "\"durationNanos\":{\"n\":0,\"p50\":null,\"p95\":null,\"p99\":null,"
+                + "\"max\":null},\"critical\":0}");
+  }
+
+  /**
+   * A task forked after the cancel that never ran ({@code notStartedAfterCancel}) is in no count.
+   */
+  @Test
+  void aTaskThatNeverRanAfterTheCancelIsInNoCount() {
+    var model =
+        new TraceModel(
+            List.of(
+                RepeatedScopeStatsTest.scope(
+                    1, "s", 0, 10, RepeatedScopeStatsTest.ok(1, "A", null, 0, 9)),
+                RepeatedScopeStatsTest.cancelled(
+                    2,
+                    "s",
+                    100,
+                    110,
+                    105,
+                    RepeatedScopeStatsTest.ok(1, "A", null, 100, 104),
+                    RepeatedScopeStatsTest.task(2, "Never", null, 106, null, null))));
+    assertThat(model.scopes().get(1).notStartedAfterCancel(model.scopes().get(1).tasks().get(1)))
+        .isTrue();
+
+    var groups = repeatedScopes(TraceModelJson.toJson(model));
+
+    assertThat(TestJson.list(groups.get(0).get("tasks")))
+        .extracting(r -> TestJson.object(r).get("label"))
+        .containsExactly("A");
+    assertThat(TraceModelJson.toJson(model)).doesNotContain("\"label\":\"Never\"");
+  }
+
+  /**
+   * Request roots and nested fetch scopes, as described on {@link
+   * #everyGroupAndRowEqualsRepeatedScopeStatsFieldByField}.
+   */
+  static TraceModel mixedModel() {
+    CallSite shard = new CallSite("com.acme.Req", "shards", 30);
+    var scopes = new ArrayList<ScopeRecord>();
+    // request-1: closed, every task succeeds; its "load" task opens fetch (closed, a failed task)
+    scopes.add(
+        RepeatedScopeStatsTest.scope(
+            1,
+            "request-1",
+            0,
+            40,
+            RepeatedScopeStatsTest.ok(1, "load", RepeatedScopeStatsTest.LOAD, 0, 30),
+            RepeatedScopeStatsTest.ok(2, "shard-a", shard, 1, 12),
+            RepeatedScopeStatsTest.ok(3, "shard-b", shard, 1, 14),
+            RepeatedScopeStatsTest.ok(4, null, null, 2, 8)));
+    scopes.add(
+        RepeatedScopeStatsTest.child(
+            11,
+            "fetch",
+            5,
+            25,
+            new ScopeRecord.ParentRef(1, "request-1", 1),
+            RepeatedScopeStatsTest.task(
+                1, "get", RepeatedScopeStatsTest.PAY, 6, 20, RepeatedScopeStatsTest.failure())));
+    // request-2: failed (a shard throws); closed
+    scopes.add(
+        RepeatedScopeStatsTest.scope(
+            2,
+            "request-2",
+            100,
+            150,
+            RepeatedScopeStatsTest.ok(1, "load", RepeatedScopeStatsTest.LOAD, 100, 120),
+            RepeatedScopeStatsTest.task(
+                2, "shard-a", shard, 101, 110, RepeatedScopeStatsTest.failure()),
+            RepeatedScopeStatsTest.ok(3, "shard-b", shard, 101, 115),
+            RepeatedScopeStatsTest.ok(4, null, null, 102, 109)));
+    // request-3: cancelled; a shard is cancelled, and one forked after the cancel never ran
+    scopes.add(
+        RepeatedScopeStatsTest.cancelled(
+            3,
+            "request-3",
+            200,
+            260,
+            230,
+            RepeatedScopeStatsTest.ok(1, "load", RepeatedScopeStatsTest.LOAD, 200, 225),
+            RepeatedScopeStatsTest.task(2, "shard-a", shard, 201, 235, new TaskOutcome.Cancelled()),
+            RepeatedScopeStatsTest.task(3, "shard-b", shard, 240, null, null)));
+    // request-4: still open; its load task opened a fetch that is still open too
+    scopes.add(
+        RepeatedScopeStatsTest.scope(
+            4,
+            "request-4",
+            300,
+            null,
+            RepeatedScopeStatsTest.task(1, "load", RepeatedScopeStatsTest.LOAD, 300, null, null),
+            RepeatedScopeStatsTest.ok(2, "shard-a", shard, 301, 333)));
+    scopes.add(
+        RepeatedScopeStatsTest.child(
+            41,
+            "fetch",
+            305,
+            null,
+            new ScopeRecord.ParentRef(4, "request-4", 1),
+            RepeatedScopeStatsTest.task(1, "get", RepeatedScopeStatsTest.PAY, 306, null, null)));
+    // a scope that occurs once forms no group
+    scopes.add(
+        RepeatedScopeStatsTest.scope(
+            5, "once", 400, 410, RepeatedScopeStatsTest.ok(1, "x", null, 400, 405)));
+    return new TraceModel(scopes);
+  }
+
+  /** The {@code repeatedScopes} array of {@code json}, each group a map in document order. */
+  private static List<Map<String, Object>> repeatedScopes(String json) {
+    return TestJson.list(TestJson.object(json).get("repeatedScopes")).stream()
+        .map(TestJson::object)
+        .toList();
+  }
+
+  /**
+   * Every group and row of {@code json} has exactly {@code RepeatedScopeStats.of(model)}'s values.
+   */
+  private static void assertSameAsStats(String json, TraceModel model) {
+    var expected = RepeatedScopeStats.of(model);
+    var actual = repeatedScopes(json);
+    assertThat(actual).hasSameSizeAs(expected);
+    for (int g = 0; g < expected.size(); g++) {
+      var e = expected.get(g);
+      var a = actual.get(g);
+      String at = "group " + g + " (" + e.key() + ")";
+      assertThat(a.get("key")).as(at).isEqualTo(e.key());
+      assertThat(a.get("instances")).as(at).isEqualTo((long) e.instances());
+      assertThat(a.get("success")).as(at).isEqualTo((long) e.success());
+      assertThat(a.get("failed")).as(at).isEqualTo((long) e.failed());
+      assertThat(a.get("cancelled")).as(at).isEqualTo((long) e.cancelled());
+      assertThat(a.get("incomplete")).as(at).isEqualTo((long) e.incomplete());
+      assertSamePercentiles(a.get("durationNanos"), e.duration(), at);
+      assertThat(a.get("withCriticalPath")).as(at).isEqualTo((long) e.withCriticalPath());
+      var rows = TestJson.list(a.get("tasks"));
+      assertThat(rows).as(at).hasSameSizeAs(e.tasks());
+      for (int r = 0; r < rows.size(); r++) {
+        var er = e.tasks().get(r);
+        var ar = TestJson.object(rows.get(r));
+        String rowAt = at + " row " + r + " (" + er.label() + ")";
+        assertThat(ar.get("label")).as(rowAt).isEqualTo(er.label());
+        assertThat(ar.get("runs")).as(rowAt).isEqualTo((long) er.runs());
+        assertThat(ar.get("failed")).as(rowAt).isEqualTo((long) er.failed());
+        assertThat(ar.get("cancelled")).as(rowAt).isEqualTo((long) er.cancelled());
+        assertThat(ar.get("unfinished")).as(rowAt).isEqualTo((long) er.unfinished());
+        assertSamePercentiles(ar.get("durationNanos"), er.duration(), rowAt);
+        assertThat(ar.get("critical")).as(rowAt).isEqualTo((long) er.critical());
+      }
+    }
+  }
+
+  private static void assertSamePercentiles(
+      Object actual, RepeatedScopeStats.Percentiles expected, String at) {
+    var d = TestJson.object(actual);
+    assertThat(d.get("n")).as(at + " n").isEqualTo((long) expected.n());
+    assertThat(d.get("p50")).as(at + " p50").isEqualTo(expected.p50());
+    assertThat(d.get("p95")).as(at + " p95").isEqualTo(expected.p95());
+    assertThat(d.get("p99")).as(at + " p99").isEqualTo(expected.p99());
+    assertThat(d.get("max")).as(at + " max").isEqualTo(expected.max());
   }
 
   private static TraceModel singleTaskModel(TaskOutcome outcome) {

@@ -2110,3 +2110,40 @@ of a nested root a second time, and the example grew to 131.5 KB
 - **160 KiB leaves room** for #67's repeated-scopes section on the
   same example, about 2 KB, and keeps a cap that still catches a
   renderer change that doubles the page.
+
+## 2026-12-02 - The plugin shows the repeated-scope numbers from the JSON (#263)
+
+- **The analyzer computes, the plugin shows.** `TraceModelJson`
+  writes `RepeatedScopeStats.of(model)` as a top-level
+  `repeatedScopes` array; the plugin parses and formats it. The only
+  arithmetic in `:model` is the two display percentages, from counts
+  on the wire. A second copy of the statistics in the plugin would
+  drift from the report's; a copy of the formatting cannot, because a
+  test pins it to literal strings.
+- **Always written, `[]` when empty, after `missing`.** Every key is
+  always written (#203). The cost looked like a regenerated gallery,
+  but `ReportSkeleton` drops the embedded `trace-data` JSON, so
+  `GalleryMain --check` passes and the committed reports keep their
+  old embedded JSON until the next regeneration.
+- **Numbers, not text, on the wire.** Durations are integer
+  nanoseconds under `durationNanos`, `null` below a percentile's gate.
+  The row's matching key (`site:`, `name:`, `unnamed`) is internal
+  and stays off the wire; only `label` is written, so no call site
+  goes with a row yet (go-to-source from a row is #274).
+- **"Tasks" reads like the report.** Durations use the report's
+  `formatDuration` rules (`50.50ms`), not the task table's whole
+  milliseconds, so "Timeline" and "Tasks" show the same text for the
+  same number.
+- **A block inside "Tasks", not a third tab.** Without JCEF "Tasks"
+  is the whole tool window and there are no tabs, so a tab would
+  vanish exactly where it is most needed. The block sits under the
+  recording notice and above the task table in a vertical splitter,
+  only when there is a group.
+- **The fixture names tasks by call site.** The agent names a lambda
+  `Class#method:line` and cannot give two tasks forked from one line
+  two names, so the new contract fixture's rows are
+  `RepeatedFixture#order:47` and so on, not `load` or `shard`; the
+  fork in a loop is still one row of 10 runs.
+- **Swing HTML is disabled in the new table only.** A name beginning
+  with `<html>` renders as HTML in the existing task table too; that
+  is #275, kept out of this change.

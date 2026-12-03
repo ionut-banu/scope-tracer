@@ -77,7 +77,34 @@ class AnalyzerJsonContractTest {
           "missing.tasksWithoutCompletionInClosedScopes",
           "missing.completionsWithoutFork",
           "missing.scopesWithoutOpen",
-          "missing.eventsWithoutOpen");
+          "missing.eventsWithoutOpen",
+          "repeatedScopes",
+          "repeatedScopes[].key",
+          "repeatedScopes[].instances",
+          "repeatedScopes[].success",
+          "repeatedScopes[].failed",
+          "repeatedScopes[].cancelled",
+          "repeatedScopes[].incomplete",
+          "repeatedScopes[].durationNanos",
+          "repeatedScopes[].durationNanos.n",
+          "repeatedScopes[].durationNanos.p50",
+          "repeatedScopes[].durationNanos.p95",
+          "repeatedScopes[].durationNanos.p99",
+          "repeatedScopes[].durationNanos.max",
+          "repeatedScopes[].withCriticalPath",
+          "repeatedScopes[].tasks",
+          "repeatedScopes[].tasks[].label",
+          "repeatedScopes[].tasks[].runs",
+          "repeatedScopes[].tasks[].failed",
+          "repeatedScopes[].tasks[].cancelled",
+          "repeatedScopes[].tasks[].unfinished",
+          "repeatedScopes[].tasks[].durationNanos",
+          "repeatedScopes[].tasks[].durationNanos.n",
+          "repeatedScopes[].tasks[].durationNanos.p50",
+          "repeatedScopes[].tasks[].durationNanos.p95",
+          "repeatedScopes[].tasks[].durationNanos.p99",
+          "repeatedScopes[].tasks[].durationNanos.max",
+          "repeatedScopes[].tasks[].critical");
 
   /**
    * Key paths the plugin deliberately does not read, each with the reason. A new analyzer key goes
@@ -143,23 +170,54 @@ class AnalyzerJsonContractTest {
           Map.entry("missing.tasksWithoutCompletionInClosedScopes", NUMBER),
           Map.entry("missing.completionsWithoutFork", NUMBER),
           Map.entry("missing.scopesWithoutOpen", NUMBER),
-          Map.entry("missing.eventsWithoutOpen", NUMBER));
+          Map.entry("missing.eventsWithoutOpen", NUMBER),
+          Map.entry("repeatedScopes", EnumSet.of(Json.ARRAY)),
+          Map.entry("repeatedScopes[].key", STRING),
+          Map.entry("repeatedScopes[].instances", NUMBER),
+          Map.entry("repeatedScopes[].success", NUMBER),
+          Map.entry("repeatedScopes[].failed", NUMBER),
+          Map.entry("repeatedScopes[].cancelled", NUMBER),
+          Map.entry("repeatedScopes[].incomplete", NUMBER),
+          Map.entry("repeatedScopes[].durationNanos", EnumSet.of(Json.OBJECT)),
+          Map.entry("repeatedScopes[].durationNanos.n", NUMBER),
+          Map.entry("repeatedScopes[].durationNanos.p50", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].durationNanos.p95", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].durationNanos.p99", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].durationNanos.max", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].withCriticalPath", NUMBER),
+          Map.entry("repeatedScopes[].tasks", EnumSet.of(Json.ARRAY)),
+          Map.entry("repeatedScopes[].tasks[].label", STRING),
+          Map.entry("repeatedScopes[].tasks[].runs", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].failed", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].cancelled", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].unfinished", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].durationNanos", EnumSet.of(Json.OBJECT)),
+          Map.entry("repeatedScopes[].tasks[].durationNanos.n", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].durationNanos.p50", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].durationNanos.p95", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].durationNanos.p99", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].durationNanos.max", NUMBER_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].critical", NUMBER));
 
   /** The {@code missing} object of a recording with nothing missing: six zeros. */
   private static final PluginMissingEvents NOTHING_MISSING =
       new PluginMissingEvents(0, 0, 0, 0, 0, 0);
 
+  /** The {@code repeatedScopes} of a recording with no scope key twice: an empty list (#263). */
+  private static final List<PluginRepeatedScope> NO_GROUPS = List.of();
+
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
-   * v0.6.0}, {@code v0.7.0}. A golden in the directory that is not listed fails {@link
-   * #everyGoldenHasAValueTest}.
+   * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}. A golden in the directory that is
+   * not listed fails {@link #everyGoldenHasAValueTest}.
    */
   private static final Set<String> GOLDENS_WITH_A_VALUE_TEST =
       Set.of(
           "v0.1.0-nested-failed-cancelled",
           "v0.2.0-nested-and-failed",
           "v0.6.0-contract",
-          "v0.7.0-cancelled");
+          "v0.7.0-cancelled",
+          "v0.7.0-repeated");
 
   @Test
   void v010GoldenParsesToItsValues() throws IOException {
@@ -240,7 +298,8 @@ class AnalyzerJsonContractTest {
                                     + "$SubtaskImpl.run(StructuredTaskScopeImpl.java:350)\n"
                                     + "\tat java.base/java.lang.Thread.run(Thread.java:1516)\n"),
                             null)))),
-            NOTHING_MISSING);
+            NOTHING_MISSING,
+            NO_GROUPS);
 
     assertSameModel(model, expected);
   }
@@ -315,7 +374,8 @@ class AnalyzerJsonContractTest {
                                     + "$SubtaskImpl.run(StructuredTaskScopeImpl.java:350)\n"
                                     + "\tat java.base/java.lang.Thread.run(Thread.java:1516)\n"),
                             null)))),
-            NOTHING_MISSING);
+            NOTHING_MISSING,
+            NO_GROUPS);
 
     assertSameModel(model, expected);
   }
@@ -484,7 +544,8 @@ class AnalyzerJsonContractTest {
                             CallSite.exact(fixture, "main", 76))))),
             // contract-open had not finished: one scope with no close, one task with no
             // completion; nothing is missing.
-            new PluginMissingEvents(1, 1, 0, 0, 0, 0));
+            new PluginMissingEvents(1, 1, 0, 0, 0, 0),
+            NO_GROUPS);
 
     assertSameModel(model, expected);
   }
@@ -562,6 +623,145 @@ class AnalyzerJsonContractTest {
     assertThat(AfterCancel.task(race, task(race, "Loser")))
         .matches("stopped \\+\\d+ms after cancel");
     assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+  }
+
+  /**
+   * The first fixture with repeated scopes (#263), {@code recordings/v0.7.0-repeated.java.txt} in
+   * the analyzer's test resources: roots {@code order-1} to {@code order-5}, each forking {@code
+   * load} (which opens {@code fetch}), two shards from one fork call and {@code price}, which fails
+   * {@code order-5}; then {@code once}. Every group and row value is asserted against what the
+   * golden holds (its durations are those of one recording, so they are read from the golden), and
+   * the counts that follow from the program are asserted as numbers. Needs {@code
+   * contract/v0.7.0-repeated.json}, which the analyzer's {@code TraceModelJsonContractTest}
+   * regenerates from a fixture only a JDK 27 can record: it fails until both are committed.
+   */
+  @Test
+  void v070RepeatedGoldenParsesToItsValues() throws IOException {
+    var golden = "v0.7.0-repeated";
+    var model = parse(golden);
+    var raw =
+        JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("repeatedScopes");
+
+    // Every value the parser mapped is the one the golden holds.
+    assertThat(model.repeatedScopes()).hasSize(raw.size());
+    for (int g = 0; g < raw.size(); g++) {
+      var rawGroup = raw.get(g).getAsJsonObject();
+      var rawTasks = rawGroup.getAsJsonArray("tasks");
+      var tasks = new ArrayList<PluginRepeatedTask>();
+      for (var t : rawTasks) {
+        var rawTask = t.getAsJsonObject();
+        tasks.add(
+            new PluginRepeatedTask(
+                rawTask.get("label").getAsString(),
+                rawTask.get("runs").getAsInt(),
+                rawTask.get("failed").getAsInt(),
+                rawTask.get("cancelled").getAsInt(),
+                rawTask.get("unfinished").getAsInt(),
+                percentiles(rawTask.getAsJsonObject("durationNanos")),
+                rawTask.get("critical").getAsInt()));
+      }
+      var expected =
+          new PluginRepeatedScope(
+              rawGroup.get("key").getAsString(),
+              rawGroup.get("instances").getAsInt(),
+              rawGroup.get("success").getAsInt(),
+              rawGroup.get("failed").getAsInt(),
+              rawGroup.get("cancelled").getAsInt(),
+              rawGroup.get("incomplete").getAsInt(),
+              percentiles(rawGroup.getAsJsonObject("durationNanos")),
+              rawGroup.get("withCriticalPath").getAsInt(),
+              tasks);
+      assertThat(model.repeatedScopes().get(g))
+          .usingRecursiveComparison()
+          .withStrictTypeChecking()
+          .isEqualTo(expected);
+      assertThat(model.repeatedScopes().get(g)).isEqualTo(expected);
+    }
+
+    // What the program makes: two groups, none for "once".
+    assertThat(model.repeatedScopes())
+        .extracting(PluginRepeatedScope::key)
+        .containsExactly("order", "order › fetch");
+    var order = model.repeatedScopes().get(0);
+    assertThat(order.instances()).isEqualTo(5);
+    assertThat(order.success()).isEqualTo(4);
+    assertThat(order.failed()).isEqualTo(1);
+    assertThat(order.cancelled()).isZero();
+    assertThat(order.incomplete()).isZero();
+    assertThat(order.withCriticalPath()).isEqualTo(4);
+    assertThat(order.durationNanos().n()).isEqualTo(5);
+    assertThat(order.durationNanos().p50()).isNotNull();
+    assertThat(order.durationNanos().p95()).as("p95 from 5 values").isNotNull();
+    assertThat(order.durationNanos().p99()).as("p99 needs 100 values").isNull();
+    assertThat(order.durationNanos().max()).isNotNull();
+    String fixture = "RepeatedFixture#";
+    assertThat(order.tasks())
+        .extracting(PluginRepeatedTask::label, PluginRepeatedTask::runs, PluginRepeatedTask::failed)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple(fixture + "order:47", 5, 0),
+            org.assertj.core.groups.Tuple.tuple(fixture + "order:49", 10, 0),
+            org.assertj.core.groups.Tuple.tuple(fixture + "order:51", 5, 1));
+    assertThat(order.tasks()).allSatisfy(t -> assertThat(t.unfinished()).isZero());
+    assertThat(order.tasks().stream().mapToInt(PluginRepeatedTask::critical).sum()).isEqualTo(4);
+    var fetch = model.repeatedScopes().get(1);
+    assertThat(fetch.instances()).isEqualTo(5);
+    assertThat(fetch.success()).isEqualTo(5);
+    assertThat(fetch.withCriticalPath()).isEqualTo(5);
+    assertThat(fetch.tasks())
+        .singleElement()
+        .satisfies(
+            t -> {
+              assertThat(t.label()).isEqualTo(fixture + "load:61");
+              assertThat(t.runs()).isEqualTo(5);
+              assertThat(t.critical()).isEqualTo(5);
+            });
+    assertThat(model.scopes()).extracting(PluginScopeRecord::name).contains("once");
+    assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+    // The "Tasks" block shows one row per group and per task row.
+    assertThat(RepeatedScopesTable.rows(model.repeatedScopes())).hasSize(2 + 3 + 1);
+  }
+
+  private static PluginPercentiles percentiles(com.google.gson.JsonObject raw) {
+    return new PluginPercentiles(
+        raw.get("n").getAsInt(),
+        longOrNull(raw.get("p50")),
+        longOrNull(raw.get("p95")),
+        longOrNull(raw.get("p99")),
+        longOrNull(raw.get("max")));
+  }
+
+  private static Long longOrNull(JsonElement element) {
+    return element.isJsonNull() ? null : element.getAsLong();
+  }
+
+  /**
+   * The four fixtures without a repeated scope: their goldens carry {@code "repeatedScopes":[]},
+   * which parses as an empty list, and "Tasks" shows no block.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "v0.1.0-nested-failed-cancelled",
+        "v0.2.0-nested-and-failed",
+        "v0.6.0-contract",
+        "v0.7.0-cancelled"
+      })
+  void goldensWithoutARepeatedScopeHaveAnEmptyList(String golden) throws IOException {
+    var model = parse(golden);
+
+    assertThat(model.repeatedScopes()).isNotNull().isEmpty();
+    assertThat(RepeatedScopesTable.shown(model)).isFalse();
+  }
+
+  /** Gson reads {@code "5"} as 5; the type check must not, for the new keys either. */
+  @Test
+  void aRepeatedCountThatBecomesAStringFailsTheTypeCheck() throws IOException {
+    var doctored = read("v0.7.0-repeated").replace("\"instances\":5", "\"instances\":\"5\"");
+
+    assertThat(doctored).isNotEqualTo(read("v0.7.0-repeated"));
+    assertThat(typeViolations(JsonParser.parseString(doctored), "doctored"))
+        .isNotEmpty()
+        .allSatisfy(v -> assertThat(v).contains("repeatedScopes[].instances").contains("STRING"));
   }
 
   private static PluginTaskRecord task(PluginScopeRecord scope, String name) {
