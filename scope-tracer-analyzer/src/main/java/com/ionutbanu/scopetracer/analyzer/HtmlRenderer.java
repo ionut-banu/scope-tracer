@@ -774,11 +774,13 @@ public final class HtmlRenderer {
   /**
    * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
    * scope where every task succeeded and has a completion time, and never of a scope its joiner
-   * cancelled (the last task to finish there is not what the scope waited for).
+   * cancelled (the last task to finish there is not what the scope waited for) or one with no
+   * {@code ScopeClosed}, where missing data turns highlighting off.
    */
   static long criticalTaskId(ScopeRecord scope) {
     boolean allSucceeded =
-        scope.cancelTime() == null
+        scope.closeTime() != null
+            && scope.cancelTime() == null
             && !scope.tasks().isEmpty()
             && scope.tasks().stream()
                 .allMatch(
