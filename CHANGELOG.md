@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
+  field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners
+  (`Joiner.awaitAllSuccessfulOrThrow`, also for the `open` overloads that take none), found at
+  run time from the running JDK's factories, so the names stay right on a JDK that renames its
+  joiner classes; otherwise the joiner's binary class name (`com.acme.Checkout$FirstWins`).
+  `TracedScope` and the agent record the same value, never their own forwarding joiner. The
+  report's scope metadata line shows `joiner: <name>` after the task count, so a fail-fast
+  scope and an `allSuccessfulOrThrow` scope that failed no longer look the same; the JSON
+  gains `joiner` in every scope after `ownerThreadId`; the plugin's "Tasks" view shows it in
+  the scope row (`<name> · <joiner>`). Recordings made before the field still parse and render
+  byte for byte as before outside the embedded JSON, which gains `"joiner":null`. The gallery says so, and still says what a report cannot show: an
+  `allUntil` predicate or a custom joiner's logic.
+
 - **The report summarises scopes that occur more than once** (#67). When a recording holds
   two or more scopes with one key (the name without a trailing `-<digits>`; a nested scope's
   key includes its parent's), a "Repeated scopes" section after the recording timeline shows,

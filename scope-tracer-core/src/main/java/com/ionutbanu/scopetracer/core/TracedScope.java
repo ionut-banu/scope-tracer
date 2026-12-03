@@ -36,7 +36,9 @@ import java.util.function.UnaryOperator;
  * the joiner's {@code onFork} or {@code onComplete} returns {@code true}; a scope cancelled by its
  * timeout, by its owner's interrupt or by {@code close()} before {@code join()} has none. The
  * joiner given to {@code open} is called through a forwarding joiner that returns and throws
- * exactly what it does. Every event carries:
+ * exactly what it does. "Scope opened" also names that joiner in its {@code joiner} field: {@code
+ * Joiner.<factory>} for one of the JDK's own ({@code Joiner.awaitAllSuccessfulOrThrow} for the
+ * factories that take none), otherwise its binary class name. Every event carries:
  *
  * <ul>
  *   <li>{@code scopeId} — a globally unique monotonic id per scope instance; the primary key used
@@ -172,6 +174,8 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
     // The JDK's own order: the joiner is checked first, then the function is applied.
     Objects.requireNonNull(joiner);
     Objects.requireNonNull(configFunction);
+    // Named here, while the caller's joiner is still at hand: the JDK only ever sees the wrapper.
+    String joinerName = JoinerNames.name(joiner);
     // The JDK gets a joiner that forwards to the caller's and emits ScopeCancelled the first time
     // it asks to cancel the scope. It is raw (see CancelRecordingJoiner); the scope's types are
     // the caller's joiner's.
@@ -184,7 +188,7 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
             cfg ->
                 configFunction.apply(
                     cfg.withName(name).withThreadFactory(Thread.ofVirtual().factory())));
-    var traced = new TracedScope<>(name, scope);
+    var traced = new TracedScope<>(name, scope, joinerName);
     recording.bind(traced.scopeId);
     return traced;
   }
@@ -273,7 +277,7 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
 
   // ---- The one constructor: private, called once the underlying scope is open ------------
 
-  private TracedScope(String name, StructuredTaskScope<T, R, R_X> scope) {
+  private TracedScope(String name, StructuredTaskScope<T, R, R_X> scope, String joinerName) {
     this.name = name;
     this.scope = scope;
     this.scopeId = SCOPE_ID_COUNTER.incrementAndGet();
@@ -282,6 +286,7 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
     event.scopeName = name;
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
+    event.joiner = joinerName;
     event.commit();
   }
 

@@ -25,6 +25,7 @@ import java.time.Instant;
  *   "scopes": [
  *     {
  *       "scopeId": 1, "name": "...", "ownerThreadName": "...", "ownerThreadId": 42,
+ *       "joiner": "Joiner.awaitAllSuccessfulOrThrow" | null,
  *       "openTime": "2026-01-01T00:00:00Z", "closeTime": "..." | null, "cancelTime": "..." | null,
  *       "parent": { "parentScopeId": 0, "scopeName": "...", "taskId": 7 } | null,
  *       "tasks": [
@@ -86,6 +87,12 @@ import java.time.Instant;
  * com.acme.Plain$Named}), as recorded in {@code callSiteClassName}; it is not the simple name.
  * {@code callSite} is {@code null} for a recording without the {@code callSite*} fields or with
  * them unset.
+ *
+ * <p>{@code joiner} is {@link ScopeRecord#joiner()} (#156): the joiner the scope was opened with,
+ * {@code Joiner.<factory>} for one of the JDK's own and otherwise its binary class name, and {@code
+ * null} for a scope whose {@code ScopeOpened} does not name one, which includes every scope of a
+ * recording made before the field existed. It sits after {@code ownerThreadId}, before {@code
+ * openTime}.
  *
  * <p>{@code cancelTime} is {@link ScopeRecord#cancelTime()}: when the scope's {@code Joiner} first
  * asked to cancel it (its earliest {@code ScopeCancelled} event), an ISO instant like the other
@@ -215,6 +222,8 @@ public final class TraceModelJson {
     field(sb, "ownerThreadName", scope.ownerThreadName());
     sb.append(',');
     field(sb, "ownerThreadId", scope.ownerThreadId());
+    sb.append(',');
+    field(sb, "joiner", scope.joiner());
     sb.append(',');
     fieldInstant(sb, "openTime", scope.openTime());
     sb.append(',');

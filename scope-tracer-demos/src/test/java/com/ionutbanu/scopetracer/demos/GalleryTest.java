@@ -245,7 +245,8 @@ class GalleryTest {
         .contains("<code>TracedScope</code>")
         .contains("The Java agent gives the same report")
         .contains("https://github.com/ionut-banu/scope-tracer#readme")
-        .contains("no event records which joiner")
+        .contains("names the joiner each scope was opened with")
+        .doesNotContain("no event records which joiner")
         .contains("name=\"viewport\"")
         .contains("prefers-color-scheme: dark")
         .doesNotContain("/releases/download/");

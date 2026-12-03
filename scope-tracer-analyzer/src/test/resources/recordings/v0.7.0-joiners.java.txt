@@ -1,0 +1,139 @@
+package com.acme.joiners;
+
+import java.util.List;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+import java.util.concurrent.StructuredTaskScope.Subtask;
+
+/**
+ * The program of recordings/v0.7.0-joiners.jfr (#156): plain StructuredTaskScopes, recorded with
+ * the agent, so every ScopeOpened names its joiner. No Thread.sleep, and nothing to wait for: one
+ * task per scope, which returns. In order:
+ *
+ * <ul>
+ *   <li>awaitAllSuccessfulOrThrow, anySuccessfulOrThrow, allSuccessfulOrThrow, allUntil: one scope
+ *       per public Joiner factory of JDK 27, named after it, opened with it (allUntil with a
+ *       predicate that never cancels);
+ *   <li>allSuccessfulOrThrow-mapped: the function-taking allSuccessfulOrThrow overload, which maps
+ *       a failure to an IllegalStateException;
+ *   <li>a scope opened with StructuredTaskScope.open(): no joiner and no name, so the agent names
+ *       it JoinersFixture#unnamed from its call site, and its joiner is the JDK's default;
+ *   <li>first-wins: the static nested class JoinersFixture$FirstWins;
+ *   <li>anonymous: an anonymous Joiner class, JoinersFixture$1;
+ *   <li>outer (anySuccessfulOrThrow), whose task opens inner (the local record
+ *       JoinersFixture$1Quorum), whose task opens leaf (StructuredTaskScope.open(UnaryOperator), so
+ *       the default joiner);
+ *   <li>two scopes both named twin: the first with allSuccessfulOrThrow, the second with FirstWins.
+ * </ul>
+ *
+ * The expected joiners are therefore Joiner.awaitAllSuccessfulOrThrow, Joiner.anySuccessfulOrThrow,
+ * Joiner.allSuccessfulOrThrow, Joiner.allUntil, Joiner.allSuccessfulOrThrow,
+ * Joiner.awaitAllSuccessfulOrThrow, com.acme.joiners.JoinersFixture$FirstWins,
+ * com.acme.joiners.JoinersFixture$1, Joiner.anySuccessfulOrThrow,
+ * com.acme.joiners.JoinersFixture$1Quorum, Joiner.awaitAllSuccessfulOrThrow,
+ * Joiner.allSuccessfulOrThrow and com.acme.joiners.JoinersFixture$FirstWins.
+ */
+public class JoinersFixture {
+
+  public static void main(String[] args) throws Throwable {
+    named("awaitAllSuccessfulOrThrow", Joiner.<String>awaitAllSuccessfulOrThrow());
+    named("anySuccessfulOrThrow", Joiner.<String>anySuccessfulOrThrow());
+    named("allSuccessfulOrThrow", Joiner.<String>allSuccessfulOrThrow());
+    named("allUntil", Joiner.<String>allUntil(subtask -> false));
+    Joiner<String, List<String>, IllegalStateException> mapped =
+        Joiner.allSuccessfulOrThrow(cause -> new IllegalStateException(cause));
+    named("allSuccessfulOrThrow-mapped", mapped);
+    unnamed();
+    named("first-wins", new FirstWins());
+    named(
+        "anonymous",
+        new Joiner<String, String, RuntimeException>() {
+          @Override
+          public String result() {
+            return "anonymous";
+          }
+
+          @Override
+          public String timeout() {
+            return "anonymous";
+          }
+        });
+    nested();
+    named("twin", Joiner.<String>allSuccessfulOrThrow());
+    named("twin", new FirstWins());
+  }
+
+  /** Opens a scope named {@code name} with {@code joiner}, forks one task, joins and closes. */
+  static <R, X extends Throwable> void named(String name, Joiner<String, R, X> joiner)
+      throws Throwable {
+    try (var scope = StructuredTaskScope.open(joiner, cf -> cf.withName(name))) {
+      scope.fork(() -> name);
+      scope.join();
+    }
+  }
+
+  static void unnamed() throws Exception {
+    try (var scope = StructuredTaskScope.open()) {
+      scope.fork(() -> "unnamed");
+      scope.join();
+    }
+  }
+
+  static void nested() throws Exception {
+    record Quorum(int needed) implements Joiner<String, String, RuntimeException> {
+      @Override
+      public String result() {
+        return "quorum";
+      }
+
+      @Override
+      public String timeout() {
+        return "quorum";
+      }
+    }
+    try (var outer =
+        StructuredTaskScope.open(
+            Joiner.<String>anySuccessfulOrThrow(), cf -> cf.withName("outer"))) {
+      outer.fork(
+          () -> {
+            try (var inner = StructuredTaskScope.open(new Quorum(1), cf -> cf.withName("inner"))) {
+              inner.fork(
+                  () -> {
+                    try (var leaf = StructuredTaskScope.open(cf -> cf.withName("leaf"))) {
+                      leaf.fork(() -> "leaf");
+                      leaf.join();
+                    }
+                    return "inner";
+                  });
+              inner.join();
+            }
+            return "outer";
+          });
+      outer.join();
+    }
+  }
+
+  /** Cancels the scope on the first success and returns that task's result. */
+  static final class FirstWins implements Joiner<String, String, RuntimeException> {
+    private volatile String first;
+
+    @Override
+    public boolean onComplete(Subtask<String> subtask) {
+      if (subtask.state() == Subtask.State.SUCCESS && first == null) {
+        first = subtask.get();
+        return true;
+      }
+      return false;
+    }
+
+    @Override
+    public String result() {
+      return first;
+    }
+
+    @Override
+    public String timeout() {
+      return first;
+    }
+  }
+}

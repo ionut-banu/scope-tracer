@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.agent.AgentState;
 import com.ionutbanu.scopetracer.agent.CaptureFilter;
+import com.ionutbanu.scopetracer.agent.PendingJoiners;
 import com.ionutbanu.scopetracer.agent.ScopeState;
+import com.ionutbanu.scopetracer.agent.util.JoinerNamesHook;
 import java.nio.file.Path;
+import java.util.List;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
@@ -34,6 +37,8 @@ class ScopeOpenAdviceTest {
   void restoreAgentState() {
     AgentState.FILTER = CaptureFilter.PASSTHROUGH;
     AgentState.PENDING_SCOPE_NAME.remove();
+    AgentState.PENDING_JOINER.remove();
+    JoinerNamesHook.restore();
   }
 
   @Test
@@ -120,5 +125,115 @@ class ScopeOpenAdviceTest {
     assertThat(firstState).isNotNull();
     assertThat(secondState).isNotNull();
     assertThat(firstState.scopeId()).isNotEqualTo(secondState.scopeId());
+  }
+
+  // --- the joiner (#156) ---
+
+  /** A caller's joiner of a static nested class. */
+  static final class FirstWins {}
+
+  /** The scope's {@code ScopeOpened} names the joiner the forwarding joiner forwards to. */
+  @Test
+  void aCapturedScopeNamesTheCallersJoiner() throws Exception {
+    Object scope = new Object();
+    var opened =
+        openedEvents(
+            () -> {
+              AgentState.PENDING_SCOPE_NAME.set(CONFIGURED_NAME);
+              PendingJoiners.pending(new FirstWins());
+              ScopeOpenAdvice.onOpen(scope);
+            });
+    AgentState.SCOPE_STATES.remove(scope);
+
+    assertThat(opened)
+        .singleElement()
+        .satisfies(e -> assertThat(e.getString("joiner")).isEqualTo(FirstWins.class.getName()));
+  }
+
+  /**
+   * A scope the filter drops emits nothing, and its joiner is not named: the naming code is not
+   * reached for it.
+   */
+  @Test
+  void aDroppedScopesJoinerIsNotNamed() throws Exception {
+    AgentState.FILTER = new CaptureFilter(null, null, null, null, 0.0);
+    var namings = JoinerNamesHook.counting();
+    Object scope = new Object();
+    var opened =
+        openedEvents(
+            () -> {
+              AgentState.PENDING_SCOPE_NAME.set(CONFIGURED_NAME);
+              PendingJoiners.pending(new FirstWins());
+              ScopeOpenAdvice.onOpen(scope);
+            });
+
+    assertThat(opened).isEmpty();
+    assertThat(AgentState.SCOPE_STATES.get(scope)).isNull();
+    assertThat(namings).hasValue(0);
+    assertThat(AgentState.PENDING_JOINER.get()).as("cleared all the same").isNull();
+  }
+
+  /** The same filter keeping the scope does reach it: the count above is not vacuous. */
+  @Test
+  void aCapturedScopesJoinerIsNamedOnce() throws Exception {
+    var namings = JoinerNamesHook.counting();
+    Object scope = new Object();
+    openedEvents(
+        () -> {
+          AgentState.PENDING_SCOPE_NAME.set(CONFIGURED_NAME);
+          PendingJoiners.pending(new FirstWins());
+          ScopeOpenAdvice.onOpen(scope);
+          ScopeOpenAdvice.onOpen(scope);
+        });
+    AgentState.SCOPE_STATES.remove(scope);
+
+    assertThat(namings).hasValue(1);
+  }
+
+  /** No pending joiner (the constructor advice did not run): traced, with {@code joiner} null. */
+  @Test
+  void withNoPendingJoinerTheScopeIsTracedWithNoJoiner() throws Exception {
+    Object scope = new Object();
+    var opened =
+        openedEvents(
+            () -> {
+              AgentState.PENDING_SCOPE_NAME.set(CONFIGURED_NAME);
+              ScopeOpenAdvice.onOpen(scope);
+            });
+
+    assertThat(AgentState.SCOPE_STATES.remove(scope)).isNotNull();
+    assertThat(opened).singleElement().satisfies(e -> assertThat(e.getString("joiner")).isNull());
+  }
+
+  /** A naming that throws still commits {@code ScopeOpened}, with {@code joiner} null. */
+  @Test
+  void aNamingThatFailsStillOpensTheScope() throws Exception {
+    JoinerNamesHook.failing();
+    Object scope = new Object();
+    var opened =
+        openedEvents(
+            () -> {
+              AgentState.PENDING_SCOPE_NAME.set(CONFIGURED_NAME);
+              PendingJoiners.pending(new FirstWins());
+              ScopeOpenAdvice.onOpen(scope);
+            });
+
+    assertThat(AgentState.SCOPE_STATES.remove(scope)).isNotNull();
+    assertThat(opened).singleElement().satisfies(e -> assertThat(e.getString("joiner")).isNull());
+  }
+
+  /** The {@code ScopeOpened} events committed while {@code body} ran. */
+  private List<RecordedEvent> openedEvents(Runnable body) throws Exception {
+    var jfr = tempDir.resolve("open-joiner-" + System.nanoTime() + ".jfr");
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      body.run();
+      recording.stop();
+      recording.dump(jfr);
+    }
+    return RecordingFile.readAllEvents(jfr).stream()
+        .filter(e -> e.getEventType().getName().equals("com.ionutbanu.scopetracer.ScopeOpened"))
+        .toList();
   }
 }

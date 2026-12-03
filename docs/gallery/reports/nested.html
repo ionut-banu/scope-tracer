@@ -102,8 +102,8 @@ details.tree-scope > summary:focus-visible { outline: 2px solid var(--link); }
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":36,"name":"request","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T19:23:21.127197500Z","closeTime":"2026-12-02T19:23:21.431386208Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"handle-checkout","threadName":"","threadId":143,"forkTime":"2026-12-02T19:23:21.127337416Z","completionTime":"2026-12-02T19:23:21.431339333Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163}},{"taskId":2,"taskName":"load-session","threadName":"","threadId":144,"forkTime":"2026-12-02T19:23:21.127470166Z","completionTime":"2026-12-02T19:23:21.232725416Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":182}}]},{"scopeId":37,"name":"checkout","ownerThreadName":"","ownerThreadId":143,"openTime":"2026-12-02T19:23:21.127552541Z","closeTime":"2026-12-02T19:23:21.431327208Z","cancelTime":null,"parent":{"parentScopeId":36,"scopeName":"request","taskId":1},"tasks":[{"taskId":1,"taskName":"take-payment","threadName":"","threadId":145,"forkTime":"2026-12-02T19:23:21.127718791Z","completionTime":"2026-12-02T19:23:21.431280458Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":167}},{"taskId":2,"taskName":"reserve-stock","threadName":"","threadId":146,"forkTime":"2026-12-02T19:23:21.127824291Z","completionTime":"2026-12-02T19:23:21.282815083Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":177}}]},{"scopeId":38,"name":"payment","ownerThreadName":"","ownerThreadId":145,"openTime":"2026-12-02T19:23:21.127851750Z","closeTime":"2026-12-02T19:23:21.431241250Z","cancelTime":null,"parent":{"parentScopeId":37,"scopeName":"checkout","taskId":1},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":147,"forkTime":"2026-12-02T19:23:21.127981041Z","completionTime":"2026-12-02T19:23:21.282809958Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":171}},{"taskId":2,"taskName":"card-auth","threadName":"","threadId":148,"forkTime":"2026-12-02T19:23:21.128077041Z","completionTime":"2026-12-02T19:23:21.431082291Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">1 success</span> &nbsp;|&nbsp; median: 304.19ms &nbsp;|&nbsp; wall: 304.19ms</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":36,"name":"request","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-03T10:55:37.024310458Z","closeTime":"2026-12-03T10:55:37.327582917Z","cancelTime":null,"parent":null,"tasks":[{"taskId":1,"taskName":"handle-checkout","threadName":"","threadId":143,"forkTime":"2026-12-03T10:55:37.024466042Z","completionTime":"2026-12-03T10:55:37.327534292Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163}},{"taskId":2,"taskName":"load-session","threadName":"","threadId":144,"forkTime":"2026-12-03T10:55:37.024586500Z","completionTime":"2026-12-03T10:55:37.127166667Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":182}}]},{"scopeId":37,"name":"checkout","ownerThreadName":"","ownerThreadId":143,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-03T10:55:37.024603667Z","closeTime":"2026-12-03T10:55:37.327516167Z","cancelTime":null,"parent":{"parentScopeId":36,"scopeName":"request","taskId":1},"tasks":[{"taskId":1,"taskName":"take-payment","threadName":"","threadId":145,"forkTime":"2026-12-03T10:55:37.024700750Z","completionTime":"2026-12-03T10:55:37.327457083Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":167}},{"taskId":2,"taskName":"reserve-stock","threadName":"","threadId":146,"forkTime":"2026-12-03T10:55:37.024794500Z","completionTime":"2026-12-03T10:55:37.179315167Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":177}}]},{"scopeId":38,"name":"payment","ownerThreadName":"","ownerThreadId":145,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-03T10:55:37.024803583Z","closeTime":"2026-12-03T10:55:37.327420833Z","cancelTime":null,"parent":{"parentScopeId":37,"scopeName":"checkout","taskId":1},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":147,"forkTime":"2026-12-03T10:55:37.024887500Z","completionTime":"2026-12-03T10:55:37.179296125Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":171}},{"taskId":2,"taskName":"card-auth","threadName":"","threadId":148,"forkTime":"2026-12-03T10:55:37.024981208Z","completionTime":"2026-12-03T10:55:37.327164042Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
+<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">1 success</span> &nbsp;|&nbsp; median: 303.27ms &nbsp;|&nbsp; wall: 303.27ms</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -120,88 +120,88 @@ details.tree-scope > summary:focus-visible { outline: 2px solid var(--link); }
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
 <rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#4caf50;opacity:0.85">
-<title>request | 304.19ms</title>
+<title>request | 303.27ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">19:23:21.127</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">19:23:21.431</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">10:55:37.024</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">10:55:37.327</text>
 </svg>
 </div>
 <section id="scope-0" data-scope="request" data-outcome="success">
 <h2>request <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 19:23:21.127 &nbsp;|&nbsp; duration: 304.19ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 10:55:37.024 &nbsp;|&nbsp; duration: 303.27ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <div class="tree">
 <div class="tree-row"><span class="tree-label"></span><svg class="tree-track" viewBox="0 0 804 22">
 <line x1="0" y1="18" x2="800" y2="18" class="tick"/>
 <line x1="0.00" y1="15" x2="0.00" y2="21" class="tick"/>
 <text x="2.00" y="11" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="131.50" y1="15" x2="131.50" y2="21" class="tick"/>
-<text x="133.50" y="11" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="262.99" y1="15" x2="262.99" y2="21" class="tick"/>
-<text x="264.99" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="394.49" y1="15" x2="394.49" y2="21" class="tick"/>
-<text x="396.49" y="11" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="525.99" y1="15" x2="525.99" y2="21" class="tick"/>
-<text x="527.99" y="11" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="657.49" y1="15" x2="657.49" y2="21" class="tick"/>
-<text x="659.49" y="11" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
-<line x1="788.98" y1="15" x2="788.98" y2="21" class="tick"/>
-<text x="786.98" y="11" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">+300ms</text>
+<line x1="131.89" y1="15" x2="131.89" y2="21" class="tick"/>
+<text x="133.89" y="11" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="263.79" y1="15" x2="263.79" y2="21" class="tick"/>
+<text x="265.79" y="11" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="395.68" y1="15" x2="395.68" y2="21" class="tick"/>
+<text x="397.68" y="11" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="527.58" y1="15" x2="527.58" y2="21" class="tick"/>
+<text x="529.58" y="11" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="659.47" y1="15" x2="659.47" y2="21" class="tick"/>
+<text x="661.47" y="11" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="791.37" y1="15" x2="791.37" y2="21" class="tick"/>
+<text x="789.37" y="11" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">+300ms</text>
 </svg></div>
 <div class="tree-block" data-tree-scope="36">
-<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="request 304.19ms · tasks: 2">request <span class="tree-meta">304.19ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
-<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>request | 304.19ms</title></rect>
+<div class="tree-row"><span class="tree-label" style="padding-left:0.0rem" title="request 303.27ms · tasks: 2">request <span class="tree-meta">303.27ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.00" y="2" width="800.00" height="18" rx="2" style="fill:#1565c0"><title>request | 303.27ms</title></rect>
 </svg></div>
 <div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#1 handle-checkout">#1 handle-checkout</span><svg class="tree-track" viewBox="0 0 804 22">
-<svg data-scope-id="36" data-task-id="1" x="0.37" y="2" width="799.51" height="18" overflow="hidden">
-<rect width="799.51" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
-<title>task 1 | handle-checkout | vt-143 | success · critical path +304.14ms</title>
+<svg data-scope-id="36" data-task-id="1" x="0.41" y="2" width="799.46" height="18" overflow="hidden">
+<rect width="799.46" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | handle-checkout | vt-143 | success · critical path +303.22ms</title>
 </rect>
 </svg>
 </svg></div>
 <details class="tree-scope" data-tree-scope="37" open>
-<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="checkout ↳ task 1 of request 303.77ms · tasks: 2">checkout <span class="parent-ref">↳ task 1 of request</span> <span class="tree-meta">303.77ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
-<rect x="0.93" y="2" width="798.91" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>checkout | 303.77ms</title></rect>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:1.0rem" title="checkout ↳ task 1 of request 302.91ms · tasks: 2">checkout <span class="parent-ref">↳ task 1 of request</span> <span class="tree-meta">302.91ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="0.77" y="2" width="799.05" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>checkout | 302.91ms</title></rect>
 </svg></div>
 </summary>
 <div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#1 take-payment">#1 take-payment</span><svg class="tree-track" viewBox="0 0 804 22">
-<svg data-scope-id="37" data-task-id="1" x="1.37" y="2" width="798.35" height="18" overflow="hidden">
-<rect width="798.35" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
-<title>task 1 | take-payment | vt-145 | success · critical path +303.73ms</title>
+<svg data-scope-id="37" data-task-id="1" x="1.03" y="2" width="798.64" height="18" overflow="hidden">
+<rect width="798.64" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 1 | take-payment | vt-145 | success · critical path +302.85ms</title>
 </rect>
 </svg>
 </svg></div>
 <details class="tree-scope" data-tree-scope="38" open>
-<summary><div class="tree-row"><span class="tree-label" style="padding-left:2.0rem" title="payment ↳ task 1 of checkout 303.39ms · tasks: 2">payment <span class="parent-ref">↳ task 1 of checkout</span> <span class="tree-meta">303.39ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
-<rect x="1.72" y="2" width="797.90" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>payment | 303.39ms</title></rect>
+<summary><div class="tree-row"><span class="tree-label" style="padding-left:2.0rem" title="payment ↳ task 1 of checkout 302.62ms · tasks: 2">payment <span class="parent-ref">↳ task 1 of checkout</span> <span class="tree-meta">302.62ms · tasks: 2</span></span><svg class="tree-track" viewBox="0 0 804 22">
+<rect x="1.30" y="2" width="798.27" height="18" rx="2" style="fill:#1565c0;stroke:#d97706;stroke-width:2"><title>payment | 302.62ms</title></rect>
 </svg></div>
 </summary>
 <div class="tree-row"><span class="tree-label" style="padding-left:2.5rem" title="#1 fraud-check">#1 fraud-check</span><svg class="tree-track" viewBox="0 0 804 22">
-<svg data-scope-id="38" data-task-id="1" x="2.06" y="2" width="407.19" height="18" overflow="hidden">
-<rect width="407.19" height="18" rx="2" style="fill:#4caf50">
+<svg data-scope-id="38" data-task-id="1" x="1.52" y="2" width="407.31" height="18" overflow="hidden">
+<rect width="407.31" height="18" rx="2" style="fill:#4caf50">
 <title>task 1 | fraud-check | vt-147 | success</title>
 </rect>
 </svg>
 </svg></div>
 <div class="tree-row"><span class="tree-label" style="padding-left:2.5rem" title="#2 card-auth">#2 card-auth</span><svg class="tree-track" viewBox="0 0 804 22">
-<svg data-scope-id="38" data-task-id="2" x="2.31" y="2" width="796.89" height="18" overflow="hidden">
-<rect width="796.89" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
-<title>task 2 | card-auth | vt-148 | success · critical path +303.23ms</title>
+<svg data-scope-id="38" data-task-id="2" x="1.77" y="2" width="797.13" height="18" overflow="hidden">
+<rect width="797.13" height="18" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2">
+<title>task 2 | card-auth | vt-148 | success · critical path +302.36ms</title>
 </rect>
 </svg>
 </svg></div>
 </details>
 <div class="tree-row"><span class="tree-label" style="padding-left:1.5rem" title="#2 reserve-stock">#2 reserve-stock</span><svg class="tree-track" viewBox="0 0 804 22">
-<svg data-scope-id="37" data-task-id="2" x="1.65" y="2" width="407.62" height="18" overflow="hidden">
-<rect width="407.62" height="18" rx="2" style="fill:#4caf50">
+<svg data-scope-id="37" data-task-id="2" x="1.28" y="2" width="407.61" height="18" overflow="hidden">
+<rect width="407.61" height="18" rx="2" style="fill:#4caf50">
 <title>task 2 | reserve-stock | vt-146 | success</title>
 </rect>
 </svg>
 </svg></div>
 </details>
 <div class="tree-row"><span class="tree-label" style="padding-left:0.5rem" title="#2 load-session">#2 load-session</span><svg class="tree-track" viewBox="0 0 804 22">
-<svg data-scope-id="36" data-task-id="2" x="0.72" y="2" width="276.82" height="18" overflow="hidden">
-<rect width="276.82" height="18" rx="2" style="fill:#4caf50">
+<svg data-scope-id="36" data-task-id="2" x="0.73" y="2" width="270.60" height="18" overflow="hidden">
+<rect width="270.60" height="18" rx="2" style="fill:#4caf50">
 <title>task 2 | load-session | vt-144 | success</title>
 </rect>
 </svg>
@@ -210,23 +210,23 @@ details.tree-scope > summary:focus-visible { outline: 2px solid var(--link); }
 </div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="36" data-task-id="1"><td>1</td><td>handle-checkout</td><td>vt-143</td><td>+139.92µs</td><td>304.00ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +304.14ms</span> <span class="nested-scope-ref">↳ checkout</span></td></tr>
-<tr data-scope-id="36" data-task-id="2"><td>2</td><td>load-session</td><td>vt-144</td><td>+272.67µs</td><td>105.26ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="36" data-task-id="1"><td>1</td><td>handle-checkout</td><td>vt-143</td><td>+155.58µs</td><td>303.07ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +303.22ms</span> <span class="nested-scope-ref">↳ checkout</span></td></tr>
+<tr data-scope-id="36" data-task-id="2"><td>2</td><td>load-session</td><td>vt-144</td><td>+276.04µs</td><td>102.58ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>request | 304.19ms</title>
+<title>request | 303.27ms</title>
 </rect>
-<svg data-scope-id="36" data-task-id="1" x="0.37" y="32" width="799.51" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.51" height="18" fill="#4caf50" rx="2">
-<title>task 1 | handle-checkout | vt-143 | success · critical path +304.14ms</title>
+<svg data-scope-id="36" data-task-id="1" x="0.41" y="32" width="799.46" height="18" overflow="hidden">
+<rect x="0" y="0" width="799.46" height="18" fill="#4caf50" rx="2">
+<title>task 1 | handle-checkout | vt-143 | success · critical path +303.22ms</title>
 </rect>
-<rect x="0" y="0" width="799.51" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="799.46" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 handle-checkout</text>
 </svg>
-<svg data-scope-id="36" data-task-id="2" x="0.72" y="58" width="276.82" height="18" overflow="hidden">
-<rect x="0" y="0" width="276.82" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="36" data-task-id="2" x="0.73" y="58" width="270.60" height="18" overflow="hidden">
+<rect x="0" y="0" width="270.60" height="18" fill="#4caf50" rx="2">
 <title>task 2 | load-session | vt-144 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 load-session</text>
@@ -234,44 +234,44 @@ details.tree-scope > summary:focus-visible { outline: 2px solid var(--link); }
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="131.50" y1="87" x2="131.50" y2="93" class="tick"/>
-<text x="133.50" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="262.99" y1="87" x2="262.99" y2="93" class="tick"/>
-<text x="264.99" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="394.49" y1="87" x2="394.49" y2="93" class="tick"/>
-<text x="396.49" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="525.99" y1="87" x2="525.99" y2="93" class="tick"/>
-<text x="527.99" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="657.49" y1="87" x2="657.49" y2="93" class="tick"/>
-<text x="659.49" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
-<line x1="788.98" y1="87" x2="788.98" y2="93" class="tick"/>
-<text x="790.98" y="102" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="131.89" y1="87" x2="131.89" y2="93" class="tick"/>
+<text x="133.89" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="263.79" y1="87" x2="263.79" y2="93" class="tick"/>
+<text x="265.79" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="395.68" y1="87" x2="395.68" y2="93" class="tick"/>
+<text x="397.68" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="527.58" y1="87" x2="527.58" y2="93" class="tick"/>
+<text x="529.58" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="659.47" y1="87" x2="659.47" y2="93" class="tick"/>
+<text x="661.47" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="791.37" y1="87" x2="791.37" y2="93" class="tick"/>
+<text x="793.37" y="102" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>checkout <span class="parent-ref">↳ task 1 of request</span></h2>
-<div class="scope-meta">thread: vt-143 &nbsp;|&nbsp; opened: 19:23:21.127 &nbsp;|&nbsp; duration: 303.77ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-143 &nbsp;|&nbsp; opened: 10:55:37.024 &nbsp;|&nbsp; duration: 302.91ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="37" data-task-id="1"><td>1</td><td>take-payment</td><td>vt-145</td><td>+166.25µs</td><td>303.56ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +303.73ms</span> <span class="nested-scope-ref">↳ payment</span></td></tr>
-<tr data-scope-id="37" data-task-id="2"><td>2</td><td>reserve-stock</td><td>vt-146</td><td>+271.75µs</td><td>154.99ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="37" data-task-id="1"><td>1</td><td>take-payment</td><td>vt-145</td><td>+97.08µs</td><td>302.76ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +302.85ms</span> <span class="nested-scope-ref">↳ payment</span></td></tr>
+<tr data-scope-id="37" data-task-id="2"><td>2</td><td>reserve-stock</td><td>vt-146</td><td>+190.83µs</td><td>154.52ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>checkout | 303.77ms</title>
+<title>checkout | 302.91ms</title>
 </rect>
-<svg data-scope-id="37" data-task-id="1" x="0.44" y="32" width="799.44" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.44" height="18" fill="#4caf50" rx="2">
-<title>task 1 | take-payment | vt-145 | success · critical path +303.73ms</title>
+<svg data-scope-id="37" data-task-id="1" x="0.26" y="32" width="799.59" height="18" overflow="hidden">
+<rect x="0" y="0" width="799.59" height="18" fill="#4caf50" rx="2">
+<title>task 1 | take-payment | vt-145 | success · critical path +302.85ms</title>
 </rect>
-<rect x="0" y="0" width="799.44" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="799.59" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 take-payment</text>
 </svg>
-<svg data-scope-id="37" data-task-id="2" x="0.72" y="58" width="408.17" height="18" overflow="hidden">
-<rect x="0" y="0" width="408.17" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="37" data-task-id="2" x="0.50" y="58" width="408.09" height="18" overflow="hidden">
+<rect x="0" y="0" width="408.09" height="18" fill="#4caf50" rx="2">
 <title>task 2 | reserve-stock | vt-146 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 reserve-stock</text>
@@ -279,63 +279,63 @@ details.tree-scope > summary:focus-visible { outline: 2px solid var(--link); }
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="131.68" y1="87" x2="131.68" y2="93" class="tick"/>
-<text x="133.68" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="263.35" y1="87" x2="263.35" y2="93" class="tick"/>
-<text x="265.35" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="395.03" y1="87" x2="395.03" y2="93" class="tick"/>
-<text x="397.03" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="526.71" y1="87" x2="526.71" y2="93" class="tick"/>
-<text x="528.71" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="658.38" y1="87" x2="658.38" y2="93" class="tick"/>
-<text x="660.38" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
-<line x1="790.06" y1="87" x2="790.06" y2="93" class="tick"/>
-<text x="792.06" y="102" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="132.05" y1="87" x2="132.05" y2="93" class="tick"/>
+<text x="134.05" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="264.10" y1="87" x2="264.10" y2="93" class="tick"/>
+<text x="266.10" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="396.15" y1="87" x2="396.15" y2="93" class="tick"/>
+<text x="398.15" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="528.21" y1="87" x2="528.21" y2="93" class="tick"/>
+<text x="530.21" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="660.26" y1="87" x2="660.26" y2="93" class="tick"/>
+<text x="662.26" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="792.31" y1="87" x2="792.31" y2="93" class="tick"/>
+<text x="794.31" y="102" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
 </svg>
 </div>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment <span class="parent-ref">↳ task 1 of checkout</span></h2>
-<div class="scope-meta">thread: vt-145 &nbsp;|&nbsp; opened: 19:23:21.127 &nbsp;|&nbsp; duration: 303.39ms &nbsp;|&nbsp; tasks: 2</div>
+<div class="scope-meta">thread: vt-145 &nbsp;|&nbsp; opened: 10:55:37.024 &nbsp;|&nbsp; duration: 302.62ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="38" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-147</td><td>+129.29µs</td><td>154.83ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="38" data-task-id="2"><td>2</td><td>card-auth</td><td>vt-148</td><td>+225.29µs</td><td>303.01ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +303.23ms</span></td></tr>
+<tr data-scope-id="38" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-147</td><td>+83.92µs</td><td>154.41ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="38" data-task-id="2"><td>2</td><td>card-auth</td><td>vt-148</td><td>+177.63µs</td><td>302.18ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +302.36ms</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 112" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>payment | 303.39ms</title>
+<title>payment | 302.62ms</title>
 </rect>
-<svg data-scope-id="38" data-task-id="1" x="0.34" y="32" width="408.26" height="18" overflow="hidden">
-<rect x="0" y="0" width="408.26" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="38" data-task-id="1" x="0.22" y="32" width="408.20" height="18" overflow="hidden">
+<rect x="0" y="0" width="408.20" height="18" fill="#4caf50" rx="2">
 <title>task 1 | fraud-check | vt-147 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 fraud-check</text>
 </svg>
-<svg data-scope-id="38" data-task-id="2" x="0.59" y="58" width="798.99" height="18" overflow="hidden">
-<rect x="0" y="0" width="798.99" height="18" fill="#4caf50" rx="2">
-<title>task 2 | card-auth | vt-148 | success · critical path +303.23ms</title>
+<svg data-scope-id="38" data-task-id="2" x="0.47" y="58" width="798.85" height="18" overflow="hidden">
+<rect x="0" y="0" width="798.85" height="18" fill="#4caf50" rx="2">
+<title>task 2 | card-auth | vt-148 | success · critical path +302.36ms</title>
 </rect>
-<rect x="0" y="0" width="798.99" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
+<rect x="0" y="0" width="798.85" height="18" fill="none" stroke="#d97706" stroke-width="2" rx="2"/>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 card-auth</text>
 </svg>
 <line x1="0" y1="90" x2="800" y2="90" class="tick"/>
 <line x1="0.00" y1="87" x2="0.00" y2="93" class="tick"/>
 <text x="2.00" y="102" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="131.84" y1="87" x2="131.84" y2="93" class="tick"/>
-<text x="133.84" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="263.69" y1="87" x2="263.69" y2="93" class="tick"/>
-<text x="265.69" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="395.53" y1="87" x2="395.53" y2="93" class="tick"/>
-<text x="397.53" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="527.37" y1="87" x2="527.37" y2="93" class="tick"/>
-<text x="529.37" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="659.22" y1="87" x2="659.22" y2="93" class="tick"/>
-<text x="661.22" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
-<line x1="791.06" y1="87" x2="791.06" y2="93" class="tick"/>
-<text x="793.06" y="102" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="132.18" y1="87" x2="132.18" y2="93" class="tick"/>
+<text x="134.18" y="102" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="264.36" y1="87" x2="264.36" y2="93" class="tick"/>
+<text x="266.36" y="102" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="396.54" y1="87" x2="396.54" y2="93" class="tick"/>
+<text x="398.54" y="102" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="528.72" y1="87" x2="528.72" y2="93" class="tick"/>
+<text x="530.72" y="102" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="660.90" y1="87" x2="660.90" y2="93" class="tick"/>
+<text x="662.90" y="102" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="793.08" y1="87" x2="793.08" y2="93" class="tick"/>
+<text x="795.08" y="102" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
 </svg>
 </div>
 </section>

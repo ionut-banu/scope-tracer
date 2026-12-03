@@ -64,8 +64,10 @@
       <code>value</code>, and <code>fail(ms, exception)</code> sleeps and then throws.
     </p>
     <p>
-      One limit applies to every report here: no event records which joiner a scope was opened with, so a
-      report shows what happened to the tasks, not the policy that made it happen.
+      Every report here names the joiner each scope was opened with, in the scope's line under its name:
+      <code>joiner: Joiner.allSuccessfulOrThrow</code> for one of the JDK's own, the class name for your own.
+      It names the policy, not what the policy decided: a predicate or the logic of a custom joiner is code,
+      and a recording cannot hold code.
     </p>
   </div>
   <nav aria-label="Sections">

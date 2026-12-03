@@ -18,8 +18,9 @@ import java.util.List;
 
 /**
  * The nine sections of the gallery, in page order: the code of each, the shape its report must
- * show, and the text around it. The report cannot name the join policy (no event carries it), so
- * each section says what the report does show and where it stops.
+ * show, and the text around it. The report names each scope's joiner (#156) but not what a joiner
+ * decides (an {@code allUntil} predicate, a custom joiner's logic), so each section says what the
+ * report does show and where it stops.
  */
 final class GalleryCatalog {
 
@@ -78,9 +79,9 @@ final class GalleryCatalog {
         pointing at the task that caused it). <b>profile</b> finished before the failure and \
         stays green.""",
         """
-        The report does not name the join policy: nothing in the recording says which joiner the \
-        scope was opened with, so this report looks the same as the failure case of \
-        <code>allSuccessfulOrThrow()</code> below.""",
+        The scope's line names its joiner, <code>joiner: Joiner.awaitAllSuccessfulOrThrow</code>: \
+        that is what tells this report apart from the failure case of \
+        <code>allSuccessfulOrThrow()</code> below, whose tasks would look the same.""",
         Shape.of(
                 scope(
                     "fail-fast",
@@ -156,8 +157,9 @@ final class GalleryCatalog {
         the predicate is false for every subtask, so the joiner never cancels the scope; the \
         failure is just an outcome, reported by the subtask's state.""",
         """
-        The report shows the scope outliving the failure. It does not show the predicate; the \
-        same picture could come from any joiner that never cancels.""",
+        The report shows the scope outliving the failure, and its line names the joiner, \
+        <code>joiner: Joiner.allUntil</code>. It does not show the predicate: that is code, and \
+        a recording holds events.""",
         Shape.of(
                 scope(
                     "await-all",
@@ -179,8 +181,10 @@ final class GalleryCatalog {
         <code>onComplete</code> returned <code>true</code>. JDK 27 requires the joiner to \
         implement <code>timeout()</code> as well.""",
         """
-        The report shows the cancellation and the task that triggered it, not the class that \
-        decided it.""",
+        The report shows the cancellation, the task that triggered it, and the joiner's class in \
+        the scope's line (<code>com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</code>, a \
+        local record). It does not show the quorum rule: what a custom joiner decides is its \
+        code, which a recording does not hold.""",
         Shape.of(
                 scope(
                     "custom-joiner",
@@ -282,7 +286,8 @@ final class GalleryCatalog {
         through <b>payment-pipeline-002</b> to <b>order-processing-ORD-002</b>, cancel the \
         inventory branch, and skip the dispatch.""",
         """
-        This is the report that the landing page shows. It names no join policy either, and a \
+        This is the report that the landing page shows. Each scope's line names its joiner, here \
+        the JDK's default, <code>Joiner.awaitAllSuccessfulOrThrow</code>, for every scope. A \
         recording of a few scopes is easy to read; a real service gives you hundreds, which is \
         what the filters at the top of the report are for.""",
         ORDERS_SOURCE,

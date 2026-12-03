@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.plugin.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
@@ -48,6 +49,7 @@ class AnalyzerJsonContractTest {
           "scopes[].name",
           "scopes[].ownerThreadName",
           "scopes[].ownerThreadId",
+          "scopes[].joiner",
           "scopes[].openTime",
           "scopes[].closeTime",
           "scopes[].cancelTime",
@@ -141,6 +143,7 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].name", STRING),
           Map.entry("scopes[].ownerThreadName", STRING),
           Map.entry("scopes[].ownerThreadId", NUMBER),
+          Map.entry("scopes[].joiner", STRING_OR_NULL),
           Map.entry("scopes[].openTime", STRING),
           Map.entry("scopes[].closeTime", STRING_OR_NULL),
           Map.entry("scopes[].cancelTime", STRING_OR_NULL),
@@ -208,8 +211,8 @@ class AnalyzerJsonContractTest {
 
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
-   * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}. A golden in the directory that is
-   * not listed fails {@link #everyGoldenHasAValueTest}.
+   * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}, {@code v0.7.0-joiners}. A golden in
+   * the directory that is not listed fails {@link #everyGoldenHasAValueTest}.
    */
   private static final Set<String> GOLDENS_WITH_A_VALUE_TEST =
       Set.of(
@@ -217,7 +220,8 @@ class AnalyzerJsonContractTest {
           "v0.2.0-nested-and-failed",
           "v0.6.0-contract",
           "v0.7.0-cancelled",
-          "v0.7.0-repeated");
+          "v0.7.0-repeated",
+          "v0.7.0-joiners");
 
   @Test
   void v010GoldenParsesToItsValues() throws IOException {
@@ -751,6 +755,91 @@ class AnalyzerJsonContractTest {
 
     assertThat(model.repeatedScopes()).isNotNull().isEmpty();
     assertThat(RepeatedScopesTable.shown(model)).isFalse();
+  }
+
+  /**
+   * The first fixture whose scopes name their joiner (#156), {@code
+   * recordings/v0.7.0-joiners.java.txt} in the analyzer's test resources: one scope per public
+   * {@code Joiner} factory of JDK 27, the function-taking {@code allSuccessfulOrThrow} overload, an
+   * unnamed {@code open()}, a static nested, an anonymous and a local record joiner class, the
+   * {@code outer} › {@code inner} › {@code leaf} nesting and two {@code twin} scopes. Every scope's
+   * joiner is asserted, with the "Tasks" row text that shows it. Needs {@code
+   * contract/v0.7.0-joiners.json}, which the analyzer's {@code TraceModelJsonContractTest}
+   * regenerates from a fixture only a JDK 27 can record: it fails until both are committed.
+   */
+  @Test
+  void v070JoinersGoldenParsesEveryScopesJoiner() throws IOException {
+    var golden = "v0.7.0-joiners";
+    var model = parse(golden);
+    var raw = JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("scopes");
+    String fixture = "com.acme.joiners.JoinersFixture";
+
+    assertThat(model.scopes())
+        .extracting(PluginScopeRecord::name, PluginScopeRecord::joiner)
+        .containsExactly(
+            tuple("awaitAllSuccessfulOrThrow", "Joiner.awaitAllSuccessfulOrThrow"),
+            tuple("anySuccessfulOrThrow", "Joiner.anySuccessfulOrThrow"),
+            tuple("allSuccessfulOrThrow", "Joiner.allSuccessfulOrThrow"),
+            tuple("allUntil", "Joiner.allUntil"),
+            tuple("allSuccessfulOrThrow-mapped", "Joiner.allSuccessfulOrThrow"),
+            tuple("JoinersFixture#unnamed", "Joiner.awaitAllSuccessfulOrThrow"),
+            tuple("first-wins", fixture + "$FirstWins"),
+            tuple("anonymous", fixture + "$1"),
+            tuple("outer", "Joiner.anySuccessfulOrThrow"),
+            tuple("inner", fixture + "$1Quorum"),
+            tuple("leaf", "Joiner.awaitAllSuccessfulOrThrow"),
+            tuple("twin", "Joiner.allSuccessfulOrThrow"),
+            tuple("twin", fixture + "$FirstWins"));
+    for (int i = 0; i < raw.size(); i++) {
+      var scope = model.scopes().get(i);
+      assertThat(raw.get(i).getAsJsonObject().get("joiner").getAsString())
+          .isEqualTo(scope.joiner());
+      assertThat(scope.rowText()).isEqualTo(scope.name() + " · " + scope.joiner());
+    }
+    var inner = model.scopes().get(9);
+    var leaf = model.scopes().get(10);
+    assertThat(inner.parent().parentScopeId()).isEqualTo(model.scopes().get(8).scopeId());
+    assertThat(leaf.parent().parentScopeId()).isEqualTo(inner.scopeId());
+    assertThat(model.scopes().get(11).scopeId()).isNotEqualTo(model.scopes().get(12).scopeId());
+    assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+    assertThat(model.repeatedScopes())
+        .singleElement()
+        .satisfies(
+            g -> {
+              assertThat(g.key()).isEqualTo("twin");
+              assertThat(g.instances()).isEqualTo(2);
+            });
+  }
+
+  /**
+   * The five fixtures recorded before {@code ScopeOpened} named its joiner: the analyzer writes
+   * {@code "joiner":null} for every scope, and the "Tasks" row is the scope name alone.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "v0.1.0-nested-failed-cancelled",
+        "v0.2.0-nested-and-failed",
+        "v0.6.0-contract",
+        "v0.7.0-cancelled",
+        "v0.7.0-repeated"
+      })
+  void recordingsBeforeTheJoinerHaveNone(String golden) throws IOException {
+    var raw = JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("scopes");
+    var scopes = parse(golden).scopes();
+
+    assertThat(raw).isNotEmpty();
+    for (var element : raw) {
+      var joiner = element.getAsJsonObject().get("joiner");
+      assertThat(joiner).as("the key is written").isNotNull();
+      assertThat(joiner.isJsonNull()).isTrue();
+    }
+    assertThat(scopes)
+        .allSatisfy(
+            s -> {
+              assertThat(s.joiner()).isNull();
+              assertThat(s.rowText()).isEqualTo(s.name());
+            });
   }
 
   /** Gson reads {@code "5"} as 5; the type check must not, for the new keys either. */

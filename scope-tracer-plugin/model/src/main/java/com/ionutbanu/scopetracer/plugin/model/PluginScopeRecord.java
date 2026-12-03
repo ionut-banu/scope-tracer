@@ -7,6 +7,9 @@ import java.util.List;
  * One scope of a {@link PluginTraceModel}, as the analyzer's JSON gives it. {@code cancelTime} is
  * when the scope's joiner cancelled it (#65), {@code null} when it did not or the recording has no
  * {@code ScopeCancelled} event, and when the JSON, from an analyzer older than that key, has none.
+ * {@code joiner} is the joiner the scope was opened with (#156), {@code Joiner.<factory>} for one
+ * of the JDK's own and otherwise its binary class name; {@code null} when the recording does not
+ * name it, and when the JSON, from an analyzer older than that key, has none.
  */
 public record PluginScopeRecord(
     long scopeId,
@@ -17,7 +20,32 @@ public record PluginScopeRecord(
     Instant closeTime,
     PluginParentRef parent,
     List<PluginTaskRecord> tasks,
-    Instant cancelTime) {
+    Instant cancelTime,
+    String joiner) {
+
+  /** A scope whose joiner is not named: {@code joiner} {@code null}. */
+  public PluginScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      PluginParentRef parent,
+      List<PluginTaskRecord> tasks,
+      Instant cancelTime) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        parent,
+        tasks,
+        cancelTime,
+        null);
+  }
 
   /** A scope its joiner did not cancel: {@code cancelTime} {@code null}. */
   public PluginScopeRecord(
@@ -30,5 +58,17 @@ public record PluginScopeRecord(
       PluginParentRef parent,
       List<PluginTaskRecord> tasks) {
     this(scopeId, name, ownerThreadName, ownerThreadId, openTime, closeTime, parent, tasks, null);
+  }
+
+  /**
+   * The "Tasks" view's text for this scope's row, in its "Scope / Task" cell: {@code <name> ·
+   * <joiner>}, or the name alone when the joiner is {@code null} or blank. The joiner never starts
+   * the text, so a class name cannot make Swing render the cell as HTML.
+   */
+  public String rowText() {
+    if (joiner == null || joiner.isBlank()) {
+      return name;
+    }
+    return name + " · " + joiner;
   }
 }

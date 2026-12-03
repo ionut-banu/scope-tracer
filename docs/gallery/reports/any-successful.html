@@ -94,8 +94,8 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":32,"name":"any-successful","ownerThreadName":"main","ownerThreadId":3,"openTime":"2026-12-02T19:23:19.235717416Z","closeTime":"2026-12-02T19:23:19.639818958Z","cancelTime":"2026-12-02T19:23:19.639159666Z","parent":null,"tasks":[{"taskId":1,"taskName":"mirror-1","threadName":"","threadId":130,"forkTime":"2026-12-02T19:23:19.235820416Z","completionTime":"2026-12-02T19:23:19.437051333Z","outcome":{"type":"failed","exceptionType":"java.net.ConnectException","exceptionMessage":"mirror-1 refused","stackTrace":"java.net.ConnectException: mirror-1 refused\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$anySuccessful$0(GalleryScenarios.java:83)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":83}},{"taskId":2,"taskName":"mirror-2","threadName":"","threadId":131,"forkTime":"2026-12-02T19:23:19.235915625Z","completionTime":"2026-12-02T19:23:19.638914708Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84}},{"taskId":3,"taskName":"mirror-3","threadName":"","threadId":132,"forkTime":"2026-12-02T19:23:19.235997083Z","completionTime":"2026-12-02T19:23:19.639655Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":85}},{"taskId":4,"taskName":"mirror-4","threadName":"","threadId":133,"forkTime":"2026-12-02T19:23:19.236054333Z","completionTime":"2026-12-02T19:23:19.639720416Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":86}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0}}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 404.10ms &nbsp;|&nbsp; wall: 404.10ms</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":32,"name":"any-successful","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.anySuccessfulOrThrow","openTime":"2026-12-03T10:55:35.153063041Z","closeTime":"2026-12-03T10:55:35.558540666Z","cancelTime":"2026-12-03T10:55:35.558106291Z","parent":null,"tasks":[{"taskId":1,"taskName":"mirror-1","threadName":"","threadId":130,"forkTime":"2026-12-03T10:55:35.153171750Z","completionTime":"2026-12-03T10:55:35.357588791Z","outcome":{"type":"failed","exceptionType":"java.net.ConnectException","exceptionMessage":"mirror-1 refused","stackTrace":"java.net.ConnectException: mirror-1 refused\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$anySuccessful$0(GalleryScenarios.java:83)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:438)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":83}},{"taskId":2,"taskName":"mirror-2","threadName":"","threadId":131,"forkTime":"2026-12-03T10:55:35.153279041Z","completionTime":"2026-12-03T10:55:35.557947041Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84}},{"taskId":3,"taskName":"mirror-3","threadName":"","threadId":132,"forkTime":"2026-12-03T10:55:35.153351291Z","completionTime":"2026-12-03T10:55:35.558406500Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":85}},{"taskId":4,"taskName":"mirror-4","threadName":"","threadId":133,"forkTime":"2026-12-03T10:55:35.153414416Z","completionTime":"2026-12-03T10:55:35.558435166Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":86}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
+<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 405.48ms &nbsp;|&nbsp; wall: 405.48ms</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -112,71 +112,71 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
 <rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#e53935;opacity:0.85">
-<title>any-successful | 404.10ms</title>
+<title>any-successful | 405.48ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">19:23:19.235</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">19:23:19.639</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">10:55:35.153</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">10:55:35.558</text>
 </svg>
 </div>
 <section id="scope-0" data-scope="any-successful" data-outcome="failed">
 <h2>any-successful <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 19:23:19.235 &nbsp;|&nbsp; duration: 404.10ms &nbsp;|&nbsp; tasks: 4 &nbsp;|&nbsp; cancelled: +403.44ms, closed 659.29µs later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 10:55:35.153 &nbsp;|&nbsp; duration: 405.48ms &nbsp;|&nbsp; tasks: 4 &nbsp;|&nbsp; joiner: Joiner.anySuccessfulOrThrow &nbsp;|&nbsp; cancelled: +405.04ms, closed 434.38µs later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="32" data-task-id="1"><td>1</td><td>mirror-1</td><td>vt-130</td><td>+103.00µs</td><td>201.23ms</td><td><span class="outcome-failed">failed: java.net.ConnectException: mirror-1 refused</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.net.ConnectException: mirror-1 refused
+<tr data-scope-id="32" data-task-id="1"><td>1</td><td>mirror-1</td><td>vt-130</td><td>+108.71µs</td><td>204.42ms</td><td><span class="outcome-failed">failed: java.net.ConnectException: mirror-1 refused</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.net.ConnectException: mirror-1 refused
 	at com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$anySuccessful$0(GalleryScenarios.java:83)
-	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:433)
+	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:438)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="32" data-task-id="2"><td>2</td><td>mirror-2</td><td>vt-131</td><td>+198.21µs</td><td>403.00ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="32" data-task-id="3"><td>3</td><td>mirror-3</td><td>vt-132</td><td>+279.67µs</td><td>403.66ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +495.33µs after cancel</span></td></tr>
-<tr data-scope-id="32" data-task-id="4"><td>4</td><td>mirror-4</td><td>vt-133</td><td>+336.92µs</td><td>403.67ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +560.75µs after cancel</span></td></tr>
+<tr data-scope-id="32" data-task-id="2"><td>2</td><td>mirror-2</td><td>vt-131</td><td>+216.00µs</td><td>404.67ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="32" data-task-id="3"><td>3</td><td>mirror-3</td><td>vt-132</td><td>+288.25µs</td><td>405.06ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +300.21µs after cancel</span></td></tr>
+<tr data-scope-id="32" data-task-id="4"><td>4</td><td>mirror-4</td><td>vt-133</td><td>+351.38µs</td><td>405.02ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +328.88µs after cancel</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 164" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>any-successful | 404.10ms</title>
+<title>any-successful | 405.48ms</title>
 </rect>
-<svg data-scope-id="32" data-task-id="1" x="0.20" y="32" width="398.38" height="18" overflow="hidden">
-<rect x="0" y="0" width="398.38" height="18" fill="#e53935" rx="2">
+<svg data-scope-id="32" data-task-id="1" x="0.21" y="32" width="403.31" height="18" overflow="hidden">
+<rect x="0" y="0" width="403.31" height="18" fill="#e53935" rx="2">
 <title>task 1 | mirror-1 | vt-130 | failed: java.net.ConnectException: mirror-1 refused</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 mirror-1</text>
 </svg>
-<svg data-scope-id="32" data-task-id="2" x="0.39" y="58" width="797.82" height="18" overflow="hidden">
-<rect x="0" y="0" width="797.82" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="32" data-task-id="2" x="0.43" y="58" width="798.40" height="18" overflow="hidden">
+<rect x="0" y="0" width="798.40" height="18" fill="#4caf50" rx="2">
 <title>task 2 | mirror-2 | vt-131 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 mirror-2</text>
 </svg>
-<svg data-scope-id="32" data-task-id="3" x="0.55" y="84" width="799.12" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.12" height="18" fill="#fb8c00" rx="2">
-<title>task 3 | mirror-3 | vt-132 | cancelled ← #2 · stopped +495.33µs after cancel</title>
+<svg data-scope-id="32" data-task-id="3" x="0.57" y="84" width="799.17" height="18" overflow="hidden">
+<rect x="0" y="0" width="799.17" height="18" fill="#fb8c00" rx="2">
+<title>task 3 | mirror-3 | vt-132 | cancelled ← #2 · stopped +300.21µs after cancel</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 mirror-3</text>
 </svg>
-<svg data-scope-id="32" data-task-id="4" x="0.67" y="110" width="799.14" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.14" height="18" fill="#fb8c00" rx="2">
-<title>task 4 | mirror-4 | vt-133 | cancelled ← #2 · stopped +560.75µs after cancel</title>
+<svg data-scope-id="32" data-task-id="4" x="0.69" y="110" width="799.10" height="18" overflow="hidden">
+<rect x="0" y="0" width="799.10" height="18" fill="#fb8c00" rx="2">
+<title>task 4 | mirror-4 | vt-133 | cancelled ← #2 · stopped +328.88µs after cancel</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#4 mirror-4</text>
 </svg>
-<line class="cancel-marker" x1="798.69" y1="2" x2="798.69" y2="142">
-<title>scope cancelled +403.44ms</title>
+<line class="cancel-marker" x1="799.14" y1="2" x2="799.14" y2="142">
+<title>scope cancelled +405.04ms</title>
 </line>
 <line x1="0" y1="142" x2="800" y2="142" class="tick"/>
 <line x1="0.00" y1="139" x2="0.00" y2="145" class="tick"/>
 <text x="2.00" y="154" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="197.97" y1="139" x2="197.97" y2="145" class="tick"/>
-<text x="199.97" y="154" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="395.94" y1="139" x2="395.94" y2="145" class="tick"/>
-<text x="397.94" y="154" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="593.91" y1="139" x2="593.91" y2="145" class="tick"/>
-<text x="595.91" y="154" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
-<line x1="791.88" y1="139" x2="791.88" y2="145" class="tick"/>
-<text x="793.88" y="154" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
+<line x1="197.30" y1="139" x2="197.30" y2="145" class="tick"/>
+<text x="199.30" y="154" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="394.60" y1="139" x2="394.60" y2="145" class="tick"/>
+<text x="396.60" y="154" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="591.89" y1="139" x2="591.89" y2="145" class="tick"/>
+<text x="593.89" y="154" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="789.19" y1="139" x2="789.19" y2="145" class="tick"/>
+<text x="791.19" y="154" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
 </svg>
 </div>
 </section>

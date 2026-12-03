@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.gson.JsonParseException;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -239,6 +240,64 @@ class TraceModelJsonParserTest {
     var scopes = TraceModelJsonParser.parse(json).scopes();
 
     assertThat(scopes).hasSize(2).allSatisfy(s -> assertThat(s.cancelTime()).isNull());
+  }
+
+  /** {@code joiner} (#156): a string maps onto the record and its row text. */
+  @Test
+  void parsesJoiner() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":1,"name":"race","ownerThreadName":"main","ownerThreadId":1,
+           "joiner":"Joiner.anySuccessfulOrThrow",
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":null,"parent":null,"tasks":[]}
+        ]}
+        """;
+
+    var scope = TraceModelJsonParser.parse(json).scopes().get(0);
+
+    assertThat(scope.joiner()).isEqualTo("Joiner.anySuccessfulOrThrow");
+    assertThat(scope.rowText()).isEqualTo("race · Joiner.anySuccessfulOrThrow");
+  }
+
+  /**
+   * {@code "joiner":null}, and JSON from an analyzer older than the key, give {@code null} and the
+   * name alone as row text.
+   */
+  @Test
+  void treatsNullAndMissingJoinerAsNull() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":1,"name":"unnamed","ownerThreadName":"main","ownerThreadId":1,
+           "joiner":null,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":null,"parent":null,"tasks":[]},
+          {"scopeId":2,"name":"older","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "parent":null,"tasks":[]}
+        ]}
+        """;
+
+    var scopes = TraceModelJsonParser.parse(json).scopes();
+
+    assertThat(scopes).hasSize(2).allSatisfy(s -> assertThat(s.joiner()).isNull());
+    assertThat(scopes).extracting(PluginScopeRecord::rowText).containsExactly("unnamed", "older");
+  }
+
+  /**
+   * The joiner never starts the row text: a class name that looks like HTML follows the scope name,
+   * so Swing does not render the cell as HTML; a blank joiner is no joiner.
+   */
+  @Test
+  void rowTextPutsTheJoinerAfterTheName() {
+    var scope =
+        new PluginScopeRecord(1, "s", "main", 1, null, null, null, List.of(), null, "<html>X");
+    var blank = new PluginScopeRecord(1, "s", "main", 1, null, null, null, List.of(), null, " ");
+
+    assertThat(scope.rowText()).isEqualTo("s · <html>X").doesNotStartWith("<html>");
+    assertThat(blank.rowText()).isEqualTo("s");
   }
 
   @Test
