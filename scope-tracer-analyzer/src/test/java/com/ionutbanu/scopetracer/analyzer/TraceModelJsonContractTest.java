@@ -108,9 +108,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070r/full.jfr \
  *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-repeated.jfr
  * }</pre>
- *       It was recorded on JDK_BUILD with {@code scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built
- *       from commit {@code AGENT_COMMIT} (SHA-1 {@code AGENT_SHA1}). Regenerating the goldens
- *       (above) then added {@code contract/v0.7.0-repeated.json}.
+ *       It was recorded on Temurin 27.0.1.0.2+1 with {@code
+ *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code 91d15d2} (SHA-1
+ *       {@code f2a0d3129859f7065d53f8823cbf55f843c565e4}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.7.0-repeated.json}.
  * </ul>
  */
 class TraceModelJsonContractTest {
