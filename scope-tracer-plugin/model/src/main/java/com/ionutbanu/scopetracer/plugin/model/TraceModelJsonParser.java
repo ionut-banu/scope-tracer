@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import java.lang.reflect.Type;
 import java.time.Instant;
+import java.util.ArrayList;
 
 /**
  * Parses the JSON produced by {@code scope-tracer-analyzer}'s {@code --format=json} CLI mode
@@ -23,7 +24,10 @@ import java.time.Instant;
  * PluginRepeatedTask} and {@link PluginPercentiles} by key name; a JSON without it parses with
  * {@code repeatedScopes} {@code null}, and {@code []} as an empty list. Each scope's {@code joiner}
  * (#156) maps onto {@link PluginScopeRecord#joiner()} by name: a string, or {@code null} for a JSON
- * {@code null} and for a JSON without the key, from an analyzer older than it.
+ * {@code null} and for a JSON without the key, from an analyzer older than it. Each scope's {@code
+ * cancelCause} (#250) maps onto {@link PluginScopeRecord#cancelCause()} by name; a scope with a
+ * {@code cancelTime} and no {@code cancelCause}, from an analyzer older than that key, gets {@code
+ * joiner}, the only cause there was.
  */
 public final class TraceModelJsonParser {
 
@@ -51,7 +55,34 @@ public final class TraceModelJsonParser {
       throw new JsonParseException(
           "The analyzer wrote no trace: its JSON output was empty or had no \"scopes\".");
     }
-    return model;
+    if (model.scopes().stream().noneMatch(TraceModelJsonParser::needsJoinerCause)) {
+      return model;
+    }
+    var scopes = new ArrayList<PluginScopeRecord>(model.scopes().size());
+    for (var s : model.scopes()) {
+      scopes.add(needsJoinerCause(s) ? withJoinerCause(s) : s);
+    }
+    return new PluginTraceModel(scopes, model.missing(), model.repeatedScopes());
+  }
+
+  /** A scope with a {@code cancelTime} and no {@code cancelCause}: JSON from before #250. */
+  private static boolean needsJoinerCause(PluginScopeRecord s) {
+    return s != null && s.cancelTime() != null && s.cancelCause() == null;
+  }
+
+  private static PluginScopeRecord withJoinerCause(PluginScopeRecord s) {
+    return new PluginScopeRecord(
+        s.scopeId(),
+        s.name(),
+        s.ownerThreadName(),
+        s.ownerThreadId(),
+        s.openTime(),
+        s.closeTime(),
+        s.parent(),
+        s.tasks(),
+        s.cancelTime(),
+        s.joiner(),
+        "joiner");
   }
 
   private static Instant parseInstant(JsonElement json, Type type, JsonDeserializationContext ctx) {
