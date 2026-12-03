@@ -21,7 +21,9 @@ import java.time.Instant;
  * without it, from an analyzer older than that key, parses with {@code missing} {@code null}. The
  * top-level {@code repeatedScopes} array (#263) maps onto {@link PluginRepeatedScope}, {@link
  * PluginRepeatedTask} and {@link PluginPercentiles} by key name; a JSON without it parses with
- * {@code repeatedScopes} {@code null}, and {@code []} as an empty list.
+ * {@code repeatedScopes} {@code null}, and {@code []} as an empty list. Each scope's {@code joiner}
+ * (#156) maps onto {@link PluginScopeRecord#joiner()} by name: a string, or {@code null} for a JSON
+ * {@code null} and for a JSON without the key, from an analyzer older than it.
  */
 public final class TraceModelJsonParser {
 
