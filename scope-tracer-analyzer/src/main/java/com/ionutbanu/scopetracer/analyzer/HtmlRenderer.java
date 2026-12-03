@@ -204,10 +204,11 @@ public final class HtmlRenderer {
 
     // Embed the trace model as inline JSON so the "Export JSON" button can offer it as a
     // download without requiring a server round-trip. The script tag is type="application/json"
-    // so the browser does not execute it; the forward slash in any nested "</script>" string is
-    // escaped by TraceModelJson to keep the parse safe.
+    // so the browser does not execute it. No string from the recording may end or reopen the
+    // element: TraceModelJson writes "/" as "\/", and embeddedJson writes every "<" as the JSON
+    // escape for U+003C, which also rules out "<!--" and "<script" (#265).
     sb.append("<script type=\"application/json\" id=\"trace-data\">")
-        .append(TraceModelJson.toJson(model))
+        .append(embeddedJson(model))
         .append("</script>\n");
 
     // ── Recording notice: events missing, scopes unfinished (only when there are some) ───────
@@ -1064,7 +1065,7 @@ public final class HtmlRenderer {
     String base =
         switch (outcome) {
           case TaskOutcome.Success s -> "success";
-          case TaskOutcome.Failed f -> "failed: " + failedLabel(f);
+          case TaskOutcome.Failed f -> "failed: " + escape(failedLabel(f));
           case TaskOutcome.Cancelled c ->
               triggerId >= 0 ? "cancelled ← #" + triggerId : "cancelled";
         };
@@ -1183,6 +1184,18 @@ public final class HtmlRenderer {
     if (threadName != null && !threadName.isBlank()) return threadName;
     if (threadId > 0) return "vt-" + threadId;
     return "<unknown>";
+  }
+
+  /**
+   * The JSON embedded as the {@code trace-data} element: {@link TraceModelJson#toJson}'s, with
+   * every {@code <} written as the JSON escape for U+003C (backslash, {@code u003c}). Inside a
+   * {@code <script>} the HTML parser reacts to {@code </script} and to {@code <!--}, and a string
+   * from the recording could contain either; with no {@code <} left, none can close the element
+   * early or keep it open past its end. {@code JSON.parse} reads the escape back as {@code <}, so
+   * the value is unchanged (#265).
+   */
+  static String embeddedJson(TraceModel model) {
+    return TraceModelJson.toJson(model).replace("<", "\\u003c");
   }
 
   static String escape(String s) {

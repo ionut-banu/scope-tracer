@@ -223,6 +223,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Text from a recording can no longer break the report** (#265). A failed task's exception
+  type and message were written unescaped into its bar's tooltip, in the detail view and the tree
+  view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with
+  `<svg><script>` ran script, in a browser and in the plugin's "Timeline" alike. The label is now
+  escaped as the Outcome cell's always was. And a name, message or stack trace holding
+  `<!--<script>` kept the embedded `trace-data` JSON open past its end tag, so nothing showed below
+  the legend; the embedded copy now writes every `<` as `\u003c`. `--format=json` is unchanged, so
+  the report's "Export JSON" download is the same JSON value as before but not the same bytes
+  when a string contains `<`.
+
 - **"cancelled ← #N" names the task that made the joiner cancel** (#252). The report named the
   scope's earliest failed task, whatever its joiner: under `anySuccessfulOrThrow()` a failure
   that cancelled nothing was blamed for the cancellation the success caused, and a quorum joiner's
