@@ -2408,3 +2408,33 @@ level property changes.
 - **The later `-javaagent`'s arguments are not parsed**, so it
   prints no argument warnings and starts no recording: one line per
   extra flag, and nothing else.
+
+---
+
+## 2026-12-03 - A different jar on the bootstrap class path refuses (#122)
+
+Decided while grooming #122, which asked whether the agent should
+check that its boot-path classes come from its own jar.
+
+- **It checks, and refuses.** A renamed `agent.jar` beside a
+  different file with the original name, or a different agent jar
+  on `-Xbootclasspath/a:`, puts that other jar's classes where the
+  advice runs. Nothing can repair it at run time: the bootstrap
+  loader is asked first. Tracing on would give a recording made by
+  a jar the user did not attach, without a word; the agent refuses
+  with one `WARN not tracing` line naming both jars and the fix, as
+  #158 refuses rather than guess.
+- **A byte-identical copy is not a mismatch.** Copies are compared
+  by real path, then by content, so a second copy of the same build
+  traces silently, as before.
+- **The `-javaagent` jar is identified as in #128**, the last copy of
+  `ScopeTracerAgent.class` on the system class loader, and only when
+  it is not reachable from `java.class.path`. Otherwise it cannot be
+  told from a `-cp` jar and the agent traces as before, so
+  `-cp <fat-jar>:<thin jar>` never refuses falsely.
+- **Only a jar with the check can make it.** The JVM runs the
+  `premain` of the bootstrap copy, so an older release there is not
+  detected. Accepted: nothing in the `-javaagent` jar runs then.
+- **Its own class, `BootPathCheck`.** It reuses `BootstrapEntry`'s
+  helpers, whose visibility was widened, so the diff stays out of the
+  code #124, #131 and #171 change.

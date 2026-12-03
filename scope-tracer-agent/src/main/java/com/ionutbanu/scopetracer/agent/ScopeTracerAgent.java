@@ -151,6 +151,10 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       <pre>{@code
  * [scope-tracer] WARN ignoring another -javaagent (arguments 'record'): the agent is already attached, and the first one's arguments apply
  * }</pre>
+ *   <li>A renamed jar beside a <em>different</em> file with the original name (an older build), or
+ *       a different agent jar on {@code -Xbootclasspath/a:}, has the JVM load every agent class
+ *       from that other jar. The agent then traces nothing and prints one {@code WARN not tracing}
+ *       line naming both jars (#122). A byte-identical copy traces as before.
  * </ul>
  *
  * <p><b>Limitations:</b>
@@ -202,6 +206,10 @@ public final class ScopeTracerAgent {
       } catch (Throwable t) {
         // enter never throws; this is for the getProtectionDomain() call
       }
+      return;
+    }
+    // The bootstrap path may hold a different jar than the -javaagent one: refuse then (#122).
+    if (!BootPathCheck.ownJarOnBootPath()) {
       return;
     }
     start(args, inst, null, Instrumenter::jarLocator);
