@@ -280,6 +280,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `[scope-tracer] WARN not tracing:` line naming both jars and the fix, and traces nothing. A
   byte-identical copy beside it traces as before, with no new line. Only a jar on the bootstrap
   path from this release or later can notice; an older one runs its own `premain` unchecked.
+- **A scope class the JVM would refuse no longer breaks the program** (#131). When the agent's
+  transformation of `StructuredTaskScope` or `StructuredTaskScopeImpl` produced a class file
+  the JVM refuses (#123's `ClassFormatError: Illegal exception table range`, which ByteBuddy
+  reports as a success), the program's first `StructuredTaskScope.open` threw and scope-tracer
+  said nothing. The agent now checks the transformed bytes of those two classes against the
+  JVM's exception-table and code-length rules before handing them over; bytes that fail are
+  withheld, so the class loads as it was, and one `[scope-tracer] WARN cannot instrument
+  <class>, the trace will be incomplete: the JVM would reject the transformed class: ...` line
+  says so. That class's events are lost; the program runs as without the agent.
 
 - **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
 - **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A

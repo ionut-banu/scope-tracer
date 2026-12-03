@@ -2438,3 +2438,36 @@ check that its boot-path classes come from its own jar.
 - **Its own class, `BootPathCheck`.** It reuses `BootstrapEntry`'s
   helpers, whose visibility was widened, so the diff stays out of the
   code #124, #131 and #171 change.
+
+---
+
+## 2026-12-03 - A transformed scope class the JVM would refuse is withheld, not only reported (#131)
+
+The issue asked for a report. A report alone would leave the program
+throwing `ClassFormatError` at its first `StructuredTaskScope.open`,
+which breaks "a tracer bug may lose events, never break the
+application". No listener can see the refusal (ByteBuddy reports
+success first), so the agent checks the bytes itself before the JVM
+gets them, and withholds them (returns `null`, so the class loads as
+it was) when they would be refused. That loses the class's events,
+exactly as a transformation ByteBuddy cannot apply does (#121).
+
+- **HotSpot's exception-table and code-length rules, on the raw
+  bytes.** Measured on Temurin 27.0.1 with #123's mechanism
+  reproduced (the advice class's method renamed as it is loaded, so
+  ByteBuddy finds no code for it): every advised method got an
+  exception table entry `0 0 0` and the JVM refused the class with
+  `Illegal exception table range`. These are the parser's checks, so
+  they apply to the bootstrap loader, which skips the verifier.
+- **Not `java.lang.classfile.ClassFile.verify`.** Measured on the
+  same bytes: 0 errors for the refused class, and its default class
+  hierarchy resolver loads classes, giving `ClassCircularityError`
+  when run inside the transformation of `StructuredTaskScope$Joiner`.
+- **Only what the transformation introduced.** If the original bytes
+  fail the check too, the gap is the check's, and the transformed
+  bytes pass on as before. The check runs only on the two scope
+  classes, when they load or are retransformed; `premain` does none.
+- **The same line and state as #121 and #130**, so a class still gets
+  at most one `cannot instrument` line.
+
+Not covered: a refusal for any other reason. None is known.
