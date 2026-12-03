@@ -393,6 +393,13 @@ and grouped scopes alike, and so does its bar in the tree view (#69);
 nothing else carries them (#190). The page
 itself does nothing with them; they are what the plugin's Timeline
 click reads.
+**Escaping (#265):** every string from the recording (scope, task
+and thread names, exception types and messages, stack traces) is
+written HTML-escaped (`&`, `<`, `>`, `"`) wherever the report writes
+it - text, attributes and SVG `<title>`s, a failed task's whole
+`Type: message` label included - and the embedded `trace-data` JSON
+is `TraceModelJson.toJson`'s with every `<` written as `\u003c`, so no
+string can end or reopen that element.
 **Themes:** the stylesheet has a light and a dark palette as CSS custom
 properties (the same set in both). The dark one applies under
 `@media (prefers-color-scheme: dark)` on `:root:not([data-theme="light"])`

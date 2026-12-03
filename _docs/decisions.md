@@ -2147,3 +2147,24 @@ of a nested root a second time, and the example grew to 131.5 KB
 - **Swing HTML is disabled in the new table only.** A name beginning
   with `<html>` renders as HTML in the existing task table too; that
   is #275, kept out of this change.
+
+## 2026-12-03 - The report's embedded JSON escapes `<`, `TraceModelJson` does not (#265)
+
+- **Only the embedded copy is HTML.** `HtmlRenderer` puts the model
+  in a `<script type="application/json" id="trace-data">`, where the
+  HTML parser still reacts to `</script` and to `<!--`: a string
+  holding `<!--<script>` keeps the element open past its own end tag
+  and the rest of the page becomes its text. `TraceModelJson` already
+  writes `/` as `\/`, which stops `</script>` but not that. Writing
+  every `<` as `\u003c` stops both, and `JSON.parse` reads it back as
+  `<`, so the value is the same.
+- **`TraceModelJson` stays as it is.** Its output (`--format=json`)
+  is never parsed as HTML; it is the plugin's input and the contract
+  goldens pin it byte for byte. Escaping there would change both for
+  nothing. The cost: the report's "Export JSON" download equals
+  `--format=json` as a JSON value but no longer byte for byte when a
+  string contains `<`, as a stack trace with `<init>` does.
+- **The tooltip escapes the whole label.** `failedLabel` stays raw,
+  as its Javadoc says, and both writers of it - the Outcome cell and
+  a bar's `<title>` - pass it through `escape`, type and message
+  together; a crafted recording can put markup in the type too.
