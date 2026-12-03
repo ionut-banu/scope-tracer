@@ -10,6 +10,7 @@ import java.util.concurrent.StructuredTaskScope.Joiner;
 import java.util.concurrent.StructuredTaskScope.Subtask;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import jdk.jfr.Event;
 import jdk.jfr.Label;
@@ -160,11 +161,17 @@ public final class ProducerCloseCauseSubject {
   private static void rowB1Interrupted(String name) throws Throwable {
     var run = new Run(name, 0);
     var scope = open(name, Joiner.awaitAllSuccessfulOrThrow(), UnaryOperator.identity());
+    var failing = new AtomicReference<Thread>();
     scope.fork(
         () -> {
+          failing.set(Thread.currentThread());
           throw new IllegalStateException("fails");
         });
     while (!scope.isCancelled()) Thread.onSpinWait();
+    // Wait for the failed task's thread to end. Otherwise whether join() sees the owner's
+    // interrupt (InterruptedException) or finds no thread left to wait for (ExecutionException,
+    // the interrupt still set) depends on how far that thread got: a race, not the producer.
+    failing.get().join();
     Thread.currentThread().interrupt();
     run.join(scope);
     Thread.interrupted();
