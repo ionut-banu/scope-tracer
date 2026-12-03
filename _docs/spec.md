@@ -976,7 +976,8 @@ four globs) given none warns and keeps the default; `record=` stays
 and are clamped; `sample.rate=NaN` is malformed and keeps 1.0 (it
 would otherwise drop every scope). An argument value is escaped (a `\`
 shows as `\\`) and cut to 100 characters, so a warning is always one
-line; each type and message of a reason is cut at 1,000 (see below). A key given twice keeps the last value.
+line; each type and message of a reason is cut at 1,000 (see the
+`<reason>` bullet above). A key given twice keeps the last value.
 Parsing never throws, and runs only in the bootstrap copy of the
 agent, so each warning appears once, also under a renamed jar.
 

@@ -165,7 +165,7 @@ final class AgentLog {
    */
   static String escape(String s, int max) {
     if (s == null) return "null";
-    var sb = new StringBuilder(Math.min(s.length(), max) + 3);
+    var sb = new StringBuilder(Math.max(0, Math.min(s.length(), max)) + 3);
     int i = 0;
     while (i < s.length()) {
       int cp = s.codePointAt(i);
