@@ -633,7 +633,8 @@ public final class HtmlRenderer {
                   triggerId,
                   isCritical,
                   criticalDelta,
-                  afterCancel))
+                  afterCancel,
+                  neverStarted(task, cancellingTaskId)))
           .append("</td>")
           .append("</tr>\n");
     }
@@ -819,7 +820,12 @@ public final class HtmlRenderer {
         + " | "
         + escape(displayThread(task.threadName(), task.threadId()))
         + " | "
-        + outcomeTooltip(task.outcome(), triggerId, isCritical, criticalDelta)
+        + outcomeTooltip(
+            task.outcome(),
+            triggerId,
+            isCritical,
+            criticalDelta,
+            neverStarted(task, cancellingTaskId))
         + (afterCancel == null ? "" : " · " + afterCancel);
   }
 
@@ -971,10 +977,11 @@ public final class HtmlRenderer {
       long triggerId,
       boolean isCritical,
       String criticalDelta,
-      String afterCancel) {
+      String afterCancel,
+      boolean neverStarted) {
     var cell =
         outcome == null
-            ? "<span class=\"outcome-unknown\">—</span>"
+            ? "<span class=\"outcome-unknown\">" + (neverStarted ? NEVER_STARTED : "—") + "</span>"
             : switch (outcome) {
               case TaskOutcome.Success s -> "<span class=\"outcome-success\">success</span>";
               case TaskOutcome.Failed f ->
@@ -1006,9 +1013,11 @@ public final class HtmlRenderer {
    * the scope's earliest {@code ScopeCancelled} ({@link ScopeRecord#cancelThreadId()}), at or
    * before {@code cancelTime}: both producers emit that event on the thread that called the joiner,
    * which for {@code onComplete} is the thread of the task that just completed. Exactly one task
-   * must match. There is none when the scope has no {@code cancelTime} or no known cancel thread,
-   * when the cancel was asked for in {@code onFork} (on the owner's thread, where no task of the
-   * scope runs), for a cancel whose cause is not the joiner's ({@code owner-interrupted}, {@code
+   * must match. A joiner's cancel on the owner's thread was asked for in {@code onFork}: the task
+   * is then the fork that never started ({@link ScopeRecord#cancelledByItsOwnFork}), which has no
+   * completion (#267). There is none when the scope has no {@code cancelTime} or no known cancel
+   * thread, when that fork cannot be identified (scope not closed, its latest fork has a
+   * completion), for a cancel whose cause is not the joiner's ({@code owner-interrupted}, {@code
    * close} or one this version does not know, #250, committed on the owner's thread, which for a
    * nested scope is a task thread of its parent), or when the completing task's completion event is
    * not in the recording. Only the scope's own tasks are considered, so a task of a parent or a
@@ -1021,6 +1030,14 @@ public final class HtmlRenderer {
     if (cancelTime == null || cancelThreadId == null || cancelThreadId < 0) return -1L;
     // only a joiner's cancel is made by a task's completion: never for a close() cause (#250)
     if (!CancelCause.isJoiner(scope.cancelCause())) return -1L;
+    if (cancelThreadId == scope.ownerThreadId()) {
+      // asked for in onFork: no task of the scope completes on the owner's thread (#267)
+      return scope.tasks().stream()
+          .filter(scope::cancelledByItsOwnFork)
+          .mapToLong(TaskRecord::taskId)
+          .findFirst()
+          .orElse(-1L);
+    }
     long found = -1L;
     int matches = 0;
     for (var task : scope.tasks()) {
@@ -1032,6 +1049,14 @@ public final class HtmlRenderer {
       }
     }
     return matches == 1 ? found : -1L;
+  }
+
+  /** Text of the fork whose own {@code onFork} cancelled its scope: it has no outcome (#267). */
+  private static final String NEVER_STARTED = "never started: its fork cancelled the scope";
+
+  /** Whether {@code task} is the scope's cancelling task and has no completion (#267). */
+  private static boolean neverStarted(TaskRecord task, long cancellingTaskId) {
+    return task.taskId() == cancellingTaskId && task.completionTime() == null;
   }
 
   /**
@@ -1093,8 +1118,12 @@ public final class HtmlRenderer {
   }
 
   private static String outcomeTooltip(
-      TaskOutcome outcome, long triggerId, boolean isCritical, String criticalDelta) {
-    if (outcome == null) return "incomplete";
+      TaskOutcome outcome,
+      long triggerId,
+      boolean isCritical,
+      String criticalDelta,
+      boolean neverStarted) {
+    if (outcome == null) return neverStarted ? NEVER_STARTED : "incomplete";
     String base =
         switch (outcome) {
           case TaskOutcome.Success s -> "success";

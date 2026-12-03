@@ -563,14 +563,16 @@ class JfrParserMissingEventsTest {
     assertThat(AnalyzerMain.warnings(jfr, model, -1)).isEmpty();
 
     var html = HtmlRenderer.render(model);
-    assertThat(html).doesNotContain("recording-notice").doesNotContain("cancelled ← #");
+    assertThat(html).doesNotContain("recording-notice").doesNotContain("cancelled ← #1");
+    assertThat(row(html, scope, 1)).contains("cancelled ← #2</span>");
     String row2 = row(html, scope, 2);
     assertThat(row2)
         .contains("<td>&lt;unknown&gt;</td>")
         .contains("<span class=\"outcome-unknown\">")
+        .contains("never started: its fork cancelled the scope")
         .doesNotContain("outcome-cancelled")
         .doesNotContain("after-cancel");
-    assertThat(row(html, scope, 1)).contains("<span class=\"outcome-cancelled\">cancelled</span>");
+    assertThat(row(html, scope, 1)).contains("cancelled ← #2</span>");
 
     var err = new java.io.ByteArrayOutputStream();
     int code =

@@ -538,9 +538,16 @@ scope with no `cancelTime` (a recording without the event, a timeout)
 or with another cause (`owner-interrupted`, `close` or an unknown
 value: committed on the owner's thread, which for a nested scope is
 its parent task's thread, so a task's completion there names nothing)
-or with no match (a cancel asked for in `onFork`, on the owner's
-thread; a completion JFR dropped). The rule
-never reads timestamps alone, and never another scope's tasks.
+or with no match (a completion JFR dropped; a cancel on the owner's
+thread whose fork cannot be identified). A joiner's cancel on the
+owner's thread (`cancelThreadId` equal to `ownerThreadId`, both
+known) was asked for in `onFork`: the cancelling task is then the
+scope's task for which `cancelledByItsOwnFork` holds (#260), the fork
+that never started, and the tasks the cancel stopped read `cancelled ←
+#N` with `N` that fork (#267). Its own row reads `never started: its
+fork cancelled the scope` in the Outcome cell and its bar's `<title>`,
+where it read `—` and `incomplete`. The rule never reads timestamps
+alone, and never another scope's tasks.
 **Tree view (#69):** a root scope with at least one nested scope, at
 any depth, gets one `<div class="tree">` inside its `<section>`, right
 after its metadata line, so the filter bar hides it with the section;
