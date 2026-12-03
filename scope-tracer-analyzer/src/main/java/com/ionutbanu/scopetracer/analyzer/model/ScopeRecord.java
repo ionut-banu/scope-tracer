@@ -28,6 +28,10 @@ import java.util.List;
  *     cancelTime}, or its event carries no thread. The report names the task of this scope that
  *     completed on this thread at or before {@code cancelTime} as the one whose completion made the
  *     joiner cancel the scope.
+ * @param joiner the joiner the scope was opened with, as its {@code ScopeOpened} event names it
+ *     (#156): {@code Joiner.<factory>} for one of the JDK's own, otherwise the joiner's binary
+ *     class name. {@code null} when the event has no {@code joiner} field (a recording made before
+ *     it existed), or the field is {@code null}, empty or blank (the producer could not name it).
  */
 public record ScopeRecord(
     long scopeId,
@@ -39,7 +43,42 @@ public record ScopeRecord(
     List<TaskRecord> tasks,
     ParentRef parent,
     Instant cancelTime,
-    Long cancelThreadId) {
+    Long cancelThreadId,
+    String joiner) {
+
+  /**
+   * A scope whose joiner is not named: the components before {@code joiner} was added, which every
+   * caller written before it still uses.
+   *
+   * <pre>{@code
+   * var scope =
+   *     new ScopeRecord(1, "checkout", "main", 1, open, close, tasks, null, cancelTime, threadId);
+   * }</pre>
+   */
+  public ScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      List<TaskRecord> tasks,
+      ParentRef parent,
+      Instant cancelTime,
+      Long cancelThreadId) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        tasks,
+        parent,
+        cancelTime,
+        cancelThreadId,
+        null);
+  }
 
   /**
    * A scope with no {@code cancelTime}: the components before {@code cancelTime} was added, which

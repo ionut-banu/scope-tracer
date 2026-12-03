@@ -611,6 +611,41 @@ class TraceModelJsonTest {
     assertThat(d.get("max")).as(at + " max").isEqualTo(expected.max());
   }
 
+  /**
+   * {@code joiner} (#156) is written right after {@code ownerThreadId}, before {@code openTime}.
+   */
+  @Test
+  void joinerFollowsOwnerThreadIdAndIsEscaped() {
+    var scope =
+        new ScopeRecord(
+            1L,
+            "scope",
+            "main",
+            7L,
+            T0,
+            T2,
+            List.of(),
+            null,
+            null,
+            null,
+            "com.acme.\"Odd\"/Joiner$1");
+    var json = TraceModelJson.toJson(new TraceModel(List.of(scope)));
+    assertThat(json)
+        .contains(
+            "\"ownerThreadId\":7,\"joiner\":\"com.acme.\\\"Odd\\\"\\/Joiner$1\",\"openTime\":");
+    assertThat(
+            TestJson.object(TestJson.list(TestJson.object(json).get("scopes")).get(0))
+                .get("joiner"))
+        .isEqualTo("com.acme.\"Odd\"/Joiner$1");
+  }
+
+  /** A scope with no joiner still has the key, with {@code null}, in the same place. */
+  @Test
+  void aScopeWithNoJoinerHasTheKeyWithNull() {
+    var json = TraceModelJson.toJson(singleTaskModel(new TaskOutcome.Success()));
+    assertThat(json).contains("\"ownerThreadId\":-1,\"joiner\":null,\"openTime\":");
+  }
+
   private static TraceModel singleTaskModel(TaskOutcome outcome) {
     var tasks = List.of(new TaskRecord(1, "doWork", "worker", -1L, T1, T2, outcome));
     var scope = new ScopeRecord(1L, "scope", "main", -1L, T0, T2, tasks, null);

@@ -112,6 +112,36 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code 91d15d2} (SHA-1
  *       {@code f2a0d3129859f7065d53f8823cbf55f843c565e4}). Regenerating the goldens (above) then
  *       added {@code contract/v0.7.0-repeated.json}.
+ *   <li>{@code recordings/v0.7.0-joiners.jfr} (#156): made with this branch's agent fat-jar, the
+ *       first whose {@code ScopeOpened} events name their joiner, so its golden's scopes have a
+ *       {@code joiner} (the other five goldens' is {@code null} on every scope). The program is
+ *       {@code recordings/v0.7.0-joiners.java.txt} (class {@code com.acme.joiners.JoinersFixture},
+ *       plain scopes, one task per scope, which returns): one scope per public {@code Joiner}
+ *       factory of JDK 27, named after it ({@code awaitAllSuccessfulOrThrow}, {@code
+ *       anySuccessfulOrThrow}, {@code allSuccessfulOrThrow}, {@code allUntil}); {@code
+ *       allSuccessfulOrThrow-mapped}, the function-taking overload; a scope opened with {@code
+ *       StructuredTaskScope.open()} and no name, which the agent names {@code
+ *       JoinersFixture#unnamed}; {@code first-wins} (the static nested class {@code
+ *       JoinersFixture$FirstWins}); {@code anonymous} ({@code JoinersFixture$1}); {@code outer}
+ *       ({@code anySuccessfulOrThrow}), whose task opens {@code inner} (the local record {@code
+ *       JoinersFixture$1Quorum}), whose task opens {@code leaf} (the default joiner); and two
+ *       scopes named {@code twin}, with {@code allSuccessfulOrThrow} and with {@code FirstWins}.
+ *       Recorded on a JDK 27 from the repository root, after {@code mvn -q -DskipTests package}:
+ *       <pre>{@code
+ * mkdir -p /tmp/v070j/classes
+ * cp scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-joiners.java.txt \
+ *     /tmp/v070j/JoinersFixture.java
+ * javac --release 27 --enable-preview -d /tmp/v070j/classes /tmp/v070j/JoinersFixture.java
+ * java -javaagent:scope-tracer-agent/target/scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar=html=false \
+ *     --enable-preview -XX:StartFlightRecording=filename=/tmp/v070j/full.jfr,dumponexit=true \
+ *     -cp /tmp/v070j/classes com.acme.joiners.JoinersFixture
+ * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070j/full.jfr \
+ *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-joiners.jfr
+ * }</pre>
+ *       It was recorded on JDK_BUILD with {@code scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built
+ *       from commit {@code AGENT_COMMIT} (SHA-1 {@code AGENT_SHA1}). Regenerating the goldens
+ *       (above) then added {@code contract/v0.7.0-joiners.json} and wrote {@code "joiner":null}
+ *       into every scope of the other five.
  * </ul>
  */
 class TraceModelJsonContractTest {
@@ -138,7 +168,8 @@ class TraceModelJsonContractTest {
         "v0.2.0-nested-and-failed",
         "v0.6.0-contract",
         "v0.7.0-cancelled",
-        "v0.7.0-repeated"
+        "v0.7.0-repeated",
+        "v0.7.0-joiners"
       })
   void analyzerJsonIsTheGoldenFile(String fixture) throws Exception {
     String json =

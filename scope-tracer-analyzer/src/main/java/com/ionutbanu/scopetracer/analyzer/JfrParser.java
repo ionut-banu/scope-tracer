@@ -127,6 +127,7 @@ public final class JfrParser {
     var scopeNames = new HashMap<Long, String>();
     var scopeOwners = new HashMap<Long, String>();
     var scopeOwnerThreadIds = new HashMap<Long, Long>();
+    var scopeJoiners = new HashMap<Long, String>();
     var scopeCloses = new HashMap<Long, Instant>();
     var scopeCancels = new HashMap<Long, CancelData>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
@@ -160,6 +161,10 @@ public final class JfrParser {
             scopeNames.put(scopeId, scopeName);
             scopeOwners.put(scopeId, threadName);
             scopeOwnerThreadIds.put(scopeId, javaThreadId);
+            // joiner was added in #156; older recordings have no such field. hasField is required.
+            String joiner = event.hasField("joiner") ? event.getString("joiner") : null;
+            if (joiner != null && !joiner.isBlank()) scopeJoiners.put(scopeId, joiner);
+            else scopeJoiners.remove(scopeId);
           }
           case TASK_FORKED -> {
             // taskName was added later — older recordings won't have it. hasField is required.
@@ -254,7 +259,8 @@ public final class JfrParser {
               List.copyOf(tasks),
               parentRefs.get(scopeId),
               cancel != null ? cancel.cancelTime() : null,
-              cancel != null ? cancel.threadId() : null));
+              cancel != null ? cancel.threadId() : null,
+              scopeJoiners.get(scopeId)));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 

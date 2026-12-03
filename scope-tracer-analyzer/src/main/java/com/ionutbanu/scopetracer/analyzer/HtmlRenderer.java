@@ -562,6 +562,9 @@ public final class HtmlRenderer {
         .append(formatDuration(Duration.between(openTime, closeTime)))
         .append(" &nbsp;|&nbsp; tasks: ")
         .append(scope.tasks().size());
+    if (scope.joiner() != null) {
+      sb.append(" &nbsp;|&nbsp; joiner: ").append(escape(scope.joiner()));
+    }
     var cancelTime = scope.cancelTime();
     if (cancelTime != null) {
       sb.append(" &nbsp;|&nbsp; cancelled: +")
