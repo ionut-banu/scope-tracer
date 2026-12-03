@@ -1082,6 +1082,35 @@ class AnalyzerMainTest {
     }
   }
 
+  @Test
+  void cliLogbackConfigurationIsOnlyFoundInsideAJarThatCarriesIt() throws Exception {
+    assertThat(AnalyzerMain.cliLogbackConfiguration(null)).isNull();
+    // a class directory (the unit tests) and a jar without the entry: Logback is left alone
+    assertThat(
+            AnalyzerMain.cliLogbackConfiguration(
+                AnalyzerMain.class.getResource("AnalyzerMain.class")))
+        .isNull();
+    var jar = tempDir.resolve("cli.jar");
+    try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar))) {
+      zip.putNextEntry(new java.util.zip.ZipEntry("a/Main.class"));
+      zip.closeEntry();
+    }
+    var plain = java.net.URI.create("jar:" + jar.toUri() + "!/a/Main.class").toURL();
+    assertThat(AnalyzerMain.cliLogbackConfiguration(plain)).isNull();
+
+    var withConfig = tempDir.resolve("cli-config.jar");
+    try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(withConfig))) {
+      zip.putNextEntry(new java.util.zip.ZipEntry("a/Main.class"));
+      zip.closeEntry();
+      zip.putNextEntry(new java.util.zip.ZipEntry(AnalyzerMain.CLI_LOGBACK_ENTRY));
+      zip.write("<configuration/>".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    var url = java.net.URI.create("jar:" + withConfig.toUri() + "!/a/Main.class").toURL();
+    assertThat(AnalyzerMain.cliLogbackConfiguration(url))
+        .isEqualTo("jar:" + withConfig.toUri() + "!/" + AnalyzerMain.CLI_LOGBACK_ENTRY);
+  }
+
   private record Run(int code, String out, String err) {}
 
   private static Run run(String... args) {

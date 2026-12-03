@@ -277,6 +277,50 @@ class AnalyzerCliIT {
         .startsWith("analyzer: warning:");
   }
 
+  /**
+   * A Logback configuration file ahead of the jar on the class path ({@code -Xbootclasspath/a},
+   * also what {@code JAVA_TOOL_OPTIONS} can add) is never read (#144): nothing it says reaches
+   * stdout or stderr, with and without {@code --verbose}.
+   */
+  @ParameterizedTest(name = "{0}, verbose={1}")
+  @CsvSource({
+    "logback.xml, false",
+    "logback-test.xml, false",
+    "logback.xml, true",
+    "logback-test.xml, true"
+  })
+  void aLogbackFileOnTheClassPathIsNotRead(String fileName, boolean verbose) throws Exception {
+    var stray = Files.createDirectory(dir.resolve("stray-" + fileName + verbose));
+    Files.writeString(
+        stray.resolve(fileName),
+        """
+        <configuration debug="true">
+          <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+            <target>System.out</target>
+            <encoder><pattern>EVIL %d [%thread] %level %logger - %msg%n</pattern></encoder>
+          </appender>
+          <root level="TRACE"><appender-ref ref="OUT"/></root>
+        </configuration>
+        """);
+    var output = dir.resolve("stray-" + fileName + verbose + ".html");
+    var options = new ArrayList<>(args(output));
+    if (verbose) options.add("--verbose");
+    var run = run(List.of("-Xbootclasspath/a:" + stray), Map.of(), options);
+
+    assertThat(run.code()).as(run.err()).isZero();
+    assertThat(run.out()).isEqualTo(reportLine(output));
+    assertThat(run.out() + run.err()).doesNotContain("EVIL").doesNotContainPattern(TIMESTAMP);
+    var lines = run.err().lines().toList();
+    if (verbose) {
+      assertThat(lines).anyMatch(l -> l.startsWith("DEBUG " + PARSER_LOGGER + " - "));
+    } else {
+      assertThat(lines)
+          .singleElement()
+          .asString()
+          .startsWith("analyzer: warning: " + open + " has 1 scope");
+    }
+  }
+
   @Test
   void recordingWithOnlyOrphanEventsSaysWhatItHolds() throws Exception {
     var orphans = TestRecordings.orphans(dir.resolve("orphans.jfr"), 0, true, 2);

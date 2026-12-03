@@ -764,8 +764,9 @@ line.
 
 Logback is the CLI's backend and an optional dependency of the
 analyzer, so a library user brings its own binding. The CLI's
-`logback.xml` (`src/cli/`, not a resource directory) is added to the
-`-executable` jar only, by Shade; the plain jar carries no logging
+configuration (`src/cli/scopetracer-cli-logback.xml`, not a resource
+directory, and named so that no search by `logback.xml` finds it) is
+added to the `-executable` jar only, by Shade; the plain jar carries no logging
 configuration, and its classes do not need Logback. That file reads
 the root level from a system property that `AnalyzerMain.main` always
 sets before the first logger exists (`DEBUG` with `--verbose`, `OFF`
@@ -774,6 +775,10 @@ step `main` removes every `logback.*` system property, whether from
 `-D` or `JAVA_TOOL_OPTIONS`: `logback.configurationFile` would replace
 the jar's configuration, and `logback.debug` or
 `logback.statusListenerClass` print Logback's status lines on stdout.
+Then it sets `logback.configurationFile` to that entry of its own jar,
+so a `logback.xml` or `logback-test.xml` that the user puts ahead of
+the jar on the class path (for example with `-Xbootclasspath/a`) is
+not read either.
 
 ### Agent
 

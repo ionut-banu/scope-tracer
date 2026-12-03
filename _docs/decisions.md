@@ -2337,3 +2337,30 @@ bundles exactly one provider (Logback) and has no use for choosing
 another; a user who wants SLF4J's bootstrap output has `--verbose`.
 Only the CLI entry point does this: a program that calls the library
 keeps its own properties.
+
+---
+
+## 2026-12-03 - A Logback file on the class path is not read by the CLI (#144)
+
+QA found that a `logback.xml` or `logback-test.xml` placed ahead of
+the `-executable` jar on the class path (`-Xbootclasspath/a:<dir>`,
+also through `JAVA_TOOL_OPTIONS`) still turned the parser's WARN and
+DEBUG lines on, on stdout, without `--verbose`. The issue left open
+whether to configure Logback programmatically or to document that a
+file on the class path is honoured. Chosen: the CLI ignores it, which
+keeps "`--verbose` is the only switch" true without an exception.
+Programmatic configuration was rejected for the reason in the #58
+entry: `AnalyzerMain` is in the plain jar, whose classes must load
+without Logback, and a reset after auto-configuration would still let
+a stray file's appenders start and print its status lines first.
+
+How: the CLI's configuration is renamed to
+`scopetracer-cli-logback.xml`, a name Logback never searches for, and
+`AnalyzerMain.main` sets `logback.configurationFile` (after removing
+every `logback.*` property, as before) to that entry of the jar
+`AnalyzerMain` was loaded from. An explicit file wins over every
+search, so nothing ahead of the jar on the class path is read. When
+`AnalyzerMain` is not loaded from a jar that holds the entry (the
+plain library jar, a class directory) the property is not set and
+the host's Logback is left alone. Nothing in the file's content or the
+level property changes.
