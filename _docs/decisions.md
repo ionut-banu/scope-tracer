@@ -2264,3 +2264,14 @@ timeouts stay out until #66.
 - **"Byte for byte as on `main`" holds outside the embedded JSON.**
   The report embeds `TraceModelJson`, which gains `cancelCause`, so a
   report of an old recording differs by that key and nothing else.
+
+---
+
+## 2026-12-03 - Dependabot watches the plugin's Gradle build (#189)
+
+The plugin's Gradle build was watched by nothing, so its versions moved only by hand: on 2026-11-24 the IntelliJ Platform Gradle Plugin was two minor versions behind.
+
+- **A `gradle` entry for `/scope-tracer-plugin`**, weekly, minor and patch grouped, a limit of five open PRs, like the other two ecosystems. It reads the `plugins` block and the literal dependencies of `build.gradle.kts` and `model/build.gradle.kts`, and the Gradle wrapper.
+- **No version catalog.** Moving the versions into `gradle/libs.versions.toml` was the alternative. It would have touched every build file for a gain Dependabot's own reading already gives, and the two values a catalog would have added are the two that must not be bumped by a bot.
+- **`platformVersion` and `gsonVersion` stay in `gradle.properties`, unwatched, on purpose.** `platformVersion` is the lowest IDE the plugin supports (it moves with `pluginSinceBuild` and `pluginMaxClassJava`), so a newer value would silently narrow the range users have; `gsonVersion` must match the Gson inside the IDE. Both are decisions, not drift. Whoever raises the supported floor does it by hand, in an issue.
+- **Major versions are grouped out.** Only minor and patch updates are grouped; a major one arrives as its own PR for a human to read, as for Maven.
