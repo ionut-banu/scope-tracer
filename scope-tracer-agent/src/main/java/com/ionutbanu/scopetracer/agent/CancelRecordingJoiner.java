@@ -5,7 +5,6 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -17,10 +16,12 @@ import java.util.function.Consumer;
  * exactly what that joiner did: an exception the joiner throws reaches the JDK as the same object,
  * unwrapped from the {@link InvocationTargetException}. Once the scope is captured ({@link #bind}),
  * the first {@code true} from {@code onFork} or {@code onComplete} emits {@link
- * ScopeCancelledEvent} on the calling thread, before that {@code true} is returned to the JDK; a
- * later {@code true}, a joiner method that throws, and a scope the filter or the sampler dropped
- * (never bound) emit nothing. The same rule as {@code TracedScope}'s own forwarding joiner, so a
- * recording does not say which producer made it.
+ * ScopeCancelledEvent}, cause {@code joiner}, on the calling thread, before that {@code true} is
+ * returned to the JDK, unless the scope's once-guard ({@link ScopeState#claimCancel()}, shared with
+ * the {@code close()} causes of {@link CloseCancel}, #250) was taken already; a later {@code true},
+ * a joiner method that throws, and a scope the filter or the sampler dropped (never bound) emit
+ * nothing. The same rule as {@code TracedScope}'s own forwarding joiner, so a recording does not
+ * say which producer made it.
  *
  * <p>Why a proxy and not a class implementing {@code Joiner}: {@code Joiner} is a preview API, and
  * javac stamps a class that names one with the preview minor version (0xFFFF) of the JDK that
@@ -42,7 +43,6 @@ public final class CancelRecordingJoiner implements InvocationHandler {
 
   private final Object delegate;
   private final Consumer<ScopeState> emitter;
-  private final AtomicBoolean emitted = new AtomicBoolean();
 
   /** The captured scope's state; {@code null} until bound, and forever for a dropped scope. */
   private volatile ScopeState state;
@@ -118,7 +118,8 @@ public final class CancelRecordingJoiner implements InvocationHandler {
   private void recordCancel() {
     try {
       ScopeState s = state;
-      if (s == null || !emitted.compareAndSet(false, true)) return;
+      // the scope's own guard, shared with the close() causes (#250)
+      if (s == null || !s.claimCancel()) return;
       emitter.accept(s);
     } catch (Throwable ignored) {
       // a tracer failure loses the event; the joiner's answer is returned unchanged
@@ -126,11 +127,20 @@ public final class CancelRecordingJoiner implements InvocationHandler {
   }
 
   private static void emit(ScopeState s) {
+    emit(s, ScopeCancelledEvent.CAUSE_JOINER);
+  }
+
+  /**
+   * Commits {@code ScopeCancelled} for {@code s} with {@code cause}, on the calling thread. The
+   * caller has taken the scope's once-guard ({@link ScopeState#claimCancel()}).
+   */
+  static void emit(ScopeState s, String cause) {
     ScopeCancelledEvent event = new ScopeCancelledEvent();
     event.scopeId = s.scopeId();
     event.scopeName = s.name();
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
+    event.cause = cause;
     event.commit();
   }
 }
