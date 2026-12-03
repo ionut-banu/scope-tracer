@@ -146,7 +146,10 @@ public final class JfrParser {
       while (file.hasMoreEvents()) {
         var event = file.readEvent();
         var type = event.getEventType().getName();
-        if (!type.startsWith(EVENT_PREFIX)) continue;
+        // An event of any other type, a scope-tracer type from a newer version included, is
+        // skipped before one field is read: its fields are not ours, and getLong on a field it
+        // lacks throws (#147).
+        if (!KNOWN_TYPES.contains(type)) continue;
         eventCounts.merge(type, 1L, Long::sum);
 
         long scopeId = event.getLong("scopeId");
@@ -156,7 +159,7 @@ public final class JfrParser {
         var time = event.getStartTime();
         var thread = event.getThread();
         long javaThreadId = thread != null ? thread.getJavaThreadId() : -1L;
-        if (KNOWN_TYPES.contains(type)) eventsByScope.merge(scopeId, 1L, Long::sum);
+        eventsByScope.merge(scopeId, 1L, Long::sum);
 
         switch (type) {
           case SCOPE_OPENED -> {
@@ -221,7 +224,7 @@ public final class JfrParser {
                       CancelCause.read(event.hasField("cause"), cancelCause(event))),
                   (a, b) -> a.cancelTime().isAfter(b.cancelTime()) ? b : a);
           default -> {
-            // ignore unrecognised com.ionutbanu.scopetracer.* events for forward compatibility
+            // unreachable: only KNOWN_TYPES get this far
           }
         }
       }

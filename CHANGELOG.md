@@ -250,6 +250,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the "Repeated scopes" section now share one rule: an unclosed scope whose tasks all
   succeeded was counted as success; a closed scope cancelled by its joiner whose only
   non-success task never started was counted as incomplete.
+- **A recording with an event type from a newer version still parses** (#147). An event of a
+  `com.ionutbanu.scopetracer.*` type the analyzer does not know, and which lacked `scopeName`
+  (or `scopeId`, `taskId`, `threadName`), failed the whole parse (CLI exit 4, `Attempt to get
+  unknown field scopeName`). Such events are now skipped before any field is read, so the
+  analyzer and the plugin ignore them as the spec already said they do.
 
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree

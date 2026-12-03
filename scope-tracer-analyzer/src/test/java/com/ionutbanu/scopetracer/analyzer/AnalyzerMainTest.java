@@ -259,8 +259,11 @@ class AnalyzerMainTest {
     assertThat(lines.subList(2, lines.size())).isNotEmpty().allMatch(l -> l.startsWith("\tat "));
   }
 
-  /** A scope-tracer event type without {@code scopeId}: the parser throws, which exits 4. */
-  @Name("com.ionutbanu.scopetracer.CliTestWithoutScopeId")
+  /**
+   * A known scope-tracer event type without {@code scopeId}: the parser throws, which exits 4. (An
+   * unknown type is skipped instead, #147.)
+   */
+  @Name("com.ionutbanu.scopetracer.ScopeOpened")
   static final class WithoutScopeId extends Event {}
 
   @ParameterizedTest
