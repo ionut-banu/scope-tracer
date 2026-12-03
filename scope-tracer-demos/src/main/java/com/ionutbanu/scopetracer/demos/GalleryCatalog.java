@@ -183,9 +183,8 @@ final class GalleryCatalog {
         """
         The report shows the cancellation, the task that triggered it, and the joiner's class in \
         the scope's line (<code>com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</code>, a \
-        local record). It \
-        does not show the quorum rule: what a custom joiner decides is its code, which a \
-        recording does not hold.""",
+        local record). It does not show the quorum rule: what a custom joiner decides is its \
+        code, which a recording does not hold.""",
         Shape.of(
                 scope(
                     "custom-joiner",

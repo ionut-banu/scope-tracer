@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scope and an `allSuccessfulOrThrow` scope that failed no longer look the same; the JSON
   gains `joiner` in every scope after `ownerThreadId`; the plugin's "Tasks" view shows it in
   the scope row (`<name> · <joiner>`). Recordings made before the field still parse and render
-  byte for byte as before. The gallery says so, and still says what a report cannot show: an
+  byte for byte as before outside the embedded JSON, which gains `"joiner":null`. The gallery says so, and still says what a report cannot show: an
   `allUntil` predicate or a custom joiner's logic.
 
 - **The report summarises scopes that occur more than once** (#67). When a recording holds

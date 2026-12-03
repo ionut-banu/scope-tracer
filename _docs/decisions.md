@@ -2183,4 +2183,5 @@ of a nested root a second time, and the example grew to 131.5 KB
   The tree view, the repeated-scope groups and the bar tooltips are
   #278. The JSON key sits after `ownerThreadId` so #250's and #66's
   keys do not move it. A report of a recording without the field is
-  byte for byte as before.
+  byte for byte as before outside the embedded JSON, which gains
+  `"joiner":null`.
