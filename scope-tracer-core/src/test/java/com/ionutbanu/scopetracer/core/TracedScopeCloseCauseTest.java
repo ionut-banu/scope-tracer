@@ -337,6 +337,36 @@ class TracedScopeCloseCauseTest {
         .noneMatch(e -> List.of("owner-interrupted", "close").contains(e.getString("cause")));
   }
 
+  /**
+   * The timeout expires with no {@code join()} called: the scope is cancelled before {@code
+   * close()}, so {@code close()} adds no {@code close} event although {@code join()} was never
+   * called.
+   */
+  @Test
+  void aTimeoutThatExpiredBeforeCloseWithoutJoinGetsNoCloseCause() throws Exception {
+    var name = "cause-timeout-no-join";
+    var before = new AtomicReference<Boolean>();
+    var events =
+        capture(
+            name,
+            () -> {
+              var running = new CountDownLatch(1);
+              var scope =
+                  TracedScope.open(
+                      name,
+                      Joiner.<Object>allUntil(s -> false),
+                      cfg -> cfg.withTimeout(Duration.ofMillis(50)));
+              scope.fork(() -> blockUntilInterrupted(running));
+              running.await();
+              await().atMost(Duration.ofSeconds(10)).until(scope::isCancelled);
+              before.set(scope.isCancelled());
+              catching(scope::close);
+            });
+
+    assertThat(before.get()).isTrue();
+    assertThat(ofType(events, SCOPE_CANCELLED)).isEmpty();
+  }
+
   // --- tracing changes nothing ---
 
   /**
