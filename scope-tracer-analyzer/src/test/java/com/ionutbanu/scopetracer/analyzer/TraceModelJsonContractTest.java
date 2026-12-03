@@ -138,10 +138,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070j/full.jfr \
  *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-joiners.jfr
  * }</pre>
- *       It was recorded on JDK_BUILD with {@code scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built
- *       from commit {@code AGENT_COMMIT} (SHA-1 {@code AGENT_SHA1}). Regenerating the goldens
- *       (above) then added {@code contract/v0.7.0-joiners.json} and wrote {@code "joiner":null}
- *       into every scope of the other five.
+ *       It was recorded on Temurin 27.0.1.0.2+1 with {@code
+ *       scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built from commit {@code f36308b} (SHA-1
+ *       {@code d1c31d7eb3cc5265585a706fe80e376f66c8c1cd}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.7.0-joiners.json} and wrote {@code "joiner":null} into every scope
+ *       of the other five.
  * </ul>
  */
 class TraceModelJsonContractTest {

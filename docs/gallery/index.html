@@ -64,8 +64,10 @@
       <code>value</code>, and <code>fail(ms, exception)</code> sleeps and then throws.
     </p>
     <p>
-      One limit applies to every report here: no event records which joiner a scope was opened with, so a
-      report shows what happened to the tasks, not the policy that made it happen.
+      Every report here names the joiner each scope was opened with, in the scope's line under its name:
+      <code>joiner: Joiner.allSuccessfulOrThrow</code> for one of the JDK's own, the class name for your own.
+      It names the policy, not what the policy decided: a predicate or the logic of a custom joiner is code,
+      and a recording cannot hold code.
     </p>
   </div>
   <nav aria-label="Sections">
@@ -100,7 +102,7 @@
 </code></pre>
     <iframe src="reports/fail-fast.html" loading="lazy" sandbox="allow-scripts" title="fail-fast report"></iframe>
     <p class="open"><a href="reports/fail-fast.html">Open the full fail-fast report</a></p>
-    <p class="cannot">The report does not name the join policy: nothing in the recording says which joiner the scope was opened with, so this report looks the same as the failure case of <code>allSuccessfulOrThrow()</code> below.</p>
+    <p class="cannot">The scope's line names its joiner, <code>joiner: Joiner.awaitAllSuccessfulOrThrow</code>: that is what tells this report apart from the failure case of <code>allSuccessfulOrThrow()</code> below, whose tasks would look the same.</p>
   </section>
   <section id="all-successful">
     <h2><a href="#all-successful">all-successful: wait for everything, keep the results</a></h2>
@@ -143,7 +145,7 @@
 </code></pre>
     <iframe src="reports/await-all.html" loading="lazy" sandbox="allow-scripts" title="await-all report"></iframe>
     <p class="open"><a href="reports/await-all.html">Open the full await-all report</a></p>
-    <p class="cannot">The report shows the scope outliving the failure. It does not show the predicate; the same picture could come from any joiner that never cancels.</p>
+    <p class="cannot">The report shows the scope outliving the failure, and its line names the joiner, <code>joiner: Joiner.allUntil</code>. It does not show the predicate: that is code, and a recording holds events.</p>
   </section>
   <section id="custom-joiner">
     <h2><a href="#custom-joiner">custom-joiner: your own rule for when to stop</a></h2>
@@ -181,7 +183,7 @@ try (var scope = TracedScope.open(&quot;custom-joiner&quot;, new Quorum&lt;Strin
 </code></pre>
     <iframe src="reports/custom-joiner.html" loading="lazy" sandbox="allow-scripts" title="custom-joiner report"></iframe>
     <p class="open"><a href="reports/custom-joiner.html">Open the full custom-joiner report</a></p>
-    <p class="cannot">The report shows the cancellation and the task that triggered it, not the class that decided it.</p>
+    <p class="cannot">The report shows the cancellation, the task that triggered it, and the joiner's class in the scope's line (<code>com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</code>, a local record). It does not show the quorum rule: what a custom joiner decides is its code, which a recording does not hold.</p>
   </section>
   <section id="timeout">
     <h2><a href="#timeout">timeout: the scope runs out of time</a></h2>
@@ -295,7 +297,7 @@ try (var scope = TracedScope.open(&quot;custom-joiner&quot;, new Quorum&lt;Strin
 </code></pre>
     <iframe src="../example/order-processing-report.html" loading="lazy" sandbox="allow-scripts" title="order-processing report"></iframe>
     <p class="open"><a href="../example/order-processing-report.html">Open the full order-processing report</a></p>
-    <p class="cannot">This is the report that the landing page shows. It names no join policy either, and a recording of a few scopes is easy to read; a real service gives you hundreds, which is what the filters at the top of the report are for.</p>
+    <p class="cannot">This is the report that the landing page shows. Each scope's line names its joiner, here the JDK's default, <code>Joiner.awaitAllSuccessfulOrThrow</code>, for every scope. A recording of a few scopes is easy to read; a real service gives you hundreds, which is what the filters at the top of the report are for.</p>
   </section>
 
   <footer>
