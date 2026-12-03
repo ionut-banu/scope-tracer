@@ -2318,3 +2318,22 @@ predicate drives the attribution.
   carry it, a separate task.
 - **Valid only for a joiner's cancel**, as for #260: once #250 lands the
   rule holds only for the `joiner` cause.
+
+---
+
+## 2026-12-03 - The CLI also removes SLF4J's own properties (#143)
+
+#58 made `--verbose` the only switch for the analyzer CLI's
+diagnostics and removed every `logback.*` property. QA found that
+SLF4J's own properties still printed its bootstrap lines on stderr:
+`slf4j.internal.verbosity=DEBUG` adds a `SLF4J(D)` line, and
+`slf4j.provider=<x>` adds an `SLF4J(I)` line (plus an `SLF4J(E)` stack
+trace when the class does not exist). Nothing reached stdout.
+
+Decision: `AnalyzerMain.configureLogging` removes every `slf4j.*`
+property as well, before the first logger exists, so the claim "no
+system property turns diagnostics on" has no exception. The CLI jar
+bundles exactly one provider (Logback) and has no use for choosing
+another; a user who wants SLF4J's bootstrap output has `--verbose`.
+Only the CLI entry point does this: a program that calls the library
+keeps its own properties.

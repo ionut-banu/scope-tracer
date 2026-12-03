@@ -1049,13 +1049,15 @@ class AnalyzerMainTest {
   }
 
   @Test
-  void configureLoggingRemovesLogbacksOwnPropertiesAndSetsTheLevel() {
+  void configureLoggingRemovesLogbackAndSlf4jPropertiesAndSetsTheLevel() {
     var names =
         List.of(
             "logback.configurationFile",
             "logback.debug",
             "logback.statusListenerClass",
-            "logback.ContextSelector");
+            "logback.ContextSelector",
+            "slf4j.internal.verbosity",
+            "slf4j.provider");
     var before = new java.util.HashMap<String, String>();
     for (var name : names) before.put(name, System.getProperty(name));
     String level = System.getProperty(AnalyzerMain.LOG_LEVEL_PROPERTY);

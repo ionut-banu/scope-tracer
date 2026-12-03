@@ -40,8 +40,8 @@ import java.util.List;
  *   <li>The library's SLF4J output is hidden. {@code --verbose} prints it on {@code stderr} at
  *       DEBUG and above, with its level and logger name, and adds the stack trace after the error
  *       line of a run that exits 3 or 4. {@code --verbose} is the only switch: no system property
- *       or environment variable turns diagnostics on, Logback's own {@code logback.*} properties
- *       included (they are removed before logging starts).
+ *       or environment variable turns diagnostics on, Logback's own {@code logback.*} and SLF4J's
+ *       own {@code slf4j.*} properties included (they are removed before logging starts).
  * </ul>
  *
  * <p>Exit codes:
@@ -99,13 +99,15 @@ public final class AnalyzerMain {
    * only switch. Logback reads its own system properties when it starts: {@code
    * logback.configurationFile} would replace the jar's {@code logback.xml} (another level, stdout),
    * and {@code logback.debug} or {@code logback.statusListenerClass} print Logback's status lines
-   * on stdout. Every {@code logback.*} property is therefore removed, whether it came from {@code
-   * -D} or {@code JAVA_TOOL_OPTIONS}, and {@link #LOG_LEVEL_PROPERTY} is always set. Called only
-   * from {@link #main}: a program that calls {@link #run} or the library keeps its own logging.
+   * on stdout. SLF4J's own {@code slf4j.internal.verbosity} and {@code slf4j.provider} print its
+   * bootstrap lines on stderr. Every {@code logback.*} and {@code slf4j.*} property is therefore
+   * removed, whether it came from {@code -D} or {@code JAVA_TOOL_OPTIONS}, and {@link
+   * #LOG_LEVEL_PROPERTY} is always set. Called only from {@link #main}: a program that calls {@link
+   * #run} or the library keeps its own logging.
    */
   static void configureLogging(boolean verbose) {
     for (String name : System.getProperties().stringPropertyNames()) {
-      if (name.startsWith("logback.")) System.clearProperty(name);
+      if (name.startsWith("logback.") || name.startsWith("slf4j.")) System.clearProperty(name);
     }
     System.setProperty(LOG_LEVEL_PROPERTY, verbose ? "DEBUG" : "OFF");
   }
