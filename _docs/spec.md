@@ -1413,20 +1413,20 @@ joiners.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-12-02, #65 at db2998c, JDK 27) |
+| Suite | Runner | Count (2026-12-03, #257, JDK 27) |
 | --- | --- | --- |
-| core unit | surefire | 124 |
-| analyzer unit | surefire | 363 |
+| core unit | surefire | 137 |
+| analyzer unit | surefire | 562 |
 | analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 30 |
-| agent unit | surefire | 261 |
-| agent integration (`*IT`) | failsafe, needs the fat-jar | 326 |
+| agent unit | surefire | 350 |
+| agent integration (`*IT`) | failsafe, needs the fat-jar | 346 |
 | demos unit | surefire | 69 |
 | stress (`-Pstress`) | failsafe | 3 |
 | plugin `:model` | Gradle | 324 |
 
-`mvn -q verify` runs the first six: 1,173 tests (surefire plus
-failsafe, measured on 2026-12-02 on the branch of #65 at db2998c, on Temurin 27.0.1; the
-`:model` row from CI's `./gradlew build` in `scope-tracer-plugin` on the same branch). The
+`mvn -q verify` runs the first six: 1,494 tests (surefire plus
+failsafe, measured on 2026-12-03 on the branch of #257, on JDK 27; the
+`:model` row is the last CI figure, not re-measured here). The
 figures are a snapshot, not a target; the stress row is the number of
 test methods, as that profile needs an `install` to run. A change must leave the
 count the same or higher than `main` had before it. CI runs `verify`
