@@ -2147,3 +2147,40 @@ of a nested root a second time, and the example grew to 131.5 KB
 - **Swing HTML is disabled in the new table only.** A name beginning
   with `<html>` renders as HTML in the existing task table too; that
   is #275, kept out of this change.
+
+## 2026-12-03 - `ScopeOpened` names the scope's joiner (#156)
+
+- **One nullable field, `joiner`, on `ScopeOpened`.** Both producers
+  hold the caller's joiner before the event is committed:
+  `TracedScope.open` before it wraps it, the agent's constructor
+  advice as argument 0 of `StructuredTaskScopeImpl`'s constructor.
+  Without it a fail-fast scope, an `allSuccessfulOrThrow` scope that
+  failed and a custom joiner's scope gave identical reports. No event
+  is added, so the sealed hierarchy and users' switches are untouched.
+- **Built-in joiners by factory, found at run time.** The JDK's joiner
+  classes are package-private and may be renamed in any release, so
+  the name is `Joiner.<factory>`, the public static method that makes
+  it, and the class-to-factory map is discovered once per JVM on the
+  first scope open by calling every factory (throwing proxies for
+  interface parameters). A fixed table would have needed a JDK 27
+  measurement before code and would show internal names on a JDK that
+  renames them; discovery is right on the JDK 28 early-access build
+  with no change. Two factories returning one class give `Joiner.a or
+  Joiner.b`: the instance cannot say which was used.
+- **Everything else by `Class.getName()`, uncut**, the same rule as
+  `callSiteClassName`, with a hidden class cut at its first `/` so a
+  lambda's per-run suffix (possible on a later JDK; on 27 `Joiner` has
+  two abstract methods) does not reach the recording.
+- **Never at the application's expense.** A naming failure gives
+  `null`; a discovery failure names every joiner by class. Discovery
+  is lazy (never in `premain`, so the agent loads no
+  `StructuredTaskScope` class early) and runs only for a scope the
+  filter kept.
+- **Two copies of the naming**, core's and the agent's, as for
+  `TaskNameDeriver`, because the agent names no preview API.
+  `ProducerJoinerIT` keeps them equal.
+- **Shown in the metadata line, the JSON and the "Tasks" row only.**
+  The tree view, the repeated-scope groups and the bar tooltips are
+  #278. The JSON key sits after `ownerThreadId` so #250's and #66's
+  keys do not move it. A report of a recording without the field is
+  byte for byte as before.

@@ -104,7 +104,7 @@ user-facing and is kept exact; this section does not repeat it.
 
 | Event | When | `taskId` |
 | --- | --- | --- |
-| `ScopeOpenedEvent` | scope opened | 0 |
+| `ScopeOpenedEvent` | scope opened; names the scope's joiner (`joiner`) | 0 |
 | `TaskForkedEvent` | `fork()`, on the caller thread | ≥1 |
 | `TaskSucceededEvent` | task returns normally | same as fork |
 | `TaskFailedEvent` | task throws | same as fork |
@@ -118,6 +118,26 @@ consumer can switch over them exhaustively.
 
 `scopeId` is globally unique per scope instance and is the primary
 key; `scopeName` is not unique and is never used as a key.
+
+`ScopeOpenedEvent.joiner` (#156) names the joiner the caller opened
+the scope with (the JDK's default for the `open` overloads that take
+none), never the producer's own forwarding joiner. A joiner made by
+one of the JDK's own factories is `Joiner.<factory>`, the name of the
+public static method of the running JDK's `StructuredTaskScope.Joiner`
+that makes it (`Joiner.awaitAllSuccessfulOrThrow`). Which class each
+factory returns is not written down: once per JVM, lazily on the first
+scope open (never in the agent's `premain`), each public static
+`Joiner` method returning `Joiner` is called with a throwing
+`java.lang.reflect.Proxy` for each interface parameter, skipping one
+with another parameter or that throws, and the class of each result
+maps to that factory's name. Two differently named factories returning
+one class give `Joiner.a or Joiner.b`, sorted. Any other joiner is its
+`Class.getName()`, uncut, as `callSiteClassName` is; a hidden class is
+cut at its first `/`. A joiner that cannot be named, or a discovery
+that fails as a whole (every joiner then named by its class), never
+reaches the application: the field is `null` and the event is still
+emitted. The field is nullable and absent in recordings made before
+it; readers use `hasField`.
 
 `ScopeCancelledEvent` (#65) is emitted at most once per `scopeId`,
 before the JDK interrupts the remaining tasks, so at or before every
@@ -312,6 +332,11 @@ reflection test fails when the running JDK's `Joiner` has a
 non-static method it does not override. `join()`'s result and
 exception, and what the joiner sees, are those of a plain scope.
 
+`open` names the caller's joiner (`JoinerNames`, package-private, by
+the rule in §2) before it builds `CancelRecordingJoiner`, and passes
+the name to the private constructor that commits `ScopeOpened`. A
+naming failure leaves `joiner` `null`; the scope opens all the same.
+
 `TaskNameDeriver` names a task by, in order: the explicit name, the
 `Callable`'s simple class name when it is not a lambda, or
 `SimpleClass#method:line` from the call site.
@@ -332,10 +357,13 @@ gives both. No usable frame leaves the three fields null / `0`.
 - `TraceModel` - `List<ScopeRecord>` sorted by open time.
 - `ScopeRecord` - `scopeId`, name, owner thread name and id,
   open/close time, tasks, `ParentRef(parentScopeId, scopeName,
-  taskId)` (null for root scopes) and, last, `cancelTime`: the
+  taskId)` (null for root scopes), `cancelTime`: the
   earliest `ScopeCancelled` `startTime` of the scope, `null` when it
-  has none (#65). The eight-argument constructor stays and gives
-  `null`. A `ScopeCancelled` whose scope has no `ScopeOpened` is left
+  has none (#65), `cancelThreadId` and, last, `joiner`: the
+  `ScopeOpened` event's `joiner`, read behind `hasField`, `null` when
+  the field is absent, `null`, empty or blank (#156). The eight-,
+  nine- and ten-argument constructors stay and give `null` for what
+  they leave out. A `ScopeCancelled` whose scope has no `ScopeOpened` is left
   out with that scope's other events and counted in
   `eventsWithoutOpen`.
 - `TaskRecord` - task id, name, thread name and id, fork/completion
@@ -380,7 +408,10 @@ agent and `TracedScope` in one JVM can produce, the parent is the one
 with the smallest `scopeId`, then the smallest `taskId`.
 
 `HtmlRenderer.render(TraceModel)` produces the report: per scope, a
-metadata line, a task table and an SVG Gantt timeline; child scopes
+metadata line (`thread`, `opened`, `duration`, `tasks: N`, then
+` &nbsp;|&nbsp; joiner: <name>`, HTML-escaped, when the scope has a
+joiner (#156), then any `cancelled:` part), a task table and an SVG
+Gantt timeline; child scopes
 indented under their parent task; repeated root scopes grouped;
 statistics over repeated scopes (below). A
 root scope is one with no `ParentRef`, or whose `ParentRef` names a
@@ -543,8 +574,9 @@ tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
 `TraceModelJson.toJson` is the JSON wire format consumed by the
-plugin. Every scope object has `cancelTime` right after `closeTime`,
-an ISO-8601 instant or `null` (#65). After `scopes` it always writes `missing`, the six
+plugin. Every scope object has `joiner` right after `ownerThreadId`,
+a string or `null`, always written (#156), and `cancelTime` right
+after `closeTime`, an ISO-8601 instant or `null` (#65). After `scopes` it always writes `missing`, the six
 `MissingEvents` counts as numbers in the order above (counts, not
 sentences: the plugin words them itself). After `missing` it always
 writes `repeatedScopes` (#263): `[]` when the recording has no group,
@@ -847,7 +879,8 @@ or SLF4J version, is the same with the agent as without.
   3-arg constructor of `StructuredTaskScopeImpl`
   (`ScopeConstructorAdvice`, captures `Configuration.withName()` into
   a `ThreadLocal`, and replaces the joiner argument with a forwarding
-  joiner, whose handler is left in a second `ThreadLocal`); and
+  joiner, whose handler, which keeps the application's joiner, is
+  left in a second `ThreadLocal`); and
   `fork(Callable)` and `close()` on both.
   `fork(Callable)` is matched by parameter type to avoid
   `fork(Runnable)`.
@@ -866,7 +899,16 @@ or SLF4J version, is the same with the agent as without.
   classes take the joiner as `Object`. `ScopeOpenAdvice` binds the
   handler to the scope's state once the filter and the sampler accept
   the scope, and an unbound one emits nothing, so a dropped scope stays
-  without events. `ProducerCancelIT` runs one program under the agent,
+  without events. `ScopeOpenAdvice` also names the handler's
+  application joiner for `ScopeOpened.joiner` (#156), after the filter
+  and the sampler accept the scope, so a dropped scope is not named;
+  with no pending handler (the constructor advice did not run) the
+  field is `null`. The naming is the agent's own copy of core's
+  `JoinerNames` (`agent.util.JoinerNames`), which names no preview API:
+  it finds `Joiner` with `Class.forName` and takes the joiner as
+  `Object`. `ProducerJoinerIT` runs one program under the agent, under
+  `TracedScope` and plain, and requires the same `joiner` per scope
+  name and the same `join()` outcomes. `ProducerCancelIT` runs one program under the agent,
   under `TracedScope` and plain, and requires the same
   `ScopeCancelled` per scope name and the same joiner calls and
   results.
@@ -1085,7 +1127,10 @@ is a failed analysis saying so, not an empty trace.
   outcome (`AfterCancel` in `:model`, from the scope's `cancelTime`,
   which `TraceModelJsonParser` maps onto `PluginScopeRecord`, `null`
   for a JSON without the key; milliseconds as `Duration.toMillis()`,
-  #65). "Timeline" gets the marker through the HTML. Above the
+  #65). A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
+  the name alone when the JSON's `joiner` is `null` or absent
+  (`PluginScopeRecord.rowText()`, #156); the joiner never starts the
+  cell. "Timeline" gets the marker through the HTML. Above the
   "Tasks" table a wrapping label says what the recording lacks
   (`RecordingNotice.text` in `:model`, from the JSON's `missing`,
   which `TraceModelJsonParser` maps onto `PluginMissingEvents`, `null`
@@ -1347,6 +1392,10 @@ analyzer's `TraceModelJsonContractTest` (`mvn verify`) checks they
 are byte for byte what the analyzer writes, and the plugin's
 `AnalyzerJsonContractTest` (`./gradlew build`) parses the same files
 in place, asserts every value, and fails on a key it does not map.
+A new key changes the goldens, the parser and that test together:
+#156's `joiner` was written into all five goldens as `null` and came
+with a sixth fixture, `v0.7.0-joiners`, whose scopes name real
+joiners.
 
 ---
 
