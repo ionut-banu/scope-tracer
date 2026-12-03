@@ -245,6 +245,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ScopeClosed`. Both now act on the owner's `close()` only. And `TracedScope` emits `ScopeClosed`
   when the JDK's `close()` throws (as `close()` without `join()` does when tasks were forked), as
   the agent did.
+- **A scope with no close is incomplete, and a cancelled scope whose only unfinished task
+  never ran is cancelled** (#268). The report's filter bar, overview bar colours, summary counts
+  and the "Repeated scopes" section now share one rule: an unclosed scope whose tasks all
+  succeeded was counted as success; a closed scope cancelled by its joiner whose only
+  non-success task never started was counted as incomplete.
 
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
