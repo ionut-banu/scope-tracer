@@ -5,6 +5,7 @@ import com.ionutbanu.scopetracer.agent.CancelRecordingJoiner;
 import com.ionutbanu.scopetracer.agent.CaptureFilter;
 import com.ionutbanu.scopetracer.agent.FirstOpenCheck;
 import com.ionutbanu.scopetracer.agent.ScopeState;
+import com.ionutbanu.scopetracer.agent.util.JoinerNames;
 import com.ionutbanu.scopetracer.agent.util.ScopeNameDeriver;
 import com.ionutbanu.scopetracer.core.events.ScopeOpenedEvent;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,7 +34,10 @@ import net.bytebuddy.asm.Advice;
  *   <li>Records a {@link ScopeState} in {@link AgentState#SCOPE_STATES} keyed by the new scope
  *       instance, and binds the scope's forwarding joiner ({@link AgentState#PENDING_JOINER}, put
  *       there by {@link ScopeConstructorAdvice}) to it, so it can emit {@code ScopeCancelled}.
- *   <li>Emits a {@code ScopeOpenedEvent} JFR event.
+ *   <li>Emits a {@code ScopeOpenedEvent} JFR event, whose {@code joiner} names the application's
+ *       joiner, the one the forwarding joiner forwards to ({@link JoinerNames}, #156). It is named
+ *       only here, after the filter, so a dropped scope costs nothing extra; with no pending joiner
+ *       (the constructor advice did not run) the field is {@code null}.
  * </ol>
  */
 public final class ScopeOpenAdvice {
@@ -86,6 +90,7 @@ public final class ScopeOpenAdvice {
     event.scopeName = name;
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
+    event.joiner = joiner != null ? JoinerNames.name(joiner.callerJoiner()) : null;
     event.commit();
   }
 }

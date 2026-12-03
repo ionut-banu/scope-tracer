@@ -138,6 +138,13 @@ class AgentMatcherMissIT {
     assertThat(events.opened(ExitSubject.LAB_PARALLEL)).isEmpty();
     // the named scope and its unnamed child: both derived from the frame in lab()
     assertThat(events.opened("ExitSubject#lab")).hasSize(2);
+    // #156: with no constructor advice there is no pending joiner, so none is named
+    assertThat(
+            jdk.jfr.consumer.RecordingFile.readAllEvents(jfr).stream()
+                .filter(e -> e.getEventType().getName().endsWith("." + ScopeEvents.SCOPE_OPENED))
+                .toList())
+        .hasSize(SCOPES)
+        .allSatisfy(e -> assertThat(e.getString("joiner")).isNull());
   }
 
   // --- criteria 2, 3 and 12 ---

@@ -15,7 +15,9 @@ import net.bytebuddy.implementation.bytecode.assign.Assigner;
  *   <li>replaces the joiner (the first argument) with a {@code Joiner} proxy whose handler, a
  *       {@link CancelRecordingJoiner}, forwards to it and emits {@code ScopeCancelled} once the
  *       scope is captured, leaving it in {@link AgentState#PENDING_JOINER} for {@link
- *       ScopeOpenAdvice} to bind or drop.
+ *       ScopeOpenAdvice} to bind or drop. The handler keeps the application's joiner, which {@link
+ *       ScopeOpenAdvice} names for {@code ScopeOpened.joiner} once the scope is captured (#156);
+ *       nothing is named here.
  * </ul>
  *
  * <p>The name is {@code null} when the user did not call {@code Configuration.withName()} — in that

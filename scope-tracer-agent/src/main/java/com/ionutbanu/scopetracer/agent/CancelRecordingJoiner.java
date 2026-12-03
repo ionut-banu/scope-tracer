@@ -80,6 +80,14 @@ public final class CancelRecordingJoiner implements InvocationHandler {
     return Proxy.newProxyInstance(JOINER.getClassLoader(), new Class<?>[] {JOINER}, this);
   }
 
+  /**
+   * The application's joiner, the one the constructor received and this handler forwards to: what
+   * {@code ScopeOpenAdvice} names in {@code ScopeOpened.joiner} (#156), never the proxy itself.
+   */
+  public Object callerJoiner() {
+    return delegate;
+  }
+
   /** Called by {@code ScopeOpenAdvice} once the scope is captured, before any fork. */
   public void bind(ScopeState state) {
     this.state = state;
