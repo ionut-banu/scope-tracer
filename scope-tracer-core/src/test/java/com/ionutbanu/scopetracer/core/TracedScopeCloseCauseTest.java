@@ -295,6 +295,81 @@ class TracedScopeCloseCauseTest {
   }
 
   /**
+   * A {@code join()} from a thread that is not the owner, which the JDK refuses, is not the owner's
+   * join: the owner's {@code close()} without a {@code join()} of its own still gives {@code
+   * close}.
+   */
+  @Test
+  void aJoinFromAnotherThreadDoesNotCountAsTheOwners() throws Exception {
+    var name = "cause-not-owner-join";
+    var flags = new AtomicReference<Flags>();
+    var otherThrew = new AtomicReference<Throwable>();
+    var events =
+        capture(
+            name,
+            () -> {
+              var running = new CountDownLatch(1);
+              var scope = TracedScope.open(name);
+              scope.fork(() -> blockUntilInterrupted(running));
+              running.await();
+              var other = Thread.ofPlatform().start(() -> otherThrew.set(catching(scope::join)));
+              other.join();
+              before(flags, scope);
+              assertThatThrownBy(scope::close).isInstanceOf(IllegalStateException.class);
+              after(flags, scope);
+            });
+
+    assertThat(otherThrew.get()).isInstanceOf(WrongThreadException.class);
+    assertThat(flags.get()).isEqualTo(new Flags(false, true));
+    var cancel = only(events, SCOPE_CANCELLED);
+    assertThat(cancel.getString("cause")).isEqualTo("close");
+    assertOnTheOwnerThread(events, cancel);
+  }
+
+  /**
+   * A cancel the joiner asks for from {@code onFork}, on the owner's thread inside {@code fork()}:
+   * cause {@code joiner}, although it is committed on the owner thread as the close causes are.
+   */
+  @Test
+  void aCancelFromOnForkIsTheJoiners() throws Exception {
+    var name = "cause-on-fork";
+    var events =
+        capture(
+            name,
+            () -> {
+              try (var scope = TracedScope.open(name, new CancelsOnSecondFork())) {
+                scope.fork(() -> "first");
+                scope.fork(() -> "second");
+                scope.join();
+              }
+            });
+
+    var cancel = only(events, SCOPE_CANCELLED);
+    assertThat(cancel.getString("cause")).isEqualTo("joiner");
+    assertOnTheOwnerThread(events, cancel);
+  }
+
+  /** {@code onFork} answers {@code true} on the second fork; nothing else cancels. */
+  static final class CancelsOnSecondFork implements Joiner<Object, Object, RuntimeException> {
+    private final AtomicInteger forks = new AtomicInteger();
+
+    @Override
+    public boolean onFork(Subtask<Object> subtask) {
+      return forks.incrementAndGet() == 2;
+    }
+
+    @Override
+    public Object result() {
+      return "result";
+    }
+
+    @Override
+    public Object timeout() {
+      return "timeout";
+    }
+  }
+
+  /**
    * A scope with no tasks closed without {@code join()}: whatever the JDK does with its {@code
    * isCancelled()}, the event follows it.
    */

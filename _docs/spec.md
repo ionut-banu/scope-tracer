@@ -156,10 +156,13 @@ says which of three cancellations it records:
   interrupts the tasks (measured on JDK 27.0.1, rows (a) and (b2) of
   #250). The event is committed at entry of `close()`, on the owner
   thread, before the JDK's `close()` runs.
-- `close`: `close()` was reached with tasks forked and no `join()`.
-  The JDK cancels the scope in `close()`, interrupts the tasks and
-  then throws `IllegalStateException` (row (c)). Committed at the same
-  point as `owner-interrupted`.
+- `close`: `close()` was reached with no `join()`. The JDK cancels
+  the scope in `close()` and interrupts any tasks still running; with
+  tasks forked it then throws `IllegalStateException` (row (c)).
+  Whether a scope with no tasks is cancelled, and whether its
+  `close()` throws, is the JDK's to decide: the event follows
+  `isCancelled()` either way. Committed at the same point as
+  `owner-interrupted`.
 
 `owner-interrupted` and `close` follow the JDK's own flag: they are
 emitted exactly when `isCancelled()` is `false` at `close()` entry and

@@ -243,7 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   JDK refuses it with `WrongThreadException`, but `TracedScope` had already marked the scope closed
   and the agent had dropped its state, so the owner's own `close()` later emitted no
   `ScopeClosed`. Both now act on the owner's `close()` only. And `TracedScope` emits `ScopeClosed`
-  when the JDK's `close()` throws (`close()` without `join()`), as the agent did.
+  when the JDK's `close()` throws (as `close()` without `join()` does when tasks were forked), as
+  the agent did.
 
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
