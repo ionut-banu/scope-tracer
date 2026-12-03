@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
+import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,11 +92,12 @@ public final class JfrParser {
    * null} {@code closeTime}. A scope's {@code cancelTime} is the earliest {@code ScopeCancelled} of
    * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none; its {@code
    * cancelThreadId} is the Java thread id of that same event, {@code null} when the scope has none
-   * or the event has no thread. One WARN names their counts; a task the JDK never started because
-   * its closed scope was cancelled ({@link ScopeRecord#neverStarted(TaskRecord)}: forked after the
-   * cancel, or the fork whose own {@code onFork} caused it) is not among them. At DEBUG, one line
-   * per parse names the file, the number of events read by type, the number of scopes and tasks,
-   * and the time the parse took.
+   * or the event has no thread, and its {@code cancelCause} that event's {@code cause} ({@code
+   * joiner} when it has no such field, #250). One WARN names their counts; a task the JDK never
+   * started because its closed scope was cancelled ({@link ScopeRecord#neverStarted(TaskRecord)}:
+   * forked after the cancel, or the fork whose own {@code onFork} caused it) is not among them. At
+   * DEBUG, one line per parse names the file, the number of events read by type, the number of
+   * scopes and tasks, and the time the parse took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -211,7 +214,11 @@ public final class JfrParser {
           case SCOPE_CANCELLED ->
               scopeCancels.merge(
                   scopeId,
-                  new CancelData(time, thread != null ? javaThreadId : null),
+                  new CancelData(
+                      time,
+                      thread != null ? javaThreadId : null,
+                      // cause was added in #250; an older event was the joiner's, the only cause
+                      CancelCause.read(event.hasField("cause"), cancelCause(event))),
                   (a, b) -> a.cancelTime().isAfter(b.cancelTime()) ? b : a);
           default -> {
             // ignore unrecognised com.ionutbanu.scopetracer.* events for forward compatibility
@@ -260,7 +267,8 @@ public final class JfrParser {
               parentRefs.get(scopeId),
               cancel != null ? cancel.cancelTime() : null,
               cancel != null ? cancel.threadId() : null,
-              scopeJoiners.get(scopeId)));
+              scopeJoiners.get(scopeId),
+              cancel != null ? cancel.cause() : null));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 
@@ -418,7 +426,12 @@ public final class JfrParser {
 
   private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}
 
-  private record CancelData(Instant cancelTime, Long threadId) {}
+  private record CancelData(Instant cancelTime, Long threadId, String cause) {}
+
+  /** The event's {@code cause}, or {@code null} when it has no such field. */
+  private static String cancelCause(RecordedEvent event) {
+    return event.hasField("cause") ? event.getString("cause") : null;
+  }
 
   private record CompletionData(
       Instant completionTime, TaskOutcome outcome, String threadName, long executingThreadId) {}

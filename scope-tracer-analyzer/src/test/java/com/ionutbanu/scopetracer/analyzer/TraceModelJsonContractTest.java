@@ -143,6 +143,35 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       {@code d1c31d7eb3cc5265585a706fe80e376f66c8c1cd}). Regenerating the goldens (above) then
  *       added {@code contract/v0.7.0-joiners.json} and wrote {@code "joiner":null} into every scope
  *       of the other five.
+ *   <li>{@code recordings/v0.7.0-cancel-cause.jfr} (#250): made with this branch's agent fat-jar,
+ *       the first whose {@code ScopeCancelled} events carry a {@code cause}, so its golden's {@code
+ *       cancelCause} values are other than {@code joiner} (the other six goldens' is {@code joiner}
+ *       on every cancelled scope, read from a recording without the field, and {@code null} on the
+ *       rest). The program is {@code recordings/v0.7.0-cancel-cause.java.txt} (class {@code
+ *       com.acme.cancelcause.CancelCauseFixture}, plain scopes, latches only, every scope opened on
+ *       {@code main}): {@code fail-fast} (default joiner: {@code Fails} throws, {@code Blocked} is
+ *       cancelled; cause {@code joiner}), {@code interrupted-owner} (a helper thread interrupts
+ *       {@code main} in {@code join()}, then {@code close()} cancels: {@code Blocked} stops, {@code
+ *       Stubborn} returns after the interrupt; cause {@code owner-interrupted}), {@code no-join}
+ *       ({@code close()} without {@code join()} while {@code Blocked} runs, which cancels and
+ *       throws {@code IllegalStateException}; cause {@code close}) and {@code calm} (one task
+ *       returns, nothing cancelled). Recorded on a JDK 27 from the repository root, after {@code
+ *       mvn -q -DskipTests package}:
+ *       <pre>{@code
+ * mkdir -p /tmp/v070c/classes
+ * cp scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-cancel-cause.java.txt \
+ *     /tmp/v070c/CancelCauseFixture.java
+ * javac --release 27 --enable-preview -d /tmp/v070c/classes /tmp/v070c/CancelCauseFixture.java
+ * java -javaagent:scope-tracer-agent/target/scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar=html=false \
+ *     --enable-preview -XX:StartFlightRecording=filename=/tmp/v070c/full.jfr,dumponexit=true \
+ *     -cp /tmp/v070c/classes com.acme.cancelcause.CancelCauseFixture
+ * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v070c/full.jfr \
+ *     scope-tracer-analyzer/src/test/resources/recordings/v0.7.0-cancel-cause.jfr
+ * }</pre>
+ *       It was recorded on JDK_BUILD with {@code scope-tracer-agent-0.7.0-SNAPSHOT-agent.jar} built
+ *       from commit {@code AGENT_COMMIT} (SHA-1 {@code AGENT_SHA1}). Regenerating the goldens
+ *       (above) then added {@code contract/v0.7.0-cancel-cause.json}; the {@code "cancelCause"} key
+ *       in the other six was added by regenerating them in the same change.
  * </ul>
  */
 class TraceModelJsonContractTest {
@@ -170,7 +199,8 @@ class TraceModelJsonContractTest {
         "v0.6.0-contract",
         "v0.7.0-cancelled",
         "v0.7.0-repeated",
-        "v0.7.0-joiners"
+        "v0.7.0-joiners",
+        "v0.7.0-cancel-cause"
       })
   void analyzerJsonIsTheGoldenFile(String fixture) throws Exception {
     String json =

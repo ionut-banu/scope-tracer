@@ -27,6 +27,7 @@ import java.time.Instant;
  *       "scopeId": 1, "name": "...", "ownerThreadName": "...", "ownerThreadId": 42,
  *       "joiner": "Joiner.awaitAllSuccessfulOrThrow" | null,
  *       "openTime": "2026-01-01T00:00:00Z", "closeTime": "..." | null, "cancelTime": "..." | null,
+ *       "cancelCause": "joiner" | "owner-interrupted" | "close" | "..." | null,
  *       "parent": { "parentScopeId": 0, "scopeName": "...", "taskId": 7 } | null,
  *       "tasks": [
  *         {
@@ -97,7 +98,13 @@ import java.time.Instant;
  * <p>{@code cancelTime} is {@link ScopeRecord#cancelTime()}: when the scope's {@code Joiner} first
  * asked to cancel it (its earliest {@code ScopeCancelled} event), an ISO instant like the other
  * times, and {@code null} for a scope with no such event, which includes every scope of a recording
- * made before the event existed.
+ * made before the event existed. For the causes of #250 it is when the owner entered the {@code
+ * close()} in which the JDK cancelled the scope.
+ *
+ * <p>{@code cancelCause} is {@link ScopeRecord#cancelCause()} (#250), right after {@code
+ * cancelTime}: the cause of the scope's earliest {@code ScopeCancelled}, verbatim ({@code joiner},
+ * {@code owner-interrupted}, {@code close}, or a value a later version adds), {@code joiner} for an
+ * event recorded before the field existed, and {@code null} for a scope with no {@code cancelTime}.
  *
  * <p>{@code closeTime} is {@code null} for a scope with no {@code ScopeClosed} event, and {@code
  * completionTime} and {@code outcome} are both {@code null} for a task with no completion event
@@ -230,6 +237,8 @@ public final class TraceModelJson {
     fieldInstant(sb, "closeTime", scope.closeTime());
     sb.append(',');
     fieldInstant(sb, "cancelTime", scope.cancelTime());
+    sb.append(',');
+    field(sb, "cancelCause", scope.cancelCause());
     sb.append(',');
     sb.append("\"parent\":");
     if (scope.parent() == null) {

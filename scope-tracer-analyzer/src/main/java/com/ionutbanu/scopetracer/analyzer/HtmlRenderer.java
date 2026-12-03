@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
 import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
@@ -569,7 +570,8 @@ public final class HtmlRenderer {
     var cancelTime = scope.cancelTime();
     if (cancelTime != null) {
       sb.append(" &nbsp;|&nbsp; cancelled: +")
-          .append(formatDuration(Duration.between(openTime, cancelTime)));
+          .append(formatDuration(Duration.between(openTime, cancelTime)))
+          .append(causeSuffix(scope));
       if (scope.closeTime() != null) {
         sb.append(", closed ")
             .append(formatDuration(Duration.between(cancelTime, scope.closeTime())))
@@ -830,7 +832,17 @@ public final class HtmlRenderer {
   /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */
   static String cancelMarkerTitle(ScopeRecord scope) {
     return "scope cancelled +"
-        + formatDuration(Duration.between(scope.openTime(), scope.cancelTime()));
+        + formatDuration(Duration.between(scope.openTime(), scope.cancelTime()))
+        + causeSuffix(scope);
+  }
+
+  /**
+   * {@code " (<cause text>)"} for a scope the JDK cancelled in {@code close()} (#250), escaped; the
+   * empty string for a joiner's cancel, an unknown cause and no cause.
+   */
+  static String causeSuffix(ScopeRecord scope) {
+    String text = CancelCause.text(scope.cancelCause());
+    return text == null ? "" : " (" + escape(text) + ")";
   }
 
   // ── Grouping helpers ─────────────────────────────────────────────────────────
@@ -980,14 +992,19 @@ public final class HtmlRenderer {
    * which for {@code onComplete} is the thread of the task that just completed. Exactly one task
    * must match. There is none when the scope has no {@code cancelTime} or no known cancel thread,
    * when the cancel was asked for in {@code onFork} (on the owner's thread, where no task of the
-   * scope runs), or when the completing task's completion event is not in the recording. Only the
-   * scope's own tasks are considered, so a task of a parent or a child scope is never named.
-   * Timestamps alone never decide it: JFR order across threads is not time order.
+   * scope runs), for a cancel whose cause is not the joiner's ({@code owner-interrupted}, {@code
+   * close} or one this version does not know, #250, committed on the owner's thread, which for a
+   * nested scope is a task thread of its parent), or when the completing task's completion event is
+   * not in the recording. Only the scope's own tasks are considered, so a task of a parent or a
+   * child scope is never named. Timestamps alone never decide it: JFR order across threads is not
+   * time order.
    */
   static long cancellingTaskId(ScopeRecord scope) {
     var cancelTime = scope.cancelTime();
     var cancelThreadId = scope.cancelThreadId();
     if (cancelTime == null || cancelThreadId == null || cancelThreadId < 0) return -1L;
+    // only a joiner's cancel is made by a task's completion: never for a close() cause (#250)
+    if (!CancelCause.isJoiner(scope.cancelCause())) return -1L;
     long found = -1L;
     int matches = 0;
     for (var task : scope.tasks()) {
