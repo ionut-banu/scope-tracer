@@ -32,10 +32,13 @@ class AgentPoolFlagIT {
     command.add("-cp");
     command.add(ChildJvm.testClassesDir());
     command.add(PoolFlagSubject.class.getName());
-    var process = new ProcessBuilder(command).directory(tempDir.toFile()).start();
-    String out = new String(process.getInputStream().readAllBytes());
-    String err = new String(process.getErrorStream().readAllBytes());
-    assertThat(process.waitFor()).as(err).isZero();
+    ChildJvm.Result result;
+    try (var child = ChildJvm.startCommand(tempDir, command)) {
+      result = child.finish();
+    }
+    assertThat(result.exitCode()).as(result.stderr()).isZero();
+    String out = result.stdout();
+    String err = result.stderr();
 
     assertThat(out.strip()).as("stderr:%n%s", err).isEqualTo(PoolFlagSubject.READ);
   }
