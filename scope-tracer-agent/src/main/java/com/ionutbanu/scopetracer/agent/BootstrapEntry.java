@@ -100,6 +100,9 @@ final class BootstrapEntry {
       // bootstrap copy, and a first call from here to that copy's package-private AgentLog would
       // fail with IllegalAccessError: neither the info line nor a warning would be printed.
       Class.forName(AgentLog.class.getName(), true, BootstrapEntry.class.getClassLoader());
+      if (alreadyStarted(args)) {
+        return;
+      }
       Path jar = appendAgentJar(source, inst, copies, classPath);
       if (jar == null) {
         return;
@@ -117,6 +120,25 @@ final class BootstrapEntry {
       AgentLog.warn("not tracing: agent startup failed: " + AgentLog.describe(e.getCause()));
     } catch (Throwable t) {
       AgentLog.warn("not tracing: agent startup failed: " + AgentLog.describe(t));
+    }
+  }
+
+  /**
+   * Whether an earlier {@code -javaagent} of the agent already started the bootstrap loader's copy
+   * of {@code ScopeTracerAgent}; if so, that copy has printed the already-attached warning (#124).
+   * Asked before anything is appended, so the jar is appended once. The bootstrap loader has no
+   * copy until a jar is on its path, and a copy that cannot be asked counts as not started: the
+   * agent then does what it did before #124.
+   */
+  private static boolean alreadyStarted(String args) {
+    try {
+      Method refuse =
+          Class.forName(ScopeTracerAgent.class.getName(), false, null)
+              .getDeclaredMethod("refuseIfStarted", String.class);
+      refuse.setAccessible(true);
+      return Boolean.TRUE.equals(refuse.invoke(null, args));
+    } catch (Throwable t) {
+      return false;
     }
   }
 
