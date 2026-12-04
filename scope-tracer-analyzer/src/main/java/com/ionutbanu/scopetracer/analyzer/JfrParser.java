@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -141,7 +142,7 @@ public final class JfrParser {
     // Events of the seven types per scopeId, whatever their type: what a scope with no ScopeOpened
     // held, for MissingEvents.eventsWithoutOpen.
     var eventsByScope = new HashMap<Long, Long>();
-    var reusedIds = new java.util.HashSet<Long>();
+    var reusedIds = new HashSet<Long>();
 
     long startNanos = System.nanoTime();
     var eventCounts = new HashMap<String, Long>();

@@ -100,4 +100,33 @@ class ReusedScopeIdTest {
     var text = err.toString(StandardCharsets.UTF_8);
     assertThat(text).contains("opens 3 scope ids more than once").contains("could not check");
   }
+
+  @Test
+  void reusedIdsAndNoEndEventsBothWarn() throws Exception {
+    var open = TestRecordings.leftOpen(tempDir.resolve("open.jfr"), "reused-open", 1, 1);
+    var merged = tempDir.resolve("merged-open.jfr");
+    byte[] bytes = Files.readAllBytes(open);
+    try (OutputStream out = Files.newOutputStream(merged)) {
+      out.write(bytes);
+      out.write(bytes);
+    }
+    var run = run(merged);
+    assertThat(run.code()).isZero();
+    assertThat(run.err())
+        .contains("more than once")
+        .contains("without a close event")
+        .contains("without a completion event");
+  }
+
+  @Test
+  void releasedRecordingsRepeatNoScopeId() throws Exception {
+    var dir = TestRecordings.resource("recordings/v0.6.0-contract.jfr").getParent();
+    try (var files = Files.list(dir)) {
+      var jfrs = files.filter(f -> f.toString().endsWith(".jfr")).toList();
+      assertThat(jfrs).isNotEmpty();
+      for (var jfr : jfrs) {
+        assertThat(JfrParser.parseCounting(jfr).reusedScopeIds()).as(jfr.toString()).isZero();
+      }
+    }
+  }
 }
