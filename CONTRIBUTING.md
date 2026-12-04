@@ -298,7 +298,8 @@ The workflow's `check` job validates that the tag matches the pom version, runs
 `check-release-docs.sh` against the tag's docs, then builds the tag's Central bundle with
 `mvn -P release deploy -DskipUpload=true` (no credentials, no signing key) and runs
 `.github/scripts/check-release-bundle.sh` on it. That script fails when the bundle holds any
-artifact but the parent POM, core, analyzer and agent, or lacks one of them; the demos and the
+artifact but the parent POM, core, analyzer and agent, lacks one of them, or lacks a pom, jar,
+sources jar, javadoc jar, `-agent` jar (agent) or `-executable` jar (analyzer) of one; the demos and the
 stress tests opt out with `skipPublishing`. `.github/scripts/check-release-bundle-test.sh` is its
 self-test and runs in CI. The `publish` job needs it, so nothing reaches
 Central when either fails. `publish` then runs the full `mvn -P release deploy`, waits for
@@ -357,7 +358,7 @@ release profile installs into it:
 ```bash
 mvn versions:set -DnewVersion=X.Y.Z -DgenerateBackupPoms=false   # in the copy, never committed
 mvn -B -P release deploy -DskipTests -DskipITs -Dgpg.skip=true -DskipUpload=true \
-  -Dmaven.javadoc.skip=true -Dmaven.repo.local=/tmp/scratch-m2
+  -Dmaven.repo.local=/tmp/scratch-m2
 .github/scripts/check-release-bundle.sh target/central-publishing/central-bundle.zip
 ```
 

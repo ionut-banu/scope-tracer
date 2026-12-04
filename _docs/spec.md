@@ -1836,7 +1836,9 @@ try (var file = new RecordingFile(tempPath)) {
   the parent POM, core, analyzer and agent only: the `check` job also
   builds the bundle with `-DskipUpload=true`, and
   `.github/scripts/check-release-bundle.sh` fails it when it holds any
-  other artifact (the demos and stress tests set `skipPublishing`).
+  other artifact, lacks one, or lacks a file an artifact ships (pom, jar,
+  sources, javadoc, the agent's `-agent` and the analyzer's `-executable`
+  jar; javadoc is built in `check`) (the demos and stress tests set `skipPublishing`).
   The IntelliJ plugin zip is never in the Central bundle; it goes to
   the GitHub Release and the JetBrains Marketplace (#42), where it is
   listed at https://plugins.jetbrains.com/plugin/36628-scope-tracer
