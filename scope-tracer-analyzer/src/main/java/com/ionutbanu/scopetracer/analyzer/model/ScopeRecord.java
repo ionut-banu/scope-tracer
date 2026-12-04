@@ -18,20 +18,27 @@ import java.util.List;
  * @param tasks subtasks in fork order; unmodifiable.
  * @param parent reference to the parent scope and task; {@code null} for root scopes.
  * @param cancelTime the {@code startTime} of the earliest {@code ScopeCancelled} event of this
- *     scope: when its {@code Joiner} first asked to cancel it. {@code null} when the scope has
- *     none: not cancelled by its joiner, cancelled some other way (a timeout, an interrupted owner,
- *     {@code close()} before {@code join()}), recorded before the event existed, or its event was
- *     dropped by JFR.
+ *     scope: when its {@code Joiner} first asked to cancel it, or, for the causes of #250, when its
+ *     owner entered the {@code close()} in which the JDK cancelled it. {@code null} when the scope
+ *     has none: not cancelled, cancelled by its timeout, recorded before the event existed, or its
+ *     event was dropped by JFR.
  * @param cancelThreadId the Java thread id of the thread that emitted the earliest {@code
  *     ScopeCancelled} of this scope, the one {@code cancelTime} is read from: the thread on which
- *     the {@code Joiner} asked to cancel. {@code null} when unknown: the scope has no {@code
- *     cancelTime}, or its event carries no thread. The report names the task of this scope that
- *     completed on this thread at or before {@code cancelTime} as the one whose completion made the
- *     joiner cancel the scope.
+ *     the {@code Joiner} asked to cancel, or the owner's for a {@code close()} cause. {@code null}
+ *     when unknown: the scope has no {@code cancelTime}, or its event carries no thread. The report
+ *     names the task of this scope that completed on this thread at or before {@code cancelTime} as
+ *     the one whose completion made the joiner cancel the scope.
  * @param joiner the joiner the scope was opened with, as its {@code ScopeOpened} event names it
  *     (#156): {@code Joiner.<factory>} for one of the JDK's own, otherwise the joiner's binary
  *     class name. {@code null} when the event has no {@code joiner} field (a recording made before
  *     it existed), or the field is {@code null}, empty or blank (the producer could not name it).
+ * @param cancelCause the {@code cause} of the earliest {@code ScopeCancelled} event of this scope,
+ *     the one {@code cancelTime} is read from (#250), verbatim: {@code joiner}, {@code
+ *     owner-interrupted}, {@code close}, or a value a later version adds, which the report shows as
+ *     cancelled with no cause. {@code joiner} when that event has no {@code cause} field (recorded
+ *     before it existed, when the joiner was the only cause). {@code null} when the scope has no
+ *     {@code cancelTime}, and in a record built with the constructors from before this component,
+ *     whose cancel is read as the joiner's ({@link CancelCause#isJoiner(String)}).
  */
 public record ScopeRecord(
     long scopeId,
@@ -44,7 +51,45 @@ public record ScopeRecord(
     ParentRef parent,
     Instant cancelTime,
     Long cancelThreadId,
-    String joiner) {
+    String joiner,
+    String cancelCause) {
+
+  /**
+   * A scope whose cancel cause is not given: the components before {@code cancelCause} was added,
+   * which every caller written before it still uses. {@code cancelCause} is {@code null}.
+   *
+   * <pre>{@code
+   * var scope =
+   *     new ScopeRecord(
+   *         1, "checkout", "main", 1, open, close, tasks, null, cancelTime, threadId, joiner);
+   * }</pre>
+   */
+  public ScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      List<TaskRecord> tasks,
+      ParentRef parent,
+      Instant cancelTime,
+      Long cancelThreadId,
+      String joiner) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        tasks,
+        parent,
+        cancelTime,
+        cancelThreadId,
+        joiner,
+        null);
+  }
 
   /**
    * A scope whose joiner is not named: the components before {@code joiner} was added, which every
@@ -104,10 +149,10 @@ public record ScopeRecord(
    * Whether {@code task}, one of this scope's tasks, was forked into it after its joiner had
    * cancelled it, and so never ran: this scope has a {@code closeTime} and a {@code cancelTime},
    * and the task has no {@code completionTime} and a {@code forkTime} at or after the {@code
-   * cancelTime}. The JDK does not start a task forked into a cancelled scope, so such a task has no
-   * completion event although none was dropped (spec §2, "Event loss"). {@link
-   * TraceModel#missingEvents()} does not count it, nor does the analyzer's warning about tasks
-   * without a completion event.
+   * cancelTime}, whatever the cancel's cause. The JDK does not start a task forked into a cancelled
+   * scope, so such a task has no completion event although none was dropped (spec §2, "Event
+   * loss"). {@link TraceModel#missingEvents()} does not count it, nor does the analyzer's warning
+   * about tasks without a completion event.
    *
    * <p>False for a task forked before the {@code cancelTime}, whose completion was dropped; for
    * every task of a scope with no {@code cancelTime} (cancelled some other way, or recorded before
@@ -151,10 +196,10 @@ public record ScopeRecord(
    * taken for it, and is excused when its completion was dropped too; the recording cannot reveal
    * that double loss.
    *
-   * <p>The rule is valid only for a cancel the joiner asked for, the only kind a {@code
-   * ScopeCancelled} records today. A cancel committed on the owner's thread for another cause (an
-   * interrupted owner, {@code close()} before {@code join()}) must be excluded when the event
-   * carries its cause, #250.
+   * <p>The rule is valid only for a cancel the joiner asked for: false unless {@code cancelCause}
+   * is {@code joiner} ({@link CancelCause#isJoiner(String)}). The {@code owner-interrupted} and
+   * {@code close} causes of #250 are committed on the owner's thread too, at {@code close()} entry,
+   * and excuse no fork; nor does a cause this version does not know.
    *
    * <pre>{@code
    * scope.tasks().stream()
@@ -169,6 +214,7 @@ public record ScopeRecord(
   public boolean cancelledByItsOwnFork(TaskRecord task) {
     if (closeTime == null
         || cancelTime == null
+        || !CancelCause.isJoiner(cancelCause)
         || cancelThreadId == null
         || ownerThreadId == -1
         || cancelThreadId.longValue() != ownerThreadId

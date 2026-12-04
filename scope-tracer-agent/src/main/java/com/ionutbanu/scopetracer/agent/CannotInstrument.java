@@ -7,9 +7,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * The one {@code [scope-tracer] WARN cannot instrument <class>, the trace will be incomplete:
  * <reason>} line per class name, whoever finds the problem: {@link TransformFailureListener} when
  * ByteBuddy reports an error (#121), {@link MatcherMissListener} when an advice matched no method,
- * and {@link FirstOpenCheck} when {@code open} returned a class the agent does not instrument
- * (#130). The first report for a class name prints its line; every later one, from any of them and
- * on any thread, prints nothing.
+ * {@link FirstOpenCheck} when {@code open} returned a class the agent does not instrument (#130),
+ * and {@link RejectedClassGuard} when the JVM would refuse a transformed class (#131). The first
+ * report for a class name prints its line; every later one, from any of them and on any thread,
+ * prints nothing.
  *
  * <p>Keeps class names only, never a {@code Class} or {@code ClassLoader}. The names it ever holds
  * are the two scope classes and the class the first {@code open} returned, so it stays tiny.

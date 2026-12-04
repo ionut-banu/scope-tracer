@@ -248,17 +248,16 @@ class ForkAfterCancelIT {
       assertThat(html)
           .as(producer)
           .doesNotContain("recording-notice")
-          .doesNotContain("cancelled ← #");
+          .doesNotContain("cancelled ← #1");
       for (ScopeRecord scope : model.scopes()) {
         assertThat(task1(scope).outcome())
             .as(scope.name())
             .isInstanceOf(TaskOutcome.Cancelled.class);
-        assertThat(row(html, scope, 1))
-            .as(scope.name())
-            .contains("<span class=\"outcome-cancelled\">cancelled</span>");
+        assertThat(row(html, scope, 1)).as(scope.name()).contains("cancelled ← #2</span>");
         assertThat(row(html, scope, 2))
             .as(scope.name())
             .contains("<td>&lt;unknown&gt;</td>")
+            .contains("never started: its fork cancelled the scope")
             .doesNotContain("outcome-cancelled")
             .doesNotContain("after-cancel");
       }

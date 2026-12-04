@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.agent.util;
 
+import com.ionutbanu.scopetracer.core.FrameLabel;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
@@ -21,8 +22,8 @@ import java.util.stream.Stream;
  * </ol>
  *
  * <p>The call-site class is the JVM binary name, uncut ({@code com.acme.Plain$Named}, {@code
- * com.acme.Plain$1}). The two derivers are separate copies; {@code ProducerCallSiteIT} runs one
- * subject under each producer and fails if they stop agreeing.
+ * com.acme.Plain$1}). The two derivers are separate classes sharing {@code FrameLabel}'s cut rule;
+ * {@code ProducerCallSiteIT} runs one subject under each producer and fails if they stop agreeing.
  *
  * <p>Returns {@code null} when no usable call site can be derived. The advice then stamps {@code
  * null} label and call-site fields on the event; the renderer falls back to the {@code #N} index.
@@ -94,16 +95,8 @@ public final class TaskNameDeriver {
    */
   static CallSite toCallSite(StackWalker.StackFrame f) {
     String cls = f.getClassName();
-    int dot = cls.lastIndexOf('.');
-    String simple = dot >= 0 ? cls.substring(dot + 1) : cls;
-    int dollar = simple.indexOf('$');
-    if (dollar > 0) simple = simple.substring(0, dollar);
-    String method = f.getMethodName();
-    if (method.startsWith("lambda$")) {
-      String inner = method.substring("lambda$".length());
-      int lastDollar = inner.lastIndexOf('$');
-      method = lastDollar > 0 ? inner.substring(0, lastDollar) : inner;
-    }
+    String simple = FrameLabel.simpleName(cls);
+    String method = FrameLabel.methodName(f.getMethodName());
     return new CallSite(cls, simple, method, f.getLineNumber());
   }
 
