@@ -339,20 +339,146 @@ class BootstrapEntryTest {
             },
             () -> null,
             List::of,
-            () ->
-                List.of(
-                    copyIn(running), URI.create("jrt:/java.base/java/lang/Object.class").toURL()),
-            () -> List.of(copyIn(running), dir.resolve("classes/X.class").toUri().toURL()),
-            () ->
-                List.of(
-                    copyIn(running), URI.create("jar:https://example.invalid/a.jar!/X").toURL()),
-            () -> List.of(copyIn(running), URI.create("jar:file:/no-separator.jar").toURL()),
-            () -> java.util.Arrays.asList(copyIn(running), null));
+            () -> java.util.Arrays.asList((URL) null));
     for (var listing : listings) {
       var choice = choose(running, listing, classPath(running));
       assertThat(choice.jar()).isEqualTo(running);
       assertThat(choice.lines()).isEmpty();
     }
+  }
+
+  /** Copies that name no local jar, as the system class loader could list them (#171). */
+  @SuppressWarnings("deprecation") // new URL: URI rejects a malformed escape and a newline
+  private static List<URL> copiesNamingNoJar(Path dir) throws Exception {
+    return java.util.Arrays.asList(
+        URI.create("jrt:/java.base/java/lang/Object.class").toURL(),
+        dir.resolve("classes/X.class").toUri().toURL(),
+        URI.create("jar:https://example.invalid/a.jar!/X").toURL(),
+        // a copy from Class-Path: thin.jar#x, as JDK 27 lists it: the jar's name is gone
+        fragmentCopy("file:" + dir.resolve("thin.jar")),
+        new URL("jar:file:/bad%zz.jar!/X"),
+        null);
+  }
+
+  /**
+   * The URL the system class loader lists for {@code ScopeTracerAgent.class} in a jar reached
+   * through a {@code Class-Path} entry with a {@code #fragment}, built as {@code URLClassPath}
+   * builds it: the jar's URL with {@code !/} appended lands in the fragment, so the resource
+   * resolves against the jar's directory and no {@code !/} is left.
+   */
+  @SuppressWarnings("deprecation") // the constructors URLClassPath uses
+  private static URL fragmentCopy(String jarUrl) throws Exception {
+    URL base = new URL("jar", "", -1, jarUrl + "#x!/");
+    return new URL(base, ScopeTracerAgent.class.getName().replace('.', '/') + ".class");
+  }
+
+  /** A single copy that names no jar is the running copy: kept silently, as before #171. */
+  @Test
+  void singleCopyThatNamesNoJarKeepsTheRunningJarSilently(@TempDir Path dir) throws Exception {
+    Path running = jarListing(dir.resolve("agent.jar"), "x.jar");
+    for (URL copy : copiesNamingNoJar(dir)) {
+      var choice = choose(running, () -> java.util.Arrays.asList(copy), classPath(running));
+      assertThat(choice.jar()).as(String.valueOf(copy)).isEqualTo(running);
+      assertThat(choice.lines()).as(String.valueOf(copy)).isEmpty();
+    }
+  }
+
+  /**
+   * #171: two or more copies, the last naming no jar. The JVM appends the {@code -javaagent} jar as
+   * a {@code jar:file:...!/} URL after every other copy, so it appended nothing: the {@code
+   * -javaagent} jar is on the class path and cannot be told apart. One refusal, naming the running
+   * jar and the last copy's URL, and the rename hint from the running jar.
+   */
+  @Test
+  void lastOfTwoCopiesThatNamesNoJarRefuses(@TempDir Path dir) throws Exception {
+    Path running = fat(dir.resolve("fat2.jar"));
+    for (URL copy : copiesNamingNoJar(dir)) {
+      var choice =
+          choose(
+              running,
+              () -> java.util.Arrays.asList(copyIn(running), copyIn(running), copy),
+              classPath(running));
+      assertThat(choice.jar()).as(String.valueOf(copy)).isNull();
+      assertThat(choice.lines())
+          .as(String.valueOf(copy))
+          .containsExactly(
+              WARN_NOT_TRACING
+                  + CANNOT_TELL
+                  + running
+                  + " and at "
+                  + copy
+                  + ", which names no jar (a Class-Path entry with a #fragment lists its copy so)"
+                  + "; rename the jar to scope-tracer-agent-9.9.9-agent.jar, "
+                  + FIX_FLAG
+                  + "<path to the jar>");
+    }
+  }
+
+  /** The last copy's URL is escaped like every other path in agent output: one line. */
+  @Test
+  void refusalForACopyNamingNoJarEscapesItsUrl(@TempDir Path dir) throws Exception {
+    Path running = fat(dir.resolve("fat2.jar"));
+    URL copy = fragmentCopy("file:/a\nb/thin.jar");
+    var choice = choose(running, () -> List.of(copyIn(running), copy), classPath(running));
+
+    assertThat(choice.jar()).isNull();
+    assertThat(choice.lines())
+        .singleElement()
+        .asString()
+        .contains(
+            " and at jar:file:/a\\nb/com/ionutbanu/scopetracer/agent/ScopeTracerAgent.class,");
+  }
+
+  /**
+   * {@code Class-Path: thin.jar agent.jar fat2.jar#x}: the running thin jar lists no file name, so
+   * the rename hint comes from the next copy that names a jar, never the generic name.
+   */
+  @Test
+  void refusalForACopyNamingNoJarReadsTheFileNameFromAnotherCopy(@TempDir Path dir)
+      throws Exception {
+    Path thin = jarWithoutBootClassPath(dir.resolve("thin.jar"));
+    Path agent = fat(dir.resolve("agent.jar"));
+    var choice =
+        choose(
+            thin,
+            () ->
+                List.of(
+                    copyIn(thin), copyIn(agent), fragmentCopy("file:" + dir.resolve("fat2.jar"))),
+            classPath(thin));
+
+    assertThat(choice.jar()).isNull();
+    assertThat(choice.lines())
+        .singleElement()
+        .asString()
+        .contains(FIX_RENAME + "scope-tracer-agent-9.9.9-agent.jar, " + FIX_FLAG);
+  }
+
+  /** Through {@code enter}: the refusal appends nothing. */
+  @Test
+  void enterAppendsNothingWhenTheLastCopyNamesNoJar(@TempDir Path dir) throws Exception {
+    Path thin = jarWithoutBootClassPath(dir.resolve("thin.jar"));
+    var inst = new FakeInstrumentation();
+    var bytes = new ByteArrayOutputStream();
+    PrintStream original = System.err;
+    System.setErr(new PrintStream((OutputStream) bytes, true, StandardCharsets.UTF_8));
+    try {
+      BootstrapEntry.enter(
+          "record",
+          inst.proxy(),
+          new CodeSource(thin.toUri().toURL(), (Certificate[]) null),
+          () -> List.of(copyIn(thin), fragmentCopy("file:" + dir.resolve("fat2.jar"))),
+          classPath(thin));
+    } finally {
+      System.setErr(original);
+    }
+
+    assertThat(inst.appended).isEmpty();
+    assertThat(bytes.toString(StandardCharsets.UTF_8).lines())
+        .singleElement()
+        .asString()
+        .startsWith(WARN_NOT_TRACING)
+        .contains("which names no jar")
+        .contains(FIX_RENAME + BootstrapEntry.GENERIC_NAME);
   }
 
   @Test

@@ -819,7 +819,22 @@ entry)` with its path decoded, never `java.net.URI`. So `sub/x.jar`,
 `FILE:x.jar` (relative to the listing jar), `file://localhost/abs`,
 `%20` for a space and `%5E` for `^` all resolve. So do names that
 `URI` rejects (`^ [ ] { }`), a fragment (dropped) and a query (part
-of the file name). The same decoding reads the copies' `jar:file:`
+of the file name). The system class loader, though, lists the copy
+in a jar reached through an entry with a fragment (`thin.jar#x`)
+under a `jar:file:` URL with no `!/`, resolved against the jar's
+directory, which names no jar. The JVM appends the `-javaagent` jar
+as a `jar:file:...!/` URL after every other copy, so a last copy
+that names no jar (that one, a directory, a `jrt:` or remote URL)
+means the `-javaagent` jar is reachable from the class path. With
+two or more copies the agent then refuses with the `WARN not
+tracing` line, naming the running jar and the last copy's URL,
+followed by `, which names no jar (a Class-Path entry with a
+#fragment lists its copy so)`, the rename hint read from the running
+jar, else the first other copy that names a jar (#171). So
+`Class-Path: fat2.jar agent.jar thin.jar#x`, `thin.jar agent.jar
+fat2.jar#x` and `thin.jar agent.jar#x` refuse; `fat2.jar#x` alone
+(the JVM appends `agent.jar` after it) and `agent.jar#x` alone (one
+copy) still trace. The same decoding reads the copies' `jar:file:`
 URLs and the running jar's code source, whose path may hold the same
 characters. A raw space, a backslash, a directory, `*`, an `http:`
 or `jar:` URL, a `file:` URL on another host, a missing file, a jar
@@ -851,8 +866,8 @@ case: `Class-Path: thin.jar /tmp/.../agent.jar`, with
 `-javaagent:/private/tmp/.../agent.jar` reached through the `/tmp`
 symbolic link. Main traced it, because the JVM did append the
 `-javaagent` jar; the agent now refuses, which is conservative. If
-the copies cannot be listed or read, it appends the jar it was
-loaded from; if the manifests cannot be
+the copies cannot be listed, or the only copy names no jar, it
+appends the jar it was loaded from; if the manifests cannot be
 read, the last copy is taken as appended by the JVM. No method `ScopeTracerAgent` declares names a
 ByteBuddy type: the JVM resolves every one of their signatures when
 it looks `premain` up, and a copy from the thin jar would abort the
