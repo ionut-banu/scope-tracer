@@ -130,9 +130,14 @@ if [ "$n" -eq 2 ]; then echo "ok   two missing files: exactly two annotations"; 
   failures=$((failures + 1))
 fi
 
-# a zip with no entries: just the end-of-central-directory record
-printf 'PK\005\006\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0' > "$TMP/empty.zip"
-expect "empty zip exits 1 with its own message" 1 "::error.*bundle is empty" "$TMP/empty.zip"
+# a genuine empty zip: the 22-byte end-of-central-directory record only. The file name must not
+# say "empty" (unzip quotes the name in its errors).
+printf 'PK\005\006\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0' > "$TMP/none.zip"
+expect "empty zip exits 1 with its own message" 1 "::error.*bundle is empty" "$TMP/none.zip"
+# a zip of only a directory: no files, so every artifact is missing (not "empty")
+mkdir -p "$TMP/onlydir/d"
+(cd "$TMP/onlydir" && zip -qr "$TMP/dironly.zip" d)
+expect "directory-only zip reports the missing artifacts" 1 "::error.*missing 'scope-tracer-core'" "$TMP/dironly.zip"
 
 expect "nonexistent path exits 2" 2 "" "$TMP/nope.zip"
 expect "no argument exits 2" 2 "" ""

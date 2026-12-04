@@ -12,7 +12,8 @@
 #
 # Exit codes: 0 the bundle holds exactly the expected artifacts and files, 1 at least one problem
 # (every offender is listed, not only the first; an empty zip is "bundle is empty"), 2 missing or
-# unreadable file, or a file that is not a zip (nothing is checked).
+# unreadable file, or a file that is not a zip (nothing is checked). A zip with only directory
+# entries has no files, so it reports every artifact as missing.
 #
 # Output is one GitHub annotation per problem: ::error file=BUNDLE::message
 # Plain bash and unzip; runs under macOS bash 3.2 and Ubuntu bash 5. No `set -e`, on purpose:
@@ -28,17 +29,20 @@ fi
 
 EXPECTED="scope-tracer-parent scope-tracer-core scope-tracer-analyzer scope-tracer-agent"
 
-# unzip fails on a zip with no entries too, so tell the two apart by its message.
-UNZIP_ERR="$(mktemp)"
-trap 'rm -f "$UNZIP_ERR"' EXIT
-LISTING="$(unzip -Z1 "$ZIP" 2>"$UNZIP_ERR")" || {
-  if grep -qi 'empty' "$UNZIP_ERR"; then
+# unzip fails on a zip with no entries too ("Empty zipfile." on stdout, rc 1, with Info-ZIP 6.00),
+# so tell the two apart by its message on either stream, not by the file name.
+UNZIP_OUT="$(mktemp)"
+trap 'rm -f "$UNZIP_OUT"' EXIT
+LISTING="$(unzip -Z1 "$ZIP" 2>"$UNZIP_OUT")"
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  if printf '%s\n' "$LISTING" | grep -q '^Empty zipfile\.' || grep -qi 'zipfile is empty' "$UNZIP_OUT"; then
     echo "::error file=$ZIP::bundle is empty"
     exit 1
   fi
   echo "check-release-bundle.sh: '$ZIP' is not a readable zip" >&2
   exit 2
-}
+fi
 
 # The artifactId is the path segment after com/ionutbanu/ (one directory per artifact).
 FOUND="$(printf '%s\n' "$LISTING" | sed -n 's#^com/ionutbanu/\([^/][^/]*\)/.*#\1#p' | sort -u)"
