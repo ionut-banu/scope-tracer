@@ -2526,3 +2526,29 @@ agent prints `cannot add` and traces nothing.
 - **Not in `TraceModel` or the JSON**, so the plugin's `:model` parser
   is untouched; the count travels in the parser's package-private
   `Parsed`, as the event count does.
+
+---
+
+## 2026-12-04 - ScopeOpened names the task that opened it (#241)
+
+Decided while implementing #241; the issue left the schema to the
+maintainer. Nesting by the thread of a task's completion event placed
+a scope opened inside a still-running task, or one whose completion
+was dropped, at the root.
+
+- **Two fields on `ScopeOpened`, not a new event.** `parentScopeId`
+  and `parentTaskId`, `0` for none (scope ids start at 1). A
+  "task started" event carrying the thread id would add an eighth
+  event type and a cost per task; the fields cost nothing per task.
+- **The producer knows, the analyzer no longer guesses.** `TracedScope`
+  and the agent's `TracingCallable` keep the running task in a
+  `ThreadLocal`, set and restored around the task body, and the open
+  path reads it. Two copies, core's and the agent's, as for the other
+  shared logic; `ProducerNestingIT` keeps them equal.
+- **The fields win, the thread-id rule (#92) stays as fallback** for
+  recordings without them, and for `0`. A named scope that is not in
+  the recording, or is the scope itself, is ignored. A named task the
+  parent has no record of still nests under the parent scope.
+- **Not covered:** a scope opened on a thread a task started itself,
+  or inside a task of a scope the agent's filter dropped, has no
+  traced task on its thread and stays a root, as before.

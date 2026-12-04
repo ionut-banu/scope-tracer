@@ -65,19 +65,26 @@ public final class ProducerNestingSubject {
     void join() throws Exception;
 
     @Override
-    void close();
+    void close() throws Exception;
   }
 
+  @SuppressWarnings({"rawtypes", "unchecked"})
   private static Scope open(String name) {
     if (traced) {
-      TracedScope<Object, ?, ?> scope = TracedScope.open(name);
+      TracedScope scope = TracedScope.open(name);
       return new Scope() {
         public void fork(java.util.concurrent.Callable<String> task) {
           scope.fork(task);
         }
 
         public void join() throws Exception {
-          scope.join();
+          try {
+            scope.join();
+          } catch (Exception e) {
+            throw e;
+          } catch (Throwable t) {
+            throw new IllegalStateException(t);
+          }
         }
 
         public void close() {
@@ -85,14 +92,20 @@ public final class ProducerNestingSubject {
         }
       };
     }
-    StructuredTaskScope<Object, ?, ?> scope = StructuredTaskScope.open(cfg -> cfg.withName(name));
+    StructuredTaskScope scope = StructuredTaskScope.open(cfg -> cfg.withName(name));
     return new Scope() {
       public void fork(java.util.concurrent.Callable<String> task) {
         scope.fork(task);
       }
 
       public void join() throws Exception {
-        scope.join();
+        try {
+          scope.join();
+        } catch (Exception e) {
+          throw e;
+        } catch (Throwable t) {
+          throw new IllegalStateException(t);
+        }
       }
 
       public void close() {

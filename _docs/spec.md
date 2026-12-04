@@ -462,6 +462,14 @@ gives both. No usable frame leaves the three fields null / `0`.
   either of the first two.
 
 **Nesting.** Scope B is a child of task T in scope A when B's
+`ScopeOpened` names T: its `parentScopeId` is A's `scopeId`, its
+`parentTaskId` is T's `taskId`, both stamped by the producer from the
+task running on the opening thread (`0` when none, #241). A needs a
+`ScopeOpened` in the recording and must not be B; T need not have any
+event, so a scope opened inside a task that is still running, or
+whose completion was dropped, is nested all the same. A recording
+without these fields (made before #241), or with `0` in them, is
+nested by the rule that follows: B's
 `ScopeOpenedEvent` and T's completion event share a JFR thread id
 (`event.getThread().getJavaThreadId()`), and B's lifetime lies inside
 T's. Thread names are not used: unnamed virtual threads have none.
