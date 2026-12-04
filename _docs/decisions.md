@@ -2206,3 +2206,21 @@ of a nested root a second time, and the example grew to 131.5 KB
   keys do not move it. A report of a recording without the field is
   byte for byte as before outside the embedded JSON, which gains
   `"joiner":null`.
+
+## 2026-12-04 - The report declares a script-only Content-Security-Policy (#277)
+
+- **Worth it, as defence in depth.** #265 closed the known paths by
+  which recording text reaches the page; a CSP means the next missed
+  path does not run script. The report is a static file, so the policy
+  is a `<meta>` tag, not a header.
+- **A hash, not a nonce.** The filter script is fixed text; a nonce
+  would need a fresh value per render and gives nothing a hash does
+  not. The hash is computed from the same constant that is written
+  into the page, so the two cannot drift.
+- **`script-src` only.** The report's inline `style` attributes would
+  need `'unsafe-inline'` or `'unsafe-hashes'`, which restrict nothing
+  useful; moving them out is #306.
+- **JCEF's `executeJavaScript`** is injected by the host into the
+  frame, not loaded by the page, so a page CSP is not expected to
+  apply. Not assumed: checked in `runIde` by the maintainer.
+

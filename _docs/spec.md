@@ -580,6 +580,17 @@ outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
+Every report declares `<meta http-equiv="Content-Security-Policy"
+content="script-src 'sha256-<hash>'">` in `<head>`, before any
+`<script>` or `<style>` (#277): the hash is of the exact text of the
+report's one filter script, computed from the same string at render
+time, so editing the script cannot leave a stale hash. Only
+`script-src` is set (`style-src` is #306); the `trace-data` JSON
+element has a non-script type and is unaffected. The report has no
+inline event handler and no `javascript:` URL. The plugin's
+`executeJavaScript` calls are injected by the browser host and are
+expected to be unaffected; observe it in `runIde`.
+
 `TraceModelJson.toJson` is the JSON wire format consumed by the
 plugin. Every scope object has `joiner` right after `ownerThreadId`,
 a string or `null`, always written (#156), and `cancelTime` right
