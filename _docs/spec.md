@@ -390,7 +390,10 @@ the first cause wins. Then it delegates, and emits `ScopeClosedEvent`
 whether the JDK's `close()` returns or throws (row (c) throws
 `IllegalStateException`). A second `close()` delegates and emits
 nothing, and `close()` from another thread only delegates (the JDK
-throws `WrongThreadException`) and leaves the scope as it was.
+throws `WrongThreadException`) and leaves the scope as it was, so the
+owner's later `close()` still cancels its tasks and closes it; a
+non-owner's `close()` after the owner's throws `WrongThreadException`
+too, as on a plain scope (#89).
 
 `open` names the caller's joiner (`JoinerNames`, package-private, by
 the rule in §2) before it builds `CancelRecordingJoiner`, and passes
@@ -1140,7 +1143,12 @@ or SLF4J version, is the same with the agent as without.
   `ProducerCloseCauseIT` runs rows (a) to (d) of #250 and its extra
   cases 20 times each under the agent, under `TracedScope` and plain,
   and checks every event against the program's own `isCancelled()`
-  before and after `close()`.
+  before and after `close()`. `ProducerCloseIT` (#89) runs one
+  program under the same three: a non-owner `close()` before and
+  after the owner's, on a scope whose task only the owner's close
+  ends, so a refused close that stopped the owner's leaves the JVM
+  unable to exit; every `close()` must return or throw as plain, and
+  each scope must record one `ScopeClosed`, on the owner thread.
 - One `open` call is one decision and at most one `ScopeOpened`.
   `open()`, `open(Joiner)` and `open(UnaryOperator)` call
   `open(Joiner, UnaryOperator)`, so the same scope leaves two advised
