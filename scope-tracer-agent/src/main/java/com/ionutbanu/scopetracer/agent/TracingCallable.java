@@ -16,6 +16,9 @@ import java.util.concurrent.Callable;
  *   <li>{@code TaskCancelledEvent} — task observed scope shutdown via {@link InterruptedException}.
  * </ul>
  *
+ * <p>The wrapper returns and throws exactly what the delegate did and leaves the thread's interrupt
+ * flag as the delegate left it (#90). A failure while emitting loses that event only.
+ *
  * <p>This class must be accessible from the bootstrap classloader (it is shaded into the agent
  * fat-jar which is listed on {@code Boot-Class-Path}).
  *
@@ -46,40 +49,82 @@ public final class TracingCallable<T> implements Callable<T> {
 
   @Override
   public T call() throws Exception {
+    // The task this thread runs, for a scope it opens (#241); restored even when the task throws.
     long[] outer = AgentState.CURRENT_TASK.get();
     AgentState.CURRENT_TASK.set(new long[] {scopeId, taskId});
     try {
-      T result = delegate.call();
+      T result;
+      try {
+        result = delegate.call();
+      } catch (InterruptedException e) {
+        // The interrupt flag is left as the task left it: an untraced task's InterruptedException
+        // reaches the scope with the flag as it was, and Joiner.onComplete, on this thread, sees
+        // it.
+        emitCancelled();
+        throw e;
+      } catch (Exception e) {
+        emitFailed(e);
+        throw e;
+      }
+      emitSucceeded();
+      return result;
+    } finally {
+      if (outer == null) AgentState.CURRENT_TASK.remove();
+      else AgentState.CURRENT_TASK.set(outer);
+    }
+  }
+
+  // Each emit discards whatever it throws: the task's outcome is the task's, never the tracer's,
+  // so a tracer failure may lose the event but never changes what the subtask returns or throws.
+
+  private void emitSucceeded() {
+    try {
       TaskSucceededEvent ev = new TaskSucceededEvent();
       ev.scopeId = scopeId;
       ev.scopeName = scopeName;
       ev.taskId = taskId;
       ev.threadName = Thread.currentThread().getName();
       ev.commit();
-      return result;
-    } catch (InterruptedException e) {
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
+
+  private void emitCancelled() {
+    try {
       TaskCancelledEvent ev = new TaskCancelledEvent();
       ev.scopeId = scopeId;
       ev.scopeName = scopeName;
       ev.taskId = taskId;
       ev.threadName = Thread.currentThread().getName();
       ev.commit();
-      Thread.currentThread().interrupt();
-      throw e;
-    } catch (Exception e) {
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
+
+  private void emitFailed(Exception e) {
+    try {
       TaskFailedEvent ev = new TaskFailedEvent();
       ev.scopeId = scopeId;
       ev.scopeName = scopeName;
       ev.taskId = taskId;
       ev.threadName = Thread.currentThread().getName();
       ev.exceptionType = e.getClass().getName();
-      ev.exceptionMessage = e.getMessage();
+      ev.exceptionMessage = messageOf(e);
       ev.exceptionStackTrace = TaskFailedEvent.formatStackTrace(e);
       ev.commit();
-      throw e;
-    } finally {
-      if (outer == null) AgentState.CURRENT_TASK.remove();
-      else AgentState.CURRENT_TASK.set(outer);
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
+
+  /** {@code e.getMessage()}, or {@code null} when it throws: a user override may. */
+  private static String messageOf(Exception e) {
+    try {
+      return e.getMessage();
+    } catch (Throwable ignored) {
+      return null;
     }
   }
 }

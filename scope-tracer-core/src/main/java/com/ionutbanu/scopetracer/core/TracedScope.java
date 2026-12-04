@@ -461,44 +461,84 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
     }
     forked.commit();
 
+    // The wrapper returns and throws exactly what the task did, and leaves the interrupt flag as
+    // the task left it, which Joiner.onComplete then sees on this thread (#90). A failure while
+    // emitting loses that event only.
     return scope.fork(
         () -> {
+          // The task this thread runs, for a scope it opens (#241); restored even when the task
+          // throws.
           long[] outer = CURRENT_TASK.get();
           CURRENT_TASK.set(new long[] {this.scopeId, id});
           try {
-            U result = task.call();
-            var ev = new TaskSucceededEvent();
-            ev.scopeId = this.scopeId;
-            ev.scopeName = name;
-            ev.taskId = id;
-            ev.threadName = Thread.currentThread().getName();
-            ev.commit();
+            U result;
+            try {
+              result = task.call();
+            } catch (InterruptedException e) {
+              emitCancelled(id);
+              throw e;
+            } catch (Exception e) {
+              emitFailed(id, e);
+              throw e;
+            }
+            emitSucceeded(id);
             return result;
-          } catch (InterruptedException e) {
-            var ev = new TaskCancelledEvent();
-            ev.scopeId = this.scopeId;
-            ev.scopeName = name;
-            ev.taskId = id;
-            ev.threadName = Thread.currentThread().getName();
-            ev.commit();
-            Thread.currentThread().interrupt();
-            throw e;
-          } catch (Exception e) {
-            var ev = new TaskFailedEvent();
-            ev.scopeId = this.scopeId;
-            ev.scopeName = name;
-            ev.taskId = id;
-            ev.threadName = Thread.currentThread().getName();
-            ev.exceptionType = e.getClass().getName();
-            ev.exceptionMessage = e.getMessage();
-            ev.exceptionStackTrace = TaskFailedEvent.formatStackTrace(e);
-            ev.commit();
-            throw e;
           } finally {
             if (outer == null) CURRENT_TASK.remove();
             else CURRENT_TASK.set(outer);
           }
         });
+  }
+
+  private void emitSucceeded(long taskId) {
+    try {
+      var ev = new TaskSucceededEvent();
+      ev.scopeId = this.scopeId;
+      ev.scopeName = name;
+      ev.taskId = taskId;
+      ev.threadName = Thread.currentThread().getName();
+      ev.commit();
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
+
+  private void emitCancelled(long taskId) {
+    try {
+      var ev = new TaskCancelledEvent();
+      ev.scopeId = this.scopeId;
+      ev.scopeName = name;
+      ev.taskId = taskId;
+      ev.threadName = Thread.currentThread().getName();
+      ev.commit();
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
+
+  private void emitFailed(long taskId, Exception e) {
+    try {
+      var ev = new TaskFailedEvent();
+      ev.scopeId = this.scopeId;
+      ev.scopeName = name;
+      ev.taskId = taskId;
+      ev.threadName = Thread.currentThread().getName();
+      ev.exceptionType = e.getClass().getName();
+      ev.exceptionMessage = messageOf(e);
+      ev.exceptionStackTrace = TaskFailedEvent.formatStackTrace(e);
+      ev.commit();
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
+
+  /** {@code e.getMessage()}, or {@code null} when it throws: a user override may. */
+  private static String messageOf(Exception e) {
+    try {
+      return e.getMessage();
+    } catch (Throwable ignored) {
+      return null;
+    }
   }
 
   /**

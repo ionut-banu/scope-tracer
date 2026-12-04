@@ -182,11 +182,12 @@ class TracingCallableTest {
    *
    * <ol>
    *   <li>Emit exactly one {@code TaskCancelledEvent}.
-   *   <li>Re-set the interrupt flag on the current thread before re-throwing.
+   *   <li>Leave the interrupt flag as the delegate left it: clear here, as an untraced task's is
+   *       when {@code Joiner.onComplete} runs (#90).
    * </ol>
    */
   @Test
-  void cancellationEmitsTaskCancelledAndRestoresInterruptFlag() throws Exception {
+  void cancellationEmitsTaskCancelledAndLeavesTheInterruptFlagClear() throws Exception {
     var jfr = tempDir.resolve("cancelled.jfr");
     try (var recording = new Recording()) {
       recording.enable("com.ionutbanu.scopetracer.*");
@@ -201,8 +202,7 @@ class TracingCallableTest {
               SCOPE_ID,
               TASK_ID);
       assertThatThrownBy(callable::call).isInstanceOf(InterruptedException.class);
-      // TracingCallable must restore the interrupt flag before re-throwing.
-      assertThat(Thread.interrupted()).isTrue(); // reads and clears the flag
+      assertThat(Thread.interrupted()).isFalse(); // reads and clears the flag
 
       recording.stop();
       recording.dump(jfr);
@@ -216,6 +216,84 @@ class TracingCallableTest {
     assertThat(cancelled.get(0).getLong("taskId")).isEqualTo(TASK_ID);
     assertThat(eventsOfType(events, "com.ionutbanu.scopetracer.TaskSucceeded")).isEmpty();
     assertThat(eventsOfType(events, "com.ionutbanu.scopetracer.TaskFailed")).isEmpty();
+  }
+
+  /** A delegate that sets the flag and throws leaves it set: the wrapper never clears it (#90). */
+  @Test
+  void anInterruptFlagTheDelegateSetStaysSet() {
+    var callable =
+        new TracingCallable<Object>(
+            () -> {
+              Thread.currentThread().interrupt();
+              throw new InterruptedException("own");
+            },
+            SCOPE_NAME,
+            SCOPE_ID,
+            TASK_ID);
+    assertThatThrownBy(callable::call).isInstanceOf(InterruptedException.class);
+    assertThat(Thread.interrupted()).isTrue(); // reads and clears the flag
+  }
+
+  // --- exceptions the tracer cannot read (#90) ---
+
+  /** {@code getMessage()} throws a {@link RuntimeException}. */
+  static final class BadMessage extends RuntimeException {
+    @Override
+    public String getMessage() {
+      throw new UnsupportedOperationException("getMessage");
+    }
+  }
+
+  /** {@code getMessage()}, and so the stack trace's {@code toString()}, throws an {@link Error}. */
+  static final class BadMessageError extends RuntimeException {
+    @Override
+    public String getMessage() {
+      throw new AssertionError("getMessage");
+    }
+  }
+
+  /**
+   * The delegate's own exception is rethrown, the same instance, though reading it throws; the
+   * event is still emitted, with {@code exceptionMessage} and {@code exceptionStackTrace} null.
+   */
+  @Test
+  void anExceptionWhoseMessageThrowsIsRethrownAsItself() throws Exception {
+    var jfr = tempDir.resolve("bad-message.jfr");
+    var thrown = new ArrayList<Throwable>();
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+
+      for (RuntimeException bad : List.of(new BadMessage(), new BadMessageError())) {
+        var callable =
+            new TracingCallable<Object>(
+                () -> {
+                  throw bad;
+                },
+                SCOPE_NAME,
+                SCOPE_ID,
+                TASK_ID);
+        try {
+          callable.call();
+        } catch (Throwable t) {
+          thrown.add(t);
+          assertThat(t).isSameAs(bad);
+        }
+      }
+
+      recording.stop();
+      recording.dump(jfr);
+    }
+
+    assertThat(thrown).hasSize(2);
+    var failed = eventsOfType(readEvents(jfr), "com.ionutbanu.scopetracer.TaskFailed");
+    assertThat(failed)
+        .extracting(e -> e.getString("exceptionType"))
+        .containsExactly(BadMessage.class.getName(), BadMessageError.class.getName());
+    for (var e : failed) {
+      assertThat(e.getString("exceptionMessage")).isNull();
+      assertThat(e.getString("exceptionStackTrace")).isNull();
+    }
   }
 
   // --- helpers ---
