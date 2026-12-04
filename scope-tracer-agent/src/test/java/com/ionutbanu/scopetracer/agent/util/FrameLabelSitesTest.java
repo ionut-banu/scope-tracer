@@ -6,10 +6,11 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 
 /**
- * The three places that turn a stack frame into a label (#97) - {@code TaskNameDeriver} in core, in
- * the agent, and the agent's {@code ScopeNameDeriver} - share {@code FrameLabel}'s rule. This pins
- * what each one says for the same frames. The differences that remain are deliberate: the task
- * label carries the line, the scope label does not.
+ * The agent's two sites that turn a stack frame into a label (#97) - {@code TaskNameDeriver} and
+ * {@code ScopeNameDeriver} - share {@code FrameLabel}'s rule with core's {@code TaskNameDeriver},
+ * which {@code TaskNameDeriverTest} in core covers. This pins what the two agent sites say for the
+ * same frames. The differences that remain are deliberate: the task label carries the line, the
+ * scope label does not.
  */
 class FrameLabelSitesTest {
 
