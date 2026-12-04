@@ -8,6 +8,7 @@ import com.ionutbanu.scopetracer.agent.advice.ScopeOpenAdvice;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jdk.jfr.FlightRecorder;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.asm.Advice;
@@ -144,6 +145,12 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       Class-Path} that lists only the thin jar, or only the {@code -javaagent} jar, still traces.
  *       An earlier release's jar on {@code -cp} (0.3.x or before) still takes over: its own {@code
  *       premain} is the one the JVM calls.
+ *   <li>The agent attaches once per JVM. A later {@code -javaagent} of it, under any name or path
+ *       ({@code -javaagent:a.jar -javaagent:a.jar}, or a build tool's flag on top of the user's),
+ *       instruments nothing, appends nothing and parses none of its arguments; it prints one line:
+ *       <pre>{@code
+ * [scope-tracer] WARN ignoring another -javaagent (arguments 'record'): the agent is already attached, and the first one's arguments apply
+ * }</pre>
  * </ul>
  *
  * <p><b>Limitations:</b>
@@ -168,6 +175,13 @@ import net.bytebuddy.utility.OpenedClassReader;
  * </ul>
  */
 public final class ScopeTracerAgent {
+
+  /**
+   * Set by the first {@link #start} in this JVM, on the bootstrap loader's copy: the one copy every
+   * {@code premain} reaches, directly or through {@link BootstrapEntry}. A later {@code -javaagent}
+   * of the agent finds it set and does nothing but warn (#124). Package-private for tests only.
+   */
+  static final AtomicBoolean STARTED = new AtomicBoolean();
 
   private ScopeTracerAgent() {}
 
@@ -205,6 +219,32 @@ public final class ScopeTracerAgent {
     start(args, inst, appendedJar, Instrumenter::jarLocator);
   }
 
+  /**
+   * What {@link BootstrapEntry} calls, by reflection, on the bootstrap loader's copy before it
+   * appends anything: when this copy has already started, it prints the already-attached warning
+   * and returns {@code true}, and the caller does nothing else. Never throws.
+   */
+  static boolean refuseIfStarted(String args) {
+    if (!STARTED.get()) {
+      return false;
+    }
+    warnAlreadyAttached(args);
+    return true;
+  }
+
+  private static void warnAlreadyAttached(String args) {
+    try {
+      AgentLog.warn(
+          "ignoring another -javaagent"
+              + (args == null || args.isEmpty()
+                  ? ""
+                  : " (arguments '" + AgentConfig.shown(args) + "')")
+              + ": the agent is already attached, and the first one's arguments apply");
+    } catch (Throwable t) {
+      // a warning that cannot be printed loses only the warning
+    }
+  }
+
   /** How the advice bytes are read from an appended jar; a test can replace it. */
   @FunctionalInterface
   interface JarLocators {
@@ -217,6 +257,12 @@ public final class ScopeTracerAgent {
    * jarLocators} then goes unused.
    */
   static void start(String args, Instrumentation inst, Path appendedJar, JarLocators jarLocators) {
+    // A second -javaagent of the agent would instrument every scope class again, and every event
+    // would be emitted twice (#124). It parses nothing, so its arguments print no warnings either.
+    if (!STARTED.compareAndSet(false, true)) {
+      warnAlreadyAttached(args);
+      return;
+    }
     // premain must never throw: an exception out of it aborts JVM startup. Each step that fails
     // loses what it would have added (tracing, reports, the agent's recording) and nothing else.
     AgentConfig config;

@@ -889,6 +889,25 @@ lines go nowhere and the application's logging, whatever its layout
 or SLF4J version, is the same with the agent as without.
 
 - `premain` only; there is no `agentmain` (no dynamic attach).
+- The agent attaches once per JVM (#124). The bootstrap loader's
+  copy of `ScopeTracerAgent` holds a once-flag, set by the first
+  `premain` that starts; every later `-javaagent` of this version,
+  under any name or path, reaches that copy (under the original name
+  the JVM loads `Premain-Class` from it; under a renamed jar
+  `BootstrapEntry` asks it before appending anything), finds the
+  flag set, and prints one line, `[scope-tracer] WARN ignoring
+  another -javaagent (arguments '<args>'): the agent is already
+  attached, and the first one's arguments apply`, the arguments
+  escaped and cut as in the argument warnings and the parenthesis
+  left out when there are none. It instruments nothing, appends
+  nothing, parses none of its arguments (no argument warnings, no
+  second recording) and returns. The JVM appends every `-javaagent`
+  jar's `Boot-Class-Path` before the first `premain`, so with the
+  original name anywhere on the command line nothing is appended at
+  run time. If the bootstrap copy cannot be asked, `BootstrapEntry`
+  goes on as before. A 0.3.x or earlier jar has no flag: attached
+  with this version, it is guarded only when the bootstrap loader's
+  copy is this version's.
 - `premain` never throws: an exception out of it aborts JVM startup.
   Each step (configuration, instrumentation, the auto-HTML listener,
   the agent's own recording) catches `Throwable`, logs one warning

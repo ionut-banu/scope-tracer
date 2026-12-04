@@ -2386,3 +2386,25 @@ search, so nothing ahead of the jar on the class path is read. When
 plain library jar, a class directory) the property is not set and
 the host's Logback is left alone. Nothing in the file's content or the
 level property changes.
+
+---
+
+## 2026-12-03 - The agent attaches once per JVM (#124)
+
+- **The first `-javaagent` wins; later ones warn and do nothing.**
+  A second attach used to instrument every scope class again and
+  emit every event twice. Ignoring it (rather than merging its
+  arguments, or letting the last one win) keeps the rule simple and
+  the first agent's state untouched; the warning names the ignored
+  arguments, so a user whose `record` lost to a build tool's flag
+  sees why.
+- **The flag lives in the bootstrap copy of `ScopeTracerAgent`.**
+  It is the one copy every `premain` reaches: directly under the
+  original name, through `BootstrapEntry` under a renamed jar. A flag
+  in the application loader's copy, or a system property, would miss
+  one of the two routes or be visible to the application.
+  `BootstrapEntry` asks before it appends, so the jar is appended,
+  and the `added` line printed, once.
+- **The later `-javaagent`'s arguments are not parsed**, so it
+  prints no argument warnings and starts no recording: one line per
+  extra flag, and nothing else.

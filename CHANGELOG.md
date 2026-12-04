@@ -263,6 +263,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (or `scopeId`, `taskId`, `threadName`), failed the whole parse (CLI exit 4, `Attempt to get
   unknown field scopeName`). Such events are now skipped before any field is read, so the
   analyzer and the plugin ignore them as the spec already said they do.
+- **The agent given twice no longer traces every scope twice** (#124). With
+  `-javaagent:a.jar -javaagent:a.jar`, a renamed copy beside the original, or a build tool adding
+  the flag on top of the user's own, every scope class was instrumented once per flag, so a scope
+  with two forks recorded four `TaskForked`; under a renamed jar the jar was also appended to the
+  bootstrap class path, and the `added` line printed, once per flag. The first `-javaagent` of
+  the agent now wins: each later one instruments nothing, appends nothing, parses none of its
+  arguments and prints one line, `[scope-tracer] WARN ignoring another -javaagent (arguments
+  '<args>'): the agent is already attached, and the first one's arguments apply` (without the
+  parenthesis when it has none). The traced program behaves as before.
 
 - **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
 - **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A
