@@ -1,19 +1,8 @@
 name: Stress tests
 
-# Not run on pull requests (too slow for every push). Runs after merge to main, weekly, and on
-# demand: Actions > Stress tests > Run workflow, choosing the PR's branch.
+# Not run on PRs or pushes (too slow). Runs weekly, and on demand: Actions > Stress tests >
+# Run workflow, choosing a branch.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'scope-tracer-core/**'
-      - 'scope-tracer-agent/**'
-      - 'scope-tracer-analyzer/**'
-      - 'scope-tracer-stress-tests/**'
-      - 'pom.xml'
-      - '*/pom.xml'
-      - '.github/workflows/stress.yml'
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:
