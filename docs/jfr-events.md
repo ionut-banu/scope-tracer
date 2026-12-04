@@ -11,7 +11,7 @@ Every event carries:
 
 | Field        | Type   | Notes                                                                          |
 |--------------|--------|--------------------------------------------------------------------------------|
-| `scopeId`    | long   | Globally unique monotonic ID per scope instance. Primary parser key; eliminates name-based collisions between concurrent scopes that share the same name. |
+| `scopeId`    | long   | Globally unique monotonic ID per scope instance. Primary parser key; eliminates name-based collisions between concurrent scopes that share the same name. Unique within one JVM's recording only: two JVMs' recordings concatenated into one file repeat it, and the analyzer then warns that scopes overwrite each other (#197). |
 | `scopeName`  | String | The `name` argument of `TracedScope.open`; for the agent, the name set with `Configuration.withName`, or derived from the call site when none was set. |
 | `taskId`     | long   | Per-scope monotonic id starting at 1; `0` on scope-level events.              |
 | `threadName` | String | The thread that produced the event (typically a virtual thread).               |
