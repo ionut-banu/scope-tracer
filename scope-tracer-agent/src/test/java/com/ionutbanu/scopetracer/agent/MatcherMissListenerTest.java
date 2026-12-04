@@ -69,15 +69,26 @@ class MatcherMissListenerTest {
     /** {@code private <init>(Joiner, ThreadFactory, Object)}: a supertype of the name's type. */
     CONSTRUCTOR_OBJECT,
     /** {@code private <init>(Joiner, ThreadFactory, CharSequence)}: the nearer supertype. */
-    CONSTRUCTOR_CHAR_SEQUENCE
+    CONSTRUCTOR_CHAR_SEQUENCE,
+    /** {@code public join()}, with code (#250). */
+    JOIN,
+    /** {@code public boolean isCancelled()}, with code (#250). */
+    IS_CANCELLED,
+    /** {@code public Boolean isCancelled()}: another return type. */
+    IS_CANCELLED_BOXED
   }
 
-  /** The four advices, each with the member it needs and its reason. */
+  /**
+   * The five advices, and the {@code isCancelled()} the close advice calls (#250), each with the
+   * member it needs and its reason.
+   */
   enum AdviceCase {
     OPEN(SCOPE, Member.OPEN, "open (public static)"),
     CONSTRUCTOR(SCOPE_IMPL, Member.CONSTRUCTOR, "the constructor (Joiner, ThreadFactory, String)"),
     FORK(SCOPE_IMPL, Member.FORK, "fork(Callable)"),
-    CLOSE(SCOPE_IMPL, Member.CLOSE, "close()");
+    CLOSE(SCOPE_IMPL, Member.CLOSE, "close()"),
+    JOIN(SCOPE_IMPL, Member.JOIN, "join()"),
+    IS_CANCELLED(SCOPE_IMPL, Member.IS_CANCELLED, "isCancelled()");
 
     final String type;
     final Member member;
@@ -94,7 +105,13 @@ class MatcherMissListenerTest {
   private static final Set<Member> FULL_SCOPE = EnumSet.of(Member.OPEN);
 
   private static final Set<Member> FULL_IMPL =
-      EnumSet.of(Member.CONSTRUCTOR, Member.FORK, Member.CLOSE, Member.FORK_RUNNABLE);
+      EnumSet.of(
+          Member.CONSTRUCTOR,
+          Member.FORK,
+          Member.CLOSE,
+          Member.FORK_RUNNABLE,
+          Member.JOIN,
+          Member.IS_CANCELLED);
 
   /** A type named {@code name} that declares exactly {@code members} (and no default ctor). */
   static TypeDescription type(String name, Set<Member> members) {
@@ -152,6 +169,15 @@ class MatcherMissListenerTest {
                     .withoutCode();
             case ABSTRACT_CLOSE ->
                 b.defineMethod("close", void.class, Visibility.PUBLIC).withoutCode();
+            case JOIN ->
+                b.defineMethod("join", Object.class, Visibility.PUBLIC)
+                    .intercept(FixedValue.nullValue());
+            case IS_CANCELLED ->
+                b.defineMethod("isCancelled", boolean.class, Visibility.PUBLIC)
+                    .intercept(FixedValue.value(false));
+            case IS_CANCELLED_BOXED ->
+                b.defineMethod("isCancelled", Boolean.class, Visibility.PUBLIC)
+                    .intercept(FixedValue.nullValue());
           };
     }
     return b.toTypeDescription();
@@ -257,7 +283,8 @@ class MatcherMissListenerTest {
 
   @Test
   void twoMissesInOneClassGiveOneLineWithBothReasons() {
-    var members = EnumSet.of(Member.CONSTRUCTOR, Member.FORK_RUNNABLE);
+    var members =
+        EnumSet.of(Member.CONSTRUCTOR, Member.FORK_RUNNABLE, Member.JOIN, Member.IS_CANCELLED);
 
     assertThat(linesFor(type(SCOPE_IMPL, members)))
         .containsExactly(
@@ -265,7 +292,7 @@ class MatcherMissListenerTest {
   }
 
   @Test
-  void allThreeImplMissesAreJoinedInOrder() {
+  void allImplMissesAreJoinedInOrder() {
     assertThat(linesFor(type(SCOPE_IMPL, EnumSet.noneOf(Member.class))))
         .containsExactly(
             LINE
@@ -276,14 +303,35 @@ class MatcherMissListenerTest {
                 + NO_MATCH
                 + "fork(Callable), "
                 + NO_MATCH
-                + "close()");
+                + "close(), "
+                + NO_MATCH
+                + "join(), "
+                + NO_MATCH
+                + "isCancelled()");
+  }
+
+  /** #250: an {@code isCancelled} that does not return {@code boolean} is not the one called. */
+  @Test
+  void anIsCancelledWithAnotherReturnTypeIsAMiss() {
+    Set<Member> members = fullFor(SCOPE_IMPL);
+    members.remove(Member.IS_CANCELLED);
+    members.add(Member.IS_CANCELLED_BOXED);
+
+    assertThat(linesFor(type(SCOPE_IMPL, members)))
+        .containsExactly(LINE + SCOPE_IMPL + INCOMPLETE + NO_MATCH + "isCancelled()");
   }
 
   // --- abstract methods: the JDK 27 interface ---
 
   @Test
   void abstractForkAndCloseAreNoMatchOnTheImpl() {
-    var members = EnumSet.of(Member.CONSTRUCTOR, Member.ABSTRACT_FORK, Member.ABSTRACT_CLOSE);
+    var members =
+        EnumSet.of(
+            Member.CONSTRUCTOR,
+            Member.ABSTRACT_FORK,
+            Member.ABSTRACT_CLOSE,
+            Member.JOIN,
+            Member.IS_CANCELLED);
 
     assertThat(linesFor(type(SCOPE_IMPL, members)))
         .containsExactly(
@@ -345,7 +393,8 @@ class MatcherMissListenerTest {
   @Test
   void aClassReportedAgainOnRetransformationIsNamedOnce() {
     var listener = new MatcherMissListener(new CannotInstrument());
-    TypeDescription impl = type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE));
+    TypeDescription impl =
+        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
     TypeDescription scope = type(SCOPE, EnumSet.noneOf(Member.class));
     List<String> lines =
         stderrOf(
@@ -369,7 +418,8 @@ class MatcherMissListenerTest {
   @Test
   void eightThreadsReportingTheSameClassPrintOneLine() {
     var listener = new MatcherMissListener(new CannotInstrument());
-    TypeDescription impl = type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE));
+    TypeDescription impl =
+        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
 
     List<String> lines = stderrOf(() -> onEightThreads(() -> transformed(listener, impl)));
 
@@ -387,7 +437,8 @@ class MatcherMissListenerTest {
     var lines = new CannotInstrument();
     var failures = new TransformFailureListener(lines);
     var misses = new MatcherMissListener(lines);
-    TypeDescription impl = type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE));
+    TypeDescription impl =
+        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
 
     List<String> printed =
         stderrOf(
@@ -405,7 +456,8 @@ class MatcherMissListenerTest {
     var lines = new CannotInstrument();
     var failures = new TransformFailureListener(lines);
     var misses = new MatcherMissListener(lines);
-    TypeDescription impl = type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE));
+    TypeDescription impl =
+        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
 
     List<String> printed =
         stderrOf(

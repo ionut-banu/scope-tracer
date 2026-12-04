@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The agent's INFO and DEBUG lines no longer let a path split them** (#135). A path with a
+  newline or another control character in `recording to`, `HTML report written to`, `added <jar>
+  to the bootstrap class path`, `ignoring ... on the class path` and `skipping auto-HTML: ... in
+  <dest>` is escaped as in the WARN lines; any other path, a Windows path included, is printed
+  as before so it can still be copied.
+- **A scope opened inside a task with no completion event is nested under that task** (#241).
+  It was shown as a root scope, because nesting matched the scope's thread to the thread of the
+  task's completion event, and a task still running when the recording was written (a `JFR.dump`
+  of a live service) or whose completion JFR dropped has none. `ScopeOpened` has two new fields,
+  `parentScopeId` and `parentTaskId`, stamped by `TracedScope` and the agent alike from the task
+  running on the opening thread; the analyzer uses them first. Recordings made before the fields
+  still parse and nest by thread id as before. No change to the JSON's shape.
+
 ### Changed
 
 - **The analyzer's `Report written to <path>` line is always one line** (#253). An output path
@@ -16,6 +31,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with backslashes included, is printed exactly as before. `--verbose` output is unchanged.
 
 ### Added
+
+- **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a
+  scope in `close()` when its owner was interrupted in `join()`, or when `close()` is reached
+  without `join()` while tasks run; until now that emitted no `ScopeCancelled`, so the report
+  showed no cancel marker and no "after cancel" times for it. `ScopeCancelled` has a new nullable
+  field, `cause`: `joiner` (as before), `owner-interrupted` or `close`, the last two committed at
+  `close()` entry on the owner thread, where the JDK cancels, and only when the JDK's
+  `isCancelled()` is still `false` there. `TracedScope` and the agent emit the same; the agent
+  instruments two more points of `StructuredTaskScopeImpl` (`join()` exit, `close()` entry). Still
+  at most one `ScopeCancelled` per scope, the first cause to arrive. The report's metadata line and
+  the cancel marker's tooltip add `(close() after interrupted join())` or `(close() before
+  join())`; the plugin's "Tasks" view shows the same after `cancelled +<ms>ms`. `ScopeRecord` and
+  the plugin's `PluginScopeRecord` gain `cancelCause` (the existing constructors stay), and the
+  JSON a `cancelCause` key right after `cancelTime`. A recording without the field reads as
+  `joiner`, and renders as before outside the embedded JSON. The "cancelled ← #N" attribution
+  (#252) is made only for a joiner's cancel. Timeouts still emit nothing (#66).
+- **The analyzer warns when a recording opens one `scopeId` more than once** (#197).
+  `scopeId` is a per-JVM counter, so `cat a.jfr b.jfr > merged.jfr` of two JVMs' recordings
+  repeats every id and the second JVM's scopes silently overwrote the first's. The CLI now
+  prints one `analyzer: warning:` line on stderr naming the number of repeated ids and
+  advising to analyze each JVM's recording on its own; the exit code and the report are
+  unchanged. The scopes are still not told apart. No event or field changes.
 
 - **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
   field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners
@@ -231,6 +268,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The trace reports an `Error`, a task's own interrupt and a refused fork as the JDK does**
+  (#91). In the agent and in `TracedScope`, a task that threw an `Error` (an `AssertionError`)
+  recorded no completion; it now records `TaskFailed`. A task that threw its own
+  `InterruptedException` in a scope nobody cancelled recorded `TaskCancelled`, though the JDK
+  reports it `FAILED`; it now records `TaskFailed`, and `TaskCancelled` means an
+  `InterruptedException` after the scope was cancelled. A `fork()` that threw (after `join()`,
+  from a thread that is not the owner, or a thread factory returning `null`) recorded a
+  `TaskForked` for a task that never existed; it now records nothing, and the next fork reuses its
+  `taskId`. `TaskForked` keeps its `startTime` from before the fork and is committed once
+  `fork()` returned. `TaskFailedEvent.formatStackTrace(Throwable)` is new.
+
+- **`close()` from a thread that is not the owner no longer loses the scope's close** (#250). The
+  JDK refuses it with `WrongThreadException`, but `TracedScope` had already marked the scope closed
+  and the agent had dropped its state, so the owner's own `close()` later emitted no
+  `ScopeClosed`. Both now act on the owner's `close()` only. And `TracedScope` emits `ScopeClosed`
+  when the JDK's `close()` throws (as `close()` without `join()` does when tasks were forked), as
+  the agent did. This also fixes #89: `TracedScope` skipped the owner's `close()` itself, not only
+  its event, so the scope's tasks were never cancelled and the JVM could not exit; and a
+  non-owner's `close()` of a closed `TracedScope` returned instead of throwing
+  `WrongThreadException` as on a plain scope. `ProducerCloseIT` now checks both against a plain
+  scope, under the agent and `TracedScope`.
+- **A scope with no close is incomplete, and a cancelled scope whose only unfinished task
+  never ran is cancelled** (#268). The report's filter bar, overview bar colours, summary counts
+  and the "Repeated scopes" section now share one rule: an unclosed scope whose tasks all
+  succeeded was counted as success; a closed scope cancelled by its joiner whose only
+  non-success task never started was counted as incomplete.
+- **A recording with an event type from a newer version still parses** (#147). An event of a
+  `com.ionutbanu.scopetracer.*` type the analyzer does not know, and which lacked `scopeName`
+  (or `scopeId`, `taskId`, `threadName`), failed the whole parse (CLI exit 4, `Attempt to get
+  unknown field scopeName`). Such events are now skipped before any field is read, so the
+  analyzer and the plugin ignore them as the spec already said they do.
+- **The agent given twice no longer traces every scope twice** (#124). With
+  `-javaagent:a.jar -javaagent:a.jar`, a renamed copy beside the original, or a build tool adding
+  the flag on top of the user's own, every scope class was instrumented once per flag, so a scope
+  with two forks recorded four `TaskForked`; under a renamed jar the jar was also appended to the
+  bootstrap class path, and the `added` line printed, once per flag. The first `-javaagent` of
+  the agent now wins: each later one instruments nothing, appends nothing, parses none of its
+  arguments and prints one line, `[scope-tracer] WARN ignoring another -javaagent (arguments
+  '<args>'): the agent is already attached, and the first one's arguments apply` (without the
+  parenthesis when it has none). The traced program behaves as before.
+- **A different jar on the bootstrap class path no longer traces in the agent's place** (#122).
+  A renamed agent jar (`agent.jar`) beside a different file with the original name
+  (`scope-tracer-agent-<v>-agent.jar`, an older build, say) had the JVM put that other file on
+  the bootstrap class path through `Boot-Class-Path`, and every agent class came from it without
+  a word; so did a different agent jar on `-Xbootclasspath/a:`. The agent now prints one
+  `[scope-tracer] WARN not tracing:` line naming both jars and the fix, and traces nothing. A
+  byte-identical copy beside it traces as before, with no new line. Only a jar on the bootstrap
+  path from this release or later can notice; an older one runs its own `premain` unchecked.
+- **A scope class the JVM would refuse no longer breaks the program** (#131). When the agent's
+  transformation of `StructuredTaskScope` or `StructuredTaskScopeImpl` produced a class file
+  the JVM refuses (#123's `ClassFormatError: Illegal exception table range`, which ByteBuddy
+  reports as a success), the program's first `StructuredTaskScope.open` threw and scope-tracer
+  said nothing. The agent now checks the transformed bytes of those two classes against the
+  JVM's exception-table and code-length rules before handing them over; bytes that fail are
+  withheld, so the class loads as it was, and one `[scope-tracer] WARN cannot instrument
+  <class>, the trace will be incomplete: the JVM would reject the transformed class: ...` line
+  says so. That class's events are lost; the program runs as without the agent.
+- **The agent no longer traces from another jar when the last copy comes from a `Class-Path`
+  entry with a `#fragment`** (#171). The system class loader lists such a copy under a URL
+  that names no jar, and the agent kept the copy it was loaded from: `Class-Path: fat2.jar
+  agent.jar thin.jar#x` traced from `fat2.jar`, and `thin.jar agent.jar fat2.jar#x` failed
+  with `NoClassDefFoundError`. With two or more copies, a last copy that names no jar now
+  gives the `WARN not tracing` line naming its URL; this includes a directory holding the
+  agent's classes after another copy (`-cp agent.jar:classes/`). One copy is still used.
+- **Tracing no longer changes what a task throws or what its joiner sees** (#90). In the agent
+  and in `TracedScope`, a task whose exception's `getMessage()` threw failed with that new
+  exception instead of its own, and a joiner's `onComplete` saw the thread interrupted after a
+  task threw `InterruptedException`, though untraced it was not. The fork wrapper now rethrows
+  the task's own exception, leaves the interrupt flag as the task left it, and discards anything
+  thrown while emitting a completion event. Such a failure still records `TaskFailed`, with
+  `exceptionMessage` (and `exceptionStackTrace` when printing the exception throws) `null`.
+
+- **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
+- **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A
+  `logback.xml` or `logback-test.xml` placed ahead of the `-executable` jar (for example with
+  `-Xbootclasspath/a` or `JAVA_TOOL_OPTIONS`) no longer turns the parser's log lines on, on stdout,
+  without `--verbose`: `--verbose` is the only switch. The CLI's own configuration is now the jar
+  entry `scopetracer-cli-logback.xml`, which `logback.configurationFile` points at; the plain
+  library jar is unchanged.
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
   view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with
@@ -240,6 +356,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the legend; the embedded copy now writes every `<` as `\u003c`. `--format=json` is unchanged, so
   the report's "Export JSON" download is the same JSON value as before but not the same bytes
   when a string contains `<`.
+
+- **A cancel asked for in `onFork` names the fork that never started** (#267). The tasks it
+  stopped read "cancelled ← #N", N the fork whose own `onFork` cancelled the scope (found as in
+  #260), instead of plain "cancelled"; that fork's row says "never started: its fork cancelled
+  the scope" where it read "—" (bar tooltip: "incomplete"). The JSON and the plugin are
+  unchanged; the plugin's "Tasks" view still shows plain "cancelled".
 
 - **"cancelled ← #N" names the task that made the joiner cancel** (#252). The report named the
   scope's earliest failed task, whatever its joiner: under `anySuccessfulOrThrow()` a failure
@@ -588,8 +710,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `include.name=<glob>`, `exclude.name=<glob>`, `include.package=<glob>`,
   `exclude.package=<glob>`, and `sample.rate=<0.0-1.0>`. Filtered or sampled-out scopes
   emit **zero** JFR events for their entire lifetime (open, fork, completion, close);
-  the existing null-state short-circuits in `ForkAdvice`, `ScopeCloseAdvice`, and
-  `TracingCallable` make the hot fork/close paths cost-free for excluded scopes.
+  the existing null-state short-circuits in `ForkAdvice` and `ScopeCloseAdvice` make the
+  hot fork/close paths cost-free for excluded scopes.
   Exclude rules win over include rules; sampling is applied last so out-of-scope
   traffic does not consume the sample budget. Glob dialect supports `*`, `**`, `?`
   and is not path-segment aware. Unblocks production deployments at scale where
