@@ -129,7 +129,8 @@ public final class JfrParser {
     //
     // Events are stored as they are read, whatever their position in the file; only the scopes in
     // scopeOpens end up in the model.
-    // LinkedHashMap preserves insertion (= open-time) order for deterministic iteration.
+    // scopeOpens is a LinkedHashMap, so iteration is in file order; the scopes are sorted by open
+    // time below.
     var scopeOpens = new LinkedHashMap<Long, Instant>();
     var scopeNames = new HashMap<Long, String>();
     var scopeOwners = new HashMap<Long, String>();

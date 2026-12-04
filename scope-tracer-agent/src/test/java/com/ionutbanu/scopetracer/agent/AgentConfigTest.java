@@ -123,7 +123,7 @@ class AgentConfigTest {
     assertThat(f.includePackage()).isNotNull();
     assertThat(f.excludePackage()).isNotNull();
     assertThat(f.sampleRate()).isEqualTo(0.5);
-    assertThat(f.isPassthrough()).isFalse();
+    assertThat(f).isNotSameAs(CaptureFilter.PASSTHROUGH);
     assertThat(f.hasPackageRules()).isTrue();
   }
 

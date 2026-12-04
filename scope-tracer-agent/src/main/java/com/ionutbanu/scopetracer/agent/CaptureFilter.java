@@ -7,8 +7,9 @@ import java.util.regex.Pattern;
  * Capture filter applied to every {@code StructuredTaskScope} instance at open time. When a scope
  * is filtered out, the agent skips ALL events for that scope (open, every fork, every completion,
  * close) — the filter decision is propagated downstream by simply <b>not</b> registering the scope
- * in {@link AgentState#SCOPE_STATES}; the existing null-state short-circuits in {@code ForkAdvice},
- * {@code ScopeCloseAdvice}, and {@code TracingCallable} do the rest.
+ * in {@link AgentState#SCOPE_STATES}; the existing null-state short-circuits in {@code ForkAdvice}
+ * and {@code ScopeCloseAdvice} do the rest (a task wrapped for an excluded scope is never created,
+ * so {@code TracingCallable} needs none).
  *
  * <p>Decision order (first reason to reject wins):
  *
@@ -38,15 +39,6 @@ public record CaptureFilter(
 
   /** No-op filter — captures every scope. */
   public static final CaptureFilter PASSTHROUGH = new CaptureFilter(null, null, null, null, 1.0);
-
-  /** Returns {@code true} when no rules are configured and sampling is disabled. */
-  public boolean isPassthrough() {
-    return includeName == null
-        && excludeName == null
-        && includePackage == null
-        && excludePackage == null
-        && sampleRate >= 1.0;
-  }
 
   /** Returns {@code true} when at least one package rule is configured. */
   public boolean hasPackageRules() {
