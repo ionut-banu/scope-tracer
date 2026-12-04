@@ -259,8 +259,11 @@ class AnalyzerMainTest {
     assertThat(lines.subList(2, lines.size())).isNotEmpty().allMatch(l -> l.startsWith("\tat "));
   }
 
-  /** A scope-tracer event type without {@code scopeId}: the parser throws, which exits 4. */
-  @Name("com.ionutbanu.scopetracer.CliTestWithoutScopeId")
+  /**
+   * A known scope-tracer event type without {@code scopeId}: the parser throws, which exits 4. (An
+   * unknown type is skipped instead, #147.)
+   */
+  @Name("com.ionutbanu.scopetracer.ScopeOpened")
   static final class WithoutScopeId extends Event {}
 
   @ParameterizedTest
@@ -1046,13 +1049,15 @@ class AnalyzerMainTest {
   }
 
   @Test
-  void configureLoggingRemovesLogbacksOwnPropertiesAndSetsTheLevel() {
+  void configureLoggingRemovesLogbackAndSlf4jPropertiesAndSetsTheLevel() {
     var names =
         List.of(
             "logback.configurationFile",
             "logback.debug",
             "logback.statusListenerClass",
-            "logback.ContextSelector");
+            "logback.ContextSelector",
+            "slf4j.internal.verbosity",
+            "slf4j.provider");
     var before = new java.util.HashMap<String, String>();
     for (var name : names) before.put(name, System.getProperty(name));
     String level = System.getProperty(AnalyzerMain.LOG_LEVEL_PROPERTY);
@@ -1075,6 +1080,35 @@ class AnalyzerMainTest {
       if (level == null) System.clearProperty(AnalyzerMain.LOG_LEVEL_PROPERTY);
       else System.setProperty(AnalyzerMain.LOG_LEVEL_PROPERTY, level);
     }
+  }
+
+  @Test
+  void cliLogbackConfigurationIsOnlyFoundInsideAJarThatCarriesIt() throws Exception {
+    assertThat(AnalyzerMain.cliLogbackConfiguration(null)).isNull();
+    // a class directory (the unit tests) and a jar without the entry: Logback is left alone
+    assertThat(
+            AnalyzerMain.cliLogbackConfiguration(
+                AnalyzerMain.class.getResource("AnalyzerMain.class")))
+        .isNull();
+    var jar = tempDir.resolve("cli.jar");
+    try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(jar))) {
+      zip.putNextEntry(new java.util.zip.ZipEntry("a/Main.class"));
+      zip.closeEntry();
+    }
+    var plain = java.net.URI.create("jar:" + jar.toUri() + "!/a/Main.class").toURL();
+    assertThat(AnalyzerMain.cliLogbackConfiguration(plain)).isNull();
+
+    var withConfig = tempDir.resolve("cli-config.jar");
+    try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(withConfig))) {
+      zip.putNextEntry(new java.util.zip.ZipEntry("a/Main.class"));
+      zip.closeEntry();
+      zip.putNextEntry(new java.util.zip.ZipEntry(AnalyzerMain.CLI_LOGBACK_ENTRY));
+      zip.write("<configuration/>".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    var url = java.net.URI.create("jar:" + withConfig.toUri() + "!/a/Main.class").toURL();
+    assertThat(AnalyzerMain.cliLogbackConfiguration(url))
+        .isEqualTo("jar:" + withConfig.toUri() + "!/" + AnalyzerMain.CLI_LOGBACK_ENTRY);
   }
 
   private record Run(int code, String out, String err) {}

@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
 import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
+import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord.ParentRef;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
@@ -666,12 +667,17 @@ class JfrParserTest {
                   TracedScope.open(
                       "truncated-named",
                       cfg -> cfg.withThreadFactory(Thread.ofPlatform().factory()))) {
+                // TaskForked is committed when fork() returns (#91): the task reports itself
+                // started only after that, so the dump holds the fork.
+                var forked = new CountDownLatch(1);
                 scope.fork(
                     () -> {
+                      forked.await();
                       taskStarted.countDown();
                       unblock.await();
                       return "done";
                     });
+                forked.countDown();
                 scope.join();
               }
               return null;
@@ -708,13 +714,17 @@ class JfrParserTest {
   /**
    * A root scope on {@code nest-owner} whose task opens a child scope, whose task opens a
    * grandchild scope, whose task blocks; dumped while it is blocked. None of the three tasks has a
-   * completion, so none has a known thread, and a task with no completion is nobody's parent.
+   * completion, so none has a known thread; each scope still names the task that opened it, so the
+   * tree is root, child, grandchild (#241).
    */
   @Test
-  void nestedTasksAllStillRunningHaveUnknownThreads() throws Exception {
+  void nestedTasksAllStillRunningAreStillTheParents() throws Exception {
     var jfr = tempDir.resolve("nested-running.jfr");
     var leafRunning = new CountDownLatch(1);
     var release = new CountDownLatch(1);
+    // TaskForked is committed when fork() returns (#91): each fork is counted down after its
+    // fork() returned, and the leaf reports itself running only once all three were.
+    var forked = new CountDownLatch(3);
     var owner =
         new FutureTask<Void>(
             () -> {
@@ -727,18 +737,22 @@ class JfrParserTest {
                               try (var grandchild = TracedScope.open("nest-grandchild")) {
                                 grandchild.fork(
                                     () -> {
+                                      forked.await();
                                       leafRunning.countDown();
                                       release.await();
                                       return "leaf";
                                     });
+                                forked.countDown();
                                 grandchild.join();
                               }
                               return "child";
                             });
+                        forked.countDown();
                         child.join();
                       }
                       return "root";
                     });
+                forked.countDown();
                 root.join();
               }
               return null;
@@ -767,7 +781,6 @@ class JfrParserTest {
         .allSatisfy(
             s -> {
               assertThat(s.closeTime()).isNull();
-              assertThat(s.parent()).isNull();
               assertThat(s.ownerThreadId()).isPositive();
               assertThat(s.tasks())
                   .singleElement()
@@ -778,6 +791,13 @@ class JfrParserTest {
                         assertThat(t.threadId()).isEqualTo(-1L);
                       });
             });
+
+    var root = model.scopes().get(0);
+    var child = model.scopes().get(1);
+    var grandchild = model.scopes().get(2);
+    assertThat(root.parent()).isNull();
+    assertThat(child.parent()).isEqualTo(new ParentRef(root.scopeId(), "nest-root", 1));
+    assertThat(grandchild.parent()).isEqualTo(new ParentRef(child.scopeId(), "nest-child", 1));
 
     var html = HtmlRenderer.render(model);
     assertThat(html.split(Pattern.quote("<td>&lt;unknown&gt;</td>"), -1)).hasSize(4);

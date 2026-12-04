@@ -151,6 +151,7 @@ class CancelRecordingJoinerTest {
               assertThat(e.getString("scopeName")).isEqualTo("bound");
               assertThat(e.getLong("taskId")).isZero();
               assertThat(e.getString("threadName")).isEqualTo(Thread.currentThread().getName());
+              assertThat(e.getString("cause")).isEqualTo("joiner");
             });
     assertThat(joiner.result()).isEqualTo("result");
     assertThat(joiner.timeout()).isEqualTo("timeout");
@@ -158,6 +159,21 @@ class CancelRecordingJoinerTest {
     assertThat(joiner.equals(joiner)).isTrue();
     assertThat(joiner.equals(fixed)).isFalse();
     assertThat(joiner.hashCode()).isEqualTo(System.identityHashCode(joiner));
+  }
+
+  /** #250: the scope's once-guard is shared with the close() causes; whoever is first emits. */
+  @SuppressWarnings({"rawtypes", "unchecked"})
+  @Test
+  void aCloseCauseRecordedFirstLeavesTheJoinersTrueSilent() throws Exception {
+    var fixed = new Fixed();
+    fixed.cancel = true;
+    var joiner = (Joiner) CancelRecordingJoiner.wrap(fixed);
+    var s = state("close-first", 44L);
+    AgentState.PENDING_JOINER.get().bind(s);
+    assertThat(s.claimCancel()).isTrue();
+    var events = record(() -> assertThat(joiner.onComplete(null)).isTrue());
+
+    assertThat(events).isEmpty();
   }
 
   @SuppressWarnings({"rawtypes", "unchecked"})

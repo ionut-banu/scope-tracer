@@ -28,6 +28,7 @@ import java.util.concurrent.StructuredTaskScope.Configuration;
 import java.util.concurrent.StructuredTaskScope.Joiner;
 import java.util.concurrent.StructuredTaskScope.Subtask;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -414,6 +415,61 @@ class TracedScopeTest {
             });
 
     assertThat(eventsOfType(events, "com.ionutbanu.scopetracer.ScopeClosed")).hasSize(1);
+  }
+
+  // --- close() the JDK refuses (#89); the owner-only close itself is TracedScopeCloseCauseTest ---
+
+  /** After {@code join()}: the non-owner's close throws, the owner's returns and emits. */
+  @Test
+  void anOwnerCloseAfterANonOwnerCloseOfAJoinedScopeEmitsScopeClosed() throws Exception {
+    var scopeName = "close-joined-after-non-owner";
+    var thrown = new ArrayList<Throwable>();
+    var owner = Thread.currentThread().getName();
+    var events =
+        capture(
+            scopeName,
+            () -> {
+              var scope = TracedScope.open(scopeName);
+              scope.fork(() -> 1);
+              scope.join();
+              thrown.add(closeOnAnotherThread(scope));
+              thrown.add(catchThrowable(scope::close));
+            });
+
+    assertThat(thrown.get(0)).isInstanceOf(WrongThreadException.class);
+    assertThat(thrown.get(1)).isNull();
+    assertThat(eventNames(events)).containsExactlyInAnyOrder(OPENED, FORKED, SUCCEEDED, CLOSED);
+    assertThat(eventsOfType(events, CLOSED).get(0).getString("threadName")).isEqualTo(owner);
+  }
+
+  /** A non-owner's close after the owner closed the scope throws, as on a plain scope. */
+  @Test
+  void aNonOwnerCloseOfAClosedScopeThrowsAsOnAPlainScope() throws Exception {
+    var plain = StructuredTaskScope.open();
+    plain.close();
+    var plainThrown = closeOnAnotherThread(plain::close);
+
+    var scopeName = "close-closed-by-non-owner";
+    var thrown = new ArrayList<Throwable>();
+    var events =
+        capture(
+            scopeName,
+            () -> {
+              var scope = TracedScope.open(scopeName);
+              scope.close();
+              thrown.add(closeOnAnotherThread(scope));
+            });
+
+    assertThat(plainThrown).isInstanceOf(WrongThreadException.class);
+    assertThat(thrown.get(0)).isInstanceOf(WrongThreadException.class);
+    assertThat(eventsOfType(events, CLOSED)).hasSize(1);
+  }
+
+  /** What {@code close} throws on a new platform thread, or {@code null}. */
+  private static Throwable closeOnAnotherThread(AutoCloseable scope) throws InterruptedException {
+    var thrown = new AtomicReference<Throwable>();
+    Thread.ofPlatform().start(() -> thrown.set(catchThrowable(scope::close))).join();
+    return thrown.get();
   }
 
   // --- custom joiner: racing tasks ---

@@ -95,8 +95,8 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":34,"name":"custom-joiner","ownerThreadName":"main","ownerThreadId":3,"joiner":"com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum","openTime":"2026-12-04T19:13:07.536494610Z","closeTime":"2026-12-04T19:13:07.838836524Z","cancelTime":"2026-12-04T19:13:07.838353305Z","parent":null,"tasks":[{"taskId":1,"taskName":"replica-1","threadName":"","threadId":128,"forkTime":"2026-12-04T19:13:07.536737042Z","completionTime":"2026-12-04T19:13:07.688107833Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":130}},{"taskId":2,"taskName":"replica-2","threadName":"","threadId":129,"forkTime":"2026-12-04T19:13:07.536889551Z","completionTime":"2026-12-04T19:13:07.838229874Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131}},{"taskId":3,"taskName":"replica-3","threadName":"","threadId":130,"forkTime":"2026-12-04T19:13:07.536935006Z","completionTime":"2026-12-04T19:13:07.838653693Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":132}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-cancelled">1 cancelled</span> &nbsp;|&nbsp; median: 302.34ms &nbsp;|&nbsp; wall: 302.34ms</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":34,"name":"custom-joiner","ownerThreadName":"main","ownerThreadId":3,"joiner":"com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum","openTime":"2026-12-04T20:07:10.919795686Z","closeTime":"2026-12-04T20:07:11.224594257Z","cancelTime":"2026-12-04T20:07:11.224235342Z","cancelCause":"joiner","parent":null,"tasks":[{"taskId":1,"taskName":"replica-1","threadName":"","threadId":128,"forkTime":"2026-12-04T20:07:10.919931171Z","completionTime":"2026-12-04T20:07:11.073711893Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":130}},{"taskId":2,"taskName":"replica-2","threadName":"","threadId":129,"forkTime":"2026-12-04T20:07:10.920031677Z","completionTime":"2026-12-04T20:07:11.224133761Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131}},{"taskId":3,"taskName":"replica-3","threadName":"","threadId":130,"forkTime":"2026-12-04T20:07:10.920069566Z","completionTime":"2026-12-04T20:07:11.224531417Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":132}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
+<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-cancelled">1 cancelled</span> &nbsp;|&nbsp; median: 304.80ms &nbsp;|&nbsp; wall: 304.80ms</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -113,63 +113,63 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
 <rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#fb8c00;opacity:0.85">
-<title>custom-joiner | 302.34ms</title>
+<title>custom-joiner | 304.80ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">19:13:07.536</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">19:13:07.838</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">20:07:10.919</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">20:07:11.224</text>
 </svg>
 </div>
 <section id="scope-0" data-scope="custom-joiner" data-outcome="cancelled">
 <h2>custom-joiner <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 19:13:07.536 &nbsp;|&nbsp; duration: 302.34ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum &nbsp;|&nbsp; cancelled: +301.86ms, closed 483.22µs later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 20:07:10.919 &nbsp;|&nbsp; duration: 304.80ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum &nbsp;|&nbsp; cancelled: +304.44ms, closed 358.92µs later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="34" data-task-id="1"><td>1</td><td>replica-1</td><td>vt-128</td><td>+242.43µs</td><td>151.37ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="34" data-task-id="2"><td>2</td><td>replica-2</td><td>vt-129</td><td>+394.94µs</td><td>301.34ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="34" data-task-id="3"><td>3</td><td>replica-3</td><td>vt-130</td><td>+440.40µs</td><td>301.72ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +300.39µs after cancel</span></td></tr>
+<tr data-scope-id="34" data-task-id="1"><td>1</td><td>replica-1</td><td>vt-128</td><td>+135.49µs</td><td>153.78ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="34" data-task-id="2"><td>2</td><td>replica-2</td><td>vt-129</td><td>+235.99µs</td><td>304.10ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="34" data-task-id="3"><td>3</td><td>replica-3</td><td>vt-130</td><td>+273.88µs</td><td>304.46ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +296.08µs after cancel</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>custom-joiner | 302.34ms</title>
+<title>custom-joiner | 304.80ms</title>
 </rect>
-<svg data-scope-id="34" data-task-id="1" x="0.64" y="32" width="400.53" height="18" overflow="hidden">
-<rect x="0" y="0" width="400.53" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="34" data-task-id="1" x="0.36" y="32" width="403.63" height="18" overflow="hidden">
+<rect x="0" y="0" width="403.63" height="18" fill="#4caf50" rx="2">
 <title>task 1 | replica-1 | vt-128 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 replica-1</text>
 </svg>
-<svg data-scope-id="34" data-task-id="2" x="1.05" y="58" width="797.35" height="18" overflow="hidden">
-<rect x="0" y="0" width="797.35" height="18" fill="#4caf50" rx="2">
+<svg data-scope-id="34" data-task-id="2" x="0.62" y="58" width="798.17" height="18" overflow="hidden">
+<rect x="0" y="0" width="798.17" height="18" fill="#4caf50" rx="2">
 <title>task 2 | replica-2 | vt-129 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 replica-2</text>
 </svg>
-<svg data-scope-id="34" data-task-id="3" x="1.17" y="84" width="798.35" height="18" overflow="hidden">
-<rect x="0" y="0" width="798.35" height="18" fill="#fb8c00" rx="2">
-<title>task 3 | replica-3 | vt-130 | cancelled ← #2 · stopped +300.39µs after cancel</title>
+<svg data-scope-id="34" data-task-id="3" x="0.72" y="84" width="799.12" height="18" overflow="hidden">
+<rect x="0" y="0" width="799.12" height="18" fill="#fb8c00" rx="2">
+<title>task 3 | replica-3 | vt-130 | cancelled ← #2 · stopped +296.08µs after cancel</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 replica-3</text>
 </svg>
-<line class="cancel-marker" x1="798.72" y1="2" x2="798.72" y2="116">
-<title>scope cancelled +301.86ms</title>
+<line class="cancel-marker" x1="799.06" y1="2" x2="799.06" y2="116">
+<title>scope cancelled +304.44ms</title>
 </line>
 <line x1="0" y1="116" x2="800" y2="116" class="tick"/>
 <line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
 <text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="132.30" y1="113" x2="132.30" y2="119" class="tick"/>
-<text x="134.30" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="264.60" y1="113" x2="264.60" y2="119" class="tick"/>
-<text x="266.60" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="396.90" y1="113" x2="396.90" y2="119" class="tick"/>
-<text x="398.90" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="529.20" y1="113" x2="529.20" y2="119" class="tick"/>
-<text x="531.20" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="661.50" y1="113" x2="661.50" y2="119" class="tick"/>
-<text x="663.50" y="128" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
-<line x1="793.80" y1="113" x2="793.80" y2="119" class="tick"/>
-<text x="795.80" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
+<line x1="131.23" y1="113" x2="131.23" y2="119" class="tick"/>
+<text x="133.23" y="128" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="262.47" y1="113" x2="262.47" y2="119" class="tick"/>
+<text x="264.47" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="393.70" y1="113" x2="393.70" y2="119" class="tick"/>
+<text x="395.70" y="128" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="524.94" y1="113" x2="524.94" y2="119" class="tick"/>
+<text x="526.94" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="656.17" y1="113" x2="656.17" y2="119" class="tick"/>
+<text x="658.17" y="128" class="tick-label" font-size="8" font-family="monospace">+250ms</text>
+<line x1="787.41" y1="113" x2="787.41" y2="119" class="tick"/>
+<text x="789.41" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
 </svg>
 </div>
 </section>

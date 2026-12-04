@@ -51,6 +51,10 @@ class CliTextTest {
         Arguments.of("private use U+F0000", cp(0xF0000), "\\u{f0000}"),
         Arguments.of("U+10FFFF", cp(0x10FFFF), "\\u{10ffff}"),
         Arguments.of("the text of an escape", "\\u{e0001}", "\\\\u{e0001}"),
+        // a noncharacter: unassigned, so escaped, and with four digits as it is not above U+FFFF
+        Arguments.of("U+FFFF", "\uffff", "\\uffff"),
+        // the first supplementary code point is assigned (LINEAR B SYLLABLE B008 A), so kept
+        Arguments.of("U+10000", cp(0x10000), cp(0x10000)),
         Arguments.of("U+1F600", cp(0x1F600), cp(0x1F600)),
         Arguments.of("a real U+FFFD", "\ufffd", "\ufffd"),
         Arguments.of("e acute", "\u00e9", "\u00e9"),
@@ -77,6 +81,23 @@ class CliTextTest {
     var outputs = new HashSet<String>();
     for (var row : rows()) outputs.add(CliText.escape((String) row.get()[1]));
     assertThat(outputs).hasSize(rows().size());
+  }
+
+  /** #257: a bound far below zero must not throw; escape never throws. */
+  @Test
+  void aNegativeBoundDoesNotThrow() {
+    for (int max : new int[] {-1, -3, -4, -5, -1000, Integer.MIN_VALUE}) {
+      assertThat(CliText.escape("abc", max)).as("max %s", max).isEqualTo("...");
+      assertThat(CliText.escape("", max)).as("max %s", max).isEmpty();
+    }
+  }
+
+  /** #257: {@code null} is the text {@code null}, whatever the bound. */
+  @Test
+  void nullEscapesToTheTextNull() {
+    assertThat(CliText.escape(null)).isEqualTo("null");
+    assertThat(CliText.escape(null, CliText.MAX_PART)).isEqualTo("null");
+    assertThat(CliText.escape(null, -5)).isEqualTo("null");
   }
 
   @Test

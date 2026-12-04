@@ -14,7 +14,7 @@ class CaptureFilterTest {
   @Test
   void passthroughCapturesEverything() {
     var f = CaptureFilter.PASSTHROUGH;
-    assertThat(f.isPassthrough()).isTrue();
+    assertThat(f).isEqualTo(new CaptureFilter(null, null, null, null, 1.0));
     assertThat(f.hasPackageRules()).isFalse();
     assertThat(f.shouldCapture("anything", "com.acme")).isTrue();
     assertThat(f.shouldCapture("scope#method", "")).isTrue();
@@ -97,8 +97,9 @@ class CaptureFilterTest {
   }
 
   @Test
-  void isPassthroughFalseWhenSampleRateSubOne() {
-    assertThat(new CaptureFilter(null, null, null, null, 0.5).isPassthrough()).isFalse();
+  void aSubOneSampleRateIsNotThePassthroughFilter() {
+    assertThat(new CaptureFilter(null, null, null, null, 0.5))
+        .isNotEqualTo(CaptureFilter.PASSTHROUGH);
   }
 
   /** The five packages the README's glob table is measured against (#106). */

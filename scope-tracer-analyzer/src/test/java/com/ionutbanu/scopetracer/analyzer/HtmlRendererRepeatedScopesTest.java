@@ -450,4 +450,33 @@ class HtmlRendererRepeatedScopesTest {
     assertThat(s).contains("<h3>request</h3>").contains("<h3>request › fetch</h3>");
     assertThat(s.indexOf("<h3>request</h3>")).isLessThan(s.indexOf("<h3>request › fetch</h3>"));
   }
+
+  // ── a scope with no ScopeClosed has no critical path (#269) ────────────────
+
+  @Test
+  void aScopeWithNoCloseHasNoCriticalTaskAndTheReportOutlinesNothing() {
+    var noClose = scope(1, "orphan", 0, null, ok(1, "a", LOAD, 1, 5), ok(2, "b", PAY, 1, 9));
+    var closed = scope(2, "orphan", 20, 40, ok(3, "a", LOAD, 21, 25), ok(4, "b", PAY, 21, 29));
+
+    assertThat(HtmlRenderer.criticalTaskId(noClose)).isEqualTo(-1L);
+    assertThat(HtmlRenderer.criticalTaskId(closed)).isEqualTo(4L);
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(noClose, closed)));
+    var outlined = new HashMap<Long, Long>();
+    var m = CRITICAL_ROW.matcher(html);
+    while (m.find()) outlined.put(Long.parseLong(m.group(1)), Long.parseLong(m.group(2)));
+    assertThat(outlined).containsOnlyKeys(2L).containsEntry(2L, 4L);
+    // the stats denominator and the outlines agree: one instance with a critical path
+    assertThat(RepeatedScopeStats.of(new TraceModel(List.of(noClose, closed))))
+        .singleElement()
+        .satisfies(g -> assertThat(g.withCriticalPath()).isEqualTo(1));
+  }
+
+  @Test
+  void aSingleScopeWithNoCloseIsNotOutlinedInTheDetailView() {
+    var html =
+        HtmlRenderer.render(
+            new TraceModel(List.of(scope(1, "solo", 0, null, ok(1, "a", LOAD, 1, 5)))));
+    assertThat(html).doesNotContain("← critical path");
+  }
 }

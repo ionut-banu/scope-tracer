@@ -105,12 +105,12 @@ user-facing and is kept exact; this section does not repeat it.
 | Event | When | `taskId` |
 | --- | --- | --- |
 | `ScopeOpenedEvent` | scope opened; names the scope's joiner (`joiner`) | 0 |
-| `TaskForkedEvent` | `fork()`, on the caller thread | ≥1 |
+| `TaskForkedEvent` | `fork()`, on the caller thread: `startTime` before the JDK's `fork()` runs, committed only when it returned (#91) | ≥1 |
 | `TaskSucceededEvent` | task returns normally | same as fork |
-| `TaskFailedEvent` | task throws | same as fork |
-| `TaskCancelledEvent` | task observes shutdown (`InterruptedException`) | same as fork |
+| `TaskFailedEvent` | task throws anything else: an exception, an `Error`, or its own `InterruptedException` in a scope not cancelled (#91) | same as fork |
+| `TaskCancelledEvent` | task throws `InterruptedException` after its scope was cancelled | same as fork |
 | `ScopeClosedEvent` | `close()`, after all task threads finish | 0 |
-| `ScopeCancelledEvent` | the scope's `Joiner` cancels it: the first `true` from `onFork` or `onComplete`, on the thread that called it | 0 |
+| `ScopeCancelledEvent` | the scope is cancelled, with its `cause`: `joiner` at the first `true` from `onFork` or `onComplete`, on the thread that called it; `owner-interrupted` or `close` at `close()` entry on the owner thread, when the JDK cancels there | 0 |
 
 All seven extend `jdk.jfr.Event` and implement the sealed interface
 `TracedScopeEvent` (`com.ionutbanu.scopetracer.core.events`), so a
@@ -118,6 +118,17 @@ consumer can switch over them exhaustively.
 
 `scopeId` is globally unique per scope instance and is the primary
 key; `scopeName` is not unique and is never used as a key.
+
+`scopeId` is unique within one JVM's recording only: it is a per-JVM
+counter, so two JVMs' recordings concatenated into one `.jfr` (which
+JFR allows) both number their scopes from 1 (#197). The analyzer does
+not tell those scopes apart (the later `ScopeOpened` overwrites the
+earlier one, and tasks with equal `taskId` likewise); it counts the
+distinct `scopeId`s with more than one `ScopeOpened` and the CLI warns
+once, on stderr, that the recording looks concatenated and should be
+analyzed per JVM. Telling the JVMs apart would need a JVM-identity
+field on `ScopeOpened` or reading `jdk.JVMInformation` per chunk, and
+is not done.
 
 `ScopeOpenedEvent.joiner` (#156) names the joiner the caller opened
 the scope with (the JDK's default for the `open` overloads that take
@@ -142,18 +153,48 @@ it; readers use `hasField`.
 `ScopeCancelledEvent` (#65) is emitted at most once per `scopeId`,
 before the JDK interrupts the remaining tasks, so at or before every
 `TaskCancelledEvent` the cancellation caused. A task that ended by its
-own `InterruptedException` before the cancel has its
-`TaskCancelledEvent` earlier; under the default joiner that completion
-is itself what cancels the scope. It records a cancellation the
-joiner asked for, and only that: a timeout, an interrupted owner and
-`close()` before `join()` cancel the scope without the joiner and
-emit nothing (the JDK does not call `onComplete` once a scope is
-cancelled), and a joiner method that throws emits nothing. It is not
-inferred from the other events: a failure that cancels (the default
-joiner) cannot be told from one that does not (`anySuccessfulOrThrow`)
-without it, and when every running task ignores the interrupt there is
-no `TaskCancelled` to infer it from. Recordings before 0.7.0 do not
-have it.
+own `InterruptedException` before the cancel has a `TaskFailedEvent`
+(the JDK reports it `FAILED`, #91), earlier; under the default joiner
+that completion is itself what cancels the scope. Its one extra field, `cause` (#250),
+says which of three cancellations it records:
+
+- `joiner`: the joiner asked for it, the first `true` from `onFork` or
+  `onComplete`, committed on the thread that called it (#65).
+- `owner-interrupted`: the owner's last `join()` threw
+  `InterruptedException`. The JDK does not cancel the scope then: the
+  tasks keep running, `isCancelled()` is still `false`, and the JDK
+  cancels the scope in `close()`, on the owner thread, before it
+  interrupts the tasks (measured on JDK 27.0.1, rows (a) and (b2) of
+  #250). The event is committed at entry of `close()`, on the owner
+  thread, before the JDK's `close()` runs.
+- `close`: `close()` was reached with no `join()`. The JDK cancels
+  the scope in `close()` and interrupts any tasks still running; with
+  tasks forked it then throws `IllegalStateException` (row (c)).
+  Whether a scope with no tasks is cancelled, and whether its
+  `close()` throws, is the JDK's to decide: the event follows
+  `isCancelled()` either way. Committed at the same point as
+  `owner-interrupted`.
+
+`owner-interrupted` and `close` follow the JDK's own flag: they are
+emitted exactly when `isCancelled()` is `false` at `close()` entry and
+`true` after it, so a `close()` after a `join()` that returned emits
+nothing (row (d)), and so does a scope that its joiner or a timeout
+had already cancelled. A `close()` from a thread that is not the owner
+(which the JDK refuses), a second `close()`, and a `join()` called
+from another thread change nothing. Whichever cause reaches the
+scope's once-guard first is the scope's one event, whatever thread it
+is on; a later one emits nothing. A timeout emits nothing (#66), nor
+does a joiner method that throws (the JDK does not call `onComplete`
+once a scope is cancelled). The event is not inferred from the other
+events: a failure that cancels (the default joiner) cannot be told
+from one that does not (`anySuccessfulOrThrow`) without it, and when
+every running task ignores the interrupt there is no `TaskCancelled`
+to infer it from. Recordings before 0.7.0 do not have the event;
+recordings made before #250 have it without `cause`, and a reader
+takes the absent field as `joiner`, the only cause there was then. A
+value a reader does not know (or an empty or blank one) is a
+cancellation of unknown cause: the cancel is drawn, with no cause text
+and no attribution (#252), and #260 does not excuse its fork.
 
 ### Ordering
 
@@ -191,10 +232,12 @@ because the data can prove loss for one and not the other (#68):
 - **Missing.** A task with no completion in a scope that has a
   `ScopeClosed` (which is emitted after every task thread finished, so
   the completion is not in the file - usually dropped, but a task
-  ending in an `Error` has none either, #91, and so has a task forked
-  after a cancellation that emitted no `ScopeCancelled`: a timeout, an
-  interrupted owner, `close()` before `join()`, or any recording
-  before 0.7.0); a
+  ending in an `Error` had none in recordings before #91, and a task forked
+  after a cancellation that emitted no `ScopeCancelled`: a timeout, or
+  any recording before 0.7.0; an owner-interrupted or closed scope
+  emits one since #250, and one whose `ScopeCancelled` was dropped is
+  counted the same way, its cancel not inferred from its
+  `TaskCancelled` events); a
   completion whose scope has a `ScopeOpened` and whose `TaskForked` is
   not in the file; and the events of a scope with no `ScopeOpened`
   (dropped, or opened before the recording started). The last two
@@ -212,8 +255,9 @@ scope's `cancelTime`, a parent's or a child's, excuses nothing) and
 needs the scope's own `ScopeCancelled`.
 
 Not counted either: the fork whose own `onFork` made the joiner cancel
-the scope (#260). The JDK does not start it, and both producers commit
-its `TaskForked` before the JDK calls `onFork`, so it comes before the
+the scope (#260). The JDK does not start it, and both producers take
+its `TaskForked`'s `startTime` before the JDK calls `onFork` (they
+commit it once `fork()` returned, #91), so it comes before the
 `ScopeCancelled` and the rule above does not reach it. A scope's
 cancel came from `onFork` when it has a `cancelTime`, its
 `cancelThreadId` is not `null`, its `ownerThreadId` is not `-1`, and
@@ -228,10 +272,11 @@ task is not counted when it has no completion and the scope has a
 with no completion is still counted. The rule is per scope and reads
 only the scope's own cancel thread, owner thread, cancel time and
 tasks: a parent's or a child's cancel excuses nothing, even when it
-was committed on this scope's owner thread. It holds because a
-`ScopeCancelled` is emitted only for a cancel the joiner asked for;
-a cancel cause committed on the owner's thread for another reason
-(#250) must be left out of it. One limit the recording cannot reveal:
+was committed on this scope's owner thread. It applies only when the scope's `cancelCause`
+is `joiner`: `owner-interrupted` and `close` are committed on the
+owner's thread at `close()` entry (#250), which this rule would
+otherwise read as a cancel from `onFork`, and a value the analyzer
+does not know excuses nothing either. One limit the recording cannot reveal:
 if the cancelling fork's own `TaskForked` and the previous fork's
 completion were both dropped, the previous fork is taken for the
 cancelling one and is not counted, one too few.
@@ -320,17 +365,80 @@ the agent only the JDK's wrapper around the `Runnable`, so that is
 what the agent records, and both producers must stamp the same.
 `isCancelled()` delegates and emits nothing.
 
+The fork wrapper (core's and the agent's `TracingCallable`) runs on
+the task's thread, outside any advice, so it guards itself (#90): it
+returns and throws exactly what the task did, the same instance, and
+leaves the thread's interrupt flag as the task left it, which is what
+`Joiner.onComplete` then sees on that thread. It never sets or clears
+the flag. Emitting a completion event discards whatever it throws,
+losing that event only. A `getMessage()` that throws leaves
+`exceptionMessage` `null`, and a `toString()` or `getMessage()` that
+throws while the stack trace is formatted leaves
+`exceptionStackTrace` `null`; the `TaskFailed` event is still emitted.
+
+What a task ended with is classified as the JDK classifies it (#91).
+`StructuredTaskScopeImpl.SubtaskImpl.run` catches any `Throwable`
+from the task; when the scope `isCancelled()` it records nothing (the
+subtask stays `UNAVAILABLE`), otherwise the subtask is `FAILED`, an
+`Error` and the task's own `InterruptedException` included. The JDK
+sets the cancelled flag before it interrupts any thread. So a task
+that throws `InterruptedException` while its scope `isCancelled()` is
+`TaskCancelled`, and any other throw, an `Error` included, is
+`TaskFailed` with the thrown class as `exceptionType`. Two
+deliberate differences from the JDK's states: a task that returns, or
+throws something other than `InterruptedException`, after its scope
+was cancelled keeps `TaskSucceeded` / `TaskFailed` (what the report's
+`returned` / `threw +X after cancel` texts show, #65), though the JDK
+leaves it `UNAVAILABLE`; and the wrapper reads `isCancelled()` just
+before the JDK does, so a cancel landing between the two reads
+leaves a `TaskFailed` for a task the JDK leaves `UNAVAILABLE`.
+
+A `fork()` that throws (from a thread that is not the owner, after
+`join()` or `close()`, or a thread factory that returns `null`) made
+no subtask, and records nothing (#91): both producers `begin()` the
+`TaskForked` before the JDK's `fork()`, so its `startTime` precedes
+the `onFork` and the task, and commit it only once `fork()` returned.
+One consequence: a recording dumped after a task started but before
+its owner's `fork()` returned and committed the `TaskForked` holds a
+started task with no `TaskForked` (its completion, if any, is then
+counted as a completion without a fork), so a test that dumps while a
+task is blocked lets the task report itself running only after
+`fork()` has returned.
+The `taskId` the refused fork took is given back by compare-and-set,
+so the owner's next fork reuses it unless another fork took one in
+between; ids stay unique and increasing, and contiguous for a scope
+whose forks only its owner attempts.
+
 `open` hands `StructuredTaskScope.open` a forwarding joiner
 (`CancelRecordingJoiner`, package-private) in place of the caller's: it
 forwards every `Joiner` method and returns or throws exactly what the
 caller's joiner did, unwrapped. The first time `onFork` or
-`onComplete` returns `true` it emits `ScopeCancelledEvent` on the
-calling thread, then returns that `true`; a later `true` and a method
-that throws emit nothing, and a failure while emitting loses the event
-only. It is declared on the raw `Joiner`, overriding by erasure, and a
-reflection test fails when the running JDK's `Joiner` has a
-non-static method it does not override. `join()`'s result and
-exception, and what the joiner sees, are those of a plain scope.
+`onComplete` returns `true` it emits `ScopeCancelledEvent` with
+`cause` `joiner` on the calling thread, then returns that `true`; a
+later `true` and a method that throws emit nothing, and a failure
+while emitting loses the event only. It is declared on the raw
+`Joiner`, overriding by erasure, and a reflection test fails when the
+running JDK's `Joiner` has a non-static method it does not override.
+`join()`'s result and exception, and what the joiner sees, are those
+of a plain scope.
+
+`TracedScope` remembers its opening thread as the owner (#250). On
+the owner, `join()` records that it was called and, when it throws
+`InterruptedException`, that it was interrupted, then rethrows the
+JDK's own exception object; from any other thread it only delegates.
+`close()` on the owner, the first time, takes the cause before it
+delegates: `owner-interrupted` when the last `join()` was interrupted,
+`close` when `join()` was never called, none after a `join()` that
+completed; with a cause and `isCancelled()` `false`, it emits
+`ScopeCancelledEvent` through the same once-guard as the joiner, so
+the first cause wins. Then it delegates, and emits `ScopeClosedEvent`
+whether the JDK's `close()` returns or throws (row (c) throws
+`IllegalStateException`). A second `close()` delegates and emits
+nothing, and `close()` from another thread only delegates (the JDK
+throws `WrongThreadException`) and leaves the scope as it was, so the
+owner's later `close()` still cancels its tasks and closes it; a
+non-owner's `close()` after the owner's throws `WrongThreadException`
+too, as on a plain scope (#89).
 
 `open` names the caller's joiner (`JoinerNames`, package-private, by
 the rule in §2) before it builds `CancelRecordingJoiner`, and passes
@@ -359,11 +467,16 @@ gives both. No usable frame leaves the three fields null / `0`.
   open/close time, tasks, `ParentRef(parentScopeId, scopeName,
   taskId)` (null for root scopes), `cancelTime`: the
   earliest `ScopeCancelled` `startTime` of the scope, `null` when it
-  has none (#65), `cancelThreadId` and, last, `joiner`: the
+  has none (#65), `cancelThreadId`, `joiner`: the
   `ScopeOpened` event's `joiner`, read behind `hasField`, `null` when
-  the field is absent, `null`, empty or blank (#156). The eight-,
-  nine- and ten-argument constructors stay and give `null` for what
-  they leave out. A `ScopeCancelled` whose scope has no `ScopeOpened` is left
+  the field is absent, `null`, empty or blank (#156), and, last,
+  `cancelCause` (#250): the `cause` of that earliest `ScopeCancelled`
+  verbatim, `joiner` when the event has no `cause` field (read behind
+  `hasField`; a `null` value reads the same), `null` when the scope
+  has no `cancelTime`. An unknown, empty or blank value is kept as it
+  is. The eight-, nine-, ten- and eleven-argument constructors stay
+  and give `null` for what they leave out; a hand-built record with a
+  `cancelTime` and a `null` `cancelCause` is treated as the joiner's. A `ScopeCancelled` whose scope has no `ScopeOpened` is left
   out with that scope's other events and counted in
   `eventsWithoutOpen`.
 - `TaskRecord` - task id, name, thread name and id, fork/completion
@@ -387,7 +500,7 @@ gives both. No usable frame leaves the three fields null / `0`.
   `notStartedAfterCancel(task)`, its scope has a `closeTime` and a
   `cancelTime` and the task's `forkTime` is at or after the
   `cancelTime`, #248; or `cancelledByItsOwnFork(task)`, the scope was
-  cancelled on its owner's thread and the task is its latest fork at
+  cancelled on its owner's thread with `cancelCause` `joiner` and the task is its latest fork at
   or before the `cancelTime`, with no completion, #260), the last
   three from `LeftOut`
   (distinct `(scopeId, taskId)` completions with a `ScopeOpened` and
@@ -397,6 +510,14 @@ gives both. No usable frame leaves the three fields null / `0`.
   either of the first two.
 
 **Nesting.** Scope B is a child of task T in scope A when B's
+`ScopeOpened` names T: its `parentScopeId` is A's `scopeId`, its
+`parentTaskId` is T's `taskId`, both stamped by the producer from the
+task running on the opening thread (`0` when none, #241). A needs a
+`ScopeOpened` in the recording and must not be B; T need not have any
+event, so a scope opened inside a task that is still running, or
+whose completion was dropped, is nested all the same. A recording
+without these fields (made before #241), or with `0` in them, is
+nested by the rule that follows: B's
 `ScopeOpenedEvent` and T's completion event share a JFR thread id
 (`event.getThread().getJavaThreadId()`), and B's lifetime lies inside
 T's. Thread names are not used: unnamed virtual threads have none.
@@ -461,11 +582,18 @@ completed at or before it, and one with no completion get no text.
 The marker colour is the palette's `--cancel-line`; its rules are in
 the stylesheet only when some scope has a `cancelTime`, so a report
 of a recording without the event has neither `cancel-marker` nor
-`after-cancel`. A scope with
+`after-cancel`. **Cancel cause (#250):** the cause's text
+(`CancelCause`, one place for each value and text) follows the
+duration in parentheses, in the metadata line before `, closed`
+(`cancelled: +12ms (close() before join()), closed 3ms later`) and at
+the end of the marker's `<title>`: `close() after interrupted join()`
+for `owner-interrupted`, `close() before join()` for `close`;
+`joiner` and an unknown value add nothing. Everything else above is
+drawn the same for every cause. A scope with
 a `cancelTime` gets no critical path, even when every task succeeded:
-it ended because its joiner said so, not with its slowest task.
+it ended because it was cancelled, not with its slowest task.
 **Cancel attribution (#252):** the cancelling task of a scope with a
-`cancelTime` is its one task that completed, at or before `C`, on the
+`cancelTime` and `cancelCause` `joiner` is its one task that completed, at or before `C`, on the
 Java thread that emitted the scope's earliest `ScopeCancelled`
 (`ScopeRecord.cancelThreadId`): the joiner is called on the completing
 task's thread, so the event names the completion that made it cancel,
@@ -473,10 +601,20 @@ whether a failure, a success or a quorum. A cancelled task that
 completed at or after `C` reads `cancelled ← #N` in its Outcome cell
 and its bar's `<title>`, `N` that task. Every other cancelled task
 reads plain `cancelled`: one that ended before `C`, and every one of a
-scope with no `cancelTime` (a recording without the event, a timeout,
-an interrupted owner) or with no match (a cancel asked for in
-`onFork`, on the owner's thread; a completion JFR dropped). The rule
-never reads timestamps alone, and never another scope's tasks.
+scope with no `cancelTime` (a recording without the event, a timeout)
+or with another cause (`owner-interrupted`, `close` or an unknown
+value: committed on the owner's thread, which for a nested scope is
+its parent task's thread, so a task's completion there names nothing)
+or with no match (a completion JFR dropped; a cancel on the owner's
+thread whose fork cannot be identified). A joiner's cancel on the
+owner's thread (`cancelThreadId` equal to `ownerThreadId`, both
+known) was asked for in `onFork`: the cancelling task is then the
+scope's task for which `cancelledByItsOwnFork` holds (#260), the fork
+that never started, and the tasks the cancel stopped read `cancelled ←
+#N` with `N` that fork (#267). Its own row reads `never started: its
+fork cancelled the scope` in the Outcome cell and its bar's `<title>`,
+where it read `—` and `incomplete`. The rule never reads timestamps
+alone, and never another scope's tasks.
 **Tree view (#69):** a root scope with at least one nested scope, at
 any depth, gets one `<div class="tree">` inside its `<section>`, right
 after its metadata line, so the filter bar hides it with the section;
@@ -538,7 +676,13 @@ it (the mean of the two middle values for even n, rounded down), p95
 and p99 nearest rank (index `ceil(p * n) - 1`), max the last; p50
 and max from n = 1, p95 from 5, p99 from 100, otherwise `—`. The
 summary line's median and p95 and each group `<summary>`'s median
-come from the same code. A group line gives the instances, the
+come from the same code. `scopeOutcome`, the one outcome of a scope for the filter bar, the
+overview bar, the summary counts and the groups (#268): incomplete
+when the scope has no `closeTime` (whatever its tasks did) or no
+task; else failed if any task failed, else cancelled if any task was
+cancelled, else success if every task succeeded; else, when it has a
+`cancelTime` and every task that did not succeed never started
+(`neverStarted`), cancelled; else incomplete. A group line gives the instances, the
 outcomes by `scopeOutcome` (success, failed and cancelled with their
 share of all instances to one decimal, incomplete), and the scope
 duration percentiles over the instances with a `closeTime`. A task
@@ -594,7 +738,9 @@ expected to be unaffected; observe it in `runIde`.
 `TraceModelJson.toJson` is the JSON wire format consumed by the
 plugin. Every scope object has `joiner` right after `ownerThreadId`,
 a string or `null`, always written (#156), and `cancelTime` right
-after `closeTime`, an ISO-8601 instant or `null` (#65). After `scopes` it always writes `missing`, the six
+after `closeTime`, an ISO-8601 instant or `null` (#65), then
+`cancelCause` right after `cancelTime`, a string or `null`, always
+written and escaped like every other string (#250). After `scopes` it always writes `missing`, the six
 `MissingEvents` counts as numbers in the order above (counts, not
 sentences: the plugin words them itself). After `missing` it always
 writes `repeatedScopes` (#263): `[]` when the recording has no group,
@@ -696,8 +842,9 @@ line.
 
 Logback is the CLI's backend and an optional dependency of the
 analyzer, so a library user brings its own binding. The CLI's
-`logback.xml` (`src/cli/`, not a resource directory) is added to the
-`-executable` jar only, by Shade; the plain jar carries no logging
+configuration (`src/cli/scopetracer-cli-logback.xml`, not a resource
+directory, and named so that no search by `logback.xml` finds it) is
+added to the `-executable` jar only, by Shade; the plain jar carries no logging
 configuration, and its classes do not need Logback. That file reads
 the root level from a system property that `AnalyzerMain.main` always
 sets before the first logger exists (`DEBUG` with `--verbose`, `OFF`
@@ -706,6 +853,10 @@ step `main` removes every `logback.*` system property, whether from
 `-D` or `JAVA_TOOL_OPTIONS`: `logback.configurationFile` would replace
 the jar's configuration, and `logback.debug` or
 `logback.statusListenerClass` print Logback's status lines on stdout.
+Then it sets `logback.configurationFile` to that entry of its own jar,
+so a `logback.xml` or `logback-test.xml` that the user puts ahead of
+the jar on the class path (for example with `-Xbootclasspath/a`) is
+not read either.
 
 ### Agent
 
@@ -746,7 +897,22 @@ entry)` with its path decoded, never `java.net.URI`. So `sub/x.jar`,
 `FILE:x.jar` (relative to the listing jar), `file://localhost/abs`,
 `%20` for a space and `%5E` for `^` all resolve. So do names that
 `URI` rejects (`^ [ ] { }`), a fragment (dropped) and a query (part
-of the file name). The same decoding reads the copies' `jar:file:`
+of the file name). The system class loader, though, lists the copy
+in a jar reached through an entry with a fragment (`thin.jar#x`)
+under a `jar:file:` URL with no `!/`, resolved against the jar's
+directory, which names no jar. The JVM appends the `-javaagent` jar
+as a `jar:file:...!/` URL after every other copy, so a last copy
+that names no jar (that one, a directory, a `jrt:` or remote URL)
+means the `-javaagent` jar is reachable from the class path. With
+two or more copies the agent then refuses with the `WARN not
+tracing` line, naming the running jar and the last copy's URL,
+followed by `, which names no jar (a Class-Path entry with a
+#fragment lists its copy so)`, the rename hint read from the running
+jar, else the first other copy that names a jar (#171). So
+`Class-Path: fat2.jar agent.jar thin.jar#x`, `thin.jar agent.jar
+fat2.jar#x` and `thin.jar agent.jar#x` refuse; `fat2.jar#x` alone
+(the JVM appends `agent.jar` after it) and `agent.jar#x` alone (one
+copy) still trace. The same decoding reads the copies' `jar:file:`
 URLs and the running jar's code source, whose path may hold the same
 characters. A raw space, a backslash, a directory, `*`, an `http:`
 or `jar:` URL, a `file:` URL on another host, a missing file, a jar
@@ -778,8 +944,8 @@ case: `Class-Path: thin.jar /tmp/.../agent.jar`, with
 `-javaagent:/private/tmp/.../agent.jar` reached through the `/tmp`
 symbolic link. Main traced it, because the JVM did append the
 `-javaagent` jar; the agent now refuses, which is conservative. If
-the copies cannot be listed or read, it appends the jar it was
-loaded from; if the manifests cannot be
+the copies cannot be listed, or the only copy names no jar, it
+appends the jar it was loaded from; if the manifests cannot be
 read, the last copy is taken as appended by the JVM. No method `ScopeTracerAgent` declares names a
 ByteBuddy type: the JVM resolves every one of their signatures when
 it looks `premain` up, and a copy from the thin jar would abort the
@@ -803,6 +969,33 @@ class loader, as before. The JVM prints
 its own class-data-sharing warning then, which the original name or
 `-Xbootclasspath/a:` avoids. A jar that cannot be found, opened or
 appended gives one `WARN not tracing` line naming both fixes.
+The bootstrap path can also hold a different jar than the
+`-javaagent` one (#122): a renamed `agent.jar` beside another file
+with the original name (an older build) has the JVM add that file,
+and so does a different agent jar on `-Xbootclasspath/a:`. The
+bootstrap loader is asked first, so every agent class then comes
+from that jar and nothing can bring back the `-javaagent` jar's.
+`BootPathCheck`, in the bootstrap copy's `premain` before anything
+starts, finds that jar with `ScopeTracerAgent.class.getResource`
+and the `-javaagent` jar as the last copy `getSystemResources` lists.
+When they differ by real path, the last copy is not reachable from
+`java.class.path` (as `BootstrapEntry` decides it), and their
+contents differ (`Files.mismatch`), it prints one line and traces
+nothing: `WARN not tracing: the JVM put <X> on the bootstrap class
+path, because the Boot-Class-Path of the -javaagent jar <Y> names
+that file, and it is a different jar; remove <X> or replace it with
+a copy of <Y>` when `<X>`'s file name is the one `<Y>`'s manifest
+lists, otherwise `WARN not tracing: the bootstrap class path holds
+the agent at <X>, a different jar from the -javaagent jar <Y>;
+remove <X> from -Xbootclasspath/a, or put <Y> there instead`, both
+by real path. A byte-identical copy, a last copy reachable from
+`-cp` (the `-javaagent` jar cannot be identified), a copy outside a
+local jar, or any failure leave it tracing, with nothing printed.
+The common case reads no manifest and no file content. Only a
+bootstrap-path jar that carries the check can make it: the JVM
+calls that jar's `premain`, so a release before 0.7.0 there runs
+unchecked, as does a renamed `-javaagent` jar that is itself on
+`-cp`.
 The bootstrap classloader is asked first by every other loader, so a
 package in the fat-jar replaces the application's own copy of it.
 The jar therefore exposes no top-level entry (package, resource or
@@ -816,6 +1009,25 @@ lines go nowhere and the application's logging, whatever its layout
 or SLF4J version, is the same with the agent as without.
 
 - `premain` only; there is no `agentmain` (no dynamic attach).
+- The agent attaches once per JVM (#124). The bootstrap loader's
+  copy of `ScopeTracerAgent` holds a once-flag, set by the first
+  `premain` that starts; every later `-javaagent` of this version,
+  under any name or path, reaches that copy (under the original name
+  the JVM loads `Premain-Class` from it; under a renamed jar
+  `BootstrapEntry` asks it before appending anything), finds the
+  flag set, and prints one line, `[scope-tracer] WARN ignoring
+  another -javaagent (arguments '<args>'): the agent is already
+  attached, and the first one's arguments apply`, the arguments
+  escaped and cut as in the argument warnings and the parenthesis
+  left out when there are none. It instruments nothing, appends
+  nothing, parses none of its arguments (no argument warnings, no
+  second recording) and returns. The JVM appends every `-javaagent`
+  jar's `Boot-Class-Path` before the first `premain`, so with the
+  original name anywhere on the command line nothing is appended at
+  run time. If the bootstrap copy cannot be asked, `BootstrapEntry`
+  goes on as before. A 0.3.x or earlier jar has no flag: attached
+  with this version, it is guarded only when the bootstrap loader's
+  copy is this version's.
 - `premain` never throws: an exception out of it aborts JVM startup.
   Each step (configuration, instrumentation, the auto-HTML listener,
   the agent's own recording) catches `Throwable`, logs one warning
@@ -834,7 +1046,9 @@ or SLF4J version, is the same with the agent as without.
   java.util.concurrent.StructuredTaskScopeImpl`), gives one `cannot
   instrument` line for that class, with the same prefix and the same
   once-per-class rule as the line above, also without `verbose`
-  (#130). The first is checked when ByteBuddy reports the
+  (#130); on `StructuredTaskScopeImpl` the advices include the
+  `join()` exit (`join()`) and the `isCancelled()` the `close()` enter
+  advice calls (`isCancelled()`, #250). The first is checked when ByteBuddy reports the
   transformation (`MatcherMissListener`), the second on the first
   `open` in the JVM (`FirstOpenCheck`); `premain` does no work for
   either, and one class never gets two `cannot instrument` lines.
@@ -842,7 +1056,37 @@ or SLF4J version, is the same with the agent as without.
   changes what the advice sees (`fork(Runnable)` no longer delegating
   to `fork(Callable)`, the constructor's third `String` no longer
   being the configured name), which only the agent ITs on that JDK
-  catch (#55), and a transformed class the JVM rejects (#131).
+  catch (#55).
+- A transformed scope class that the JVM would refuse is withheld
+  (#131). ByteBuddy reports such a transformation as a success, and
+  the JVM's `ClassFormatError` only came at the program's first
+  `open` (#123's `Illegal exception table range`: an advice whose
+  code ByteBuddy could not find left an empty `suppress` handler
+  range in every advised method). `RejectedClassGuard`, a ByteBuddy
+  `TransformerDecorator`, runs `ClassFileCheck` on the bytes ByteBuddy
+  returns for `StructuredTaskScope` and `StructuredTaskScopeImpl` (no
+  other class is checked) when the class loads or is retransformed.
+  The check is HotSpot's own format rules for what an advice can
+  break, read from the raw bytes with no class loading: `0 <
+  code_length < 65536`, and for each exception table entry `start_pc
+  < end_pc <= code_length` and `handler_pc < code_length`; bytes it
+  cannot read to the end are malformed. When the transformed bytes
+  fail and the original bytes pass, the transformer returns `null`,
+  so the JVM keeps the class as it was, and the class gets one
+  `cannot instrument <class>, the trace will be incomplete: the JVM
+  would reject the transformed class: <problem> in method
+  <name><descriptor>` line, with the same once-per-class rule (and
+  state) as above, also without `verbose`. The program then runs as
+  without the agent, and that class's events are lost as when
+  ByteBuddy cannot transform it. When the original bytes fail too,
+  or the check itself throws, the transformed bytes are passed on
+  unchanged, so the check can never turn a working trace off. Not
+  covered: a refusal for any other reason (another format rule, or
+  the bytecode verifier, which the bootstrap loader skips by
+  default). `java.lang.classfile.ClassFile.verify` was measured and
+  not used: it passes #123's class, and it resolves types by loading
+  classes, which gave a `ClassCircularityError` inside the
+  transformation of `StructuredTaskScope$Joiner`.
 - Every `[scope-tracer] WARN` line that names an exception ends in
   the same `<reason>`, built by one formatter in `AgentLog`: `Type:
   message`, then `; caused by Type: message` for each cause, at most
@@ -866,8 +1110,12 @@ or SLF4J version, is the same with the agent as without.
   and `toString()` and `getLocalizedMessage()` of the throwable are
   never called, so a hostile throwable gives a shorter reason, never
   an exception. The paths in a WARN prefix are escaped by the same
-  rules and never cut; `INFO` and `DEBUG` lines are not changed
-  (#135). The JVM gives no cause for a
+  rules and never cut. A path in an `INFO` or `DEBUG` line (`recording
+  to`, `HTML report written to`, `added <jar> to the bootstrap class
+  path`, `ignoring ... on the class path`, `skipping auto-HTML: ... in
+  <dest>`) is printed as it is, so it can be copied, unless it holds a
+  code point those rules would escape other than `\`; then the whole
+  path is escaped by the same rules (#135). The JVM gives no cause for a
   class the bootstrap loader cannot find (`NoClassDefFoundError`),
   so those lines have none.
 - `premain` sets ByteBuddy's experimental property to `true`.
@@ -930,6 +1178,33 @@ or SLF4J version, is the same with the agent as without.
   under `TracedScope` and plain, and requires the same
   `ScopeCancelled` per scope name and the same joiner calls and
   results.
+- `ScopeCancelled` with `cause` `owner-interrupted` or `close` (#250),
+  by the same rule as core, from two more points of
+  `StructuredTaskScopeImpl`: `JoinAdvice` on `join()` exit records, on
+  the owner thread only, whether the join completed (returned or threw
+  anything else) or threw `InterruptedException` (the exception type
+  is checked with `instanceof`, which names no preview API); a
+  `close()` enter advice in `ScopeCloseAdvice` calls `CloseCancel`,
+  which emits when the scope is traced and bound, the call is on the
+  owner thread, the join outcome gives a cause, the JDK's
+  `isCancelled()` (found once by name with reflection on
+  `StructuredTaskScope`, never named in agent code) returns `false`,
+  and the scope's once-guard in `ScopeState`, shared with the joiner's
+  handler, is still free. The `close()` exit advice acts only on the
+  owner thread, so a `close()` the JDK refuses from another thread
+  leaves the scope's state in place. When `join()` or `isCancelled()`
+  is not found on the running JDK, the scope is still traced, no
+  `owner-interrupted` or `close` event is emitted, and the matcher-miss
+  warning (#130) names `join()` or `isCancelled()`.
+  `ProducerCloseCauseIT` runs rows (a) to (d) of #250 and its extra
+  cases 20 times each under the agent, under `TracedScope` and plain,
+  and checks every event against the program's own `isCancelled()`
+  before and after `close()`. `ProducerCloseIT` (#89) runs one
+  program under the same three: a non-owner `close()` before and
+  after the owner's, on a scope whose task only the owner's close
+  ends, so a refused close that stopped the owner's leaves the JVM
+  unable to exit; every `close()` must return or throw as plain, and
+  each scope must record one `ScopeClosed`, on the owner thread.
 - One `open` call is one decision and at most one `ScopeOpened`.
   `open()`, `open(Joiner)` and `open(UnaryOperator)` call
   `open(Joiner, UnaryOperator)`, so the same scope leaves two advised
@@ -940,7 +1215,14 @@ or SLF4J version, is the same with the agent as without.
   instance returns at once. Which overloads exist and which one the
   JDK delegates to does not matter.
 - `TracingCallable<T>` wraps the user's callable and emits completion
-  events.
+  events, as core's fork wrapper does (see "Core"). It holds the scope
+  as `Object` and reads `isCancelled()` through a `MethodHandle` looked
+  up by name (`ScopeCancellation`), since the agent names no preview
+  API; when it cannot be read, an `InterruptedException` counts as
+  cancelled.
+- `ForkAdvice` begins the `TaskForked` on enter and commits it on exit
+  only when `fork()` returned; on a throwing exit it gives the
+  `taskId` back (`ScopeState.releaseTaskId`).
 - `ForkAdvice` stamps `taskName` and the three `callSite*` fields by
   the same rule as core's `TaskNameDeriver`, from one stack walk in
   the agent's own `TaskNameDeriver` (skipping the JDK scope machinery,
@@ -987,7 +1269,8 @@ four globs) given none warns and keeps the default; `record=` stays
 and are clamped; `sample.rate=NaN` is malformed and keeps 1.0 (it
 would otherwise drop every scope). An argument value is escaped (a `\`
 shows as `\\`) and cut to 100 characters, so a warning is always one
-line; each type and message of a reason is cut at 1,000 (see below). A key given twice keeps the last value.
+line; each type and message of a reason is cut at 1,000 (see the
+`<reason>` bullet above). A key given twice keeps the last value.
 Parsing never throws, and runs only in the bootstrap copy of the
 agent, so each warning appears once, also under a renamed jar.
 
@@ -1137,15 +1420,20 @@ is a failed analysis saying so, not an empty trace.
   navigate only within that file (the overview's `#scope-N` links;
   `ReportNavigation` decides), and "Tasks" is the task table. A task
   with no completion event shows `<unknown>` in the "Tasks" Thread
-  column (`PluginTaskRecord.displayThread()`, #203). A scope its
-  joiner cancelled shows `cancelled +<ms>ms` (from its open) in its
-  row's Outcome column, and each task running at the cancellation
+  column (`PluginTaskRecord.displayThread()`, #203). A cancelled
+  scope shows `cancelled +<ms>ms` (from its open) in its row's Outcome
+  column, followed by its cause's text in parentheses for
+  `owner-interrupted` and `close` (`cancelled +12ms (close() before
+  join())`, the report's texts, #250; `joiner` and an unknown value add
+  nothing), and each task running at the cancellation
   (forked at or before it, completed strictly after it) has ` · `
   and `stopped`, `returned` or `threw +<ms>ms after cancel` after its
   outcome (`AfterCancel` in `:model`, from the scope's `cancelTime`,
   which `TraceModelJsonParser` maps onto `PluginScopeRecord`, `null`
-  for a JSON without the key; milliseconds as `Duration.toMillis()`,
-  #65). A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
+  for a JSON without the key, and its `cancelCause`, mapped by name,
+  `joiner` for a scope with a `cancelTime` and no `cancelCause`, JSON
+  from an analyzer older than the key; milliseconds as
+  `Duration.toMillis()`, #65). A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
   the name alone when the JSON's `joiner` is `null` or absent
   (`PluginScopeRecord.rowText()`, #156); the joiner never starts the
   cell. "Timeline" gets the marker through the HTML. Above the
@@ -1423,20 +1711,20 @@ joiners.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-12-02, #65 at db2998c, JDK 27) |
+| Suite | Runner | Count (2026-12-03, #257, JDK 27) |
 | --- | --- | --- |
-| core unit | surefire | 124 |
-| analyzer unit | surefire | 363 |
+| core unit | surefire | 137 |
+| analyzer unit | surefire | 562 |
 | analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 30 |
-| agent unit | surefire | 261 |
-| agent integration (`*IT`) | failsafe, needs the fat-jar | 326 |
+| agent unit | surefire | 350 |
+| agent integration (`*IT`) | failsafe, needs the fat-jar | 346 |
 | demos unit | surefire | 69 |
 | stress (`-Pstress`) | failsafe | 3 |
 | plugin `:model` | Gradle | 324 |
 
-`mvn -q verify` runs the first six: 1,173 tests (surefire plus
-failsafe, measured on 2026-12-02 on the branch of #65 at db2998c, on Temurin 27.0.1; the
-`:model` row from CI's `./gradlew build` in `scope-tracer-plugin` on the same branch). The
+`mvn -q verify` runs the first six: 1,494 tests (surefire plus
+failsafe, measured on 2026-12-03 on the branch of #257, on JDK 27; the
+`:model` row is the last CI figure, not re-measured here). The
 figures are a snapshot, not a target; the stress row is the number of
 test methods, as that profile needs an `install` to run. A change must leave the
 count the same or higher than `main` had before it. CI runs `verify`
@@ -1561,7 +1849,9 @@ try (var file = new RecordingFile(tempPath)) {
   `.github/scripts/check-release-bundle.sh` fails it when it holds any
   other artifact (the demos and stress tests set `skipPublishing`).
   The IntelliJ plugin zip is never in the Central bundle; it goes to
-  the GitHub Release and the JetBrains Marketplace (#42). Steps are in
+  the GitHub Release and the JetBrains Marketplace (#42), where it is
+  listed at https://plugins.jetbrains.com/plugin/36628-scope-tracer
+  (#198). Steps are in
   `CONTRIBUTING.md`, the one-time setup in
   `docs/jetbrains-marketplace-setup.md`.
 - The plugin in `release.yml`. The `check` job, with no secret,
@@ -1646,8 +1936,10 @@ try (var file = new RecordingFile(tempPath)) {
   (a CI step beside `GalleryMain --check`) fails when that report
   changed and the image was not shot again. The landing page's trial
   command is the README's quick start block, checked byte for byte.
-- Dependabot opens weekly PRs; they are merged by a human outside the
-  issue loop.
+- Dependabot opens weekly PRs for Maven, GitHub Actions and the plugin's
+  Gradle build (`/scope-tracer-plugin`: plugin versions, literal
+  dependencies and the wrapper, not `gradle.properties`); they are
+  merged by a human outside the issue loop.
 
 ---
 

@@ -9,7 +9,11 @@ import java.util.List;
  * {@code ScopeCancelled} event, and when the JSON, from an analyzer older than that key, has none.
  * {@code joiner} is the joiner the scope was opened with (#156), {@code Joiner.<factory>} for one
  * of the JDK's own and otherwise its binary class name; {@code null} when the recording does not
- * name it, and when the JSON, from an analyzer older than that key, has none.
+ * name it, and when the JSON, from an analyzer older than that key, has none. {@code cancelCause}
+ * is why the scope was cancelled (#250): {@code joiner}, {@code owner-interrupted}, {@code close},
+ * or a value a later analyzer adds; {@code null} when the scope has no {@code cancelTime}, and
+ * {@code joiner} for a scope with a {@code cancelTime} whose JSON, from an analyzer older than that
+ * key, has none ({@link TraceModelJsonParser}).
  */
 public record PluginScopeRecord(
     long scopeId,
@@ -21,7 +25,34 @@ public record PluginScopeRecord(
     PluginParentRef parent,
     List<PluginTaskRecord> tasks,
     Instant cancelTime,
-    String joiner) {
+    String joiner,
+    String cancelCause) {
+
+  /** A scope whose cancel cause is not given: {@code cancelCause} {@code null}. */
+  public PluginScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      PluginParentRef parent,
+      List<PluginTaskRecord> tasks,
+      Instant cancelTime,
+      String joiner) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        parent,
+        tasks,
+        cancelTime,
+        joiner,
+        null);
+  }
 
   /** A scope whose joiner is not named: {@code joiner} {@code null}. */
   public PluginScopeRecord(

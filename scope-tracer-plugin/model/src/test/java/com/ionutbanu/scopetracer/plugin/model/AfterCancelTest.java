@@ -6,7 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** The "Tasks" view's after-cancel texts (#65), and when a task gets none. */
+/** The "Tasks" view's after-cancel texts (#65), their cause (#250), and when a task gets none. */
 class AfterCancelTest {
 
   private static final Instant OPEN = Instant.parse("2026-01-01T00:00:00Z");
@@ -31,6 +31,42 @@ class AfterCancelTest {
   @Test
   void scopeTextIsTheCancelTimeFromTheOpen() {
     assertThat(AfterCancel.scope(scope(C))).isEqualTo("cancelled +250ms");
+  }
+
+  private static PluginScopeRecord cancelledBy(String cause) {
+    return new PluginScopeRecord(
+        1, "s", "main", 1, OPEN, OPEN.plusSeconds(1), null, List.of(), C, null, cause);
+  }
+
+  /** #250: the cause's text in parentheses after the time, as in the HTML report. */
+  @Test
+  void scopeTextEndsWithTheCausesText() {
+    assertThat(AfterCancel.scope(cancelledBy("owner-interrupted")))
+        .isEqualTo("cancelled +250ms (close() after interrupted join())");
+    assertThat(AfterCancel.scope(cancelledBy("close")))
+        .isEqualTo("cancelled +250ms (close() before join())");
+  }
+
+  /** The joiner's cause, no cause and a value this version does not know add nothing. */
+  @Test
+  void otherCausesAddNoText() {
+    for (String cause : new String[] {"joiner", null, "timeout", "", " ", "<b>x</b>"}) {
+      assertThat(AfterCancel.scope(cancelledBy(cause)))
+          .as("[%s]", cause)
+          .isEqualTo("cancelled +250ms");
+      assertThat(AfterCancel.causeText(cause)).as("[%s]", cause).isNull();
+    }
+  }
+
+  /** The after-cancel text of a task is the same whatever the cause. */
+  @Test
+  void taskTextIsTheSameForEveryCause() {
+    var running = task(ms(10), ms(300), new PluginTaskOutcome.Cancelled());
+    for (String cause : new String[] {"joiner", "owner-interrupted", "close", "timeout"}) {
+      assertThat(AfterCancel.task(cancelledBy(cause), running))
+          .as(cause)
+          .isEqualTo("stopped +50ms after cancel");
+    }
   }
 
   @Test
