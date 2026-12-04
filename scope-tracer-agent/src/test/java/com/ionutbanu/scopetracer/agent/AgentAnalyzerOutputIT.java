@@ -96,12 +96,17 @@ class AgentAnalyzerOutputIT {
               .start(
                   () -> {
                     try (var scope = TracedScope.open("traced-open")) {
+                      // TaskForked is committed when fork() returns (#91): the task reports
+                      // itself running only after that, so the dump holds the fork.
+                      var forked = new CountDownLatch(1);
                       scope.fork(
                           () -> {
+                            forked.await();
                             running.countDown();
                             release.await();
                             return null;
                           });
+                      forked.countDown();
                       scope.join();
                     } catch (Exception e) {
                       throw new IllegalStateException(e);

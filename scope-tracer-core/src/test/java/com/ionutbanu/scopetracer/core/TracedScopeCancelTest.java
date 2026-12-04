@@ -97,9 +97,11 @@ class TracedScopeCancelTest {
   }
 
   /**
-   * A task that throws {@code InterruptedException} on its own, next to a blocked sibling: its
-   * {@code TaskCancelled} comes first, and its completion is what makes the default joiner cancel
-   * the scope. The one {@code ScopeCancelled} is at or after it and at or before the sibling's.
+   * A task that throws {@code InterruptedException} on its own, next to a blocked sibling: the
+   * scope was not cancelled, so the JDK reports it {@code FAILED} and so does the trace, with a
+   * {@code TaskFailed} (#91; it was {@code TaskCancelled}). Its completion comes first and is what
+   * makes the default joiner cancel the scope. The one {@code ScopeCancelled} is at or after it and
+   * at or before the sibling's {@code TaskCancelled}.
    */
   @Test
   void taskEndingByItsOwnInterruptedExceptionComesBeforeTheCancelItCauses() throws Exception {
@@ -129,8 +131,12 @@ class TracedScopeCancelTest {
             });
 
     var cancel = only(events, SCOPE_CANCELLED);
-    assertThat(task(events, TASK_CANCELLED, 1).getStartTime())
-        .isBeforeOrEqualTo(cancel.getStartTime());
+    var own = task(events, TASK_FAILED, 1);
+    assertThat(own.getString("exceptionType")).isEqualTo("java.lang.InterruptedException");
+    assertThat(own.getStartTime()).isBeforeOrEqualTo(cancel.getStartTime());
+    assertThat(events)
+        .noneMatch(
+            e -> e.getEventType().getName().equals(TASK_CANCELLED) && e.getLong("taskId") == 1);
     assertThat(task(events, TASK_CANCELLED, 2).getStartTime())
         .isAfterOrEqualTo(cancel.getStartTime());
   }

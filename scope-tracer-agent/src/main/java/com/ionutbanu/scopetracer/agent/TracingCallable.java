@@ -12,8 +12,12 @@ import java.util.concurrent.Callable;
  *
  * <ul>
  *   <li>{@code TaskSucceededEvent} — task returned normally.
- *   <li>{@code TaskFailedEvent} — task threw a non-{@link InterruptedException} exception.
- *   <li>{@code TaskCancelledEvent} — task observed scope shutdown via {@link InterruptedException}.
+ *   <li>{@code TaskFailedEvent} — task threw anything else: any exception, an {@link Error}, or its
+ *       own {@link InterruptedException} in a scope that was not cancelled, which the JDK reports
+ *       as {@code FAILED} (#91).
+ *   <li>{@code TaskCancelledEvent} — task threw {@link InterruptedException} after its scope was
+ *       cancelled. When the scope's {@code isCancelled()} cannot be read, any {@code
+ *       InterruptedException} counts as cancelled, as before #91.
  * </ul>
  *
  * <p>The wrapper returns and throws exactly what the delegate did and leaves the thread's interrupt
@@ -27,6 +31,7 @@ import java.util.concurrent.Callable;
 public final class TracingCallable<T> implements Callable<T> {
 
   private final Callable<? extends T> delegate;
+  private final Object scope;
   private final String scopeName;
   private final long scopeId;
   private final long taskId;
@@ -35,13 +40,16 @@ public final class TracingCallable<T> implements Callable<T> {
    * Creates a new tracing wrapper.
    *
    * @param delegate the original callable; must be non-null.
+   * @param scope the {@code StructuredTaskScope} the task is forked into, read for {@code
+   *     isCancelled()} when the task throws; {@code null} when unknown.
    * @param scopeName the scope name from {@link AgentState}; recorded on every event.
    * @param scopeId the unique scope ID assigned at scope-open time; recorded on every event.
    * @param taskId the task ID assigned by the fork advice.
    */
   public TracingCallable(
-      Callable<? extends T> delegate, String scopeName, long scopeId, long taskId) {
+      Callable<? extends T> delegate, Object scope, String scopeName, long scopeId, long taskId) {
     this.delegate = delegate;
+    this.scope = scope;
     this.scopeName = scopeName;
     this.scopeId = scopeId;
     this.taskId = taskId;
@@ -56,15 +64,12 @@ public final class TracingCallable<T> implements Callable<T> {
       T result;
       try {
         result = delegate.call();
-      } catch (InterruptedException e) {
+      } catch (Throwable t) {
         // The interrupt flag is left as the task left it: an untraced task's InterruptedException
         // reaches the scope with the flag as it was, and Joiner.onComplete, on this thread, sees
         // it.
-        emitCancelled();
-        throw e;
-      } catch (Exception e) {
-        emitFailed(e);
-        throw e;
+        emitThrown(t);
+        throw t;
       }
       emitSucceeded();
       return result;
@@ -76,6 +81,23 @@ public final class TracingCallable<T> implements Callable<T> {
 
   // Each emit discards whatever it throws: the task's outcome is the task's, never the tracer's,
   // so a tracer failure may lose the event but never changes what the subtask returns or throws.
+
+  /**
+   * Classifies a throw as the JDK does (#91): it leaves a task that ends after its scope was
+   * cancelled {@code UNAVAILABLE}, and makes any other throw {@code FAILED}.
+   */
+  private void emitThrown(Throwable t) {
+    try {
+      // Unreadable: an InterruptedException counts as cancelled, as before #91.
+      if (t instanceof InterruptedException && ScopeCancellation.isCancelled(scope, true)) {
+        emitCancelled();
+      } else {
+        emitFailed(t);
+      }
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
+  }
 
   private void emitSucceeded() {
     try {
@@ -103,7 +125,7 @@ public final class TracingCallable<T> implements Callable<T> {
     }
   }
 
-  private void emitFailed(Exception e) {
+  private void emitFailed(Throwable e) {
     try {
       TaskFailedEvent ev = new TaskFailedEvent();
       ev.scopeId = scopeId;
@@ -120,7 +142,7 @@ public final class TracingCallable<T> implements Callable<T> {
   }
 
   /** {@code e.getMessage()}, or {@code null} when it throws: a user override may. */
-  private static String messageOf(Exception e) {
+  private static String messageOf(Throwable e) {
     try {
       return e.getMessage();
     } catch (Throwable ignored) {

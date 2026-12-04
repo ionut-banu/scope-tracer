@@ -89,4 +89,15 @@ public record ScopeState(
   public boolean claimCancel() {
     return cancelRecorded.compareAndSet(false, true);
   }
+
+  /**
+   * Gives back {@code taskId}, taken by a {@code fork()} the JDK then refused (#91), unless a later
+   * fork already took the next one: the owner's next fork then reuses it, and a refused fork leaves
+   * no gap in the common case.
+   *
+   * @param taskId the id {@link #nextTaskId()} returned for the refused fork.
+   */
+  public void releaseTaskId(long taskId) {
+    taskCounter.compareAndSet(taskId, taskId - 1);
+  }
 }
