@@ -314,7 +314,9 @@ class RepeatedScopesTableTest {
 
     var rows = RepeatedScopesTable.rows(List.of(group));
 
-    assertThat(rows).extracting(RepeatedScopesTable.Row::callSite).containsExactly(null, site, null);
+    assertThat(rows)
+        .extracting(RepeatedScopesTable.Row::callSite)
+        .containsExactly(null, site, null);
     assertThat(rows.get(1).callSite().exact()).isTrue();
   }
 }

@@ -128,7 +128,9 @@ class TraceModelJsonParserTest {
     assertThat(RepeatedScopesTable.shown(model)).isTrue();
   }
 
-  /** A row's {@code callSite} is null, or absent (an analyzer from #263), or read as exact (#274). */
+  /**
+   * A row's {@code callSite} is null, or absent (an analyzer from #263), or read as exact (#274).
+   */
   @Test
   void aRepeatedTaskRowsCallSiteIsNullWhenNullOrAbsent() {
     var model =
