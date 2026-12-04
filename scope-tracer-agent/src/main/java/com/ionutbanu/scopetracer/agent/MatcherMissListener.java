@@ -24,11 +24,12 @@ import net.bytebuddy.utility.JavaModule;
  *
  * <p>The check runs when ByteBuddy reports the transformation ({@code onTransformation}), on the
  * thread that loads or retransforms the class: it applies the advices' own matchers, {@link #OPEN},
- * {@link #CONSTRUCTOR}, {@link #FORK} and {@link #CLOSE}, to the methods of the type ByteBuddy just
- * transformed, counting only methods that are not abstract. {@code premain} does no work for it. On
- * {@code StructuredTaskScope} only {@code open} is checked: its {@code fork} and {@code close} are
- * abstract on JDK 27, and the advice applied to them there weaves nothing. Several misses in one
- * class are joined on one line, in the order above.
+ * {@link #CONSTRUCTOR}, {@link #FORK}, {@link #CLOSE} and {@link #JOIN}, and {@link #IS_CANCELLED}
+ * for the method {@link CloseCancel} calls by reflection (#250), to the methods of the type
+ * ByteBuddy just transformed, counting only methods that are not abstract. {@code premain} does no
+ * work for it. On {@code StructuredTaskScope} only {@code open} is checked: its {@code fork} and
+ * {@code close} are abstract on JDK 27, and the advice applied to them there weaves nothing.
+ * Several misses in one class are joined on one line, in the order above.
  *
  * <p>It does not see every JDK change: one that every matcher still matches but that changes what
  * the advice sees ({@code fork(Runnable)} no longer calling {@code fork(Callable)}, the
@@ -72,11 +73,35 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
           .and(ElementMatchers.not(ElementMatchers.isStatic()))
           .and(ElementMatchers.isPublic());
 
+  /**
+   * {@code JoinAdvice} (#250): the public instance {@code join()}, whose outcome tells {@code
+   * owner-interrupted} from {@code close}.
+   */
+  static final ElementMatcher.Junction<MethodDescription> JOIN =
+      ElementMatchers.<MethodDescription>named("join")
+          .and(ElementMatchers.not(ElementMatchers.isStatic()))
+          .and(ElementMatchers.isPublic())
+          .and(ElementMatchers.takesArguments(0));
+
+  /**
+   * Not an advice: the public {@code boolean isCancelled()} that {@link CloseCancel} calls by
+   * reflection at {@code close()} entry (#250). Without it no {@code owner-interrupted} or {@code
+   * close} cause is emitted.
+   */
+  static final ElementMatcher.Junction<MethodDescription> IS_CANCELLED =
+      ElementMatchers.<MethodDescription>named("isCancelled")
+          .and(ElementMatchers.not(ElementMatchers.isStatic()))
+          .and(ElementMatchers.isPublic())
+          .and(ElementMatchers.takesArguments(0))
+          .and(ElementMatchers.returns(boolean.class));
+
   static final String NO_MATCH = "no method matched ";
   static final String OPEN_LABEL = "open (public static)";
   static final String CONSTRUCTOR_LABEL = "the constructor (Joiner, ThreadFactory, String)";
   static final String FORK_LABEL = "fork(Callable)";
   static final String CLOSE_LABEL = "close()";
+  static final String JOIN_LABEL = "join()";
+  static final String IS_CANCELLED_LABEL = "isCancelled()";
 
   /** A method the advice weaves into: one ByteBuddy's {@code Advice} does not skip. */
   private static final ElementMatcher.Junction<MethodDescription> HAS_CODE =
@@ -113,6 +138,10 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
         && !TransformFailureListener.SCOPE_IMPL.equals(name)) {
       return;
     }
+    // before the once-only line: CloseCancel needs to know on every transformation (#250)
+    if (TransformFailureListener.SCOPE_IMPL.equals(name)) {
+      CloseCancel.joinHooked(!noMatch(type, JOIN));
+    }
     // ByteBuddy reports the class again on every retransformation; once is enough
     if (lines.isReported(name)) return;
     List<String> misses = misses(type);
@@ -121,8 +150,8 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
 
   /**
    * Every {@code no method matched <advice>} reason for {@code type}, in the order {@code open},
-   * the constructor, {@code fork}, {@code close}; empty when each advice matched a method with
-   * code, and for a class other than the two scope classes.
+   * the constructor, {@code fork}, {@code close}, {@code join}, {@code isCancelled}; empty when
+   * each advice matched a method with code, and for a class other than the two scope classes.
    */
   static List<String> misses(TypeDescription type) {
     var misses = new ArrayList<String>();
@@ -133,6 +162,8 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
       if (noMatch(type, CONSTRUCTOR)) misses.add(NO_MATCH + CONSTRUCTOR_LABEL);
       if (noMatch(type, FORK)) misses.add(NO_MATCH + FORK_LABEL);
       if (noMatch(type, CLOSE)) misses.add(NO_MATCH + CLOSE_LABEL);
+      if (noMatch(type, JOIN)) misses.add(NO_MATCH + JOIN_LABEL);
+      if (noMatch(type, IS_CANCELLED)) misses.add(NO_MATCH + IS_CANCELLED_LABEL);
     }
     return misses;
   }

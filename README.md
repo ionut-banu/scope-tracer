@@ -98,7 +98,9 @@ Each scope gets its own section containing:
 
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
-  name), and, when the scope's joiner cancelled it, when (`cancelled: +Xms`) and how long
+  name), and, when the scope was cancelled, when (`cancelled: +Xms`), why when it was not
+  its joiner (`(close() after interrupted join())` when the owner was interrupted in
+  `join()`, `(close() before join())` when `close()` came without `join()`), and how long
   `close()` waited after that (`closed Yms later`).
 - **Task table** — one row per forked task: task ID, task name (explicit, derived from
   the `Callable` class, or `SimpleClass#method:line` from the call site), thread name,
@@ -115,7 +117,7 @@ Each scope gets its own section containing:
   class-name prefix and, if still too narrow, truncate with an ellipsis — the full name
   is always available in the hover tooltip. Hover for details. The amber
   critical-path bar is the task that determined the scope's total duration. A dashed
-  vertical line marks the moment the scope's joiner cancelled it.
+  vertical line marks the moment the scope was cancelled.
 
 Nested scopes are rendered indented beneath the parent task that opened them, with a
 breadcrumb showing which task spawned them.
@@ -199,7 +201,8 @@ Checkout checkout(Cart cart) throws ExecutionException, InterruptedException {
 ```
 
 `TracedScope` emits seven JFR events at every lifecycle moment (scope opened/closed, task
-forked/succeeded/failed/cancelled, and the scope cancelled by its joiner). No other
+forked/succeeded/failed/cancelled, and the scope cancelled: by its joiner, or by `close()`
+after an interrupted `join()` or without one). No other
 configuration is required.
 
 ### Run under a JFR recording, then the analyzer

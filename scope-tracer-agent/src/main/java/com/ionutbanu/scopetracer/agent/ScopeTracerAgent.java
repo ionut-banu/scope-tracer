@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.agent;
 
 import com.ionutbanu.scopetracer.agent.advice.ForkAdvice;
+import com.ionutbanu.scopetracer.agent.advice.JoinAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeCloseAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeConstructorAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeOpenAdvice;
@@ -328,6 +329,7 @@ public final class ScopeTracerAgent {
       Advice constructorAdvice = advice(ScopeConstructorAdvice.class, adviceSource);
       Advice forkAdvice = advice(ForkAdvice.class, adviceSource);
       Advice closeAdvice = advice(ScopeCloseAdvice.class, adviceSource);
+      Advice joinAdvice = advice(JoinAdvice.class, adviceSource);
 
       // Fork/close are implemented in StructuredTaskScopeImpl (the non-public concrete class
       // returned by open()), not in the public StructuredTaskScope API class. We match the
@@ -382,13 +384,14 @@ public final class ScopeTracerAgent {
           .transform(
               (b, typeDescription, classLoader, module, protectionDomain) ->
                   b.visit(constructorAdvice.on(MatcherMissListener.CONSTRUCTOR)))
-          // --- fork() and close() on both the API class and its concrete impl ---
+          // --- fork(), close() and join() on both the API class and its concrete impl ---
           // Only fork(Callable): fork(Runnable) delegates to it internally, so it is covered.
           .type(forkAndCloseMatcher)
           .transform(
               (b, typeDescription, classLoader, module, protectionDomain) ->
                   b.visit(forkAdvice.on(MatcherMissListener.FORK))
-                      .visit(closeAdvice.on(MatcherMissListener.CLOSE)))
+                      .visit(closeAdvice.on(MatcherMissListener.CLOSE))
+                      .visit(joinAdvice.on(MatcherMissListener.JOIN)))
           .installOn(inst);
     }
 

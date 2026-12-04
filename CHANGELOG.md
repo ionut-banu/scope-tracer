@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a
+  scope in `close()` when its owner was interrupted in `join()`, or when `close()` is reached
+  without `join()` while tasks run; until now that emitted no `ScopeCancelled`, so the report
+  showed no cancel marker and no "after cancel" times for it. `ScopeCancelled` has a new nullable
+  field, `cause`: `joiner` (as before), `owner-interrupted` or `close`, the last two committed at
+  `close()` entry on the owner thread, where the JDK cancels, and only when the JDK's
+  `isCancelled()` is still `false` there. `TracedScope` and the agent emit the same; the agent
+  instruments two more points of `StructuredTaskScopeImpl` (`join()` exit, `close()` entry). Still
+  at most one `ScopeCancelled` per scope, the first cause to arrive. The report's metadata line and
+  the cancel marker's tooltip add `(close() after interrupted join())` or `(close() before
+  join())`; the plugin's "Tasks" view shows the same after `cancelled +<ms>ms`. `ScopeRecord` and
+  the plugin's `PluginScopeRecord` gain `cancelCause` (the existing constructors stay), and the
+  JSON a `cancelCause` key right after `cancelTime`. A recording without the field reads as
+  `joiner`, and renders as before outside the embedded JSON. The "cancelled ← #N" attribution
+  (#252) is made only for a joiner's cancel. Timeouts still emit nothing (#66).
+
 - **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
   field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners
   (`Joiner.awaitAllSuccessfulOrThrow`, also for the `open` overloads that take none), found at
@@ -222,6 +238,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a scope still open when the recording was dumped. Nothing changes for users.
 
 ### Fixed
+
+- **`close()` from a thread that is not the owner no longer loses the scope's close** (#250). The
+  JDK refuses it with `WrongThreadException`, but `TracedScope` had already marked the scope closed
+  and the agent had dropped its state, so the owner's own `close()` later emitted no
+  `ScopeClosed`. Both now act on the owner's `close()` only. And `TracedScope` emits `ScopeClosed`
+  when the JDK's `close()` throws (as `close()` without `join()` does when tasks were forked), as
+  the agent did.
 
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree

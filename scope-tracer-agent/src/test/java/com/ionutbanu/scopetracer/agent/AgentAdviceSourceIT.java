@@ -98,7 +98,13 @@ class AgentAdviceSourceIT {
    */
   @ParameterizedTest(name = "{0}")
   @ValueSource(
-      strings = {"ScopeOpenAdvice", "ScopeConstructorAdvice", "ForkAdvice", "ScopeCloseAdvice"})
+      strings = {
+        "ScopeOpenAdvice",
+        "ScopeConstructorAdvice",
+        "ForkAdvice",
+        "ScopeCloseAdvice",
+        "JoinAdvice"
+      })
   void mismatchedAdviceClassOnTheClassPathCannotBreakTheProgram(String name, @TempDir Path dir)
       throws Exception {
     Path jar = copyAs(dir, "agent.jar");
