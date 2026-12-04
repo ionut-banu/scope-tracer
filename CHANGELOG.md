@@ -603,8 +603,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `include.name=<glob>`, `exclude.name=<glob>`, `include.package=<glob>`,
   `exclude.package=<glob>`, and `sample.rate=<0.0-1.0>`. Filtered or sampled-out scopes
   emit **zero** JFR events for their entire lifetime (open, fork, completion, close);
-  the existing null-state short-circuits in `ForkAdvice`, `ScopeCloseAdvice`, and
-  `TracingCallable` make the hot fork/close paths cost-free for excluded scopes.
+  the existing null-state short-circuits in `ForkAdvice` and `ScopeCloseAdvice` make the
+  hot fork/close paths cost-free for excluded scopes.
   Exclude rules win over include rules; sampling is applied last so out-of-scope
   traffic does not consume the sample budget. Glob dialect supports `*`, `**`, `?`
   and is not path-segment aware. Unblocks production deployments at scale where
