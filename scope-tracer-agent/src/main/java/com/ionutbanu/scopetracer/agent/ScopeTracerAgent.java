@@ -166,10 +166,11 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       fork(Runnable)} to {@code fork(Callable)} internally, so the existing {@code
  *       fork(Callable)} advice covers both overloads.
  *   <li>A JDK whose scope classes changed: a transformation ByteBuddy cannot apply, an advice that
- *       matches no method, and an {@code open} that returns a class other than {@code
- *       StructuredTaskScopeImpl} each print one {@code [scope-tracer] WARN cannot instrument
- *       <class>, the trace will be incomplete: <reason>} line per class. A change that every
- *       matcher still matches but that changes what the advice sees prints nothing.
+ *       matches no method, an {@code open} that returns a class other than {@code
+ *       StructuredTaskScopeImpl}, and a transformed scope class the JVM would refuse (which is then
+ *       left untransformed, so the program still runs) each print one {@code [scope-tracer] WARN
+ *       cannot instrument <class>, the trace will be incomplete: <reason>} line per class. A change
+ *       that every matcher still matches but that changes what the advice sees prints nothing.
  *   <li>JDK 26 and later (reported to OpenJDK; no bug ID yet): a JVM that gets SIGTERM during the
  *       first ~200 ms of {@code premain} can hang until {@code kill -9}. The JVM's exit path waits
  *       in {@code JvmtiExport::post_vm_death} for a JVMTI callback that is itself waiting for a
@@ -416,6 +417,9 @@ public final class ScopeTracerAgent {
       agentBuilder
           .with(TransformFailureListener.INSTANCE)
           .with(MatcherMissListener.INSTANCE)
+          // A transformed scope class the JVM would refuse (ClassFormatError at the first open,
+          // #123) is withheld, so the class stays as it was, and named on the same line (#131).
+          .with(RejectedClassGuard.INSTANCE)
           .with(AgentBuilder.InitializationStrategy.NoOp.INSTANCE)
           // ByteBuddy's default FAST pool, except that a type it only describes may be a preview
           // class file (JDK 28's java.time.Duration under --enable-preview, 72.65535), which ASM

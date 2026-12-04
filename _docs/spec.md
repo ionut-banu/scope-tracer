@@ -963,7 +963,37 @@ or SLF4J version, is the same with the agent as without.
   changes what the advice sees (`fork(Runnable)` no longer delegating
   to `fork(Callable)`, the constructor's third `String` no longer
   being the configured name), which only the agent ITs on that JDK
-  catch (#55), and a transformed class the JVM rejects (#131).
+  catch (#55).
+- A transformed scope class that the JVM would refuse is withheld
+  (#131). ByteBuddy reports such a transformation as a success, and
+  the JVM's `ClassFormatError` only came at the program's first
+  `open` (#123's `Illegal exception table range`: an advice whose
+  code ByteBuddy could not find left an empty `suppress` handler
+  range in every advised method). `RejectedClassGuard`, a ByteBuddy
+  `TransformerDecorator`, runs `ClassFileCheck` on the bytes ByteBuddy
+  returns for `StructuredTaskScope` and `StructuredTaskScopeImpl` (no
+  other class is checked) when the class loads or is retransformed.
+  The check is HotSpot's own format rules for what an advice can
+  break, read from the raw bytes with no class loading: `0 <
+  code_length < 65536`, and for each exception table entry `start_pc
+  < end_pc <= code_length` and `handler_pc < code_length`; bytes it
+  cannot read to the end are malformed. When the transformed bytes
+  fail and the original bytes pass, the transformer returns `null`,
+  so the JVM keeps the class as it was, and the class gets one
+  `cannot instrument <class>, the trace will be incomplete: the JVM
+  would reject the transformed class: <problem> in method
+  <name><descriptor>` line, with the same once-per-class rule (and
+  state) as above, also without `verbose`. The program then runs as
+  without the agent, and that class's events are lost as when
+  ByteBuddy cannot transform it. When the original bytes fail too,
+  or the check itself throws, the transformed bytes are passed on
+  unchanged, so the check can never turn a working trace off. Not
+  covered: a refusal for any other reason (another format rule, or
+  the bytecode verifier, which the bootstrap loader skips by
+  default). `java.lang.classfile.ClassFile.verify` was measured and
+  not used: it passes #123's class, and it resolves types by loading
+  classes, which gave a `ClassCircularityError` inside the
+  transformation of `StructuredTaskScope$Joiner`.
 - Every `[scope-tracer] WARN` line that names an exception ends in
   the same `<reason>`, built by one formatter in `AgentLog`: `Type:
   message`, then `; caused by Type: message` for each cause, at most
