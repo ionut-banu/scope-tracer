@@ -2602,7 +2602,11 @@ was dropped, at the root.
   Emitting after `fork()` returned would put its `startTime` after
   the task's start and after the `ScopeCancelled` of an `onFork`
   cancel (#260's rule needs it before); `begin()` keeps the time,
-  and the event gains a duration nothing reads.
+  and the event gains a duration nothing reads. The cost: a recording
+  dumped between a task starting and its `TaskForked` commit shows a
+  started task with no `TaskForked`, so tests that dump while a task
+  blocks now wait for `fork()` to return before the task signals
+  (found by QA as two flaky analyzer tests).
 - **A refused fork gives its `taskId` back** by compare-and-set, so
   the report's `#N` stays contiguous without a lock; a non-owner fork
   racing the owner's may still leave a gap, which is harmless.

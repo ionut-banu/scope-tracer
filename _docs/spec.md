@@ -398,6 +398,12 @@ A `fork()` that throws (from a thread that is not the owner, after
 no subtask, and records nothing (#91): both producers `begin()` the
 `TaskForked` before the JDK's `fork()`, so its `startTime` precedes
 the `onFork` and the task, and commit it only once `fork()` returned.
+One consequence: a recording dumped after a task started but before
+its owner's `fork()` returned and committed the `TaskForked` holds a
+started task with no `TaskForked` (its completion, if any, is then
+counted as a completion without a fork), so a test that dumps while a
+task is blocked lets the task report itself running only after
+`fork()` has returned.
 The `taskId` the refused fork took is given back by compare-and-set,
 so the owner's next fork reuses it unless another fork took one in
 between; ids stay unique and increasing, and contiguous for a scope

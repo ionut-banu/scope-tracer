@@ -667,12 +667,17 @@ class JfrParserTest {
                   TracedScope.open(
                       "truncated-named",
                       cfg -> cfg.withThreadFactory(Thread.ofPlatform().factory()))) {
+                // TaskForked is committed when fork() returns (#91): the task reports itself
+                // started only after that, so the dump holds the fork.
+                var forked = new CountDownLatch(1);
                 scope.fork(
                     () -> {
+                      forked.await();
                       taskStarted.countDown();
                       unblock.await();
                       return "done";
                     });
+                forked.countDown();
                 scope.join();
               }
               return null;
@@ -717,6 +722,9 @@ class JfrParserTest {
     var jfr = tempDir.resolve("nested-running.jfr");
     var leafRunning = new CountDownLatch(1);
     var release = new CountDownLatch(1);
+    // TaskForked is committed when fork() returns (#91): each fork is counted down after its
+    // fork() returned, and the leaf reports itself running only once all three were.
+    var forked = new CountDownLatch(3);
     var owner =
         new FutureTask<Void>(
             () -> {
@@ -729,18 +737,22 @@ class JfrParserTest {
                               try (var grandchild = TracedScope.open("nest-grandchild")) {
                                 grandchild.fork(
                                     () -> {
+                                      forked.await();
                                       leafRunning.countDown();
                                       release.await();
                                       return "leaf";
                                     });
+                                forked.countDown();
                                 grandchild.join();
                               }
                               return "child";
                             });
+                        forked.countDown();
                         child.join();
                       }
                       return "root";
                     });
+                forked.countDown();
                 root.join();
               }
               return null;
