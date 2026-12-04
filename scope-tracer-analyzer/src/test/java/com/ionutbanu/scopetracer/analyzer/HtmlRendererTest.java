@@ -1519,12 +1519,14 @@ class HtmlRendererTest {
 
     // 1 = the owner (onFork)
     var onFork = cancelledOn(1L, "s", 1L, tasks);
-    assertThat(HtmlRenderer.cancellingTaskId(onFork)).isEqualTo(-1L);
     assertThat(onFork.cancelledByItsOwnFork(tasks.get(3))).isTrue();
+    // the fork that never started is the cancelling task (#267)
+    assertThat(HtmlRenderer.cancellingTaskId(onFork)).isEqualTo(4L);
     var html = HtmlRenderer.render(new TraceModel(List.of(onFork)));
-    assertThat(html).doesNotContain("cancelled ← #").doesNotContain("recording-notice");
+    assertThat(html).doesNotContain("recording-notice");
+    assertThat(row(html, 1, 3)).contains("cancelled ← #4</span>");
+    assertThat(row(html, 1, 4)).contains("never started: its fork cancelled the scope");
     assertThat(traceData(html)).isNotEqualTo(traceData(unknown));
-    assertThat(withoutNoticeAndTraceData(html)).isEqualTo(withoutNoticeAndTraceData(unknown));
   }
 
   private static final String TRACE_DATA_OPEN =

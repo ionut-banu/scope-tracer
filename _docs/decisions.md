@@ -2293,3 +2293,28 @@ was two minor versions behind.
 - **Major versions are grouped out.** Only minor and patch updates
   are grouped; a major one arrives as its own PR for a human to read,
   as for Maven.
+
+---
+
+## 2026-12-03 - The fork that cancelled in onFork is named as the cancelling task (#267)
+
+#252 left every task an `onFork` cancel stopped as plain `cancelled`,
+because no task of the scope completes on the owner's thread. #260
+already identifies that fork for the missing-events count, so the same
+predicate drives the attribution.
+
+- **Same predicate.** When `cancelThreadId` equals `ownerThreadId`,
+  `HtmlRenderer.cancellingTaskId` returns the task for which
+  `ScopeRecord.cancelledByItsOwnFork` is true; otherwise #252's thread
+  rule is unchanged. Not identifiable (scope not closed, latest fork
+  has a completion, a thread unknown) still gives plain `cancelled`.
+- **The fork's own row says why.** It has no completion, so it read
+  `—` / `incomplete`; it now reads `never started: its fork cancelled
+  the scope` in the Outcome cell and both bar titles (detail and tree),
+  and never `cancelled ← #`.
+- **Not in the plugin.** The JSON is unchanged and the plugin's "Tasks"
+  view shows plain `cancelled` and `incomplete` for every task, as it
+  does for #252. Naming the cancelling task there needs the JSON to
+  carry it, a separate task.
+- **Valid only for a joiner's cancel**, as for #260: once #250 lands the
+  rule holds only for the `joiner` cause.

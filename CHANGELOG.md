@@ -266,6 +266,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the report's "Export JSON" download is the same JSON value as before but not the same bytes
   when a string contains `<`.
 
+- **A cancel asked for in `onFork` names the fork that never started** (#267). The tasks it
+  stopped read "cancelled ← #N", N the fork whose own `onFork` cancelled the scope (found as in
+  #260), instead of plain "cancelled"; that fork's row says "never started: its fork cancelled
+  the scope" where it read "—" (bar tooltip: "incomplete"). The JSON and the plugin are
+  unchanged; the plugin's "Tasks" view still shows plain "cancelled".
+
 - **"cancelled ← #N" names the task that made the joiner cancel** (#252). The report named the
   scope's earliest failed task, whatever its joiner: under `anySuccessfulOrThrow()` a failure
   that cancelled nothing was blamed for the cancellation the success caused, and a quorum joiner's
