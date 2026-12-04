@@ -256,6 +256,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown field scopeName`). Such events are now skipped before any field is read, so the
   analyzer and the plugin ignore them as the spec already said they do.
 
+- **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
   view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with
