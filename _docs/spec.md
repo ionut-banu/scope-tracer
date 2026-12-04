@@ -105,10 +105,10 @@ user-facing and is kept exact; this section does not repeat it.
 | Event | When | `taskId` |
 | --- | --- | --- |
 | `ScopeOpenedEvent` | scope opened; names the scope's joiner (`joiner`) | 0 |
-| `TaskForkedEvent` | `fork()`, on the caller thread | ≥1 |
+| `TaskForkedEvent` | `fork()`, on the caller thread: `startTime` before the JDK's `fork()` runs, committed only when it returned (#91) | ≥1 |
 | `TaskSucceededEvent` | task returns normally | same as fork |
-| `TaskFailedEvent` | task throws | same as fork |
-| `TaskCancelledEvent` | task observes shutdown (`InterruptedException`) | same as fork |
+| `TaskFailedEvent` | task throws anything else: an exception, an `Error`, or its own `InterruptedException` in a scope not cancelled (#91) | same as fork |
+| `TaskCancelledEvent` | task throws `InterruptedException` after its scope was cancelled | same as fork |
 | `ScopeClosedEvent` | `close()`, after all task threads finish | 0 |
 | `ScopeCancelledEvent` | the scope is cancelled, with its `cause`: `joiner` at the first `true` from `onFork` or `onComplete`, on the thread that called it; `owner-interrupted` or `close` at `close()` entry on the owner thread, when the JDK cancels there | 0 |
 
@@ -153,9 +153,9 @@ it; readers use `hasField`.
 `ScopeCancelledEvent` (#65) is emitted at most once per `scopeId`,
 before the JDK interrupts the remaining tasks, so at or before every
 `TaskCancelledEvent` the cancellation caused. A task that ended by its
-own `InterruptedException` before the cancel has its
-`TaskCancelledEvent` earlier; under the default joiner that completion
-is itself what cancels the scope. Its one extra field, `cause` (#250),
+own `InterruptedException` before the cancel has a `TaskFailedEvent`
+(the JDK reports it `FAILED`, #91), earlier; under the default joiner
+that completion is itself what cancels the scope. Its one extra field, `cause` (#250),
 says which of three cancellations it records:
 
 - `joiner`: the joiner asked for it, the first `true` from `onFork` or
@@ -232,7 +232,7 @@ because the data can prove loss for one and not the other (#68):
 - **Missing.** A task with no completion in a scope that has a
   `ScopeClosed` (which is emitted after every task thread finished, so
   the completion is not in the file - usually dropped, but a task
-  ending in an `Error` has none either, #91, and so has a task forked
+  ending in an `Error` had none in recordings before #91, and a task forked
   after a cancellation that emitted no `ScopeCancelled`: a timeout, or
   any recording before 0.7.0; an owner-interrupted or closed scope
   emits one since #250, and one whose `ScopeCancelled` was dropped is
@@ -255,8 +255,9 @@ scope's `cancelTime`, a parent's or a child's, excuses nothing) and
 needs the scope's own `ScopeCancelled`.
 
 Not counted either: the fork whose own `onFork` made the joiner cancel
-the scope (#260). The JDK does not start it, and both producers commit
-its `TaskForked` before the JDK calls `onFork`, so it comes before the
+the scope (#260). The JDK does not start it, and both producers take
+its `TaskForked`'s `startTime` before the JDK calls `onFork` (they
+commit it once `fork()` returned, #91), so it comes before the
 `ScopeCancelled` and the rule above does not reach it. A scope's
 cancel came from `onFork` when it has a `cancelTime`, its
 `cancelThreadId` is not `null`, its `ownerThreadId` is not `-1`, and
@@ -374,6 +375,33 @@ losing that event only. A `getMessage()` that throws leaves
 `exceptionMessage` `null`, and a `toString()` or `getMessage()` that
 throws while the stack trace is formatted leaves
 `exceptionStackTrace` `null`; the `TaskFailed` event is still emitted.
+
+What a task ended with is classified as the JDK classifies it (#91).
+`StructuredTaskScopeImpl.SubtaskImpl.run` catches any `Throwable`
+from the task; when the scope `isCancelled()` it records nothing (the
+subtask stays `UNAVAILABLE`), otherwise the subtask is `FAILED`, an
+`Error` and the task's own `InterruptedException` included. The JDK
+sets the cancelled flag before it interrupts any thread. So a task
+that throws `InterruptedException` while its scope `isCancelled()` is
+`TaskCancelled`, and any other throw, an `Error` included, is
+`TaskFailed` with the thrown class as `exceptionType`. Two
+deliberate differences from the JDK's states: a task that returns, or
+throws something other than `InterruptedException`, after its scope
+was cancelled keeps `TaskSucceeded` / `TaskFailed` (what the report's
+`returned` / `threw +X after cancel` texts show, #65), though the JDK
+leaves it `UNAVAILABLE`; and the wrapper reads `isCancelled()` just
+before the JDK does, so a cancel landing between the two reads
+leaves a `TaskFailed` for a task the JDK leaves `UNAVAILABLE`.
+
+A `fork()` that throws (from a thread that is not the owner, after
+`join()` or `close()`, or a thread factory that returns `null`) made
+no subtask, and records nothing (#91): both producers `begin()` the
+`TaskForked` before the JDK's `fork()`, so its `startTime` precedes
+the `onFork` and the task, and commit it only once `fork()` returned.
+The `taskId` the refused fork took is given back by compare-and-set,
+so the owner's next fork reuses it unless another fork took one in
+between; ids stay unique and increasing, and contiguous for a scope
+whose forks only its owner attempts.
 
 `open` hands `StructuredTaskScope.open` a forwarding joiner
 (`CancelRecordingJoiner`, package-private) in place of the caller's: it
@@ -1170,7 +1198,14 @@ or SLF4J version, is the same with the agent as without.
   instance returns at once. Which overloads exist and which one the
   JDK delegates to does not matter.
 - `TracingCallable<T>` wraps the user's callable and emits completion
-  events, as core's fork wrapper does (see "Core").
+  events, as core's fork wrapper does (see "Core"). It holds the scope
+  as `Object` and reads `isCancelled()` through a `MethodHandle` looked
+  up by name (`ScopeCancellation`), since the agent names no preview
+  API; when it cannot be read, an `InterruptedException` counts as
+  cancelled.
+- `ForkAdvice` begins the `TaskForked` on enter and commits it on exit
+  only when `fork()` returned; on a throwing exit it gives the
+  `taskId` back (`ScopeState.releaseTaskId`).
 - `ForkAdvice` stamps `taskName` and the three `callSite*` fields by
   the same rule as core's `TaskNameDeriver`, from one stack walk in
   the agent's own `TaskNameDeriver` (skipping the JDK scope machinery,

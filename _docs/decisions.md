@@ -2577,3 +2577,38 @@ was dropped, at the root.
   task left it (clear after `throw new InterruptedException()`, set
   when the task set it), and a task cancelled by the scope gets no
   `onComplete` at all. The wrappers now leave the flag alone.
+
+## 2026-12-04 - Task outcomes and refused forks follow the JDK (#91)
+
+- **Classified by the scope's state.** Read from 27.0.1's
+  `SubtaskImpl.run` and measured by `ProducerOutcomeIT`'s plain run:
+  the JDK makes any throw `FAILED`, an `Error` and the task's own
+  `InterruptedException` included, unless the scope `isCancelled()`,
+  which leaves the subtask `UNAVAILABLE`. Both wrappers now catch
+  `Throwable`, and an `InterruptedException` is `TaskCancelled` only
+  when the scope is cancelled. `cancel()` sets the flag before it
+  interrupts, so a cancel's interrupt always sees it.
+- **Only `InterruptedException` becomes cancelled.** A task that
+  returns, or throws anything else, after the cancel keeps
+  `TaskSucceeded` / `TaskFailed`, though the JDK leaves it
+  `UNAVAILABLE`: the report's after-cancel texts (#65) are built on
+  it, and following the JDK's state there changes the report's model,
+  which is the maintainer's call, not this bug's.
+- **The agent reads `isCancelled()` by name.** It names no preview
+  API, so `ScopeCancellation` looks the method up once with
+  `MethodHandles.publicLookup()`. Unreadable means the old rule
+  (`InterruptedException` is cancelled), the common cause of one.
+- **`TaskForked` is begun before the fork and committed after it.**
+  Emitting after `fork()` returned would put its `startTime` after
+  the task's start and after the `ScopeCancelled` of an `onFork`
+  cancel (#260's rule needs it before); `begin()` keeps the time,
+  and the event gains a duration nothing reads.
+- **A refused fork gives its `taskId` back** by compare-and-set, so
+  the report's `#N` stays contiguous without a lock; a non-owner fork
+  racing the owner's may still leave a gap, which is harmless.
+- **A `close()` that throws is #89's.** Its branch already changes
+  both producers' close by a measured rule (a refused non-owner close
+  emits nothing; an owner close that throws after closing emits), so
+  #91 leaves close alone rather than conflict with it.
+- **`formatStackTrace(Throwable)` is added beside the `Exception`
+  overload**, which stays for binary compatibility.

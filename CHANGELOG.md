@@ -260,6 +260,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The trace reports an `Error`, a task's own interrupt and a refused fork as the JDK does**
+  (#91). In the agent and in `TracedScope`, a task that threw an `Error` (an `AssertionError`)
+  recorded no completion; it now records `TaskFailed`. A task that threw its own
+  `InterruptedException` in a scope nobody cancelled recorded `TaskCancelled`, though the JDK
+  reports it `FAILED`; it now records `TaskFailed`, and `TaskCancelled` means an
+  `InterruptedException` after the scope was cancelled. A `fork()` that threw (after `join()`,
+  from a thread that is not the owner, or a thread factory returning `null`) recorded a
+  `TaskForked` for a task that never existed; it now records nothing, and the next fork reuses its
+  `taskId`. `TaskForked` keeps its `startTime` from before the fork and is committed once
+  `fork()` returned. `TaskFailedEvent.formatStackTrace(Throwable)` is new.
+
 - **`close()` from a thread that is not the owner no longer loses the scope's close** (#250). The
   JDK refuses it with `WrongThreadException`, but `TracedScope` had already marked the scope closed
   and the agent had dropped its state, so the owner's own `close()` later emitted no

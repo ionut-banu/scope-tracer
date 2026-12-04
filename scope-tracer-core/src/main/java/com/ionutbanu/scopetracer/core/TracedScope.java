@@ -349,8 +349,13 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
    * call site otherwise (e.g. {@code "OrderService#checkout:42"} for a lambda forked inside that
    * method). For full control over the label use {@link #fork(String, Callable)}.
    *
-   * <p>Cancellation is reported when the task observes scope shutdown (e.g. a sibling failed or the
-   * winning joiner shut down the scope) before completing on its own.
+   * <p>"Task cancelled" is reported when the task ends with {@link InterruptedException} after the
+   * scope was cancelled (a sibling failed, the joiner cancelled, a timeout, {@code close()} before
+   * {@code join()}). Any other throw is "task failed", an {@link Error} and the task's own {@code
+   * InterruptedException} in a scope nobody cancelled included, as the JDK reports it. A {@code
+   * fork} that throws (after {@code join()}, from a thread that is not the owner, a thread factory
+   * that returns {@code null}) emits nothing: the "task forked" event is committed only once the
+   * underlying {@code fork} has returned.
    *
    * <pre>{@code
    * try (var scope = TracedScope.open("lookup")) {
@@ -459,35 +464,74 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
       forked.callSiteMethodName = callSite.methodName();
       forked.callSiteLine = callSite.line();
     }
-    forked.commit();
+    // begin() takes the startTime now, before the JDK's fork() runs onFork or starts the task, so
+    // it precedes the onFork's ScopeCancelled (#260) and the task's completion; the event is
+    // committed only once fork() returned, so a fork the JDK refused records nothing (#91).
+    forked.begin();
 
     // The wrapper returns and throws exactly what the task did, and leaves the interrupt flag as
     // the task left it, which Joiner.onComplete then sees on this thread (#90). A failure while
     // emitting loses that event only.
-    return scope.fork(
-        () -> {
-          // The task this thread runs, for a scope it opens (#241); restored even when the task
-          // throws.
-          long[] outer = CURRENT_TASK.get();
-          CURRENT_TASK.set(new long[] {this.scopeId, id});
-          try {
-            U result;
-            try {
-              result = task.call();
-            } catch (InterruptedException e) {
-              emitCancelled(id);
-              throw e;
-            } catch (Exception e) {
-              emitFailed(id, e);
-              throw e;
-            }
-            emitSucceeded(id);
-            return result;
-          } finally {
-            if (outer == null) CURRENT_TASK.remove();
-            else CURRENT_TASK.set(outer);
-          }
-        });
+    Subtask<U> subtask;
+    try {
+      subtask =
+          scope.fork(
+              () -> {
+                // The task this thread runs, for a scope it opens (#241); restored even when the
+                // task throws.
+                long[] outer = CURRENT_TASK.get();
+                CURRENT_TASK.set(new long[] {this.scopeId, id});
+                try {
+                  U result;
+                  try {
+                    result = task.call();
+                  } catch (Throwable t) {
+                    emitThrown(id, t);
+                    throw t;
+                  }
+                  emitSucceeded(id);
+                  return result;
+                } finally {
+                  if (outer == null) CURRENT_TASK.remove();
+                  else CURRENT_TASK.set(outer);
+                }
+              });
+    } catch (Throwable refused) {
+      // No subtask exists: give its id back unless a later fork already took the next one.
+      taskIdCounter.compareAndSet(id, id - 1);
+      throw refused;
+    }
+    commitQuietly(forked);
+    return subtask;
+  }
+
+  /** Commits {@code event}; a failure while emitting loses the event only. */
+  private static void commitQuietly(TaskForkedEvent event) {
+    try {
+      event.commit();
+    } catch (Throwable ignored) {
+      // the event is lost, the fork is not
+    }
+  }
+
+  /**
+   * Classifies a task that threw, as the JDK does (#91): the JDK leaves a task that ends after its
+   * scope was cancelled {@code UNAVAILABLE} and makes any other throw, an {@link Error} or the
+   * task's own {@link InterruptedException} included, {@code FAILED}. An {@code
+   * InterruptedException} in a cancelled scope is "task cancelled"; everything else "task failed".
+   * The JDK sets the cancelled flag before it interrupts anything, so an interrupt that a cancel
+   * caused always sees it.
+   */
+  private void emitThrown(long taskId, Throwable t) {
+    try {
+      if (t instanceof InterruptedException && scope.isCancelled()) {
+        emitCancelled(taskId);
+      } else {
+        emitFailed(taskId, t);
+      }
+    } catch (Throwable ignored) {
+      // the event is lost, the task is not
+    }
   }
 
   private void emitSucceeded(long taskId) {
@@ -516,7 +560,7 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
     }
   }
 
-  private void emitFailed(long taskId, Exception e) {
+  private void emitFailed(long taskId, Throwable e) {
     try {
       var ev = new TaskFailedEvent();
       ev.scopeId = this.scopeId;
@@ -533,7 +577,7 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
   }
 
   /** {@code e.getMessage()}, or {@code null} when it throws: a user override may. */
-  private static String messageOf(Exception e) {
+  private static String messageOf(Throwable e) {
     try {
       return e.getMessage();
     } catch (Throwable ignored) {

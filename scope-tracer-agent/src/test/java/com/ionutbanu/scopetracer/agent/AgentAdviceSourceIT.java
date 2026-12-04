@@ -46,14 +46,20 @@ class AgentAdviceSourceIT {
   private static final String APPENDED = " to the bootstrap class path, because the jar is not";
   private static final String PREFIX = "com.ionutbanu.scopetracer.";
 
-  /** Each advice class's real method, with the same name and descriptor, printing the marker. */
+  /**
+   * Each advice class's real methods, with the same names and descriptors, each printing the marker
+   * ({@code %s} is the print statement).
+   */
   private static final Map<String, String> SAME_SIGNATURE =
       Map.of(
-          "ScopeOpenAdvice", "public static void onOpen(Object scope)",
-          "ScopeConstructorAdvice", "public static void onConstruct(Object joiner, String name)",
+          "ScopeOpenAdvice", "public static void onOpen(Object scope) { %s }",
+          "ScopeConstructorAdvice",
+              "public static void onConstruct(Object joiner, String name) { %s }",
           "ForkAdvice",
-              "public static void onFork(Object scope, java.util.concurrent.Callable task)",
-          "ScopeCloseAdvice", "public static void onClose(Object scope)");
+              "public static Object onFork(Object scope, java.util.concurrent.Callable task) { %s"
+                  + " return null; } public static void onForkExit(Object scope, Object forked,"
+                  + " Throwable thrown) { %s }",
+          "ScopeCloseAdvice", "public static void onClose(Object scope) { %s }");
 
   private static Path fatJar;
   private static String originalName;
@@ -364,10 +370,8 @@ class AgentAdviceSourceIT {
         + "; public final class "
         + name
         + " { "
-        + SAME_SIGNATURE.get(name)
-        + " { System.out.println(\""
-        + MARKER
-        + "\"); } }";
+        + SAME_SIGNATURE.get(name).replace("%s", "System.out.println(\"" + MARKER + "\");")
+        + " }";
   }
 
   /** All four advice classes, each with its real signature and a body that only prints. */
