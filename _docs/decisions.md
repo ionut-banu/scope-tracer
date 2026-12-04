@@ -2616,3 +2616,22 @@ was dropped, at the root.
   #91 leaves close alone rather than conflict with it.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
+
+## 2026-12-04 - The Timeline click script is tested in headless Chrome (#235)
+
+- **Chrome, not a JS runner.** `TimelineClickBrowserTest` in the
+  plugin's `:model` suite runs headless Chrome with `--dump-dom`: no
+  new dependency, no protocol client, and the same Chrome the README
+  image script already uses. A JS runner (jsdom, Playwright) would have
+  needed the maintainer's yes for a new dependency, and jsdom is not the
+  engine the IDE embeds. The page runs a harness script that dispatches
+  `click` events at real elements and writes what a stub
+  `window.cefQuery` received into the DOM; the Java test decides.
+- **Against the committed gallery.** The reports are the analyzer's
+  output, and CI's gallery step already fails when they are stale, so
+  the test needs no analyzer jar. They are a Gradle test input, so a
+  regenerated report reruns it.
+- **Skipped locally, failing on CI.** No Chrome skips the test on a
+  developer's machine; with `CI` set it fails, so the plugin job cannot
+  go green without having run it. It belongs to the existing `plugin`
+  job (which runs on every pull request), not the gallery step.
