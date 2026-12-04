@@ -13,9 +13,9 @@ class ScopeNameDeriverTest {
   // --- basic format ---
 
   /**
-   * Called from a regular named method, {@link ScopeNameDeriver#deriveFrame()} must return a string of
-   * the form {@code "SimpleClassName#methodName"} where the class is the caller's simple name (no
-   * package prefix) and the method is the unmangled caller method name.
+   * Called from a regular named method, {@link ScopeNameDeriver#deriveFrame()} must return a string
+   * of the form {@code "SimpleClassName#methodName"} where the class is the caller's simple name
+   * (no package prefix) and the method is the unmangled caller method name.
    */
   @Test
   void deriveReturnsSimpleClassHashMethodFormat() {
@@ -37,8 +37,8 @@ class ScopeNameDeriverTest {
   // --- lambda name stripping ---
 
   /**
-   * When {@link ScopeNameDeriver#deriveFrame()} is called from inside a lambda, the JVM synthesises a
-   * method name of the form {@code lambda$enclosingMethod$N}. {@code ScopeNameDeriver} must strip
+   * When {@link ScopeNameDeriver#deriveFrame()} is called from inside a lambda, the JVM synthesises
+   * a method name of the form {@code lambda$enclosingMethod$N}. {@code ScopeNameDeriver} must strip
    * the {@code lambda$} prefix and the trailing {@code $N} counter, leaving only the enclosing
    * method name — so the result is the same as calling from the method directly.
    */
