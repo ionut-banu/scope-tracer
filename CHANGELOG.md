@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   JSON a `cancelCause` key right after `cancelTime`. A recording without the field reads as
   `joiner`, and renders as before outside the embedded JSON. The "cancelled ← #N" attribution
   (#252) is made only for a joiner's cancel. Timeouts still emit nothing (#66).
+- **The analyzer warns when a recording opens one `scopeId` more than once** (#197).
+  `scopeId` is a per-JVM counter, so `cat a.jfr b.jfr > merged.jfr` of two JVMs' recordings
+  repeats every id and the second JVM's scopes silently overwrote the first's. The CLI now
+  prints one `analyzer: warning:` line on stderr naming the number of repeated ids and
+  advising to analyze each JVM's recording on its own; the exit code and the report are
+  unchanged. The scopes are still not told apart. No event or field changes.
 
 - **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
   field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners

@@ -119,6 +119,17 @@ consumer can switch over them exhaustively.
 `scopeId` is globally unique per scope instance and is the primary
 key; `scopeName` is not unique and is never used as a key.
 
+`scopeId` is unique within one JVM's recording only: it is a per-JVM
+counter, so two JVMs' recordings concatenated into one `.jfr` (which
+JFR allows) both number their scopes from 1 (#197). The analyzer does
+not tell those scopes apart (the later `ScopeOpened` overwrites the
+earlier one, and tasks with equal `taskId` likewise); it counts the
+distinct `scopeId`s with more than one `ScopeOpened` and the CLI warns
+once, on stderr, that the recording looks concatenated and should be
+analyzed per JVM. Telling the JVMs apart would need a JVM-identity
+field on `ScopeOpened` or reading `jdk.JVMInformation` per chunk, and
+is not done.
+
 `ScopeOpenedEvent.joiner` (#156) names the joiner the caller opened
 the scope with (the JDK's default for the `open` overloads that take
 none), never the producer's own forwarding joiner. A joiner made by

@@ -33,10 +33,11 @@ import java.util.List;
  *   <li>{@code stderr} holds errors (one {@code analyzer: ...} line, or the usage on exit 1) and
  *       warnings a user can act on, printed after the report is written, one line each starting
  *       {@code analyzer: warning: }: scopes or tasks with no end event, a recording with no
- *       scope-tracer events, and one whose scope-tracer events all lack their {@code ScopeOpened}.
- *       A warning does not change the exit code. Every line is one line: paths and messages in it
- *       are escaped ({@code \n} for a line feed, {@code \\} for a backslash), and messages are cut
- *       at 1,000 characters.
+ *       scope-tracer events, one whose scope-tracer events all lack their {@code ScopeOpened}, and
+ *       one for a recording that opens a {@code scopeId} more than once (recordings of several JVMs
+ *       concatenated). A warning does not change the exit code. Every line is one line: paths and
+ *       messages in it are escaped ({@code \n} for a line feed, {@code \\} for a backslash), and
+ *       messages are cut at 1,000 characters.
  *   <li>The library's SLF4J output is hidden. {@code --verbose} prints it on {@code stderr} at
  *       DEBUG and above, with its level and logger name, and adds the stack trace after the error
  *       line of a run that exits 3 or 4. {@code --verbose} is the only switch: no system property
@@ -199,6 +200,8 @@ public final class AnalyzerMain {
     }
 
     // The report is on disk and its line is printed: nothing from here on may change the code.
+    if (parsed.reusedScopeIds() > 0)
+      err.println(reusedScopeIdsWarning(jfr, parsed.reusedScopeIds()));
     try {
       postReport.lines(jfr, parsed.model(), parsed.scopeTracerEvents()).forEach(err::println);
     } catch (Exception e) {
@@ -277,6 +280,21 @@ public final class AnalyzerMain {
             + " recording was written, or JFR dropped their events (see "
             + BUFFER_TUNING_URL
             + ")");
+  }
+
+  /**
+   * The warning for a recording in which {@code reused} scope ids are opened more than once: the
+   * recordings of several JVMs were probably concatenated, each JVM numbering its scopes from 1,
+   * and the model holds one scope per id.
+   */
+  static String reusedScopeIdsWarning(Path jfr, long reused) {
+    return WARNING
+        + CliText.escape(jfr.toString())
+        + " opens "
+        + count(reused, "scope id")
+        + " more than once: it looks like the recordings of several JVMs were concatenated, and"
+        + " each JVM numbers its scopes from 1. Their scopes overwrite each other, so the report"
+        + " shows fewer scopes and tasks than ran. Analyze each JVM's recording on its own";
   }
 
   private static String count(long n, String noun) {

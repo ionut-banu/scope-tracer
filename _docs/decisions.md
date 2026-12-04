@@ -2506,3 +2506,23 @@ the new tests build the URL as `URLClassPath` does.
 Not handled: a `jar:file:` URL from a fragment entry whose directory
 holds `!/` maps to a wrong path; that jar cannot be opened, so the
 agent prints `cannot add` and traces nothing.
+
+---
+
+## 2026-12-04 - A concatenated recording warns, it is not separated (#197)
+
+- **Detect and warn in the analyzer only.** `scopeId` is a per-JVM
+  counter and JFR allows concatenated recordings, so a merged file
+  repeats ids and the later scope overwrote the earlier one. The
+  parser counts the distinct `scopeId`s with more than one
+  `ScopeOpened`; the CLI prints one `analyzer: warning:` line and
+  keeps the exit code.
+- **Not separated by JVM.** That needs a JVM-identity field on
+  `ScopeOpened` (a new nullable field, both producers, old recordings
+  without it still ambiguous) or reading `jdk.JVMInformation` per
+  chunk and re-keying every map, which also breaks the plugin's
+  `"<scopeId>:<taskId>"` ids. The warning removes the silence, which
+  is the defect; #64 already analyzes each forked JVM on its own.
+- **Not in `TraceModel` or the JSON**, so the plugin's `:model` parser
+  is untouched; the count travels in the parser's package-private
+  `Parsed`, as the event count does.

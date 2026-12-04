@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,9 +110,12 @@ public final class JfrParser {
 
   /**
    * A parsed recording and the number of events of the seven scope-tracer types read from it,
-   * counted while the file was read for the model.
+   * counted while the file was read for the model; and the number of distinct {@code scopeId}s with
+   * more than one {@code ScopeOpened} ({@code scopeId} is a per-JVM counter, so recordings of two
+   * JVMs concatenated into one file repeat it, and the later scope overwrites the earlier one in
+   * the model).
    */
-  record Parsed(TraceModel model, long scopeTracerEvents) {}
+  record Parsed(TraceModel model, long scopeTracerEvents, long reusedScopeIds) {}
 
   /**
    * {@link #parse(Path)}, also returning the number of events of the seven scope-tracer types,
@@ -138,6 +142,7 @@ public final class JfrParser {
     // Events of the seven types per scopeId, whatever their type: what a scope with no ScopeOpened
     // held, for MissingEvents.eventsWithoutOpen.
     var eventsByScope = new HashMap<Long, Long>();
+    var reusedIds = new HashSet<Long>();
 
     long startNanos = System.nanoTime();
     var eventCounts = new HashMap<String, Long>();
@@ -163,6 +168,7 @@ public final class JfrParser {
 
         switch (type) {
           case SCOPE_OPENED -> {
+            if (scopeOpens.containsKey(scopeId)) reusedIds.add(scopeId);
             scopeOpens.put(scopeId, time);
             scopeNames.put(scopeId, scopeName);
             scopeOwners.put(scopeId, threadName);
@@ -305,7 +311,14 @@ public final class JfrParser {
     }
     long known = 0;
     for (var type : KNOWN_TYPES) known += eventCounts.getOrDefault(type, 0L);
-    return new Parsed(model, known);
+    if (!reusedIds.isEmpty()) {
+      log.warn(
+          "recording {} opens {} scopeId(s) more than once: recordings of several JVMs were"
+              + " probably concatenated; their scopes overwrite each other",
+          jfrFile,
+          reusedIds.size());
+    }
+    return new Parsed(model, known, reusedIds.size());
   }
 
   /**
