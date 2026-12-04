@@ -272,6 +272,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arguments and prints one line, `[scope-tracer] WARN ignoring another -javaagent (arguments
   '<args>'): the agent is already attached, and the first one's arguments apply` (without the
   parenthesis when it has none). The traced program behaves as before.
+- **A different jar on the bootstrap class path no longer traces in the agent's place** (#122).
+  A renamed agent jar (`agent.jar`) beside a different file with the original name
+  (`scope-tracer-agent-<v>-agent.jar`, an older build, say) had the JVM put that other file on
+  the bootstrap class path through `Boot-Class-Path`, and every agent class came from it without
+  a word; so did a different agent jar on `-Xbootclasspath/a:`. The agent now prints one
+  `[scope-tracer] WARN not tracing:` line naming both jars and the fix, and traces nothing. A
+  byte-identical copy beside it traces as before, with no new line. Only a jar on the bootstrap
+  path from this release or later can notice; an older one runs its own `premain` unchecked.
 
 - **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
 - **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A

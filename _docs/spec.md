@@ -876,6 +876,33 @@ class loader, as before. The JVM prints
 its own class-data-sharing warning then, which the original name or
 `-Xbootclasspath/a:` avoids. A jar that cannot be found, opened or
 appended gives one `WARN not tracing` line naming both fixes.
+The bootstrap path can also hold a different jar than the
+`-javaagent` one (#122): a renamed `agent.jar` beside another file
+with the original name (an older build) has the JVM add that file,
+and so does a different agent jar on `-Xbootclasspath/a:`. The
+bootstrap loader is asked first, so every agent class then comes
+from that jar and nothing can bring back the `-javaagent` jar's.
+`BootPathCheck`, in the bootstrap copy's `premain` before anything
+starts, finds that jar with `ScopeTracerAgent.class.getResource`
+and the `-javaagent` jar as the last copy `getSystemResources` lists.
+When they differ by real path, the last copy is not reachable from
+`java.class.path` (as `BootstrapEntry` decides it), and their
+contents differ (`Files.mismatch`), it prints one line and traces
+nothing: `WARN not tracing: the JVM put <X> on the bootstrap class
+path, because the Boot-Class-Path of the -javaagent jar <Y> names
+that file, and it is a different jar; remove <X> or replace it with
+a copy of <Y>` when `<X>`'s file name is the one `<Y>`'s manifest
+lists, otherwise `WARN not tracing: the bootstrap class path holds
+the agent at <X>, a different jar from the -javaagent jar <Y>;
+remove <X> from -Xbootclasspath/a, or put <Y> there instead`, both
+by real path. A byte-identical copy, a last copy reachable from
+`-cp` (the `-javaagent` jar cannot be identified), a copy outside a
+local jar, or any failure leave it tracing, with nothing printed.
+The common case reads no manifest and no file content. Only a
+bootstrap-path jar that carries the check can make it: the JVM
+calls that jar's `premain`, so a release before 0.7.0 there runs
+unchecked, as does a renamed `-javaagent` jar that is itself on
+`-cp`.
 The bootstrap classloader is asked first by every other loader, so a
 package in the fat-jar replaces the application's own copy of it.
 The jar therefore exposes no top-level entry (package, resource or

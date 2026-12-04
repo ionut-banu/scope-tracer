@@ -269,7 +269,7 @@ final class BootstrapEntry {
    * -cp} entry, else the jar whose manifest {@code Class-Path} lists it or, when {@code
    * unresolved}, has an entry that could not be resolved and might name it.
    */
-  private record Reach(Path jar, Path via, boolean unresolved) {
+  record Reach(Path jar, Path via, boolean unresolved) {
     String describe() {
       if (via.equals(jar)) {
         return "";
@@ -289,7 +289,7 @@ final class BootstrapEntry {
    * skipped, as the JVM skips it. If the walk itself fails, the answer is {@code null}: the last
    * copy is taken as appended by the JVM, as before #158.
    */
-  private static Reach reachedFrom(Path jar, String classPath, ClassPathAttribute manifests) {
+  static Reach reachedFrom(Path jar, String classPath, ClassPathAttribute manifests) {
     if (classPath == null) {
       return null;
     }
@@ -436,7 +436,7 @@ final class BootstrapEntry {
   }
 
   /** The {@code Class-Path} value of {@code jar}'s manifest, or {@code null}. */
-  private static String classPathAttribute(Path jar) throws Exception {
+  static String classPathAttribute(Path jar) throws Exception {
     try (var file = new JarFile(jar.toFile(), false)) {
       Manifest manifest = file.getManifest();
       return manifest == null
@@ -446,13 +446,13 @@ final class BootstrapEntry {
   }
 
   /** Every copy of {@code ScopeTracerAgent.class} on the system class loader, in search order. */
-  private static List<URL> systemCopies() throws Exception {
+  static List<URL> systemCopies() throws Exception {
     return Collections.list(
         ClassLoader.getSystemResources(
             ScopeTracerAgent.class.getName().replace('.', '/') + ".class"));
   }
 
-  private static URL lastOf(List<URL> urls) {
+  static URL lastOf(List<URL> urls) {
     return urls == null || urls.isEmpty() ? null : urls.get(urls.size() - 1);
   }
 
@@ -460,7 +460,7 @@ final class BootstrapEntry {
    * The local jar a {@code jar:file:...!/...} URL points into, or {@code null} for any other URL (a
    * directory, {@code jrt:}, a remote jar).
    */
-  private static Path jarOf(URL url) throws Exception {
+  static Path jarOf(URL url) throws Exception {
     if (url == null || !"jar".equalsIgnoreCase(url.getProtocol())) {
       return null;
     }
@@ -476,7 +476,7 @@ final class BootstrapEntry {
   }
 
   /** {@code path} with symbolic links resolved, or absolute and normalized if it does not exist. */
-  private static Path realPath(Path path) {
+  static Path realPath(Path path) {
     try {
       return path.toRealPath();
     } catch (Throwable t) {
@@ -501,7 +501,7 @@ final class BootstrapEntry {
   }
 
   /** The original file name read from {@code jar}'s manifest, or {@link #GENERIC_NAME}. */
-  private static String expectedName(Path jar) {
+  static String expectedName(Path jar) {
     try (var file = new JarFile(jar.toFile())) {
       return expectedName(file);
     } catch (Throwable t) {

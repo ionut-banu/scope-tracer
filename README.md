@@ -384,7 +384,10 @@ Replace `<your-classpath>` and `com.acme.Main` with your own classpath and main 
 > cannot tell which is its own: it traces nothing and one `WARN not tracing` line names both
 > jars and the fix. It compares jars by real path, so the agent jar listed under another path
 > to the same file (`/tmp` against `/private/tmp`) also refuses, although the JVM would have
-> added it.
+> added it. A renamed jar beside a *different* file with the original name (an older build) has
+> the JVM load the agent from that file instead; the agent then traces nothing and one
+> `WARN not tracing` line names both files. Remove the other file or replace it with a copy
+> of the renamed one.
 
 ### The analyzer
 
