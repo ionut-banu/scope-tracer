@@ -130,7 +130,12 @@ class TimelineClickBrowserTest {
    */
   private JsonObject run(String report, int injections) throws IOException, InterruptedException {
     var chrome = chrome();
-    var html = Files.readString(galleryDir().resolve(report));
+    // A report's own Content-Security-Policy (#277) would also block the script this test injects;
+    // the IDE runs TaskClick.script through executeJavaScript, which a page policy does not
+    // restrict the same way, so the policy is stripped here and only the click logic is tested.
+    var html =
+        Files.readString(galleryDir().resolve(report))
+            .replaceAll("<meta http-equiv=\"Content-Security-Policy\"[^>]*>", "");
     var script = new StringBuilder("window.__sent = [];\n");
     script.append("window.cefQuery = function(q) { window.__sent.push(q.request); };\n");
     for (int i = 0; i < injections; i++) {
