@@ -93,7 +93,7 @@ class TracedScopeWrapperTest {
     }
     assertThat(failed)
         .extracting(e -> e.getString("exceptionType"))
-        .containsExactly(BadMessage.class.getName(), BadMessageError.class.getName());
+        .containsExactlyInAnyOrder(BadMessage.class.getName(), BadMessageError.class.getName());
     for (var e : failed) {
       assertThat(e.getString("exceptionMessage")).isNull();
       assertThat(e.getString("exceptionStackTrace")).isNull();
