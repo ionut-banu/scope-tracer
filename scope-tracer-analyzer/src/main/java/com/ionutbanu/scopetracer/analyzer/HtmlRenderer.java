@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
 import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
@@ -569,7 +570,8 @@ public final class HtmlRenderer {
     var cancelTime = scope.cancelTime();
     if (cancelTime != null) {
       sb.append(" &nbsp;|&nbsp; cancelled: +")
-          .append(formatDuration(Duration.between(openTime, cancelTime)));
+          .append(formatDuration(Duration.between(openTime, cancelTime)))
+          .append(causeSuffix(scope));
       if (scope.closeTime() != null) {
         sb.append(", closed ")
             .append(formatDuration(Duration.between(cancelTime, scope.closeTime())))
@@ -631,7 +633,8 @@ public final class HtmlRenderer {
                   triggerId,
                   isCritical,
                   criticalDelta,
-                  afterCancel))
+                  afterCancel,
+                  neverStarted(task, cancellingTaskId)))
           .append("</td>")
           .append("</tr>\n");
     }
@@ -774,11 +777,13 @@ public final class HtmlRenderer {
   /**
    * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
    * scope where every task succeeded and has a completion time, and never of a scope its joiner
-   * cancelled (the last task to finish there is not what the scope waited for).
+   * cancelled (the last task to finish there is not what the scope waited for) or one with no
+   * {@code ScopeClosed}, where missing data turns highlighting off.
    */
   static long criticalTaskId(ScopeRecord scope) {
     boolean allSucceeded =
-        scope.cancelTime() == null
+        scope.closeTime() != null
+            && scope.cancelTime() == null
             && !scope.tasks().isEmpty()
             && scope.tasks().stream()
                 .allMatch(
@@ -815,7 +820,12 @@ public final class HtmlRenderer {
         + " | "
         + escape(displayThread(task.threadName(), task.threadId()))
         + " | "
-        + outcomeTooltip(task.outcome(), triggerId, isCritical, criticalDelta)
+        + outcomeTooltip(
+            task.outcome(),
+            triggerId,
+            isCritical,
+            criticalDelta,
+            neverStarted(task, cancellingTaskId))
         + (afterCancel == null ? "" : " · " + afterCancel);
   }
 
@@ -834,7 +844,17 @@ public final class HtmlRenderer {
   /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */
   static String cancelMarkerTitle(ScopeRecord scope) {
     return "scope cancelled +"
-        + formatDuration(Duration.between(scope.openTime(), scope.cancelTime()));
+        + formatDuration(Duration.between(scope.openTime(), scope.cancelTime()))
+        + causeSuffix(scope);
+  }
+
+  /**
+   * {@code " (<cause text>)"} for a scope the JDK cancelled in {@code close()} (#250), escaped; the
+   * empty string for a joiner's cancel, an unknown cause and no cause.
+   */
+  static String causeSuffix(ScopeRecord scope) {
+    String text = CancelCause.text(scope.cancelCause());
+    return text == null ? "" : " (" + escape(text) + ")";
   }
 
   // ── Grouping helpers ─────────────────────────────────────────────────────────
@@ -919,15 +939,29 @@ public final class HtmlRenderer {
 
   // ── Outcome helpers ──────────────────────────────────────────────────────────
 
-  /** Returns the worst outcome of a scope as a lowercase string for {@code data-outcome}. */
+  /**
+   * Returns the outcome of a scope as a lowercase string for {@code data-outcome}, the overview
+   * colour, the summary counts and the repeated-scopes section. A scope with no {@code closeTime}
+   * is {@code incomplete} (it had not finished, or its {@code ScopeClosed} was dropped), whatever
+   * its tasks did. Otherwise the worst task: {@code failed}, then {@code cancelled}, then {@code
+   * success} when every task succeeded. A closed scope with a {@code cancelTime} whose every
+   * non-success task never started ({@link ScopeRecord#neverStarted(TaskRecord)}) is {@code
+   * cancelled}; any other task without an outcome leaves it {@code incomplete}.
+   */
   static String scopeOutcome(ScopeRecord scope) {
-    if (scope.tasks().isEmpty()) return "incomplete";
+    if (scope.closeTime() == null || scope.tasks().isEmpty()) return "incomplete";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed))
       return "failed";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Cancelled))
       return "cancelled";
     if (scope.tasks().stream().allMatch(t -> t.outcome() instanceof TaskOutcome.Success))
       return "success";
+    if (scope.cancelTime() != null
+        && scope.tasks().stream()
+            .filter(t -> !(t.outcome() instanceof TaskOutcome.Success))
+            .allMatch(scope::neverStarted)) {
+      return "cancelled";
+    }
     return "incomplete";
   }
 
@@ -947,10 +981,11 @@ public final class HtmlRenderer {
       long triggerId,
       boolean isCritical,
       String criticalDelta,
-      String afterCancel) {
+      String afterCancel,
+      boolean neverStarted) {
     var cell =
         outcome == null
-            ? "<span class=\"outcome-unknown\">—</span>"
+            ? "<span class=\"outcome-unknown\">" + (neverStarted ? NEVER_STARTED : "—") + "</span>"
             : switch (outcome) {
               case TaskOutcome.Success s -> "<span class=\"outcome-success\">success</span>";
               case TaskOutcome.Failed f ->
@@ -982,16 +1017,31 @@ public final class HtmlRenderer {
    * the scope's earliest {@code ScopeCancelled} ({@link ScopeRecord#cancelThreadId()}), at or
    * before {@code cancelTime}: both producers emit that event on the thread that called the joiner,
    * which for {@code onComplete} is the thread of the task that just completed. Exactly one task
-   * must match. There is none when the scope has no {@code cancelTime} or no known cancel thread,
-   * when the cancel was asked for in {@code onFork} (on the owner's thread, where no task of the
-   * scope runs), or when the completing task's completion event is not in the recording. Only the
-   * scope's own tasks are considered, so a task of a parent or a child scope is never named.
-   * Timestamps alone never decide it: JFR order across threads is not time order.
+   * must match. A joiner's cancel on the owner's thread was asked for in {@code onFork}: the task
+   * is then the fork that never started ({@link ScopeRecord#cancelledByItsOwnFork}), which has no
+   * completion (#267). There is none when the scope has no {@code cancelTime} or no known cancel
+   * thread, when that fork cannot be identified (scope not closed, its latest fork has a
+   * completion), for a cancel whose cause is not the joiner's ({@code owner-interrupted}, {@code
+   * close} or one this version does not know, #250, committed on the owner's thread, which for a
+   * nested scope is a task thread of its parent), or when the completing task's completion event is
+   * not in the recording. Only the scope's own tasks are considered, so a task of a parent or a
+   * child scope is never named. Timestamps alone never decide it: JFR order across threads is not
+   * time order.
    */
   static long cancellingTaskId(ScopeRecord scope) {
     var cancelTime = scope.cancelTime();
     var cancelThreadId = scope.cancelThreadId();
     if (cancelTime == null || cancelThreadId == null || cancelThreadId < 0) return -1L;
+    // only a joiner's cancel is made by a task's completion: never for a close() cause (#250)
+    if (!CancelCause.isJoiner(scope.cancelCause())) return -1L;
+    if (cancelThreadId == scope.ownerThreadId()) {
+      // asked for in onFork: no task of the scope completes on the owner's thread (#267)
+      return scope.tasks().stream()
+          .filter(scope::cancelledByItsOwnFork)
+          .mapToLong(TaskRecord::taskId)
+          .findFirst()
+          .orElse(-1L);
+    }
     long found = -1L;
     int matches = 0;
     for (var task : scope.tasks()) {
@@ -1003,6 +1053,14 @@ public final class HtmlRenderer {
       }
     }
     return matches == 1 ? found : -1L;
+  }
+
+  /** Text of the fork whose own {@code onFork} cancelled its scope: it has no outcome (#267). */
+  private static final String NEVER_STARTED = "never started: its fork cancelled the scope";
+
+  /** Whether {@code task} is the scope's cancelling task and has no completion (#267). */
+  private static boolean neverStarted(TaskRecord task, long cancellingTaskId) {
+    return task.taskId() == cancellingTaskId && task.completionTime() == null;
   }
 
   /**
@@ -1064,8 +1122,12 @@ public final class HtmlRenderer {
   }
 
   private static String outcomeTooltip(
-      TaskOutcome outcome, long triggerId, boolean isCritical, String criticalDelta) {
-    if (outcome == null) return "incomplete";
+      TaskOutcome outcome,
+      long triggerId,
+      boolean isCritical,
+      String criticalDelta,
+      boolean neverStarted) {
+    if (outcome == null) return neverStarted ? NEVER_STARTED : "incomplete";
     String base =
         switch (outcome) {
           case TaskOutcome.Success s -> "success";

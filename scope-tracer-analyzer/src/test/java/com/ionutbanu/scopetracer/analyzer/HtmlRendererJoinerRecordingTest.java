@@ -237,7 +237,9 @@ class HtmlRendererJoinerRecordingTest {
                         s.tasks(),
                         s.parent(),
                         s.cancelTime(),
-                        s.cancelThreadId()))
+                        s.cancelThreadId(),
+                        null,
+                        s.cancelCause()))
             .toList();
     String without = HtmlRenderer.render(new TraceModel(stripped, model.leftOut()));
     String taken = JoinerText.strip(html, model.scopes());

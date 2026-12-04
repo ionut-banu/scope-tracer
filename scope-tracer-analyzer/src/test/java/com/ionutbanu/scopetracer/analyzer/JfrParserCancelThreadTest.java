@@ -350,9 +350,12 @@ class JfrParserCancelThreadTest {
     assertThat(rec.model().missingEvents()).isEqualTo(MissingEvents.NONE);
     assertThat(JfrParser.incompleteTasks(rec.model())).isZero();
     assertThat(AnalyzerMain.warnings(tempDir.resolve("on-fork.jfr"), rec.model(), -1)).isEmpty();
-    assertThat(rec.html()).doesNotContain("recording-notice").doesNotContain("cancelled ← #");
-    assertThat(rec.row(scope, 1)).contains("<span class=\"outcome-cancelled\">cancelled</span>");
-    assertThat(rec.row(scope, 2)).contains("<td>&lt;unknown&gt;</td>");
+    assertThat(rec.html()).doesNotContain("recording-notice").doesNotContain("cancelled ← #1");
+    assertThat(rec.row(scope, 1)).contains("cancelled ← #2</span>");
+    assertThat(rec.row(scope, 2))
+        .contains("<td>&lt;unknown&gt;</td>")
+        .contains("never started: its fork cancelled the scope")
+        .doesNotContain("cancelled ← #");
   }
 
   // --- harness ---

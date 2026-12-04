@@ -18,7 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * What each analyzer jar carries for logging (#58). The plain jar is a library: it configures no
  * logging and brings no binding, so a host's SLF4J setup decides where the parser's lines go. The
- * {@code -executable} jar is the CLI: it bundles Logback and the one {@code logback.xml}.
+ * {@code -executable} jar is the CLI: it bundles Logback and its one configuration entry, which no
+ * search by file name finds.
  */
 class AnalyzerJarsIT {
 
@@ -52,9 +53,11 @@ class AnalyzerJarsIT {
   @Test
   void executableJarHasLogbackAndOnlyItsOwnConfiguration() throws Exception {
     var names = entries(AnalyzerCliIT.executableJar());
-    assertThat(names).contains("logback.xml").anyMatch(n -> n.startsWith("ch/qos/logback/"));
-    assertThat(names.stream().filter(n -> LOGGING_CONFIG.contains(fileName(n))))
-        .containsExactly("logback.xml");
+    assertThat(names)
+        .contains("scopetracer-cli-logback.xml")
+        .anyMatch(n -> n.startsWith("ch/qos/logback/"));
+    // Under a name no search finds (#144): AnalyzerMain points Logback at it explicitly.
+    assertThat(names.stream().filter(n -> LOGGING_CONFIG.contains(fileName(n)))).isEmpty();
   }
 
   /**

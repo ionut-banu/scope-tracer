@@ -99,8 +99,10 @@ Each scope gets its own section containing:
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
   name; the tree view's scope rows and the scope bars' tooltips name it too), and, when the
-  scope's joiner cancelled it, when (`cancelled: +Xms`) and how long `close()` waited
-  after that (`closed Yms later`).
+  scope was cancelled, when (`cancelled: +Xms`), why when it was not
+  its joiner (`(close() after interrupted join())` when the owner was interrupted in
+  `join()`, `(close() before join())` when `close()` came without `join()`), and how long
+  `close()` waited after that (`closed Yms later`).
 - **Task table** — one row per forked task: task ID, task name (explicit, derived from
   the `Callable` class, or `SimpleClass#method:line` from the call site), thread name,
   fork offset from scope open, duration, and outcome. Failed tasks show the exception
@@ -116,7 +118,7 @@ Each scope gets its own section containing:
   class-name prefix and, if still too narrow, truncate with an ellipsis — the full name
   is always available in the hover tooltip. Hover for details. The amber
   critical-path bar is the task that determined the scope's total duration. A dashed
-  vertical line marks the moment the scope's joiner cancelled it.
+  vertical line marks the moment the scope was cancelled.
 
 Nested scopes are rendered indented beneath the parent task that opened them, with a
 breadcrumb showing which task spawned them.
@@ -200,7 +202,8 @@ Checkout checkout(Cart cart) throws ExecutionException, InterruptedException {
 ```
 
 `TracedScope` emits seven JFR events at every lifecycle moment (scope opened/closed, task
-forked/succeeded/failed/cancelled, and the scope cancelled by its joiner). No other
+forked/succeeded/failed/cancelled, and the scope cancelled: by its joiner, or by `close()`
+after an interrupted `join()` or without one). No other
 configuration is required.
 
 ### Run under a JFR recording, then the analyzer
@@ -221,7 +224,7 @@ Put your own classpath (including `scope-tracer-core-0.6.0.jar`, from Maven Cent
 
 ## IntelliJ plugin
 
-`scope-tracer-plugin/` opens a recording inside IntelliJ IDEA: Tools → **Open .jfr Recording (Scope Tracer)…** loads a `.jfr` file into the **Scope Tracer** tool window. Its **Timeline** view, shown first, is the same HTML report the analyzer writes (per-scope timeline, nested scopes, the critical path, cancellations), in the IDE's embedded browser; clicking a task's bar or row there jumps to the `fork` call that created it. Its **Tasks** view is a table of every task, where double-clicking a task does the same; when the recording has scopes that occur more than once, a **Repeated scopes** block above that table shows the same numbers as the report's "Repeated scopes" section (instances, outcomes, duration percentiles and critical-path share, per scope key and per task). **Open in Browser** opens the report in your system browser. Without the IDE's embedded browser (JCEF, which is on by default) only the Tasks table is shown, and Open in Browser still works. It is not on the Marketplace yet; [build it from source](#building-the-plugin).
+`scope-tracer-plugin/` opens a recording inside IntelliJ IDEA: Tools → **Open .jfr Recording (Scope Tracer)…** loads a `.jfr` file into the **Scope Tracer** tool window. Its **Timeline** view, shown first, is the same HTML report the analyzer writes (per-scope timeline, nested scopes, the critical path, cancellations), in the IDE's embedded browser; clicking a task's bar or row there jumps to the `fork` call that created it. Its **Tasks** view is a table of every task, where double-clicking a task does the same; when the recording has scopes that occur more than once, a **Repeated scopes** block above that table shows the same numbers as the report's "Repeated scopes" section (instances, outcomes, duration percentiles and critical-path share, per scope key and per task). **Open in Browser** opens the report in your system browser. Without the IDE's embedded browser (JCEF, which is on by default) only the Tasks table is shown, and Open in Browser still works. Install it from Settings → Plugins → Marketplace by searching for "Scope Tracer", or from its [Marketplace page](https://plugins.jetbrains.com/plugin/36628-scope-tracer). To build it yourself, see [Building the plugin](#building-the-plugin).
 
 It needs IntelliJ IDEA 2026.3 or later, the first release that can open a JDK 27 project. The IDE itself runs on JBR 25, which cannot load the analyzer's Java 27 classes, so the plugin runs the bundled analyzer as a subprocess on a JDK 27 or newer that the IDE already knows: the JDK chosen on Settings → Tools → Scope Tracer if you chose one, otherwise the traced run's own JDK, the project SDK, or the newest JDK 27+ registered in Project Structure → SDKs. If there is none it says so and links to that settings page; it never asks for a path. To trace your own code from the IDE, select a Java application, JUnit or Gradle run configuration and use Tools → **Run with Scope Tracer**: the plugin adds the agent, `--enable-preview` and a JFR recording to that run and opens the result when the run ends (the run configuration needs a JDK 27). For tests, the same item, `Run '<name>' with Scope Tracer`, is also in the run gutter icon's menu and the editor's context menu on a test class or method. Each JVM of the run writes its own recording, so tests that fork JVMs give one trace per JVM, each in its own tab of the tool window, and the next run of the same configuration replaces those tabs; recordings of different JVMs are never merged. A Gradle run configuration, including the one the test gutter makes in a project whose tests Gradle runs, runs through Gradle as usual: the plugin adds a temporary init script, deleted after the run, that gives every test JVM of its `Test` tasks the agent and its own recording. A `Test` task whose JDK is older than 27, or whose own JVM arguments already attach the agent or start a JFR recording, runs untraced, and a notice names it; nothing else in the build changes, except that a traced `Test` task always runs and is never taken from the build cache. Maven `mvn test` configurations are not traced yet. If IntelliJ hands an application run to Gradle or Maven (Settings → Build Tools → Gradle → "Build and run using", or Maven's "Delegate IDE build/run actions to Maven"), the program still runs but is not traced, and a notice names the setting to change. Do not run code that uses `TracedScope` this way: the plugin attaches the agent, and with both in one JVM every event is recorded twice. You can also open a `.jfr` you recorded yourself (see "A report from a recording you made elsewhere" in the quick start, and the agent and `TracedScope` sections).
 
@@ -382,7 +385,10 @@ Replace `<your-classpath>` and `com.acme.Main` with your own classpath and main 
 > cannot tell which is its own: it traces nothing and one `WARN not tracing` line names both
 > jars and the fix. It compares jars by real path, so the agent jar listed under another path
 > to the same file (`/tmp` against `/private/tmp`) also refuses, although the JVM would have
-> added it.
+> added it. A renamed jar beside a *different* file with the original name (an older build) has
+> the JVM load the agent from that file instead; the agent then traces nothing and one
+> `WARN not tracing` line names both files. Remove the other file or replace it with a copy
+> of the renamed one.
 
 ### The analyzer
 
@@ -450,7 +456,8 @@ java -jar scope-tracer-analyzer-0.6.0-executable.jar \
 Pass `--verbose` to see the analyzer's own diagnostics on stderr: its log lines at DEBUG and
 up (with level and logger name, including one summary line per parse with the events read by
 type, the scopes and tasks found and the time taken), and a stack trace when it exits 3 or 4.
-Without it they are hidden, whatever `logback.*` system properties are set. Options may come
+Without it they are hidden, whatever `logback.*` system properties are set and whatever `logback.xml` or
+`logback-test.xml` is on the class path. Options may come
 before, between or after the two file arguments; an input path that starts with `-` is written
 `./-x.jfr`:
 

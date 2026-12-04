@@ -1853,7 +1853,29 @@ Decided while grooming #136, after #149 gave the analyzer `CliText`.
   keep raw paths; whether to escape them is #135, with #253.
 
 
-## 2026-12-01 - Scope cancellation is a new event, for joiner cancellations only (#65)
+## 2026-12-03 - The agent's INFO and DEBUG paths are escaped only when they hold a control character (#135)
+
+Decided while implementing #135, choosing among the three options the issue lists.
+
+- **Escape only when needed.** `AgentLog.copyablePath` prints the path
+  raw unless it contains a code point that `AgentLog.escape` would
+  escape other than `\\`; then the whole path goes through `escape`,
+  never cut, with #136's rules and no third dialect. A newline, `ESC`
+  or a private-use code point can no longer split a line or reach the
+  terminal; an ordinary path, a Windows path included, still pastes.
+- **Why not always escape.** Under #136's rules a Windows path shows
+  `C:\\Users\\...`, which cannot be pasted, and these are the lines
+  people copy from. Why not always raw: a path with a newline splits
+  the line, the very bug #132 closed for WARN lines.
+- **Cost.** A path with a control character and a backslash prints
+  both escaped, so it is not pastable either, but a path like that
+  was not before (the newline split it). Unlike WARN, a script
+  grepping for the raw path keeps matching for every path that does
+  not hold a control character.
+- **#253 is not decided here.** The analyzer's `Report written to`
+  line is a separate contract; the same rule fits it, and the
+  maintainer can adopt it there.
+, for joiner cancellations only (#65)
 
 Decided while grooming #65; the permitted subclass approved by the
 maintainer on 2026-12-01.
@@ -2206,6 +2228,394 @@ of a nested root a second time, and the example grew to 131.5 KB
   keys do not move it. A report of a recording without the field is
   byte for byte as before outside the embedded JSON, which gains
   `"joiner":null`.
+
+## 2026-12-03 - `ScopeCancelled` also records the JDK's cancel in `close()`, with a cause (#250)
+
+Supersedes the "Joiner cancellations only" bullet of the 2026-12-01
+entry (#65) for an interrupted owner and `close()` before `join()`;
+timeouts stay out until #66.
+
+- **The JDK cancels in `close()`, not at the owner's interrupt.**
+  Measured on JDK 27.0.1 under a plain scope, `TracedScope` and the
+  agent, 20 runs per row (the measurement comment on #250): when the
+  owner is interrupted in `join()`, `join()` throws
+  `InterruptedException` with every task still running and none
+  interrupted, `isCancelled()` is still `false`, and the JDK cancels
+  the scope and interrupts the tasks from `close()` on the owner
+  thread. `close()` with tasks running and no `join()` does the same
+  and then throws `IllegalStateException`. A `close()` after a
+  `join()` that returned cancels nothing. So the honest moment for
+  these cancels is `close()` entry: the moment `join()` threw is too
+  early (the tasks run on, and every after-cancel time would be
+  inflated), the moment `close()` returns is after the interrupts
+  (0/20 at or before the first `TaskCancelled`), and a hook on the
+  JDK's private `cancel()` would be agent-only, brittle on JDK 28 and
+  no earlier.
+- **One event, a new nullable `cause` field.** `joiner`,
+  `owner-interrupted`, `close`; #66 adds `timeout`. No new event type,
+  so no user's `switch` breaks. A recording without the field was made
+  when `joiner` was the only cause, so readers take the absent field
+  as `joiner`; an unknown, empty or blank value is a cancel of unknown
+  cause, drawn, with no text, no #252 attribution and no #260 excuse.
+- **The JDK's flag decides, not the producer's guess.** The close
+  causes are emitted only when the owner's `join()` did not complete
+  (interrupted, or never called) and `isCancelled()` is `false` at
+  `close()` entry; row (d) and a scope already cancelled by its joiner
+  or a timeout emit nothing. The agent finds `isCancelled()` by name
+  at run time and needs its `join()` exit hook: without either it
+  emits no close cause and the matcher-miss warning says so.
+- **One once-guard per scope across causes.** Whichever cause reaches
+  it first, on whatever thread, is the scope's one event. In the agent
+  the guard moved from the joiner's handler to `ScopeState`, which both
+  hooks share.
+- **Owner-only.** Both producers record `join()` outcomes and act at
+  `close()` only on the owner thread. This also fixes two things the
+  close hook exposed: a `close()` from another thread (which the JDK
+  refuses) no longer marks a `TracedScope` closed or drops the agent's
+  state for the scope, and `TracedScope` now emits `ScopeClosed` when
+  the JDK's `close()` throws (row (c)).
+- **Each value and text in one place per module.** The analyzer's
+  `CancelCause` holds the values it reads and the report texts
+  (`close() after interrupted join()`, `close() before join()`), core's
+  `ScopeCancelledEvent` the emitted values; the agent and the plugin
+  have their own copies, since neither may load the other's classes.
+- **#252 and #260 apply to `joiner` only.** Both close causes are
+  committed on the owner thread, which for a nested scope is its
+  parent task's thread; read as a joiner's cancel they would name the
+  wrong task and excuse the wrong fork.
+- **"Byte for byte as on `main`" holds outside the embedded JSON.**
+  The report embeds `TraceModelJson`, which gains `cancelCause`, so a
+  report of an old recording differs by that key and nothing else.
+
+---
+
+## 2026-12-03 - Dependabot watches the plugin's Gradle build (#189)
+
+The plugin's Gradle build was watched by nothing, so its versions
+moved only by hand: on 2026-11-24 the IntelliJ Platform Gradle Plugin
+was two minor versions behind.
+
+- **A `gradle` entry for `/scope-tracer-plugin`**, weekly, minor and
+  patch grouped, a limit of five open PRs, like the other two
+  ecosystems. It reads the `plugins` block and the literal
+  dependencies of `build.gradle.kts` and `model/build.gradle.kts`,
+  and the Gradle wrapper.
+- **No version catalog.** Moving the versions into
+  `gradle/libs.versions.toml` was the alternative. It would have
+  touched every build file for a gain Dependabot's own reading
+  already gives, and the two values a catalog would have added are
+  the two that must not be bumped by a bot.
+- **`platformVersion` and `gsonVersion` stay in `gradle.properties`,
+  unwatched, on purpose.** `platformVersion` is the lowest IDE the
+  plugin supports (it moves with `pluginSinceBuild` and
+  `pluginMaxClassJava`), so a newer value would silently narrow the
+  range users have; `gsonVersion` must match the Gson inside the IDE.
+  Both are decisions, not drift. Whoever raises the supported floor
+  does it by hand, in an issue.
+- **Major versions are grouped out.** Only minor and patch updates
+  are grouped; a major one arrives as its own PR for a human to read,
+  as for Maven.
+
+---
+
+## 2026-12-03 - The fork that cancelled in onFork is named as the cancelling task (#267)
+
+#252 left every task an `onFork` cancel stopped as plain `cancelled`,
+because no task of the scope completes on the owner's thread. #260
+already identifies that fork for the missing-events count, so the same
+predicate drives the attribution.
+
+- **Same predicate.** When `cancelThreadId` equals `ownerThreadId`,
+  `HtmlRenderer.cancellingTaskId` returns the task for which
+  `ScopeRecord.cancelledByItsOwnFork` is true; otherwise #252's thread
+  rule is unchanged. Not identifiable (scope not closed, latest fork
+  has a completion, a thread unknown) still gives plain `cancelled`.
+- **The fork's own row says why.** It has no completion, so it read
+  `—` / `incomplete`; it now reads `never started: its fork cancelled
+  the scope` in the Outcome cell and both bar titles (detail and tree),
+  and never `cancelled ← #`.
+- **Not in the plugin.** The JSON is unchanged and the plugin's "Tasks"
+  view shows plain `cancelled` and `incomplete` for every task, as it
+  does for #252. Naming the cancelling task there needs the JSON to
+  carry it, a separate task.
+- **Valid only for a joiner's cancel**, as for #260: once #250 lands the
+  rule holds only for the `joiner` cause.
+
+---
+
+## 2026-12-03 - The CLI also removes SLF4J's own properties (#143)
+
+#58 made `--verbose` the only switch for the analyzer CLI's
+diagnostics and removed every `logback.*` property. QA found that
+SLF4J's own properties still printed its bootstrap lines on stderr:
+`slf4j.internal.verbosity=DEBUG` adds a `SLF4J(D)` line, and
+`slf4j.provider=<x>` adds an `SLF4J(I)` line (plus an `SLF4J(E)` stack
+trace when the class does not exist). Nothing reached stdout.
+
+Decision: `AnalyzerMain.configureLogging` removes every `slf4j.*`
+property as well, before the first logger exists, so the claim "no
+system property turns diagnostics on" has no exception. The CLI jar
+bundles exactly one provider (Logback) and has no use for choosing
+another; a user who wants SLF4J's bootstrap output has `--verbose`.
+Only the CLI entry point does this: a program that calls the library
+keeps its own properties.
+
+---
+
+## 2026-12-03 - A Logback file on the class path is not read by the CLI (#144)
+
+QA found that a `logback.xml` or `logback-test.xml` placed ahead of
+the `-executable` jar on the class path (`-Xbootclasspath/a:<dir>`,
+also through `JAVA_TOOL_OPTIONS`) still turned the parser's WARN and
+DEBUG lines on, on stdout, without `--verbose`. The issue left open
+whether to configure Logback programmatically or to document that a
+file on the class path is honoured. Chosen: the CLI ignores it, which
+keeps "`--verbose` is the only switch" true without an exception.
+Programmatic configuration was rejected for the reason in the #58
+entry: `AnalyzerMain` is in the plain jar, whose classes must load
+without Logback, and a reset after auto-configuration would still let
+a stray file's appenders start and print its status lines first.
+
+How: the CLI's configuration is renamed to
+`scopetracer-cli-logback.xml`, a name Logback never searches for, and
+`AnalyzerMain.main` sets `logback.configurationFile` (after removing
+every `logback.*` property, as before) to that entry of the jar
+`AnalyzerMain` was loaded from. An explicit file wins over every
+search, so nothing ahead of the jar on the class path is read. When
+`AnalyzerMain` is not loaded from a jar that holds the entry (the
+plain library jar, a class directory) the property is not set and
+the host's Logback is left alone. Nothing in the file's content or the
+level property changes.
+
+---
+
+## 2026-12-03 - The agent attaches once per JVM (#124)
+
+- **The first `-javaagent` wins; later ones warn and do nothing.**
+  A second attach used to instrument every scope class again and
+  emit every event twice. Ignoring it (rather than merging its
+  arguments, or letting the last one win) keeps the rule simple and
+  the first agent's state untouched; the warning names the ignored
+  arguments, so a user whose `record` lost to a build tool's flag
+  sees why.
+- **The flag lives in the bootstrap copy of `ScopeTracerAgent`.**
+  It is the one copy every `premain` reaches: directly under the
+  original name, through `BootstrapEntry` under a renamed jar. A flag
+  in the application loader's copy, or a system property, would miss
+  one of the two routes or be visible to the application.
+  `BootstrapEntry` asks before it appends, so the jar is appended,
+  and the `added` line printed, once.
+- **The later `-javaagent`'s arguments are not parsed**, so it
+  prints no argument warnings and starts no recording: one line per
+  extra flag, and nothing else.
+
+---
+
+## 2026-12-03 - A different jar on the bootstrap class path refuses (#122)
+
+Decided while grooming #122, which asked whether the agent should
+check that its boot-path classes come from its own jar.
+
+- **It checks, and refuses.** A renamed `agent.jar` beside a
+  different file with the original name, or a different agent jar
+  on `-Xbootclasspath/a:`, puts that other jar's classes where the
+  advice runs. Nothing can repair it at run time: the bootstrap
+  loader is asked first. Tracing on would give a recording made by
+  a jar the user did not attach, without a word; the agent refuses
+  with one `WARN not tracing` line naming both jars and the fix, as
+  #158 refuses rather than guess.
+- **A byte-identical copy is not a mismatch.** Copies are compared
+  by real path, then by content, so a second copy of the same build
+  traces silently, as before.
+- **The `-javaagent` jar is identified as in #128**, the last copy of
+  `ScopeTracerAgent.class` on the system class loader, and only when
+  it is not reachable from `java.class.path`. Otherwise it cannot be
+  told from a `-cp` jar and the agent traces as before, so
+  `-cp <fat-jar>:<thin jar>` never refuses falsely.
+- **Only a jar with the check can make it.** The JVM runs the
+  `premain` of the bootstrap copy, so an older release there is not
+  detected. Accepted: nothing in the `-javaagent` jar runs then.
+- **Its own class, `BootPathCheck`.** It reuses `BootstrapEntry`'s
+  helpers, whose visibility was widened, so the diff stays out of the
+  code #124, #131 and #171 change.
+
+---
+
+## 2026-12-03 - A transformed scope class the JVM would refuse is withheld, not only reported (#131)
+
+The issue asked for a report. A report alone would leave the program
+throwing `ClassFormatError` at its first `StructuredTaskScope.open`,
+which breaks "a tracer bug may lose events, never break the
+application". No listener can see the refusal (ByteBuddy reports
+success first), so the agent checks the bytes itself before the JVM
+gets them, and withholds them (returns `null`, so the class loads as
+it was) when they would be refused. That loses the class's events,
+exactly as a transformation ByteBuddy cannot apply does (#121).
+
+- **HotSpot's exception-table and code-length rules, on the raw
+  bytes.** Measured on Temurin 27.0.1 with #123's mechanism
+  reproduced (the advice class's method renamed as it is loaded, so
+  ByteBuddy finds no code for it): every advised method got an
+  exception table entry `0 0 0` and the JVM refused the class with
+  `Illegal exception table range`. These are the parser's checks, so
+  they apply to the bootstrap loader, which skips the verifier.
+- **Not `java.lang.classfile.ClassFile.verify`.** Measured on the
+  same bytes: 0 errors for the refused class, and its default class
+  hierarchy resolver loads classes, giving `ClassCircularityError`
+  when run inside the transformation of `StructuredTaskScope$Joiner`.
+- **Only what the transformation introduced.** If the original bytes
+  fail the check too, the gap is the check's, and the transformed
+  bytes pass on as before. The check runs only on the two scope
+  classes, when they load or are retransformed; `premain` does none.
+- **The same line and state as #121 and #130**, so a class still gets
+  at most one `cannot instrument` line.
+
+Not covered: a refusal for any other reason. None is known.
+
+---
+
+## 2026-12-04 - A last copy that names no jar refuses when there are two or more (#171)
+
+QA on #158 found `Class-Path: fat2.jar agent.jar thin.jar#x`
+tracing from `fat2.jar`, and `thin.jar agent.jar fat2.jar#x`
+appending the thin jar and failing with `NoClassDefFoundError`.
+Measured on JDK 27: `URLClassPath` builds a jar's base URL as
+`jar:` + its URL + `!/`, so for `thin.jar#x` the `!/` lands in the
+fragment, and `getSystemResources` lists the copy as
+`jar:file:<dir>/com/.../ScopeTracerAgent.class`, with no `!/` and
+no jar name. `jarOf` returned `null`, and `chooseJar` kept the
+running copy, the #128 answer for copies that cannot be read.
+
+Decided (PM, on QA's suggestion): the JVM appends the `-javaagent`
+jar as a `jar:file:...!/` URL after every other copy, so a last copy
+that names no jar was not appended by it, and the `-javaagent` jar
+is reachable from the class path. With two or more copies the agent
+cannot tell which is its own and refuses, as #158 does, naming the
+last copy by its URL. The rule covers every such URL, not only the
+fragment form (a directory or `jrt:` copy last, as in `-cp
+agent.jar:classes/`, now refuses too, which is conservative), and a
+`jar:file:` URL whose path cannot be decoded. Kept from #128: a
+listing that throws, is `null` or empty, or holds one copy keeps the
+running jar. The rename hint reads the running jar, then the other
+copies that name a jar, so `thin.jar agent.jar fat2.jar#x` still
+names the fat-jar's exact file name. The old unit test that listed
+`jar:file:/no-separator.jar` among "nothing usable" built that URL
+inside the listing, where it threw, so it never exercised the case;
+the new tests build the URL as `URLClassPath` does.
+
+Not handled: a `jar:file:` URL from a fragment entry whose directory
+holds `!/` maps to a wrong path; that jar cannot be opened, so the
+agent prints `cannot add` and traces nothing.
+
+---
+
+## 2026-12-04 - A concatenated recording warns, it is not separated (#197)
+
+- **Detect and warn in the analyzer only.** `scopeId` is a per-JVM
+  counter and JFR allows concatenated recordings, so a merged file
+  repeats ids and the later scope overwrote the earlier one. The
+  parser counts the distinct `scopeId`s with more than one
+  `ScopeOpened`; the CLI prints one `analyzer: warning:` line and
+  keeps the exit code.
+- **Not separated by JVM.** That needs a JVM-identity field on
+  `ScopeOpened` (a new nullable field, both producers, old recordings
+  without it still ambiguous) or reading `jdk.JVMInformation` per
+  chunk and re-keying every map, which also breaks the plugin's
+  `"<scopeId>:<taskId>"` ids. The warning removes the silence, which
+  is the defect; #64 already analyzes each forked JVM on its own.
+- **Not in `TraceModel` or the JSON**, so the plugin's `:model` parser
+  is untouched; the count travels in the parser's package-private
+  `Parsed`, as the event count does.
+
+---
+
+## 2026-12-04 - ScopeOpened names the task that opened it (#241)
+
+Decided while implementing #241; the issue left the schema to the
+maintainer. Nesting by the thread of a task's completion event placed
+a scope opened inside a still-running task, or one whose completion
+was dropped, at the root.
+
+- **Two fields on `ScopeOpened`, not a new event.** `parentScopeId`
+  and `parentTaskId`, `0` for none (scope ids start at 1). A
+  "task started" event carrying the thread id would add an eighth
+  event type and a cost per task; the fields cost nothing per task.
+- **The producer knows, the analyzer no longer guesses.** `TracedScope`
+  and the agent's `TracingCallable` keep the running task in a
+  `ThreadLocal`, set and restored around the task body, and the open
+  path reads it. Two copies, core's and the agent's, as for the other
+  shared logic; `ProducerNestingIT` keeps them equal.
+- **The fields win, the thread-id rule (#92) stays as fallback** for
+  recordings without them, and for `0`. A named scope that is not in
+  the recording, or is the scope itself, is ignored. A named task the
+  parent has no record of still nests under the parent scope.
+- **Not covered:** a scope opened on a thread a task started itself,
+  or inside a task of a scope the agent's filter dropped, has no
+  traced task on its thread and stays a root, as before.
+
+---
+
+## 2026-12-04 - The fork wrapper guards itself (#90)
+
+- **The task's outcome is the task's.** The completion events are
+  emitted on the task's thread, inside the user's task and outside
+  any advice, so `suppress = Throwable.class` does not cover them.
+  Both wrappers (core's and the agent's `TracingCallable`) now catch
+  `Throwable` around each emission and drop it; a tracer failure
+  loses that event only.
+- **A failure that cannot be read is still a failure.** When
+  `getMessage()` throws, `TaskFailed` is still emitted with its
+  `exceptionType` and a `null` `exceptionMessage`, rather than lost
+  with the rest of the event: the field was already nullable, so no
+  reader changes. `formatStackTrace` now catches `Throwable`, so an
+  `Error` from the exception's `toString()` gives a `null` stack trace
+  instead of losing the event.
+- **The interrupt flag is not ours to set.** The wrappers re-set it
+  before rethrowing `InterruptedException`, the usual idiom for code
+  that swallows the exception, but these rethrow it. Measured on
+  27.0.1: a plain scope's `Joiner.onComplete` sees the flag as the
+  task left it (clear after `throw new InterruptedException()`, set
+  when the task set it), and a task cancelled by the scope gets no
+  `onComplete` at all. The wrappers now leave the flag alone.
+
+## 2026-12-04 - Task outcomes and refused forks follow the JDK (#91)
+
+- **Classified by the scope's state.** Read from 27.0.1's
+  `SubtaskImpl.run` and measured by `ProducerOutcomeIT`'s plain run:
+  the JDK makes any throw `FAILED`, an `Error` and the task's own
+  `InterruptedException` included, unless the scope `isCancelled()`,
+  which leaves the subtask `UNAVAILABLE`. Both wrappers now catch
+  `Throwable`, and an `InterruptedException` is `TaskCancelled` only
+  when the scope is cancelled. `cancel()` sets the flag before it
+  interrupts, so a cancel's interrupt always sees it.
+- **Only `InterruptedException` becomes cancelled.** A task that
+  returns, or throws anything else, after the cancel keeps
+  `TaskSucceeded` / `TaskFailed`, though the JDK leaves it
+  `UNAVAILABLE`: the report's after-cancel texts (#65) are built on
+  it, and following the JDK's state there changes the report's model,
+  which is the maintainer's call, not this bug's.
+- **The agent reads `isCancelled()` by name.** It names no preview
+  API, so `ScopeCancellation` looks the method up once with
+  `MethodHandles.publicLookup()`. Unreadable means the old rule
+  (`InterruptedException` is cancelled), the common cause of one.
+- **`TaskForked` is begun before the fork and committed after it.**
+  Emitting after `fork()` returned would put its `startTime` after
+  the task's start and after the `ScopeCancelled` of an `onFork`
+  cancel (#260's rule needs it before); `begin()` keeps the time,
+  and the event gains a duration nothing reads. The cost: a recording
+  dumped between a task starting and its `TaskForked` commit shows a
+  started task with no `TaskForked`, so tests that dump while a task
+  blocks now wait for `fork()` to return before the task signals
+  (found by QA as two flaky analyzer tests).
+- **A refused fork gives its `taskId` back** by compare-and-set, so
+  the report's `#N` stays contiguous without a lock; a non-owner fork
+  racing the owner's may still leave a gap, which is harmless.
+- **A `close()` that throws is #89's.** Its branch already changes
+  both producers' close by a measured rule (a refused non-owner close
+  emits nothing; an owner close that throws after closing emits), so
+  #91 leaves close alone rather than conflict with it.
+- **`formatStackTrace(Throwable)` is added beside the `Exception`
+  overload**, which stays for binary compatibility.
 
 ## 2026-12-04 - The joiner in the tree, the bar titles and the repeated groups (#278)
 

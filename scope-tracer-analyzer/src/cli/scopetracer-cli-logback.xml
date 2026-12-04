@@ -3,6 +3,10 @@
   IncludeResourceTransformer in this module's pom.xml); it is kept out of src/main/resources so
   the plain library jar never configures a library user's Logback.
 
+  Named so that no search by logback.xml / logback-test.xml can find it: AnalyzerMain.main points
+  logback.configurationFile at this entry of its own jar, so a Logback configuration file placed
+  ahead of it on the class path (for example with -Xbootclasspath/a) is never read (#144).
+
   AnalyzerMain.main sets scopetracer.analyzer.cli.logLevel before the first logger is created:
   DEBUG with verbose, OFF otherwise. It always sets it, so a -D on the command line changes
   nothing. Log lines go to stderr only; stdout is the report line.

@@ -37,11 +37,13 @@ class ScopeTracerAgentTest {
   @BeforeEach
   void rememberExperimental() {
     experimentalBefore = System.getProperty(EXPERIMENTAL);
+    ScopeTracerAgent.STARTED.set(false);
   }
 
   /** {@code ScopeTracerAgent.start} sets the property for the JVM; a test must not leak it. */
   @AfterEach
   void restoreExperimental() {
+    ScopeTracerAgent.STARTED.set(false);
     if (experimentalBefore == null) {
       System.clearProperty(EXPERIMENTAL);
     } else {
@@ -259,5 +261,72 @@ class ScopeTracerAgentTest {
     assertThat(isByteBuddy(ClassFileLocator.class.getName())).isTrue();
     assertThat(isByteBuddy("com.ionutbanu.scopetracer.shaded.net.bytebuddy.asm.Advice")).isTrue();
     assertThat(isByteBuddy(Path.class.getName())).isFalse();
+  }
+
+  // --- issue #124: a second -javaagent ---
+
+  private static final String ALREADY_ATTACHED =
+      "the agent is already attached, and the first one's arguments apply";
+
+  /** {@code start} with stderr captured; the lines it printed. */
+  private static List<String> startCapturing(String args, Instrumentation inst) {
+    var bytes = new ByteArrayOutputStream();
+    PrintStream original = System.err;
+    System.setErr(new PrintStream((OutputStream) bytes, true, StandardCharsets.UTF_8));
+    try {
+      assertThatCode(() -> ScopeTracerAgent.start(args, inst, null, jar -> CLOSE_THROWS))
+          .doesNotThrowAnyException();
+    } finally {
+      System.setErr(original);
+    }
+    return bytes.toString(StandardCharsets.UTF_8).lines().toList();
+  }
+
+  @Test
+  void secondStartWarnsOnceAndTouchesNothing() {
+    var first = new ArrayList<String>();
+    assertThat(startCapturing("html=false", fakeInstrumentation(first, false))).isEmpty();
+    assertThat(first).contains("addTransformer");
+
+    var second = new ArrayList<String>();
+    assertThat(startCapturing("record=b.jfr,bogus", fakeInstrumentation(second, false)))
+        .containsExactly(
+            "[scope-tracer] WARN ignoring another -javaagent (arguments 'record=b.jfr,bogus'): "
+                + ALREADY_ATTACHED);
+    assertThat(second).as("Instrumentation calls").isEmpty();
+  }
+
+  @Test
+  void secondStartWithoutArgumentsSaysSoAndThirdWarnsAgain() {
+    startCapturing("html=false", fakeInstrumentation(new ArrayList<>(), false));
+
+    assertThat(startCapturing(null, fakeInstrumentation(new ArrayList<>(), false)))
+        .containsExactly("[scope-tracer] WARN ignoring another -javaagent: " + ALREADY_ATTACHED);
+    assertThat(startCapturing("", fakeInstrumentation(new ArrayList<>(), false)))
+        .containsExactly("[scope-tracer] WARN ignoring another -javaagent: " + ALREADY_ATTACHED);
+  }
+
+  @Test
+  void argumentsInTheWarningAreEscaped() {
+    startCapturing("html=false", fakeInstrumentation(new ArrayList<>(), false));
+
+    assertThat(startCapturing("record=a\nb", fakeInstrumentation(new ArrayList<>(), false)))
+        .containsExactly(
+            "[scope-tracer] WARN ignoring another -javaagent (arguments 'record=a\\nb'): "
+                + ALREADY_ATTACHED);
+  }
+
+  @Test
+  void refuseIfStartedIsFalseAndSilentBeforeTheFirstStart() {
+    var bytes = new ByteArrayOutputStream();
+    PrintStream original = System.err;
+    System.setErr(new PrintStream((OutputStream) bytes, true, StandardCharsets.UTF_8));
+    try {
+      assertThat(ScopeTracerAgent.refuseIfStarted("record")).isFalse();
+      assertThat(ScopeTracerAgent.STARTED).isFalse();
+    } finally {
+      System.setErr(original);
+    }
+    assertThat(bytes.toString(StandardCharsets.UTF_8)).isEmpty();
   }
 }
