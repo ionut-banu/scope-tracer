@@ -904,6 +904,133 @@ class AgentRenamedJarIT {
     assertTracedByTheJavaagentJar(run, thin, agent, jfr, dir);
   }
 
+  // --- issue #171: a last copy from a Class-Path entry with a #fragment ---
+
+  /**
+   * The refusal for a last copy that names no jar: the system class loader lists a copy reached
+   * through {@code Class-Path: x.jar#frag} as {@code
+   * jar:file:<dir>/com/.../ScopeTracerAgent.class}, with no {@code !/}.
+   */
+  private static void assertRefusedNamingNoJar(
+      ChildJvm.Result run, Path running, String fileName, Path jfr) throws Exception {
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(run.stdout()).as(run.stderr()).isEqualTo(ExitSubject.DONE + System.lineSeparator());
+    assertThat(run.agentLines())
+        .as(run.stderr())
+        .singleElement()
+        .asString()
+        .startsWith(
+            ChildJvm.AGENT_PREFIX
+                + " WARN not tracing: the agent jar is not on the bootstrap class path, and the"
+                + " -javaagent jar cannot be told apart from the class path, which holds the agent"
+                + " at "
+                + running.toRealPath()
+                + " and at jar:file:")
+        .contains("/com/ionutbanu/scopetracer/agent/ScopeTracerAgent.class, which names no jar")
+        .endsWith(
+            "(a Class-Path entry with a #fragment lists its copy so); rename the jar to "
+                + fileName
+                + ", or add -Xbootclasspath/a:<path to the jar>");
+    assertThat(run.stderr())
+        .doesNotContain(" ignoring ")
+        .doesNotContain(APPENDED)
+        .doesNotContain("NoClassDefFoundError")
+        .doesNotContain(CDS_WARNING);
+    assertThat(jfr).doesNotExist();
+  }
+
+  /**
+   * {@code Class-Path: fat2.jar agent.jar thin.jar#x}: refuses. Before #171 it traced from {@code
+   * fat2.jar}, the running copy.
+   */
+  @Test
+  void fragmentEntryLastAfterTheJavaagentJarRefusesInsteadOfTracingFromAnotherFatJar(
+      @TempDir Path dir) throws Exception {
+    Path agent = copyAs(dir, "agent.jar");
+    Path fat2 = copyAs(dir, "fat2.jar");
+    thinAs(dir, "thin.jar");
+    Path app = classPathJar(dir, "app.jar", "fat2.jar agent.jar thin.jar#x");
+    Path jfr = dir.resolve("t.jfr");
+    var run =
+        ChildJvm.run(
+            dir, List.of(javaagent(agent, "record=" + jfr)), strings(List.of(app)), "mixed");
+
+    assertRefusedNamingNoJar(run, fat2, originalName, jfr);
+  }
+
+  /**
+   * {@code Class-Path: thin.jar agent.jar fat2.jar#x}: refuses, the rename hint read from {@code
+   * agent.jar}. Before #171 it appended the thin jar and failed with {@code NoClassDefFoundError}.
+   */
+  @Test
+  void fragmentEntryLastAfterTheThinJarRefusesInsteadOfAppendingIt(@TempDir Path dir)
+      throws Exception {
+    Path agent = copyAs(dir, "agent.jar");
+    copyAs(dir, "fat2.jar");
+    Path thin = thinAs(dir, "thin.jar");
+    Path app = classPathJar(dir, "app.jar", "thin.jar agent.jar fat2.jar#x");
+    Path jfr = dir.resolve("t.jfr");
+    var run =
+        ChildJvm.run(
+            dir, List.of(javaagent(agent, "record=" + jfr)), strings(List.of(app)), "mixed");
+
+    assertRefusedNamingNoJar(run, thin, originalName, jfr);
+  }
+
+  /**
+   * {@code Class-Path: thin.jar agent.jar#x}, the {@code -javaagent} jar itself behind a fragment:
+   * the JVM does not append it again, so the last copy names no jar and the agent refuses. No other
+   * copy names the fat-jar's file name, so the hint is the generic one.
+   */
+  @Test
+  void javaagentJarBehindAFragmentAfterTheThinJarRefuses(@TempDir Path dir) throws Exception {
+    Path agent = copyAs(dir, "agent.jar");
+    Path thin = thinAs(dir, "thin.jar");
+    Path app = classPathJar(dir, "app.jar", "thin.jar agent.jar#x");
+    Path jfr = dir.resolve("t.jfr");
+    var run =
+        ChildJvm.run(
+            dir, List.of(javaagent(agent, "record=" + jfr)), strings(List.of(app)), "mixed");
+
+    assertRefusedNamingNoJar(run, thin, BootstrapEntry.GENERIC_NAME, jfr);
+  }
+
+  /**
+   * {@code Class-Path: fat2.jar#x} alone: the fragment copy is not last, the JVM appends {@code
+   * agent.jar} after it, and the agent traces with {@code agent.jar}. Unchanged.
+   */
+  @Test
+  void fragmentEntryThatIsNotLastTracesWithTheJavaagentJar(@TempDir Path dir) throws Exception {
+    Path agent = copyAs(dir, "agent.jar");
+    Path fat2 = copyAs(dir, "fat2.jar");
+    Path app = classPathJar(dir, "app.jar", "fat2.jar#x");
+    Path jfr = dir.resolve("t.jfr");
+    var run =
+        ChildJvm.run(
+            dir, List.of(javaagent(agent, "record=" + jfr)), strings(List.of(app)), "mixed");
+
+    assertTracedByTheJavaagentJar(run, fat2, agent, jfr, dir);
+    assertThat(run.warnings()).isEmpty();
+  }
+
+  /** {@code Class-Path: agent.jar#x} alone: one copy, the running one; traces. Unchanged. */
+  @Test
+  void javaagentJarBehindAFragmentAloneTraces(@TempDir Path dir) throws Exception {
+    Path agent = copyAs(dir, "agent.jar");
+    Path app = classPathJar(dir, "app.jar", "agent.jar#x");
+    Path jfr = dir.resolve("t.jfr");
+    var run =
+        ChildJvm.run(
+            dir, List.of(javaagent(agent, "record=" + jfr)), strings(List.of(app)), "mixed");
+
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertMixedScopeFullyTraced(jfr);
+    assertThat(run.agentLines())
+        .as(run.stderr())
+        .containsExactly(
+            appendedLine(agent), RECORDING_TO + jfr, ChildJvm.WRITTEN + dir.resolve("t.html"));
+  }
+
   // --- helpers ---
 
   /**

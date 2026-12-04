@@ -289,6 +289,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   withheld, so the class loads as it was, and one `[scope-tracer] WARN cannot instrument
   <class>, the trace will be incomplete: the JVM would reject the transformed class: ...` line
   says so. That class's events are lost; the program runs as without the agent.
+- **The agent no longer traces from another jar when the last copy comes from a `Class-Path`
+  entry with a `#fragment`** (#171). The system class loader lists such a copy under a URL
+  that names no jar, and the agent kept the copy it was loaded from: `Class-Path: fat2.jar
+  agent.jar thin.jar#x` traced from `fat2.jar`, and `thin.jar agent.jar fat2.jar#x` failed
+  with `NoClassDefFoundError`. With two or more copies, a last copy that names no jar now
+  gives the `WARN not tracing` line naming its URL; this includes a directory holding the
+  agent's classes after another copy (`-cp agent.jar:classes/`). One copy is still used.
 
 - **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
 - **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A

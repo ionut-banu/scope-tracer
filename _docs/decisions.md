@@ -2471,3 +2471,38 @@ exactly as a transformation ByteBuddy cannot apply does (#121).
   at most one `cannot instrument` line.
 
 Not covered: a refusal for any other reason. None is known.
+
+---
+
+## 2026-12-04 - A last copy that names no jar refuses when there are two or more (#171)
+
+QA on #158 found `Class-Path: fat2.jar agent.jar thin.jar#x`
+tracing from `fat2.jar`, and `thin.jar agent.jar fat2.jar#x`
+appending the thin jar and failing with `NoClassDefFoundError`.
+Measured on JDK 27: `URLClassPath` builds a jar's base URL as
+`jar:` + its URL + `!/`, so for `thin.jar#x` the `!/` lands in the
+fragment, and `getSystemResources` lists the copy as
+`jar:file:<dir>/com/.../ScopeTracerAgent.class`, with no `!/` and
+no jar name. `jarOf` returned `null`, and `chooseJar` kept the
+running copy, the #128 answer for copies that cannot be read.
+
+Decided (PM, on QA's suggestion): the JVM appends the `-javaagent`
+jar as a `jar:file:...!/` URL after every other copy, so a last copy
+that names no jar was not appended by it, and the `-javaagent` jar
+is reachable from the class path. With two or more copies the agent
+cannot tell which is its own and refuses, as #158 does, naming the
+last copy by its URL. The rule covers every such URL, not only the
+fragment form (a directory or `jrt:` copy last, as in `-cp
+agent.jar:classes/`, now refuses too, which is conservative), and a
+`jar:file:` URL whose path cannot be decoded. Kept from #128: a
+listing that throws, is `null` or empty, or holds one copy keeps the
+running jar. The rename hint reads the running jar, then the other
+copies that name a jar, so `thin.jar agent.jar fat2.jar#x` still
+names the fat-jar's exact file name. The old unit test that listed
+`jar:file:/no-separator.jar` among "nothing usable" built that URL
+inside the listing, where it threw, so it never exercised the case;
+the new tests build the URL as `URLClassPath` does.
+
+Not handled: a `jar:file:` URL from a fragment entry whose directory
+holds `!/` maps to a wrong path; that jar cannot be opened, so the
+agent prints `cannot add` and traces nothing.
