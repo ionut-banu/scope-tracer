@@ -551,6 +551,29 @@ class CliTextTest {
     assertSafe(described);
   }
 
+  @Test
+  void stdoutPathKeepsAPathWithOnlyABackslashAsItIs() {
+    for (var p : List.of("/a/b.html", "C:\\new\\x.html", "caf\u00e9", cp(0x1F600), "")) {
+      assertThat(CliText.stdoutPath(p)).isEqualTo(p);
+    }
+  }
+
+  @Test
+  void stdoutPathEscapesTheWholePathWhenOneCodePointNeedsIt() {
+    for (var bad :
+        List.of("\n", "\r", "\t", "\u001b", "\u007f", "\u200e", "\u2028", cp(0xF0000), "\ud800")) {
+      var p = "a\\b" + bad + "c";
+      assertThat(CliText.stdoutPath(p)).isEqualTo(CliText.escape(p)).contains("a\\\\b");
+    }
+  }
+
+  @Test
+  void stdoutPathNeverCutsAndToleratesNull() {
+    var longPath = "x".repeat(5_000) + "\n";
+    assertThat(CliText.stdoutPath(longPath)).hasSize(5_002);
+    assertThat(CliText.stdoutPath(null)).isEqualTo("null");
+  }
+
   private static String cp(int codePoint) {
     return Character.toString(codePoint);
   }

@@ -61,6 +61,23 @@ final class CliText {
     return sb.toString();
   }
 
+  /**
+   * The path as the stdout {@code Report written to} line shows it: unchanged unless it holds a
+   * code point that {@link #escape(String)} would escape other than a backslash (a tab, line feed,
+   * control or format character and so on), in which case the whole path is escaped, backslashes
+   * included, so that the original can be recovered. A backslash alone does not count, so a Windows
+   * path stays pastable. Never cut.
+   */
+  static String stdoutPath(String path) {
+    if (path == null) return "null";
+    for (int i = 0; i < path.length(); ) {
+      int cp = path.codePointAt(i);
+      if (cp != '\\' && escapeOf(cp) != null) return escape(path);
+      i += Character.charCount(cp);
+    }
+    return path;
+  }
+
   /** The escape for {@code cp}, or {@code null} when it is kept as it is. */
   private static String escapeOf(int cp) {
     switch (cp) {
