@@ -501,7 +501,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
       String cancelled = AfterCancel.scope(scope);
       tableModel.addRow(
           new Object[] {
-            scope.rowText(), scope.ownerThreadName(), "", "", cancelled == null ? "" : cancelled
+            scope.rowText(), scope.displayOwnerThread(), "", "", cancelled == null ? "" : cancelled
           });
       rowCallSites.add(null);
       for (PluginTaskRecord task : scope.tasks()) {

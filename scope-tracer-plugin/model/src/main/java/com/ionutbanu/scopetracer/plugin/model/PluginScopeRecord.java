@@ -71,4 +71,9 @@ public record PluginScopeRecord(
     }
     return name + " · " + joiner;
   }
+
+  /** The owner-thread cell of the scope's row, by the same rule as a task's thread (#243). */
+  public String displayOwnerThread() {
+    return PluginTaskRecord.displayThread(ownerThreadName, ownerThreadId);
+  }
 }

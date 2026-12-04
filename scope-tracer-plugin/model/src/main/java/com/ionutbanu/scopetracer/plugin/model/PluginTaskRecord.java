@@ -21,14 +21,22 @@ public record PluginTaskRecord(
   public static final String UNKNOWN_THREAD = "<unknown>";
 
   /**
-   * The text of the "Tasks" view's Thread column: {@value #UNKNOWN_THREAD} when the thread is
-   * unknown ({@code threadName} null or blank and {@code threadId} {@code 0} or below), otherwise
-   * {@code threadName} as it is, which is {@code ""} for an unnamed thread with a known id.
+   * The text of the "Tasks" view's Thread column, the HTML report's rule (#243): {@code threadName}
+   * when not blank, else {@code vt-<threadId>} when the id is above 0, else {@value
+   * #UNKNOWN_THREAD}.
    */
   public String displayThread() {
-    if ((threadName == null || threadName.isBlank()) && threadId <= 0) {
-      return UNKNOWN_THREAD;
+    return displayThread(threadName, threadId);
+  }
+
+  /** The shared rule behind {@link #displayThread()} and {@link PluginScopeRecord}'s owner cell. */
+  static String displayThread(String name, long id) {
+    if (name != null && !name.isBlank()) {
+      return name;
     }
-    return threadName;
+    if (id > 0) {
+      return "vt-" + id;
+    }
+    return UNKNOWN_THREAD;
   }
 }
