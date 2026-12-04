@@ -91,6 +91,11 @@ public final class ScopeOpenAdvice {
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
     event.joiner = joiner != null ? JoinerNames.name(joiner.callerJoiner()) : null;
+    long[] parent = AgentState.CURRENT_TASK.get();
+    if (parent != null) {
+      event.parentScopeId = parent[0];
+      event.parentTaskId = parent[1];
+    }
     event.commit();
   }
 }
