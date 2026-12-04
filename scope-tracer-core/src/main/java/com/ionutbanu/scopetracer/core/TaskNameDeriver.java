@@ -106,16 +106,8 @@ final class TaskNameDeriver {
    */
   static CallSiteInfo toCallSiteInfo(StackWalker.StackFrame f) {
     String cls = f.getClassName();
-    int dot = cls.lastIndexOf('.');
-    String simple = dot >= 0 ? cls.substring(dot + 1) : cls;
-    int dollar = simple.indexOf('$');
-    if (dollar > 0) simple = simple.substring(0, dollar);
-    String method = f.getMethodName();
-    if (method.startsWith("lambda$")) {
-      String inner = method.substring("lambda$".length());
-      int lastDollar = inner.lastIndexOf('$');
-      method = lastDollar > 0 ? inner.substring(0, lastDollar) : inner;
-    }
+    String simple = FrameLabel.simpleName(cls);
+    String method = FrameLabel.methodName(f.getMethodName());
     return new CallSiteInfo(cls, simple, method, f.getLineNumber());
   }
 
