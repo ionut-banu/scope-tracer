@@ -1,17 +1,8 @@
 name: Stress tests
 
+# Not run on pull requests (too slow for every push). Runs after merge to main, weekly, and on
+# demand: Actions > Stress tests > Run workflow, choosing the PR's branch.
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'scope-tracer-core/**'
-      - 'scope-tracer-agent/**'
-      - 'scope-tracer-analyzer/**'
-      - 'scope-tracer-stress-tests/**'
-      - 'pom.xml'
-      - '*/pom.xml'
-      - '.github/workflows/stress.yml'
   push:
     branches:
       - main
@@ -26,11 +17,6 @@ on:
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:
-
-# A newer push to the same PR supersedes the run in flight; main and scheduled runs always finish.
-concurrency:
-  group: stress-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
 
 env:
   # ci.yml's `mvn verify` already runs Spotless, SpotBugs and Jacoco on the same sources.
