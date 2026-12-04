@@ -465,12 +465,28 @@ public final class JfrParser {
       long parentScopeId = entry.getValue()[0];
       if (parentScopeId == scopeId || !scopeOpens.containsKey(parentScopeId)) continue;
       if (!scopeOpens.containsKey(scopeId)) continue;
+      // A malformed recording can name scopes as each other's openers; an edge that would close a
+      // cycle leaves no root to draw from, so it is ignored and the thread-id result stands.
+      if (closesCycle(parents, scopeId, parentScopeId)) continue;
       parents.put(
           scopeId,
           new ScopeRecord.ParentRef(
               parentScopeId, scopeNames.get(parentScopeId), entry.getValue()[1]));
     }
     return parents;
+  }
+
+  /** Whether making {@code parentId} the parent of {@code scopeId} would make a cycle. */
+  private static boolean closesCycle(
+      Map<Long, ScopeRecord.ParentRef> parents, long scopeId, long parentId) {
+    var seen = new HashSet<Long>();
+    Long current = parentId;
+    while (current != null && seen.add(current)) {
+      if (current == scopeId) return true;
+      var ref = parents.get(current);
+      current = ref == null ? null : ref.parentScopeId();
+    }
+    return false;
   }
 
   private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}

@@ -372,6 +372,73 @@ class JfrParserNestingTest {
         .isEqualTo(new ParentRef(byName.get("svc").scopeId(), "svc", loop.taskId()));
   }
 
+  /** Scopes naming each other as openers leave no root; the cycle is cut, every scope is placed. */
+  @Test
+  void openersNamingEachOtherInACycleAreCutAndLeaveARoot() throws Exception {
+    var two =
+        record(
+            "cycle-2",
+            step("a", () -> opened(1, "a", 2, 1)),
+            step("b", () -> opened(2, "b", 1, 1)));
+    var byTwo = byId(two);
+    assertThat(byTwo.values().stream().filter(s -> s.parent() == null)).isNotEmpty();
+    assertNoCycle(byTwo);
+
+    var three =
+        record(
+            "cycle-3",
+            step("a", () -> opened(1, "a", 3, 1)),
+            step("b", () -> opened(2, "b", 1, 1)),
+            step("c", () -> opened(3, "c", 2, 1)));
+    var byThree = byId(three);
+    assertThat(byThree).hasSize(3);
+    assertThat(byThree.values().stream().filter(s -> s.parent() == null)).isNotEmpty();
+    assertNoCycle(byThree);
+  }
+
+  private static void assertNoCycle(Map<Long, ScopeRecord> byId) {
+    for (var scope : byId.values()) {
+      var seen = new java.util.HashSet<Long>();
+      var current = scope;
+      while (current != null && current.parent() != null) {
+        assertThat(seen.add(current.scopeId())).as("cycle through %d", current.scopeId()).isTrue();
+        current = byId.get(current.parent().parentScopeId());
+      }
+    }
+  }
+
+  /** {@code 0} in both fields is "no opener": the thread-id rule nests the scope. */
+  @Test
+  void zeroInTheOpenerFieldsFallsBackToThreadNesting() throws Exception {
+    var model =
+        record(
+            "zero-fields",
+            step("owner", () -> opened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("t1", () -> opened(2, "child", 0, 0)),
+            step("t1", () -> closed(2, "child")),
+            step("t1", () -> succeeded(1, "outer", 1)),
+            step("owner", () -> closed(1, "outer")));
+
+    assertThat(byId(model).get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 1));
+  }
+
+  /** A named task the parent scope has no record of still nests under the parent scope. */
+  @Test
+  void aNamedTaskUnknownToTheParentScopeStillNestsUnderTheParentScope() throws Exception {
+    var model =
+        record(
+            "unknown-task",
+            step("owner", () -> opened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("t9", () -> opened(2, "child", 1, 42)),
+            step("t9", () -> closed(2, "child")));
+
+    var byId = byId(model);
+    assertThat(byId.get(1L).tasks()).extracting(TaskRecord::taskId).containsExactly(1L);
+    assertThat(byId.get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 42));
+  }
+
   // --- harness ---
 
   /**
