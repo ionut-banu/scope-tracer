@@ -1,12 +1,14 @@
 package com.ionutbanu.scopetracer.agent;
 
 import com.ionutbanu.scopetracer.agent.advice.ForkAdvice;
+import com.ionutbanu.scopetracer.agent.advice.JoinAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeCloseAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeConstructorAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeOpenAdvice;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jdk.jfr.FlightRecorder;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.asm.Advice;
@@ -143,6 +145,16 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       Class-Path} that lists only the thin jar, or only the {@code -javaagent} jar, still traces.
  *       An earlier release's jar on {@code -cp} (0.3.x or before) still takes over: its own {@code
  *       premain} is the one the JVM calls.
+ *   <li>The agent attaches once per JVM. A later {@code -javaagent} of it, under any name or path
+ *       ({@code -javaagent:a.jar -javaagent:a.jar}, or a build tool's flag on top of the user's),
+ *       instruments nothing, appends nothing and parses none of its arguments; it prints one line:
+ *       <pre>{@code
+ * [scope-tracer] WARN ignoring another -javaagent (arguments 'record'): the agent is already attached, and the first one's arguments apply
+ * }</pre>
+ *   <li>A renamed jar beside a <em>different</em> file with the original name (an older build), or
+ *       a different agent jar on {@code -Xbootclasspath/a:}, has the JVM load every agent class
+ *       from that other jar. The agent then traces nothing and prints one {@code WARN not tracing}
+ *       line naming both jars (#122). A byte-identical copy traces as before.
  * </ul>
  *
  * <p><b>Limitations:</b>
@@ -154,10 +166,11 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       fork(Runnable)} to {@code fork(Callable)} internally, so the existing {@code
  *       fork(Callable)} advice covers both overloads.
  *   <li>A JDK whose scope classes changed: a transformation ByteBuddy cannot apply, an advice that
- *       matches no method, and an {@code open} that returns a class other than {@code
- *       StructuredTaskScopeImpl} each print one {@code [scope-tracer] WARN cannot instrument
- *       <class>, the trace will be incomplete: <reason>} line per class. A change that every
- *       matcher still matches but that changes what the advice sees prints nothing.
+ *       matches no method, an {@code open} that returns a class other than {@code
+ *       StructuredTaskScopeImpl}, and a transformed scope class the JVM would refuse (which is then
+ *       left untransformed, so the program still runs) each print one {@code [scope-tracer] WARN
+ *       cannot instrument <class>, the trace will be incomplete: <reason>} line per class. A change
+ *       that every matcher still matches but that changes what the advice sees prints nothing.
  *   <li>JDK 26 and later (reported to OpenJDK; no bug ID yet): a JVM that gets SIGTERM during the
  *       first ~200 ms of {@code premain} can hang until {@code kill -9}. The JVM's exit path waits
  *       in {@code JvmtiExport::post_vm_death} for a JVMTI callback that is itself waiting for a
@@ -167,6 +180,13 @@ import net.bytebuddy.utility.OpenedClassReader;
  * </ul>
  */
 public final class ScopeTracerAgent {
+
+  /**
+   * Set by the first {@link #start} in this JVM, on the bootstrap loader's copy: the one copy every
+   * {@code premain} reaches, directly or through {@link BootstrapEntry}. A later {@code -javaagent}
+   * of the agent finds it set and does nothing but warn (#124). Package-private for tests only.
+   */
+  static final AtomicBoolean STARTED = new AtomicBoolean();
 
   private ScopeTracerAgent() {}
 
@@ -189,6 +209,10 @@ public final class ScopeTracerAgent {
       }
       return;
     }
+    // The bootstrap path may hold a different jar than the -javaagent one: refuse then (#122).
+    if (!BootPathCheck.ownJarOnBootPath()) {
+      return;
+    }
     start(args, inst, null, Instrumenter::jarLocator);
   }
 
@@ -204,6 +228,32 @@ public final class ScopeTracerAgent {
     start(args, inst, appendedJar, Instrumenter::jarLocator);
   }
 
+  /**
+   * What {@link BootstrapEntry} calls, by reflection, on the bootstrap loader's copy before it
+   * appends anything: when this copy has already started, it prints the already-attached warning
+   * and returns {@code true}, and the caller does nothing else. Never throws.
+   */
+  static boolean refuseIfStarted(String args) {
+    if (!STARTED.get()) {
+      return false;
+    }
+    warnAlreadyAttached(args);
+    return true;
+  }
+
+  private static void warnAlreadyAttached(String args) {
+    try {
+      AgentLog.warn(
+          "ignoring another -javaagent"
+              + (args == null || args.isEmpty()
+                  ? ""
+                  : " (arguments '" + AgentConfig.shown(args) + "')")
+              + ": the agent is already attached, and the first one's arguments apply");
+    } catch (Throwable t) {
+      // a warning that cannot be printed loses only the warning
+    }
+  }
+
   /** How the advice bytes are read from an appended jar; a test can replace it. */
   @FunctionalInterface
   interface JarLocators {
@@ -216,6 +266,12 @@ public final class ScopeTracerAgent {
    * jarLocators} then goes unused.
    */
   static void start(String args, Instrumentation inst, Path appendedJar, JarLocators jarLocators) {
+    // A second -javaagent of the agent would instrument every scope class again, and every event
+    // would be emitted twice (#124). It parses nothing, so its arguments print no warnings either.
+    if (!STARTED.compareAndSet(false, true)) {
+      warnAlreadyAttached(args);
+      return;
+    }
     // premain must never throw: an exception out of it aborts JVM startup. Each step that fails
     // loses what it would have added (tracing, reports, the agent's recording) and nothing else.
     AgentConfig config;
@@ -328,6 +384,7 @@ public final class ScopeTracerAgent {
       Advice constructorAdvice = advice(ScopeConstructorAdvice.class, adviceSource);
       Advice forkAdvice = advice(ForkAdvice.class, adviceSource);
       Advice closeAdvice = advice(ScopeCloseAdvice.class, adviceSource);
+      Advice joinAdvice = advice(JoinAdvice.class, adviceSource);
 
       // Fork/close are implemented in StructuredTaskScopeImpl (the non-public concrete class
       // returned by open()), not in the public StructuredTaskScope API class. We match the
@@ -360,6 +417,9 @@ public final class ScopeTracerAgent {
       agentBuilder
           .with(TransformFailureListener.INSTANCE)
           .with(MatcherMissListener.INSTANCE)
+          // A transformed scope class the JVM would refuse (ClassFormatError at the first open,
+          // #123) is withheld, so the class stays as it was, and named on the same line (#131).
+          .with(RejectedClassGuard.INSTANCE)
           .with(AgentBuilder.InitializationStrategy.NoOp.INSTANCE)
           // ByteBuddy's default FAST pool, except that a type it only describes may be a preview
           // class file (JDK 28's java.time.Duration under --enable-preview, 72.65535), which ASM
@@ -382,13 +442,14 @@ public final class ScopeTracerAgent {
           .transform(
               (b, typeDescription, classLoader, module, protectionDomain) ->
                   b.visit(constructorAdvice.on(MatcherMissListener.CONSTRUCTOR)))
-          // --- fork() and close() on both the API class and its concrete impl ---
+          // --- fork(), close() and join() on both the API class and its concrete impl ---
           // Only fork(Callable): fork(Runnable) delegates to it internally, so it is covered.
           .type(forkAndCloseMatcher)
           .transform(
               (b, typeDescription, classLoader, module, protectionDomain) ->
                   b.visit(forkAdvice.on(MatcherMissListener.FORK))
-                      .visit(closeAdvice.on(MatcherMissListener.CLOSE)))
+                      .visit(closeAdvice.on(MatcherMissListener.CLOSE))
+                      .visit(joinAdvice.on(MatcherMissListener.JOIN)))
           .installOn(inst);
     }
 

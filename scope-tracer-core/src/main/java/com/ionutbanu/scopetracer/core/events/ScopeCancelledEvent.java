@@ -6,23 +6,37 @@ import jdk.jfr.Label;
 import jdk.jfr.Name;
 
 /**
- * Emitted once, at most, per scope instance, at the moment the scope's {@code Joiner} first asks to
- * cancel it: the first time its {@code onFork} or {@code onComplete} returns {@code true}, before
- * that answer is returned to the JDK, on the thread that called the joiner. A later {@code true}
- * from the same joiner emits nothing, and a joiner method that throws emits nothing. Scope-level
- * event: {@code taskId} is always {@code 0}.
+ * Emitted once, at most, per scope instance, when the scope is cancelled, with the reason in {@link
+ * #cause}. Scope-level event: {@code taskId} is always {@code 0}. The first cause to reach the
+ * scope wins; a later one emits nothing.
  *
- * <p>Only the joiner's own cancellations are recorded. A scope cancelled by its timeout, by its
- * owner being interrupted in {@code join()}, or by {@code close()} with tasks still running has no
- * {@code ScopeCancelled}.
+ * <ul>
+ *   <li>{@value #CAUSE_JOINER} (#65): the scope's {@code Joiner} asked to cancel it, the first time
+ *       its {@code onFork} or {@code onComplete} returned {@code true}, before that answer is
+ *       returned to the JDK, on the thread that called the joiner. A joiner method that throws
+ *       emits nothing.
+ *   <li>{@value #CAUSE_OWNER_INTERRUPTED} (#250): the JDK cancels the scope in {@code close()}
+ *       because the owner's {@code join()} threw {@code InterruptedException}. Committed at {@code
+ *       close()} entry, on the owner thread, before the JDK's {@code close()} runs: that is where
+ *       the JDK cancels, not at the owner's interrupt, after which the tasks run on uncancelled.
+ *   <li>{@value #CAUSE_CLOSE} (#250): the JDK cancels the scope in {@code close()} because {@code
+ *       join()} was never called. Committed at {@code close()} entry, on the owner thread.
+ * </ul>
+ *
+ * <p>The last two are emitted exactly when the scope's {@code isCancelled()} is {@code false} at
+ * {@code close()} entry and the JDK will cancel it there; never after a {@code join()} that
+ * completed, never for a scope already cancelled (by its joiner or its timeout), never for a {@code
+ * close()} from a thread that is not the owner, nor for a second {@code close()}. A scope cancelled
+ * by its timeout has no {@code ScopeCancelled}.
  *
  * <p>Both {@link com.ionutbanu.scopetracer.core.TracedScope} and the agent emit it by the same
- * rule. To read the moments a scope was cancelled from a recording:
+ * rule. To read the moments a scope was cancelled, and why, from a recording:
  *
  * <pre>{@code
  * for (RecordedEvent e : RecordingFile.readAllEvents(Path.of("trace.jfr"))) {
  *   if (e.getEventType().getName().equals("com.ionutbanu.scopetracer.ScopeCancelled")) {
- *     System.out.println(e.getString("scopeName") + " cancelled at " + e.getStartTime());
+ *     String cause = e.hasField("cause") ? e.getString("cause") : ScopeCancelledEvent.CAUSE_JOINER;
+ *     System.out.println(e.getString("scopeName") + " cancelled at " + e.getStartTime() + ": " + cause);
  *   }
  * }
  * }</pre>
@@ -31,6 +45,21 @@ import jdk.jfr.Name;
 @Label("Scope cancelled")
 @Category({"scope-tracer"})
 public final class ScopeCancelledEvent extends Event implements TracedScopeEvent {
+
+  /** {@link #cause}: the scope's joiner asked to cancel it (#65). */
+  public static final String CAUSE_JOINER = "joiner";
+
+  /**
+   * {@link #cause}: the JDK cancelled the scope in {@code close()} after the owner's {@code join()}
+   * threw {@code InterruptedException} (#250).
+   */
+  public static final String CAUSE_OWNER_INTERRUPTED = "owner-interrupted";
+
+  /**
+   * {@link #cause}: the JDK cancelled the scope in {@code close()}, {@code join()} never having
+   * been called (#250).
+   */
+  public static final String CAUSE_CLOSE = "close";
 
   @Label("Scope ID")
   public long scopeId;
@@ -43,4 +72,16 @@ public final class ScopeCancelledEvent extends Event implements TracedScopeEvent
 
   @Label("Thread name")
   public String threadName;
+
+  /**
+   * Why the scope was cancelled (#250): {@value #CAUSE_JOINER}, {@value #CAUSE_OWNER_INTERRUPTED}
+   * or {@value #CAUSE_CLOSE}. A later version may add values; a reader treats one it does not know
+   * as "cancelled, cause unknown".
+   *
+   * <p>Nullable: absent in recordings made before this field was added, when {@value #CAUSE_JOINER}
+   * was the only cause; readers use {@code event.hasField("cause")} and read an absent field as
+   * {@value #CAUSE_JOINER}.
+   */
+  @Label("Cause")
+  public String cause;
 }

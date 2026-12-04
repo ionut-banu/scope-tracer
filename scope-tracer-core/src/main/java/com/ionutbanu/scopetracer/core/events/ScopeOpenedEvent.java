@@ -39,4 +39,25 @@ public final class ScopeOpenedEvent extends Event implements TracedScopeEvent {
    */
   @Label("Joiner")
   public String joiner;
+
+  /**
+   * The {@code scopeId} of the scope whose task opened this one (#241), or {@code 0} when the scope
+   * was not opened inside a task of a traced scope. Scope ids start at 1, so {@code 0} is never an
+   * id. Read on the opening thread, from the task that is running on it: a thread the task started
+   * itself, or a task of a scope the agent's filter dropped, does not carry it.
+   *
+   * <p>Nullable in effect: absent in recordings made before this field was added, which the
+   * analyzer nests by thread id and containment instead. Parsers must use {@code
+   * event.hasField("parentScopeId")} before reading.
+   */
+  @Label("Parent scope ID")
+  public long parentScopeId;
+
+  /**
+   * The {@code taskId} within {@link #parentScopeId} of the task that opened this scope (#241);
+   * {@code 0} when {@link #parentScopeId} is {@code 0}. Absent in recordings made before this field
+   * was added; use {@code event.hasField("parentTaskId")} before reading.
+   */
+  @Label("Parent task ID")
+  public long parentTaskId;
 }

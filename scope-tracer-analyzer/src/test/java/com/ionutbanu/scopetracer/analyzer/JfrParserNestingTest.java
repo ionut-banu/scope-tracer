@@ -22,6 +22,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import jdk.jfr.Category;
+import jdk.jfr.Event;
+import jdk.jfr.Name;
 import jdk.jfr.Recording;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -95,8 +98,10 @@ class JfrParserNestingTest {
   }
 
   /**
-   * The task's thread is known only from its completion event; without one the child cannot be
-   * placed and stays a root scope (#241).
+   * A recording that does not name the opening task (made before #241, or a scope opened outside
+   * any task) finds the task's thread only from its completion event; without one the child cannot
+   * be placed and stays a root scope. {@link #aScopeNamingItsOpeningTaskIsNestedWithoutACompletion}
+   * is the same recording with the opener named.
    */
   @Test
   void scopeOpenedInATaskWithoutCompletionIsARootScope() throws Exception {
@@ -236,7 +241,237 @@ class JfrParserNestingTest {
         .isEqualTo(new ParentRef(outer.scopeId(), "fc-outer", boom.taskId()));
   }
 
+  /**
+   * A task with neither a completion event nor a fork event is still the parent when the child's
+   * {@code ScopeOpened} names it (#241): the thread-id rule has nothing to match, the named opener
+   * does.
+   */
+  @Test
+  void aScopeNamingItsOpeningTaskIsNestedWithoutACompletion() throws Exception {
+    var model =
+        record(
+            "named-opener",
+            step("owner", () -> opened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("owner", () -> forked(1, "outer", 2)),
+            step("t1", () -> opened(2, "child", 1, 2)),
+            step("t1", () -> forked(2, "child", 1)),
+            step("w2", () -> succeeded(2, "child", 1)),
+            step("t1", () -> closed(2, "child")),
+            step("t1", () -> opened(3, "grandchild-of-unforked", 1, 9)),
+            step("t1", () -> closed(3, "grandchild-of-unforked")));
+
+    var byId = byId(model);
+    assertThat(byId.get(1L).parent()).isNull();
+    assertThat(byId.get(1L).tasks()).extracting(TaskRecord::completionTime).containsOnlyNulls();
+    assertThat(byId.get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 2));
+    // names a task its parent has no record of: still placed under the parent scope
+    assertThat(byId.get(3L).parent()).isEqualTo(new ParentRef(1, "outer", 9));
+  }
+
+  /** Two levels deep, every opener named, no task completing anywhere. */
+  @Test
+  void namedOpenersNestTwoLevelsDeep() throws Exception {
+    var model =
+        record(
+            "two-levels",
+            step("owner", () -> opened(1, "a")),
+            step("owner", () -> forked(1, "a", 1)),
+            step("t1", () -> opened(2, "b", 1, 1)),
+            step("t1", () -> forked(2, "b", 1)),
+            step("t2", () -> opened(3, "b", 2, 1)),
+            step("t2", () -> forked(3, "b", 1)));
+
+    var byId = byId(model);
+    assertThat(byId.get(2L).parent()).isEqualTo(new ParentRef(1, "a", 1));
+    assertThat(byId.get(3L).parent()).isEqualTo(new ParentRef(2, "b", 1));
+  }
+
+  /**
+   * An opener naming a scope that has no {@code ScopeOpened} in the file (its event was dropped),
+   * or the scope itself, is ignored; the thread-id rule decides, here nesting it under the
+   * completed task as before.
+   */
+  @Test
+  void anOpenerNamingAScopeNotInTheRecordingFallsBackToThreadNesting() throws Exception {
+    var model =
+        record(
+            "opener-missing",
+            step("owner", () -> opened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("t1", () -> opened(2, "child", 77, 1)),
+            step("t1", () -> closed(2, "child")),
+            step("t1", () -> opened(3, "self", 3, 1)),
+            step("t1", () -> closed(3, "self")),
+            step("t1", () -> succeeded(1, "outer", 1)),
+            step("owner", () -> closed(1, "outer")));
+
+    var byId = byId(model);
+    assertThat(byId.get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 1));
+    assertThat(byId.get(3L).parent()).isEqualTo(new ParentRef(1, "outer", 1));
+  }
+
+  /** A recording made before the fields existed parses and nests by thread id as it always did. */
+  @Test
+  void aRecordingWithoutTheOpenerFieldsNestsByThreadId() throws Exception {
+    var model =
+        record(
+            "legacy",
+            step("owner", () -> legacyOpened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("t1", () -> legacyOpened(2, "child")),
+            step("t1", () -> closed(2, "child")),
+            step("t1", () -> legacyOpened(3, "orphan-of-running")),
+            step("t1", () -> succeeded(1, "outer", 1)),
+            step("owner", () -> closed(1, "outer")));
+
+    var byId = byId(model);
+    assertThat(byId.get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 1));
+    assertThat(byId.get(1L).parent()).isNull();
+  }
+
+  /**
+   * End to end with the real producer: the recording is dumped while the task is still running, so
+   * no completion event exists, and the scope it opened is still nested under it (#241).
+   */
+  @Test
+  void tracedScopeOpenedInsideARunningTaskIsNestedUnderIt() throws Exception {
+    var jfr = tempDir.resolve("running-task.jfr");
+    var inside = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      try (var outer = TracedScope.open("svc")) {
+        outer.fork(
+            "loop",
+            () -> {
+              try (var inner = TracedScope.open("req")) {
+                inner.fork("work", () -> "x");
+                inner.join();
+              }
+              inside.countDown();
+              release.await();
+              return "done";
+            });
+        assertThat(inside.await(10, TimeUnit.SECONDS)).isTrue();
+        recording.stop();
+        recording.dump(jfr);
+        release.countDown();
+        outer.join();
+      }
+    }
+
+    var model = JfrParser.parse(jfr);
+    var byName = new HashMap<String, ScopeRecord>();
+    model.scopes().forEach(s -> byName.put(s.name(), s));
+    var loop = task(byName.get("svc"), "loop");
+    assertThat(loop.completionTime()).isNull();
+    assertThat(byName.get("svc").parent()).isNull();
+    assertThat(byName.get("req").parent())
+        .isEqualTo(new ParentRef(byName.get("svc").scopeId(), "svc", loop.taskId()));
+  }
+
+  /** Scopes naming each other as openers leave no root; the cycle is cut, every scope is placed. */
+  @Test
+  void openersNamingEachOtherInACycleAreCutAndLeaveARoot() throws Exception {
+    var two =
+        record(
+            "cycle-2",
+            step("a", () -> opened(1, "a", 2, 1)),
+            step("b", () -> opened(2, "b", 1, 1)));
+    var byTwo = byId(two);
+    assertThat(byTwo.values().stream().filter(s -> s.parent() == null)).isNotEmpty();
+    assertNoCycle(byTwo);
+
+    var three =
+        record(
+            "cycle-3",
+            step("a", () -> opened(1, "a", 3, 1)),
+            step("b", () -> opened(2, "b", 1, 1)),
+            step("c", () -> opened(3, "c", 2, 1)));
+    var byThree = byId(three);
+    assertThat(byThree).hasSize(3);
+    assertThat(byThree.values().stream().filter(s -> s.parent() == null)).isNotEmpty();
+    assertNoCycle(byThree);
+  }
+
+  private static void assertNoCycle(Map<Long, ScopeRecord> byId) {
+    for (var scope : byId.values()) {
+      var seen = new java.util.HashSet<Long>();
+      var current = scope;
+      while (current != null && current.parent() != null) {
+        assertThat(seen.add(current.scopeId())).as("cycle through %d", current.scopeId()).isTrue();
+        current = byId.get(current.parent().parentScopeId());
+      }
+    }
+  }
+
+  /** {@code 0} in both fields is "no opener": the thread-id rule nests the scope. */
+  @Test
+  void zeroInTheOpenerFieldsFallsBackToThreadNesting() throws Exception {
+    var model =
+        record(
+            "zero-fields",
+            step("owner", () -> opened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("t1", () -> opened(2, "child", 0, 0)),
+            step("t1", () -> closed(2, "child")),
+            step("t1", () -> succeeded(1, "outer", 1)),
+            step("owner", () -> closed(1, "outer")));
+
+    assertThat(byId(model).get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 1));
+  }
+
+  /** A named task the parent scope has no record of still nests under the parent scope. */
+  @Test
+  void aNamedTaskUnknownToTheParentScopeStillNestsUnderTheParentScope() throws Exception {
+    var model =
+        record(
+            "unknown-task",
+            step("owner", () -> opened(1, "outer")),
+            step("owner", () -> forked(1, "outer", 1)),
+            step("t9", () -> opened(2, "child", 1, 42)),
+            step("t9", () -> closed(2, "child")));
+
+    var byId = byId(model);
+    assertThat(byId.get(1L).tasks()).extracting(TaskRecord::taskId).containsExactly(1L);
+    assertThat(byId.get(2L).parent()).isEqualTo(new ParentRef(1, "outer", 42));
+  }
+
   // --- harness ---
+
+  /**
+   * A {@code ScopeOpened} as written before #241: no {@code parentScopeId}/{@code parentTaskId}.
+   */
+  @Name("com.ionutbanu.scopetracer.ScopeOpened")
+  @Category({"scope-tracer"})
+  static final class LegacyScopeOpened extends Event {
+    public long scopeId;
+    public String scopeName;
+    public long taskId;
+    public String threadName;
+  }
+
+  private static void legacyOpened(long scopeId, String name) {
+    var e = new LegacyScopeOpened();
+    e.scopeId = scopeId;
+    e.scopeName = name;
+    e.taskId = 0;
+    e.threadName = Thread.currentThread().getName();
+    e.commit();
+  }
+
+  private static void opened(long scopeId, String name, long parentScopeId, long parentTaskId) {
+    var e = new ScopeOpenedEvent();
+    e.scopeId = scopeId;
+    e.scopeName = name;
+    e.taskId = 0;
+    e.threadName = Thread.currentThread().getName();
+    e.parentScopeId = parentScopeId;
+    e.parentTaskId = parentTaskId;
+    e.commit();
+  }
 
   private record Step(String thread, Runnable action) {}
 

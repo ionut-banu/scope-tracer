@@ -62,6 +62,14 @@ public final class AgentState {
   public static final ThreadLocal<CancelRecordingJoiner> PENDING_JOINER = new ThreadLocal<>();
 
   /**
+   * The traced task running on this thread, as {@code {scopeId, taskId}} (#241). Set by {@link
+   * TracingCallable} around the task body; read by the open advice, which stamps it on {@code
+   * ScopeOpened} as the parent, so a scope opened inside a task is nested under it whether or not
+   * the task ever completes. Absent on a thread that runs no traced task.
+   */
+  public static final ThreadLocal<long[]> CURRENT_TASK = new ThreadLocal<>();
+
+  /**
    * Capture filter applied at scope-open time. Populated from parsed agent arguments by {@link
    * ScopeTracerAgent#premain(String, java.lang.instrument.Instrumentation)}. Read once per scope
    * opening by {@link com.ionutbanu.scopetracer.agent.advice.ScopeOpenAdvice}.

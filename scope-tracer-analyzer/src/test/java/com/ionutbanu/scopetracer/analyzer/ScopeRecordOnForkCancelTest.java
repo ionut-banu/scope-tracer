@@ -10,6 +10,8 @@ import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * {@link ScopeRecord#cancelledByItsOwnFork(TaskRecord)} and {@link
@@ -306,6 +308,78 @@ class ScopeRecordOnForkCancelTest {
     assertThat(onComplete.cancelledByItsOwnFork(task(onComplete, 2))).isFalse();
     assertCounts(new TraceModel(List.of(onFork, onComplete)), new MissingEvents(0, 0, 1, 0, 0, 0));
     assertCounts(new TraceModel(List.of(onComplete, onFork)), new MissingEvents(0, 0, 1, 0, 0, 0));
+  }
+
+  // --- the cause of the cancel (#250) ---
+
+  /**
+   * An {@code owner-interrupted}, {@code close} or unknown cancel is committed on the owner's
+   * thread too, at {@code close()} entry: the fork before it whose completion was dropped is not
+   * excused and is counted as missing. The same scope with cause {@code joiner}, or with no cause
+   * (built with the constructors from before it), excuses it as before.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"owner-interrupted", "close", "timeout-someday", ""})
+  void aCancelNotAskedForByTheJoinerExcusesNoFork(String cause) {
+    var scope =
+        withCause(
+            cause,
+            scope(OWNER, OWNER, cancelled(1, T0.plusMillis(1)), incomplete(2, T0.plusMillis(2))));
+
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 2))).isFalse();
+    assertThat(scope.neverStarted(task(scope, 2))).isFalse();
+    assertCounts(new TraceModel(List.of(scope)), new MissingEvents(0, 0, 1, 0, 0, 0));
+  }
+
+  @Test
+  void aJoinerCancelOrNoCauseStillExcusesTheCancellingFork() {
+    var tasks = new TaskRecord[] {cancelled(1, T0.plusMillis(1)), incomplete(2, T0.plusMillis(2))};
+    for (var scope :
+        List.of(withCause("joiner", scope(OWNER, OWNER, tasks)), scope(OWNER, OWNER, tasks))) {
+      assertThat(scope.cancelledByItsOwnFork(task(scope, 2))).as(scope.cancelCause()).isTrue();
+      assertCounts(new TraceModel(List.of(scope)), MissingEvents.NONE);
+    }
+  }
+
+  /**
+   * #259's rule under a cause other than the joiner's: a fork at or after the {@code cancelTime}
+   * with no completion is not counted, one before it still is. A real program cannot fork after
+   * {@code close()} entry; a hand-built model pins the rule.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"owner-interrupted", "close", "timeout-someday"})
+  void aForkAfterANonJoinerCancelIsNotCountedAndOneBeforeIs(String cause) {
+    var scope =
+        withCause(
+            cause,
+            scope(
+                OWNER,
+                OWNER,
+                incomplete(1, T0.plusMillis(1)),
+                incomplete(2, CANCEL),
+                incomplete(3, CANCEL.plusMillis(2))));
+
+    assertThat(scope.notStartedAfterCancel(task(scope, 1))).isFalse();
+    assertThat(scope.notStartedAfterCancel(task(scope, 2))).isTrue();
+    assertThat(scope.notStartedAfterCancel(task(scope, 3))).isTrue();
+    assertCounts(new TraceModel(List.of(scope)), new MissingEvents(0, 0, 1, 0, 0, 0));
+  }
+
+  /** {@code scope} with {@code cancelCause} set. */
+  private static ScopeRecord withCause(String cause, ScopeRecord s) {
+    return new ScopeRecord(
+        s.scopeId(),
+        s.name(),
+        s.ownerThreadName(),
+        s.ownerThreadId(),
+        s.openTime(),
+        s.closeTime(),
+        s.tasks(),
+        s.parent(),
+        s.cancelTime(),
+        s.cancelThreadId(),
+        s.joiner(),
+        cause);
   }
 
   // --- helpers ---
