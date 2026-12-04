@@ -54,5 +54,6 @@ jobs:
           name: stress-jfr-dumps
           path: |
             /tmp/stress-*.jfr
+            /tmp/stress-exit-*/
             scope-tracer-stress-tests/target/*.jfr
           if-no-files-found: ignore

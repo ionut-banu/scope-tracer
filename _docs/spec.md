@@ -1708,7 +1708,7 @@ joiners.
 | agent unit | surefire | 350 |
 | agent integration (`*IT`) | failsafe, needs the fat-jar | 346 |
 | demos unit | surefire | 69 |
-| stress (`-Pstress`) | failsafe | 3 |
+| stress (`-Pstress`) | failsafe | 5 |
 | plugin `:model` | Gradle | 324 |
 
 `mvn -q verify` runs the first six: 1,494 tests (surefire plus
