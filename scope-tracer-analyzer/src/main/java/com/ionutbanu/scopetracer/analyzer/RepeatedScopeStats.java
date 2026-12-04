@@ -89,6 +89,9 @@ final class RepeatedScopeStats {
    * @param withCriticalPath instances with a {@code closeTime} and a critical path ({@link
    *     HtmlRenderer#criticalTaskId(ScopeRecord)} is not {@code -1})
    * @param tasks one row per task key, in order of first appearance
+   * @param joiners the joiners the instances were opened with and how many instances each has, when
+   *     there are two or more different ones (#278), else empty; instances with no joiner are not
+   *     counted. Not part of the JSON.
    */
   record Group(
       String key,
@@ -99,7 +102,16 @@ final class RepeatedScopeStats {
       int incomplete,
       Percentiles duration,
       int withCriticalPath,
-      List<TaskRow> tasks) {}
+      List<TaskRow> tasks,
+      List<JoinerCount> joiners) {}
+
+  /**
+   * How many instances of a group were opened with one joiner.
+   *
+   * @param name the joiner's name, as {@link ScopeRecord#joiner()} has it
+   * @param instances the instances that have it
+   */
+  record JoinerCount(String name, int instances) {}
 
   /**
    * One task key of a group, every task of that key in every instance pooled.
@@ -193,7 +205,24 @@ final class RepeatedScopeStats {
         incomplete,
         Percentiles.of(durations),
         withCriticalPath,
-        taskRows);
+        taskRows,
+        joiners(instances));
+  }
+
+  /** The joiners of {@code instances}: most instances first, then by name; empty unless mixed. */
+  private static List<JoinerCount> joiners(List<ScopeRecord> instances) {
+    var counts = new HashMap<String, Integer>();
+    for (var scope : instances) {
+      if (scope.joiner() != null) counts.merge(scope.joiner(), 1, Integer::sum);
+    }
+    if (counts.size() < 2) return List.of();
+    return counts.entrySet().stream()
+        .map(e -> new JoinerCount(e.getKey(), e.getValue()))
+        .sorted(
+            Comparator.comparingInt(JoinerCount::instances)
+                .reversed()
+                .thenComparing(JoinerCount::name))
+        .toList();
   }
 
   private static final class RowBuilder {

@@ -2206,3 +2206,28 @@ of a nested root a second time, and the example grew to 131.5 KB
   keys do not move it. A report of a recording without the field is
   byte for byte as before outside the embedded JSON, which gains
   `"joiner":null`.
+
+## 2026-12-04 - The joiner in the tree, the bar titles and the repeated groups (#278)
+
+#156 named a scope's joiner in its metadata line, the JSON and the
+plugin's "Tasks" row. The three other places the report names a scope
+now show it too:
+
+- **Tree row**: ` · joiner: <name>` after the task count, in the row's
+  meta text and so in its `title`. The label already wraps, so a long
+  class name needs no new CSS, and the `↳ task N of <parent>` text keeps
+  its place before the meta.
+- **Bar `<title>`**: ` | joiner: <name>` after the duration, in the one
+  function that writes it for the detail view and the tree.
+- **Repeated scopes: not split.** A group is every instance of one scope
+  key; splitting it by joiner would make two groups of one key, change
+  `RepeatedScopeStats`, the JSON `repeatedScopes` and the plugin's
+  block, and hide the thing the group exists to show, how the same
+  code path behaves over many runs. A group that mixes joiners says so
+  with a `joiners:` line (name and instance count), which is a hint
+  and not a statistic, so it is not in the JSON and the plugin's block
+  does not show it. A group with one joiner, none, or one named and the
+  rest unnamed has no line, so a report without joiners is unchanged.
+
+Every one of the three writes nothing for a `null` joiner. The embedded
+JSON is unchanged by this issue.

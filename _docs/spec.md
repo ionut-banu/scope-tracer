@@ -497,8 +497,9 @@ is a 4-unit stub at its fork. Bars are the detail view's colours
 written as `style="fill:..."`. A nested scope's block is a `<details
 class="tree-scope" data-tree-scope="<scopeId>" open>` whose
 `<summary>` is its lifetime row only (name, `↳ task N of <parent>`,
-duration, task count; labels wrap rather than being cut, and carry
-their whole text as `title`), so no task bar is inside a summary; the root's
+duration, task count, then ` · joiner: <name>` when the scope has a
+joiner (#278); labels wrap rather than being cut, and carry their
+whole text as `title`), so no task bar is inside a summary; the root's
 block is a `<div>` with the same attribute and is not collapsible.
 Above 200 rows (scopes plus tasks) every `<details>` starts closed.
 The label's indent stops growing after 8 levels. In the tree a
@@ -538,7 +539,13 @@ it (the mean of the two middle values for even n, rounded down), p95
 and p99 nearest rank (index `ceil(p * n) - 1`), max the last; p50
 and max from n = 1, p95 from 5, p99 from 100, otherwise `—`. The
 summary line's median and p95 and each group `<summary>`'s median
-come from the same code. A group line gives the instances, the
+come from the same code. A group whose instances were opened with
+two or more different joiners (#278) gets one more line, `joiners:`
+and each joiner with `×` its instances, most instances first, then by
+name; the group is not split by joiner, so its numbers, `repeatedScopes`
+in the JSON and the plugin's block do not change, an instance with no
+joiner is not counted, and a group with one joiner (or none) gets no
+line. A group line gives the instances, the
 outcomes by `scopeOutcome` (success, failed and cancelled with their
 share of all instances to one decimal, incomplete), and the scope
 duration percentiles over the instances with a `closeTime`. A task
@@ -579,6 +586,10 @@ or unfinished gets no notice and a report byte for byte as before
 outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
+
+A scope lifetime bar's `<title>` (the detail view's and the tree's) is
+its name and duration, then ` | joiner: <name>` when the scope has a
+joiner (#278), HTML-escaped; no other bar's `<title>` changes.
 
 `TraceModelJson.toJson` is the JSON wire format consumed by the
 plugin. Every scope object has `joiner` right after `ownerThreadId`,

@@ -98,8 +98,9 @@ Each scope gets its own section containing:
 
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
-  name), and, when the scope's joiner cancelled it, when (`cancelled: +Xms`) and how long
-  `close()` waited after that (`closed Yms later`).
+  name; the tree view's scope rows and the scope bars' tooltips name it too), and, when the
+  scope's joiner cancelled it, when (`cancelled: +Xms`) and how long `close()` waited
+  after that (`closed Yms later`).
 - **Task table** — one row per forked task: task ID, task name (explicit, derived from
   the `Callable` class, or `SimpleClass#method:line` from the call site), thread name,
   fork offset from scope open, duration, and outcome. Failed tasks show the exception
