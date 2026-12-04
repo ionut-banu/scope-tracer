@@ -364,6 +364,17 @@ the agent only the JDK's wrapper around the `Runnable`, so that is
 what the agent records, and both producers must stamp the same.
 `isCancelled()` delegates and emits nothing.
 
+The fork wrapper (core's and the agent's `TracingCallable`) runs on
+the task's thread, outside any advice, so it guards itself (#90): it
+returns and throws exactly what the task did, the same instance, and
+leaves the thread's interrupt flag as the task left it, which is what
+`Joiner.onComplete` then sees on that thread. It never sets or clears
+the flag. Emitting a completion event discards whatever it throws,
+losing that event only. A `getMessage()` that throws leaves
+`exceptionMessage` `null`, and a `toString()` or `getMessage()` that
+throws while the stack trace is formatted leaves
+`exceptionStackTrace` `null`; the `TaskFailed` event is still emitted.
+
 `open` hands `StructuredTaskScope.open` a forwarding joiner
 (`CancelRecordingJoiner`, package-private) in place of the caller's: it
 forwards every `Joiner` method and returns or throws exactly what the
@@ -1159,7 +1170,7 @@ or SLF4J version, is the same with the agent as without.
   instance returns at once. Which overloads exist and which one the
   JDK delegates to does not matter.
 - `TracingCallable<T>` wraps the user's callable and emits completion
-  events.
+  events, as core's fork wrapper does (see "Core").
 - `ForkAdvice` stamps `taskName` and the three `callSite*` fields by
   the same rule as core's `TaskNameDeriver`, from one stack walk in
   the agent's own `TaskNameDeriver` (skipping the JDK scope machinery,

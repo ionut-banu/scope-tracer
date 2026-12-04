@@ -40,7 +40,8 @@ public final class TaskFailedEvent extends Event implements TracedScopeEvent {
 
   /**
    * Formats {@code e}'s stack trace as a string, capped at 4 096 characters. Returns {@code null}
-   * on any internal error so that JFR emission is never interrupted by formatting failures.
+   * on any internal error so that JFR emission is never interrupted by formatting failures, also
+   * when the exception's own {@code toString()} or {@code getMessage()} throws an {@link Error}.
    */
   public static String formatStackTrace(Exception e) {
     try {
@@ -48,7 +49,7 @@ public final class TaskFailedEvent extends Event implements TracedScopeEvent {
       e.printStackTrace(new PrintWriter(sw));
       var trace = sw.toString();
       return trace.length() <= 4096 ? trace : trace.substring(0, 4096) + "\n... (truncated)";
-    } catch (Exception ignored) {
+    } catch (Throwable ignored) {
       return null;
     }
   }

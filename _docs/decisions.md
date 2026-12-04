@@ -2552,3 +2552,28 @@ was dropped, at the root.
 - **Not covered:** a scope opened on a thread a task started itself,
   or inside a task of a scope the agent's filter dropped, has no
   traced task on its thread and stays a root, as before.
+
+---
+
+## 2026-12-04 - The fork wrapper guards itself (#90)
+
+- **The task's outcome is the task's.** The completion events are
+  emitted on the task's thread, inside the user's task and outside
+  any advice, so `suppress = Throwable.class` does not cover them.
+  Both wrappers (core's and the agent's `TracingCallable`) now catch
+  `Throwable` around each emission and drop it; a tracer failure
+  loses that event only.
+- **A failure that cannot be read is still a failure.** When
+  `getMessage()` throws, `TaskFailed` is still emitted with its
+  `exceptionType` and a `null` `exceptionMessage`, rather than lost
+  with the rest of the event: the field was already nullable, so no
+  reader changes. `formatStackTrace` now catches `Throwable`, so an
+  `Error` from the exception's `toString()` gives a `null` stack trace
+  instead of losing the event.
+- **The interrupt flag is not ours to set.** The wrappers re-set it
+  before rethrowing `InterruptedException`, the usual idiom for code
+  that swallows the exception, but these rethrow it. Measured on
+  27.0.1: a plain scope's `Joiner.onComplete` sees the flag as the
+  task left it (clear after `throw new InterruptedException()`, set
+  when the task set it), and a task cancelled by the scope gets no
+  `onComplete` at all. The wrappers now leave the flag alone.

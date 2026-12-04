@@ -313,6 +313,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `NoClassDefFoundError`. With two or more copies, a last copy that names no jar now
   gives the `WARN not tracing` line naming its URL; this includes a directory holding the
   agent's classes after another copy (`-cp agent.jar:classes/`). One copy is still used.
+- **Tracing no longer changes what a task throws or what its joiner sees** (#90). In the agent
+  and in `TracedScope`, a task whose exception's `getMessage()` threw failed with that new
+  exception instead of its own, and a joiner's `onComplete` saw the thread interrupted after a
+  task threw `InterruptedException`, though untraced it was not. The fork wrapper now rethrows
+  the task's own exception, leaves the interrupt flag as the task left it, and discards anything
+  thrown while emitting a completion event. Such a failure still records `TaskFailed`, with
+  `exceptionMessage` (and `exceptionStackTrace` when printing the exception throws) `null`.
 
 - **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
 - **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A
