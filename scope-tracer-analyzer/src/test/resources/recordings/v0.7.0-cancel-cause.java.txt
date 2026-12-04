@@ -1,0 +1,132 @@
+package com.acme.cancelcause;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+
+/**
+ * The program of recordings/v0.7.0-cancel-cause.jfr (#250): plain StructuredTaskScopes, recorded
+ * with the agent, one scope per cancel cause and one not cancelled. Latches only, no Thread.sleep.
+ * Each task is a named Callable class, so the agent names it by its simple class name. Every scope
+ * is opened on the main thread.
+ *
+ * <ul>
+ *   <li>fail-fast (default joiner): Fails throws once Blocked runs; the joiner cancels the scope
+ *       and Blocked is interrupted. Cause joiner.
+ *   <li>interrupted-owner (default joiner): Blocked and Stubborn run; a helper thread interrupts
+ *       main while it is blocked in join(), which throws InterruptedException; close() then
+ *       cancels the scope: Blocked is interrupted and ends, Stubborn catches the interrupt and
+ *       returns. Cause owner-interrupted.
+ *   <li>no-join (default joiner): Blocked runs; main calls close() without join(), which cancels
+ *       the scope, interrupts Blocked and throws IllegalStateException. Cause close.
+ *   <li>calm (default joiner): Calm returns, join() returns, nothing is cancelled. No cause.
+ * </ul>
+ */
+public class CancelCauseFixture {
+
+  /** Counted down by every task that blocks, once it runs. */
+  static volatile CountDownLatch running;
+
+  /** Set by main right before it calls join() in interrupted-owner. */
+  static volatile boolean joining;
+
+  static final class Fails implements Callable<String> {
+    @Override
+    public String call() throws Exception {
+      running.await();
+      throw new IllegalStateException("fail-fast failure");
+    }
+  }
+
+  static final class Blocked implements Callable<String> {
+    @Override
+    public String call() throws Exception {
+      running.countDown();
+      new CountDownLatch(1).await();
+      return "never";
+    }
+  }
+
+  static final class Stubborn implements Callable<String> {
+    @Override
+    public String call() {
+      running.countDown();
+      try {
+        new CountDownLatch(1).await();
+        return "never";
+      } catch (InterruptedException e) {
+        return "stubborn";
+      }
+    }
+  }
+
+  static final class Calm implements Callable<String> {
+    @Override
+    public String call() {
+      return "calm";
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    running = new CountDownLatch(1);
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("fail-fast"))) {
+      scope.fork(new Fails());
+      scope.fork(new Blocked());
+      try {
+        scope.join();
+      } catch (ExecutionException expected) {
+        // Fails failed; the joiner cancelled the scope and Blocked was interrupted
+      }
+    }
+
+    running = new CountDownLatch(2);
+    Thread main = Thread.currentThread();
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("interrupted-owner"))) {
+      scope.fork(new Blocked());
+      scope.fork(new Stubborn());
+      running.await();
+      Thread interrupter =
+          Thread.ofPlatform()
+              .start(
+                  () -> {
+                    while (!joining || main.getState() != Thread.State.WAITING) {
+                      Thread.onSpinWait();
+                    }
+                    main.interrupt();
+                  });
+      try {
+        joining = true;
+        scope.join();
+        throw new AssertionError("join() returned");
+      } catch (InterruptedException expected) {
+        // the scope is not cancelled yet: close() cancels it
+      }
+      interrupter.join();
+    }
+
+    running = new CountDownLatch(1);
+    try {
+      try (var scope =
+          StructuredTaskScope.open(
+              Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("no-join"))) {
+        scope.fork(new Blocked());
+        running.await();
+      }
+      throw new AssertionError("close() without join() returned");
+    } catch (IllegalStateException expected) {
+      // "Owner did not join after forking", thrown by close() after it cancelled the scope
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), cf -> cf.withName("calm"))) {
+      scope.fork(new Calm());
+      scope.join();
+    }
+  }
+}

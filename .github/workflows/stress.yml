@@ -1,31 +1,15 @@
 name: Stress tests
 
+# Not run on PRs or pushes (too slow). Runs weekly, and on demand: Actions > Stress tests >
+# Run workflow, choosing a branch.
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - 'scope-tracer-core/**'
-      - 'scope-tracer-agent/**'
-      - 'scope-tracer-analyzer/**'
-      - 'scope-tracer-stress-tests/**'
-      - 'pom.xml'
-      - '*/pom.xml'
-      - '.github/workflows/stress.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'scope-tracer-core/**'
-      - 'scope-tracer-agent/**'
-      - 'scope-tracer-analyzer/**'
-      - 'scope-tracer-stress-tests/**'
-      - 'pom.xml'
-      - '*/pom.xml'
-      - '.github/workflows/stress.yml'
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:
+
+env:
+  # ci.yml's `mvn verify` already runs Spotless, SpotBugs and Jacoco on the same sources.
+  QUALITY_SKIP: -Dspotless.check.skip=true -Dspotbugs.skip=true -Djacoco.skip=true
 
 jobs:
   stress:
@@ -43,14 +27,14 @@ jobs:
           cache: maven
 
       - name: Build agent fat-jar (required by stress tests)
-        run: mvn -q -DskipTests install
+        run: mvn -q -DskipTests $QUALITY_SKIP install
 
       - name: Run stress tests
         # -am builds the upstream modules, as AGENTS.md requires. -Dtest names no test, so no
         # module runs surefire tests, and -Dit.test matches only the stress module's ITs, so
         # upstream failsafe runs nothing; the stress ITs run and a failure fails the job.
         run: >-
-          mvn -q -Pstress -pl scope-tracer-stress-tests -am verify
+          mvn -q $QUALITY_SKIP -Pstress -pl scope-tracer-stress-tests -am verify
           -Dtest=NoUnitTests
           -Dit.test='**/stress/*IT'
           -Dsurefire.failIfNoSpecifiedTests=false

@@ -72,8 +72,8 @@
                 <!-- The CLI's logging configuration, in this jar only: src/cli is not a resource
                      directory, so the plain jar carries none. -->
                 <transformer implementation="org.apache.maven.plugins.shade.resource.IncludeResourceTransformer">
-                  <resource>logback.xml</resource>
-                  <file>${project.basedir}/src/cli/logback.xml</file>
+                  <resource>scopetracer-cli-logback.xml</resource>
+                  <file>${project.basedir}/src/cli/scopetracer-cli-logback.xml</file>
                 </transformer>
               </transformers>
               <filters>

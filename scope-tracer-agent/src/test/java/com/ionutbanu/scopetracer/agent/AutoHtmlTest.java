@@ -167,6 +167,16 @@ class AutoHtmlTest {
     assertThat(stderrOfWrite(missing, true).strip()).isEqualTo(line);
   }
 
+  /** #135: a newline in the path no longer splits the DEBUG line. */
+  @Test
+  void aNewlineInTheRecordingPathStaysOnOneDebugLine(@TempDir Path dir) {
+    Path missing = dir.resolve("a\nb.jfr");
+
+    assertThat(stderrOfWrite(missing, true).strip())
+        .isEqualTo(
+            "[scope-tracer] DEBUG skipping auto-HTML: nothing recorded in " + dir + "/a\\nb.jfr");
+  }
+
   @Test
   void theGateOverridesTheProperty(@TempDir Path dir) {
     Path missing = dir.resolve("missing.jfr");
