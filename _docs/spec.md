@@ -941,8 +941,12 @@ or SLF4J version, is the same with the agent as without.
   and `toString()` and `getLocalizedMessage()` of the throwable are
   never called, so a hostile throwable gives a shorter reason, never
   an exception. The paths in a WARN prefix are escaped by the same
-  rules and never cut; `INFO` and `DEBUG` lines are not changed
-  (#135). The JVM gives no cause for a
+  rules and never cut. A path in an `INFO` or `DEBUG` line (`recording
+  to`, `HTML report written to`, `added <jar> to the bootstrap class
+  path`, `ignoring ... on the class path`, `skipping auto-HTML: ... in
+  <dest>`) is printed as it is, so it can be copied, unless it holds a
+  code point those rules would escape other than `\`; then the whole
+  path is escaped by the same rules (#135). The JVM gives no cause for a
   class the bootstrap loader cannot find (`NoClassDefFoundError`),
   so those lines have none.
 - `premain` sets ByteBuddy's experimental property to `true`.

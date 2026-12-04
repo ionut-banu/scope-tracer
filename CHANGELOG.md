@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The agent's INFO and DEBUG lines no longer let a path split them** (#135). A path with a
+  newline or another control character in `recording to`, `HTML report written to`, `added <jar>
+  to the bootstrap class path`, `ignoring ... on the class path` and `skipping auto-HTML: ... in
+  <dest>` is escaped as in the WARN lines; any other path, a Windows path included, is printed
+  as before so it can still be copied.
+
 ### Added
 
 - **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a

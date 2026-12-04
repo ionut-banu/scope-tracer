@@ -153,6 +153,20 @@ class AgentLogTest {
     assertThat(AgentLog.path(path)).isEqualTo("/a/" + "d".repeat(500) + "\\nb\\u001b.jfr");
   }
 
+  /** #135: an INFO or DEBUG path stays pastable unless it holds something that is escaped. */
+  @Test
+  void aCopyablePathIsRawUnlessItHoldsAControlCharacter() {
+    assertThat(AgentLog.copyablePath("/a/b c/\u00e9.jfr")).isEqualTo("/a/b c/\u00e9.jfr");
+    assertThat(AgentLog.copyablePath("C:\\Users\\new\\x.jfr")).isEqualTo("C:\\Users\\new\\x.jfr");
+    assertThat(AgentLog.copyablePath("/a/\nb.jfr")).isEqualTo("/a/\\nb.jfr");
+    assertThat(AgentLog.copyablePath("C:\\x\u001b[31m.jfr")).isEqualTo("C:\\\\x\\u001b[31m.jfr");
+    assertThat(AgentLog.copyablePath("/a/\ud800.jfr")).isEqualTo("/a/\\ud800.jfr");
+    assertThat(AgentLog.copyablePath("/a/" + new String(Character.toChars(0xF0000)) + ".jfr"))
+        .isEqualTo("/a/\\u{f0000}.jfr");
+    assertThat(AgentLog.copyablePath("/a/" + "d".repeat(1500) + "\n"))
+        .isEqualTo("/a/" + "d".repeat(1500) + "\\n");
+  }
+
   // --- criterion 8 ---
 
   @Test

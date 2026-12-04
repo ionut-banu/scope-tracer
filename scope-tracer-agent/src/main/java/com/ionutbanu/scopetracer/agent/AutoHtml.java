@@ -78,12 +78,12 @@ final class AutoHtml {
     Path html = null;
     try {
       if (!Files.isRegularFile(dest) || Files.size(dest) == 0) {
-        AgentLog.debug("skipping auto-HTML: nothing recorded in " + dest);
+        AgentLog.debug("skipping auto-HTML: nothing recorded in " + AgentLog.copyablePath(dest));
         return;
       }
       var model = JfrParser.parse(dest);
       if (model.scopes().isEmpty()) {
-        AgentLog.debug("skipping auto-HTML: no scopes recorded in " + dest);
+        AgentLog.debug("skipping auto-HTML: no scopes recorded in " + AgentLog.copyablePath(dest));
         return;
       }
       if (model.scopes().size() < config.minScopes()) {
@@ -104,7 +104,7 @@ final class AutoHtml {
       Path parent = html.getParent();
       Files.createDirectories(parent);
       writeAtomically(html, report);
-      AgentLog.info("HTML report written to " + html);
+      AgentLog.info("HTML report written to " + AgentLog.copyablePath(html));
     } catch (Throwable t) {
       AgentLog.warn(
           (html != null
