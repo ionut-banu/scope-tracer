@@ -1659,7 +1659,9 @@ try (var file = new RecordingFile(tempPath)) {
   `.github/scripts/check-release-bundle.sh` fails it when it holds any
   other artifact (the demos and stress tests set `skipPublishing`).
   The IntelliJ plugin zip is never in the Central bundle; it goes to
-  the GitHub Release and the JetBrains Marketplace (#42). Steps are in
+  the GitHub Release and the JetBrains Marketplace (#42), where it is
+  listed at https://plugins.jetbrains.com/plugin/36628-scope-tracer
+  (#198). Steps are in
   `CONTRIBUTING.md`, the one-time setup in
   `docs/jetbrains-marketplace-setup.md`.
 - The plugin in `release.yml`. The `check` job, with no secret,
