@@ -27,6 +27,15 @@ on:
     - cron: '0 4 * * 1'
   workflow_dispatch:
 
+# A newer push to the same PR supersedes the run in flight; main and scheduled runs always finish.
+concurrency:
+  group: stress-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # ci.yml's `mvn verify` already runs Spotless, SpotBugs and Jacoco on the same sources.
+  QUALITY_SKIP: -Dspotless.check.skip=true -Dspotbugs.skip=true -Djacoco.skip=true
+
 jobs:
   stress:
     runs-on: ubuntu-latest
@@ -43,14 +52,14 @@ jobs:
           cache: maven
 
       - name: Build agent fat-jar (required by stress tests)
-        run: mvn -q -DskipTests install
+        run: mvn -q -DskipTests $QUALITY_SKIP install
 
       - name: Run stress tests
         # -am builds the upstream modules, as AGENTS.md requires. -Dtest names no test, so no
         # module runs surefire tests, and -Dit.test matches only the stress module's ITs, so
         # upstream failsafe runs nothing; the stress ITs run and a failure fails the job.
         run: >-
-          mvn -q -Pstress -pl scope-tracer-stress-tests -am verify
+          mvn -q $QUALITY_SKIP -Pstress -pl scope-tracer-stress-tests -am verify
           -Dtest=NoUnitTests
           -Dit.test='**/stress/*IT'
           -Dsurefire.failIfNoSpecifiedTests=false
