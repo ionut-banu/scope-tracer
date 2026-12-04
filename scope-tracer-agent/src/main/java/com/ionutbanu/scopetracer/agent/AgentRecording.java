@@ -67,7 +67,7 @@ final class AgentRecording {
       recording.setDumpOnExit(true);
       recording.setDestination(dest);
       recording.start();
-      AgentLog.info("recording to " + dest);
+      AgentLog.info("recording to " + AgentLog.copyablePath(dest));
       return dest;
     } catch (Throwable t) {
       AgentLog.warn(

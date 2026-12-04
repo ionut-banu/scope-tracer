@@ -50,12 +50,14 @@ import java.util.jar.Manifest;
  * agent.jar} list the same copies in the same order. Entries are resolved as the JVM resolves them,
  * with {@code new URL(base, entry)} and the path decoded, so {@code file:thin.jar} and a name
  * {@code java.net.URI} rejects ({@code ^ [ ] { }}) are followed; an entry that cannot be resolved
- * at all counts as reachable. Copies are compared by real path and the JVM drops a duplicate by URL
- * string, so the same jar reached through a symbolic link ({@code /tmp} against {@code
- * /private/tmp}) refuses although the JVM appended it: conservative, and accepted. The manifests
- * are read only when the last copy is not the running copy and not a {@code -cp} entry, so the
- * common case reads none. Only this version's code makes that choice: an earlier release's jar on
- * {@code -cp} runs its own {@code premain}.
+ * at all counts as reachable. A last copy that names no jar, as the copy reached through a {@code
+ * Class-Path} entry with a {@code #fragment} does ({@code jar:file:} with no {@code !/}), was not
+ * appended by the JVM, so with two or more copies the agent refuses too (#171). Copies are compared
+ * by real path and the JVM drops a duplicate by URL string, so the same jar reached through a
+ * symbolic link ({@code /tmp} against {@code /private/tmp}) refuses although the JVM appended it:
+ * conservative, and accepted. The manifests are read only when the last copy is not the running
+ * copy and not a {@code -cp} entry, so the common case reads none. Only this version's code makes
+ * that choice: an earlier release's jar on {@code -cp} runs its own {@code premain}.
  *
  * <p>It never throws. When the jar cannot be found, opened or appended, or cannot be told apart
  * from the class path, it prints one {@code WARN not tracing} line naming the reason and the two
@@ -100,6 +102,9 @@ final class BootstrapEntry {
       // bootstrap copy, and a first call from here to that copy's package-private AgentLog would
       // fail with IllegalAccessError: neither the info line nor a warning would be printed.
       Class.forName(AgentLog.class.getName(), true, BootstrapEntry.class.getClassLoader());
+      if (alreadyStarted(args)) {
+        return;
+      }
       Path jar = appendAgentJar(source, inst, copies, classPath);
       if (jar == null) {
         return;
@@ -117,6 +122,25 @@ final class BootstrapEntry {
       AgentLog.warn("not tracing: agent startup failed: " + AgentLog.describe(e.getCause()));
     } catch (Throwable t) {
       AgentLog.warn("not tracing: agent startup failed: " + AgentLog.describe(t));
+    }
+  }
+
+  /**
+   * Whether an earlier {@code -javaagent} of the agent already started the bootstrap loader's copy
+   * of {@code ScopeTracerAgent}; if so, that copy has printed the already-attached warning (#124).
+   * Asked before anything is appended, so the jar is appended once. The bootstrap loader has no
+   * copy until a jar is on its path, and a copy that cannot be asked counts as not started: the
+   * agent then does what it did before #124.
+   */
+  private static boolean alreadyStarted(String args) {
+    try {
+      Method refuse =
+          Class.forName(ScopeTracerAgent.class.getName(), false, null)
+              .getDeclaredMethod("refuseIfStarted", String.class);
+      refuse.setAccessible(true);
+      return Boolean.TRUE.equals(refuse.invoke(null, args));
+    } catch (Throwable t) {
+      return false;
     }
   }
 
@@ -169,7 +193,7 @@ final class BootstrapEntry {
     }
     AgentLog.info(
         "added "
-            + jar
+            + AgentLog.copyablePath(jar)
             + " to the bootstrap class path, because the jar is not named "
             + expectedName);
     return jar;
@@ -196,10 +220,12 @@ final class BootstrapEntry {
    * through a chain, by an entry's manifest {@code Class-Path}. When it is reachable, the {@code
    * -javaagent} jar cannot be told apart from the class path: this prints the {@code WARN not
    * tracing} line, naming the jar whose {@code Class-Path} listed the last copy when one did, and
-   * returns {@code null}. When the copies cannot be listed or read, the answer is {@code running},
-   * as it was before #128; when the manifests cannot be read, the last copy is taken as not
-   * reachable, as it was before #158. Paths are compared by real path. No manifest is read when the
-   * running copy is the last copy or the last copy is an entry of {@code classPath}. Never throws.
+   * returns {@code null}. When the copies cannot be listed, or there is one copy and it names no
+   * jar, the answer is {@code running}, as it was before #128; when there are two or more and the
+   * last names no jar, it refuses the same way (#171); when the manifests cannot be read, the last
+   * copy is taken as not reachable, as it was before #158. Paths are compared by real path. No
+   * manifest is read when the running copy is the last copy or the last copy is an entry of {@code
+   * classPath}. Never throws.
    */
   static Path chooseJar(Path running, Callable<List<URL>> copies, String classPath) {
     return chooseJar(running, copies, classPath, BootstrapEntry::classPathAttribute);
@@ -208,13 +234,28 @@ final class BootstrapEntry {
   /** {@link #chooseJar(Path, Callable, String)} with the manifest reader passed in, for a test. */
   static Path chooseJar(
       Path running, Callable<List<URL>> copies, String classPath, ClassPathAttribute manifests) {
-    Path last;
-    Reach reach;
+    List<URL> listed;
+    URL lastCopy;
     try {
-      last = jarOf(lastOf(copies.call()));
-      if (last == null) {
+      listed = copies.call();
+      lastCopy = lastOf(listed);
+      if (lastCopy == null && (listed == null || listed.isEmpty())) {
         return running;
       }
+    } catch (Throwable t) {
+      return running;
+    }
+    Path last;
+    try {
+      last = jarOf(lastCopy);
+    } catch (Throwable t) {
+      last = null;
+    }
+    if (last == null) {
+      return lastCopyNamesNoJar(running, listed, lastCopy);
+    }
+    Reach reach;
+    try {
       last = realPath(last);
       if (last.equals(realPath(running))) {
         return running;
@@ -236,10 +277,60 @@ final class BootstrapEntry {
     }
     AgentLog.info(
         "ignoring "
-            + AgentLog.path(running)
+            + AgentLog.copyablePath(running)
             + " on the class path: the -javaagent jar is "
-            + AgentLog.path(last));
+            + AgentLog.copyablePath(last));
     return last;
+  }
+
+  /**
+   * The answer when the last copy names no local jar: a directory, a {@code jrt:} or remote URL, or
+   * a {@code jar:file:} URL with no {@code !/}, which is how the system class loader lists a copy
+   * reached through a {@code Class-Path} entry with a {@code #fragment} (#171). The JVM appends the
+   * {@code -javaagent} jar as a {@code jar:file:...!/} URL after every other copy, so such a last
+   * copy means it appended nothing: the {@code -javaagent} jar is reachable from the class path.
+   * With one copy that is the running copy, which is kept; with two or more the agent cannot tell
+   * which is its own, so it refuses, naming the last copy by its URL, and returns {@code null}. The
+   * rename hint is read from the running jar, else from the first other copy that names a jar.
+   */
+  private static Path lastCopyNamesNoJar(Path running, List<URL> listed, URL lastCopy) {
+    try {
+      if (listed.size() < 2) {
+        return running;
+      }
+    } catch (Throwable t) {
+      return running;
+    }
+    notTracing(
+        "the -javaagent jar cannot be told apart from the class path, which holds the agent at "
+            + AgentLog.path(running)
+            + " and at "
+            + AgentLog.path(lastCopy)
+            + ", which names no jar (a Class-Path entry with a #fragment lists its copy so)",
+        expectedName(withMappedCopies(running, listed)),
+        null);
+    return null;
+  }
+
+  /** {@code running}, then every copy in {@code listed} that names a local jar, in order. */
+  private static Path[] withMappedCopies(Path running, List<URL> listed) {
+    var jars = new ArrayList<Path>();
+    jars.add(running);
+    try {
+      for (URL copy : listed) {
+        try {
+          Path jar = jarOf(copy);
+          if (jar != null) {
+            jars.add(jar);
+          }
+        } catch (Throwable t) {
+          // a copy that cannot be read gives no name
+        }
+      }
+    } catch (Throwable t) {
+      // the names read so far are enough
+    }
+    return jars.toArray(new Path[0]);
   }
 
   /**
@@ -247,7 +338,7 @@ final class BootstrapEntry {
    * -cp} entry, else the jar whose manifest {@code Class-Path} lists it or, when {@code
    * unresolved}, has an entry that could not be resolved and might name it.
    */
-  private record Reach(Path jar, Path via, boolean unresolved) {
+  record Reach(Path jar, Path via, boolean unresolved) {
     String describe() {
       if (via.equals(jar)) {
         return "";
@@ -267,7 +358,7 @@ final class BootstrapEntry {
    * skipped, as the JVM skips it. If the walk itself fails, the answer is {@code null}: the last
    * copy is taken as appended by the JVM, as before #158.
    */
-  private static Reach reachedFrom(Path jar, String classPath, ClassPathAttribute manifests) {
+  static Reach reachedFrom(Path jar, String classPath, ClassPathAttribute manifests) {
     if (classPath == null) {
       return null;
     }
@@ -414,7 +505,7 @@ final class BootstrapEntry {
   }
 
   /** The {@code Class-Path} value of {@code jar}'s manifest, or {@code null}. */
-  private static String classPathAttribute(Path jar) throws Exception {
+  static String classPathAttribute(Path jar) throws Exception {
     try (var file = new JarFile(jar.toFile(), false)) {
       Manifest manifest = file.getManifest();
       return manifest == null
@@ -424,13 +515,13 @@ final class BootstrapEntry {
   }
 
   /** Every copy of {@code ScopeTracerAgent.class} on the system class loader, in search order. */
-  private static List<URL> systemCopies() throws Exception {
+  static List<URL> systemCopies() throws Exception {
     return Collections.list(
         ClassLoader.getSystemResources(
             ScopeTracerAgent.class.getName().replace('.', '/') + ".class"));
   }
 
-  private static URL lastOf(List<URL> urls) {
+  static URL lastOf(List<URL> urls) {
     return urls == null || urls.isEmpty() ? null : urls.get(urls.size() - 1);
   }
 
@@ -438,7 +529,7 @@ final class BootstrapEntry {
    * The local jar a {@code jar:file:...!/...} URL points into, or {@code null} for any other URL (a
    * directory, {@code jrt:}, a remote jar).
    */
-  private static Path jarOf(URL url) throws Exception {
+  static Path jarOf(URL url) throws Exception {
     if (url == null || !"jar".equalsIgnoreCase(url.getProtocol())) {
       return null;
     }
@@ -454,7 +545,7 @@ final class BootstrapEntry {
   }
 
   /** {@code path} with symbolic links resolved, or absolute and normalized if it does not exist. */
-  private static Path realPath(Path path) {
+  static Path realPath(Path path) {
     try {
       return path.toRealPath();
     } catch (Throwable t) {
@@ -479,7 +570,7 @@ final class BootstrapEntry {
   }
 
   /** The original file name read from {@code jar}'s manifest, or {@link #GENERIC_NAME}. */
-  private static String expectedName(Path jar) {
+  static String expectedName(Path jar) {
     try (var file = new JarFile(jar.toFile())) {
       return expectedName(file);
     } catch (Throwable t) {

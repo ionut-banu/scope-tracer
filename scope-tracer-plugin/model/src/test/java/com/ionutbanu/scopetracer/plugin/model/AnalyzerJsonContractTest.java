@@ -53,6 +53,7 @@ class AnalyzerJsonContractTest {
           "scopes[].openTime",
           "scopes[].closeTime",
           "scopes[].cancelTime",
+          "scopes[].cancelCause",
           "scopes[].parent",
           "scopes[].parent.parentScopeId",
           "scopes[].parent.scopeName",
@@ -151,6 +152,7 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].openTime", STRING),
           Map.entry("scopes[].closeTime", STRING_OR_NULL),
           Map.entry("scopes[].cancelTime", STRING_OR_NULL),
+          Map.entry("scopes[].cancelCause", STRING_OR_NULL),
           Map.entry("scopes[].parent", OBJECT_OR_NULL),
           Map.entry("scopes[].parent.parentScopeId", NUMBER),
           Map.entry("scopes[].parent.scopeName", STRING),
@@ -219,8 +221,9 @@ class AnalyzerJsonContractTest {
 
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
-   * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}, {@code v0.7.0-joiners}. A golden in
-   * the directory that is not listed fails {@link #everyGoldenHasAValueTest}.
+   * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}, {@code v0.7.0-joiners}, {@code
+   * v0.7.0-cancel-cause}. A golden in the directory that is not listed fails {@link
+   * #everyGoldenHasAValueTest}.
    */
   private static final Set<String> GOLDENS_WITH_A_VALUE_TEST =
       Set.of(
@@ -229,7 +232,8 @@ class AnalyzerJsonContractTest {
           "v0.6.0-contract",
           "v0.7.0-cancelled",
           "v0.7.0-repeated",
-          "v0.7.0-joiners");
+          "v0.7.0-joiners",
+          "v0.7.0-cancel-cause");
 
   @Test
   void v010GoldenParsesToItsValues() throws IOException {
@@ -620,9 +624,11 @@ class AnalyzerJsonContractTest {
       if (scope.name().equals("calm")) {
         assertThat(cancelTime.isJsonNull()).as("calm's cancelTime is null").isTrue();
         assertThat(scope.cancelTime()).isNull();
+        assertThat(scope.cancelCause()).isNull();
         assertThat(AfterCancel.scope(scope)).isNull();
       } else {
         assertThat(scope.cancelTime()).isEqualTo(Instant.parse(cancelTime.getAsString()));
+        assertThat(scope.cancelCause()).as("#250: recorded before the cause").isEqualTo("joiner");
         assertThat(AfterCancel.scope(scope)).matches("cancelled \\+\\d+ms");
       }
     }
@@ -633,6 +639,57 @@ class AnalyzerJsonContractTest {
     assertThat(AfterCancel.task(failFast, task(failFast, "Interrupted")))
         .matches("stopped \\+\\d+ms after cancel");
     assertThat(AfterCancel.task(race, task(race, "Loser")))
+        .matches("stopped \\+\\d+ms after cancel");
+    assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+  }
+
+  /**
+   * The first fixture whose {@code ScopeCancelled} events carry a {@code cause} (#250), {@code
+   * recordings/v0.7.0-cancel-cause.java.txt} in the analyzer's test resources: {@code fail-fast},
+   * cancelled by its joiner; {@code interrupted-owner}, whose owner was interrupted in {@code
+   * join()}; {@code no-join}, closed without {@code join()}; and {@code calm}, not cancelled. Each
+   * scope's {@code cancelCause} is the one its program gives, and the "Tasks" view's scope text
+   * ends with the cause's text for {@code owner-interrupted} and {@code close}. Needs {@code
+   * contract/v0.7.0-cancel-cause.json}, which the analyzer's {@code TraceModelJsonContractTest}
+   * regenerates from a fixture only a JDK 27 can record: it fails until both are committed.
+   */
+  @Test
+  void v070CancelCauseGoldenParsesEveryScopesCause() throws IOException {
+    var golden = "v0.7.0-cancel-cause";
+    var model = parse(golden);
+    var raw = JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("scopes");
+
+    assertThat(model.scopes())
+        .extracting(PluginScopeRecord::name, PluginScopeRecord::cancelCause)
+        .containsExactly(
+            tuple("fail-fast", "joiner"),
+            tuple("interrupted-owner", "owner-interrupted"),
+            tuple("no-join", "close"),
+            tuple("calm", null));
+    for (int i = 0; i < raw.size(); i++) {
+      var json = raw.get(i).getAsJsonObject();
+      var scope = model.scopes().get(i);
+      assertThat(json.has("cancelCause")).as("%s has the key", scope.name()).isTrue();
+      var cancelTime = json.get("cancelTime");
+      assertThat(scope.cancelTime())
+          .isEqualTo(cancelTime.isJsonNull() ? null : Instant.parse(cancelTime.getAsString()));
+    }
+    var failFast = model.scopes().get(0);
+    var interrupted = model.scopes().get(1);
+    var noJoin = model.scopes().get(2);
+    assertThat(AfterCancel.scope(failFast)).matches("cancelled \\+\\d+ms");
+    assertThat(AfterCancel.scope(interrupted))
+        .matches("cancelled \\+\\d+ms \\(close\\(\\) after interrupted join\\(\\)\\)");
+    assertThat(AfterCancel.scope(noJoin))
+        .matches("cancelled \\+\\d+ms \\(close\\(\\) before join\\(\\)\\)");
+    assertThat(AfterCancel.scope(model.scopes().get(3))).isNull();
+    assertThat(AfterCancel.task(failFast, task(failFast, "Blocked")))
+        .matches("stopped \\+\\d+ms after cancel");
+    assertThat(AfterCancel.task(interrupted, task(interrupted, "Blocked")))
+        .matches("stopped \\+\\d+ms after cancel");
+    assertThat(AfterCancel.task(interrupted, task(interrupted, "Stubborn")))
+        .matches("returned \\+\\d+ms after cancel");
+    assertThat(AfterCancel.task(noJoin, task(noJoin, "Blocked")))
         .matches("stopped \\+\\d+ms after cancel");
     assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
   }
@@ -889,6 +946,7 @@ class AnalyzerJsonContractTest {
         .allSatisfy(
             s -> {
               assertThat(s.cancelTime()).isNull();
+              assertThat(s.cancelCause()).isNull();
               assertThat(AfterCancel.scope(s)).isNull();
               assertThat(s.tasks()).allSatisfy(t -> assertThat(AfterCancel.task(s, t)).isNull());
             });

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import net.bytebuddy.ByteBuddy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -150,6 +151,20 @@ class AgentLogTest {
     String path = "/a/" + "d".repeat(500) + "\nb\u001b.jfr";
 
     assertThat(AgentLog.path(path)).isEqualTo("/a/" + "d".repeat(500) + "\\nb\\u001b.jfr");
+  }
+
+  /** #135: an INFO or DEBUG path stays pastable unless it holds something that is escaped. */
+  @Test
+  void aCopyablePathIsRawUnlessItHoldsAControlCharacter() {
+    assertThat(AgentLog.copyablePath("/a/b c/\u00e9.jfr")).isEqualTo("/a/b c/\u00e9.jfr");
+    assertThat(AgentLog.copyablePath("C:\\Users\\new\\x.jfr")).isEqualTo("C:\\Users\\new\\x.jfr");
+    assertThat(AgentLog.copyablePath("/a/\nb.jfr")).isEqualTo("/a/\\nb.jfr");
+    assertThat(AgentLog.copyablePath("C:\\x\u001b[31m.jfr")).isEqualTo("C:\\\\x\\u001b[31m.jfr");
+    assertThat(AgentLog.copyablePath("/a/\ud800.jfr")).isEqualTo("/a/\\ud800.jfr");
+    assertThat(AgentLog.copyablePath("/a/" + new String(Character.toChars(0xF0000)) + ".jfr"))
+        .isEqualTo("/a/\\u{f0000}.jfr");
+    assertThat(AgentLog.copyablePath("/a/" + "d".repeat(1500) + "\n"))
+        .isEqualTo("/a/" + "d".repeat(1500) + "\\n");
   }
 
   // --- criterion 8 ---
@@ -327,6 +342,10 @@ class AgentLogTest {
         Arguments.of("private use U+F0000", cp(0xF0000), "\\u{f0000}"),
         Arguments.of("U+10FFFF", cp(0x10FFFF), "\\u{10ffff}"),
         Arguments.of("the text of an escape", "\\u{e0001}", "\\\\u{e0001}"),
+        // a noncharacter: unassigned, so escaped, and with four digits as it is not above U+FFFF
+        Arguments.of("U+FFFF", "\uffff", "\\uffff"),
+        // the first supplementary code point is assigned (LINEAR B SYLLABLE B008 A), so kept
+        Arguments.of("U+10000", cp(0x10000), cp(0x10000)),
         Arguments.of("U+1F600", cp(0x1F600), cp(0x1F600)),
         Arguments.of("a real U+FFFD", "\ufffd", "\ufffd"),
         Arguments.of("e acute", "\u00e9", "\u00e9"),
@@ -368,6 +387,56 @@ class AgentLogTest {
       String cut = AgentLog.escape(input, 20);
       assertThat(cut.endsWith("...") ? cut.length() - 3 : cut.length()).isLessThanOrEqualTo(20);
     }
+  }
+
+  /** #257: the round trip over every code point, not only the pool the other test draws from. */
+  @Test
+  void tenThousandStringsFromAllCodePointsDecodeBackAndAreSafe() {
+    var random = new Random(257);
+    for (int n = 0; n < 10_000; n++) {
+      var sb = new StringBuilder();
+      int length = random.nextInt(51);
+      for (int i = 0; i < length; i++)
+        sb.appendCodePoint(random.nextInt(Character.MAX_CODE_POINT + 1));
+      String input = sb.toString();
+      String escaped = AgentLog.escape(input, Integer.MAX_VALUE);
+      assertThat(decode(escaped)).as("round trip of %s", escaped).isEqualTo(input);
+      assertSafe(escaped);
+    }
+  }
+
+  /** #257: a bound far below zero must not throw; escape never throws. */
+  @Test
+  void aNegativeBoundDoesNotThrow() {
+    for (int max : new int[] {-1, -3, -4, -5, -1000, Integer.MIN_VALUE}) {
+      assertThat(AgentLog.escape("abc", max)).as("max %s", max).isEqualTo("...");
+      assertThat(AgentLog.escape("", max)).as("max %s", max).isEmpty();
+    }
+  }
+
+  /** #257: {@code null} is the text {@code null}, whatever the bound. */
+  @Test
+  void nullEscapesToTheTextNull() {
+    assertThat(AgentLog.escape(null, Integer.MAX_VALUE)).isEqualTo("null");
+    assertThat(AgentLog.escape(null, AgentLog.MAX_PART)).isEqualTo("null");
+    assertThat(AgentLog.escape(null, -5)).isEqualTo("null");
+  }
+
+  /** #257: a type name over 1,000 characters, made by ByteBuddy, goes through {@code describe}. */
+  @Test
+  void aTypeNameOver1000CharactersIsCutThroughDescribe() throws Exception {
+    String simple = "T".repeat(1400);
+    Class<?> type =
+        new ByteBuddy()
+            .subclass(RuntimeException.class)
+            .name("generated." + simple)
+            .make()
+            .load(getClass().getClassLoader())
+            .getLoaded();
+    var t = (Throwable) type.getDeclaredConstructor().newInstance();
+
+    assertThat(type.getSimpleName()).hasSize(1400);
+    assertThat(describe(t)).isEqualTo("T".repeat(1000) + "...");
   }
 
   /** The code points the random strings are drawn from, as in {@code CliTextTest}. */

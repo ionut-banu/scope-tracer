@@ -21,3 +21,18 @@ updates:
         update-types:
           - minor
           - patch
+
+  # The IntelliJ plugin is a separate Gradle build, not in the Maven reactor (#189). Dependabot reads
+  # the plugin versions in build.gradle.kts, the literal dependencies in model/build.gradle.kts and
+  # the Gradle wrapper. It does not read gradle.properties: platformVersion (the lowest IDE the
+  # plugin supports) and gsonVersion (the IDE's own Gson) are moved by hand, on purpose.
+  - package-ecosystem: gradle
+    directory: "/scope-tracer-plugin"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-and-patch:
+        update-types:
+          - minor
+          - patch

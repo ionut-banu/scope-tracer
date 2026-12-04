@@ -174,7 +174,7 @@ final class RepeatedScopeStats {
         rows.computeIfAbsent(taskKey(task), k -> new RowBuilder(k)).add(task);
       }
       // The report's own rule, on a closed instance: one with no close is missing data (§2)
-      long criticalTaskId = scope.closeTime() == null ? -1L : HtmlRenderer.criticalTaskId(scope);
+      long criticalTaskId = HtmlRenderer.criticalTaskId(scope);
       if (criticalTaskId >= 0) {
         withCriticalPath++;
         for (var task : tasks) {

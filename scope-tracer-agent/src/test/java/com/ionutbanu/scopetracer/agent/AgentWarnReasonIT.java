@@ -282,6 +282,20 @@ class AgentWarnReasonIT {
     assertThat(jfr.toString()).contains("a\\b.jfr").doesNotContain("a\\\\b.jfr");
   }
 
+  /** #135: a newline in the record path no longer splits the INFO line; it is escaped whole. */
+  @Test
+  void aNewlineInTheRecordingToLineIsEscaped(@TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("a\nb.jfr");
+    var with = ChildJvm.run(dir, List.of(javaagent(fatJar, "record=" + jfr)), "scopes", "s");
+    var without = ChildJvm.run(dir, List.of(), "scopes", "s");
+
+    with.assertSameProgramAs(without);
+    assertThat(with.warnings()).isEmpty();
+    assertThat(with.agentLines())
+        .contains(ChildJvm.AGENT_PREFIX + " recording to " + dir + "/a\\nb.jfr");
+    assertThat(with.stderr().lines().filter(l -> l.startsWith("b.jfr"))).isEmpty();
+  }
+
   /**
    * #136 criterion 10: a reason longer than 300 characters is no longer cut. The {@code
    * FileSystemException} message is the path, over 400 characters here, then {@code : Not a

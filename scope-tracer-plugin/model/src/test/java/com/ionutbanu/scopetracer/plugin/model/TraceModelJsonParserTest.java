@@ -281,6 +281,71 @@ class TraceModelJsonParserTest {
     assertThat(scopes).hasSize(2).allSatisfy(s -> assertThat(s.cancelTime()).isNull());
   }
 
+  /** {@code cancelCause} (#250): each value maps onto the record verbatim, known or not. */
+  @Test
+  void parsesCancelCause() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":1,"name":"a","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":"2026-01-01T00:00:00.250Z","cancelCause":"owner-interrupted",
+           "parent":null,"tasks":[]},
+          {"scopeId":2,"name":"b","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":"2026-01-01T00:00:00.250Z","cancelCause":"close",
+           "parent":null,"tasks":[]},
+          {"scopeId":3,"name":"c","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":"2026-01-01T00:00:00.250Z","cancelCause":"joiner",
+           "parent":null,"tasks":[]},
+          {"scopeId":4,"name":"d","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":"2026-01-01T00:00:00.250Z","cancelCause":"timeout",
+           "parent":null,"tasks":[]}
+        ]}
+        """;
+
+    var scopes = TraceModelJsonParser.parse(json).scopes();
+
+    assertThat(scopes)
+        .extracting(PluginScopeRecord::cancelCause)
+        .containsExactly("owner-interrupted", "close", "joiner", "timeout");
+  }
+
+  /**
+   * A scope with a {@code cancelTime} and no {@code cancelCause} key, from an analyzer older than
+   * #250, was cancelled by its joiner, the only cause there was; a scope with no {@code cancelTime}
+   * has no cause, with the key {@code null} or absent.
+   */
+  @Test
+  void anAbsentCancelCauseIsTheJoinersOnlyWhenTheScopeWasCancelled() {
+    var json =
+        """
+        {"scopes":[
+          {"scopeId":1,"name":"older-cancelled","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":"2026-01-01T00:00:00.250Z","parent":null,"tasks":[]},
+          {"scopeId":2,"name":"older-calm","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":null,"parent":null,"tasks":[]},
+          {"scopeId":3,"name":"calm","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "cancelTime":null,"cancelCause":null,"parent":null,"tasks":[]},
+          {"scopeId":4,"name":"oldest","ownerThreadName":"main","ownerThreadId":1,
+           "openTime":"2026-01-01T00:00:00Z","closeTime":"2026-01-01T00:00:01Z",
+           "parent":null,"tasks":[]}
+        ]}
+        """;
+
+    var scopes = TraceModelJsonParser.parse(json).scopes();
+
+    assertThat(scopes)
+        .extracting(PluginScopeRecord::cancelCause)
+        .containsExactly("joiner", null, null, null);
+    assertThat(AfterCancel.scope(scopes.get(0))).isEqualTo("cancelled +250ms");
+  }
+
   /** {@code joiner} (#156): a string maps onto the record and its row text. */
   @Test
   void parsesJoiner() {

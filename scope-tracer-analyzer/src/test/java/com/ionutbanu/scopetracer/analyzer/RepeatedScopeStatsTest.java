@@ -481,6 +481,79 @@ class RepeatedScopeStatsTest {
 
   // ── outcome rates ──────────────────────────────────────────────────────────
 
+  private static ScopeRecord cancelledScope(
+      long id, int openMs, Integer closeMs, int cancelMs, TaskRecord... tasks) {
+    return new ScopeRecord(
+        id,
+        "s",
+        "main",
+        1L,
+        T0.plusMillis(openMs),
+        closeMs == null ? null : T0.plusMillis(closeMs),
+        List.of(tasks),
+        null,
+        T0.plusMillis(cancelMs));
+  }
+
+  @Test
+  void anUnclosedInstanceWhoseTasksAllSucceededIsIncomplete() {
+    var scopes = new ArrayList<ScopeRecord>();
+    for (int i = 0; i < 6; i++) {
+      int open = i * 1000;
+      scopes.add(
+          scope(i + 1, "s", open, i == 2 ? null : open + 10, ok(1, "a", LOAD, open, open + 5)));
+    }
+
+    var group = only(new TraceModel(scopes));
+
+    assertThat(group.success()).isEqualTo(5);
+    assertThat(group.incomplete()).isEqualTo(1);
+  }
+
+  @Test
+  void anUnclosedInstanceWithAFailedTaskIsIncomplete() {
+    var model =
+        new TraceModel(
+            List.of(
+                scope(1, "s", 0, null, task(1, "a", LOAD, 0, 5, failure())),
+                scope(2, "s", 20, 30, ok(1, "a", LOAD, 20, 25))));
+
+    var group = only(model);
+
+    assertThat(group.failed()).isZero();
+    assertThat(group.incomplete()).isEqualTo(1);
+    assertThat(group.success()).isEqualTo(1);
+  }
+
+  @Test
+  void aCancelledInstanceWhoseOnlyUnfinishedTaskNeverRanIsCancelled() {
+    var model =
+        new TraceModel(
+            List.of(
+                cancelledScope(
+                    1, 0, 10, 4, ok(1, "a", LOAD, 0, 3), task(2, "b", PAY, 5, null, null)),
+                scope(2, "s", 20, 30, ok(1, "a", LOAD, 20, 25))));
+
+    var group = only(model);
+
+    assertThat(group.cancelled()).isEqualTo(1);
+    assertThat(group.incomplete()).isZero();
+  }
+
+  @Test
+  void aCancelledInstanceWhoseUnfinishedTaskStartedBeforeTheCancelStaysIncomplete() {
+    var model =
+        new TraceModel(
+            List.of(
+                cancelledScope(1, 0, 10, 4, task(1, "a", LOAD, 0, null, null)),
+                scope(2, "s", 20, 30, ok(1, "a", LOAD, 20, 25))));
+
+    var group = only(model);
+
+    assertThat(group.cancelled()).isZero();
+    assertThat(group.incomplete()).isEqualTo(1);
+  }
+
   @Test
   void outcomesAreTheReportsScopeOutcomeAndDurationsAreOverClosedInstances() {
     var scopes = new ArrayList<ScopeRecord>();

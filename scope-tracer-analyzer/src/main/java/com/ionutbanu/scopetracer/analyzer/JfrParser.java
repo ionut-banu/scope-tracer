@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
+import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -11,11 +12,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordingFile;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -90,11 +93,12 @@ public final class JfrParser {
    * null} {@code closeTime}. A scope's {@code cancelTime} is the earliest {@code ScopeCancelled} of
    * its {@code scopeId}, wherever it is in the file, and {@code null} when it has none; its {@code
    * cancelThreadId} is the Java thread id of that same event, {@code null} when the scope has none
-   * or the event has no thread. One WARN names their counts; a task the JDK never started because
-   * its closed scope was cancelled ({@link ScopeRecord#neverStarted(TaskRecord)}: forked after the
-   * cancel, or the fork whose own {@code onFork} caused it) is not among them. At DEBUG, one line
-   * per parse names the file, the number of events read by type, the number of scopes and tasks,
-   * and the time the parse took.
+   * or the event has no thread, and its {@code cancelCause} that event's {@code cause} ({@code
+   * joiner} when it has no such field, #250). One WARN names their counts; a task the JDK never
+   * started because its closed scope was cancelled ({@link ScopeRecord#neverStarted(TaskRecord)}:
+   * forked after the cancel, or the fork whose own {@code onFork} caused it) is not among them. At
+   * DEBUG, one line per parse names the file, the number of events read by type, the number of
+   * scopes and tasks, and the time the parse took.
    *
    * @param jfrFile path to the {@code .jfr} file; must be readable.
    * @return the complete trace model; scopes sorted by open time, tasks sorted by fork time.
@@ -106,9 +110,12 @@ public final class JfrParser {
 
   /**
    * A parsed recording and the number of events of the seven scope-tracer types read from it,
-   * counted while the file was read for the model.
+   * counted while the file was read for the model; and the number of distinct {@code scopeId}s with
+   * more than one {@code ScopeOpened} ({@code scopeId} is a per-JVM counter, so recordings of two
+   * JVMs concatenated into one file repeat it, and the later scope overwrites the earlier one in
+   * the model).
    */
-  record Parsed(TraceModel model, long scopeTracerEvents) {}
+  record Parsed(TraceModel model, long scopeTracerEvents, long reusedScopeIds) {}
 
   /**
    * {@link #parse(Path)}, also returning the number of events of the seven scope-tracer types,
@@ -122,12 +129,15 @@ public final class JfrParser {
     //
     // Events are stored as they are read, whatever their position in the file; only the scopes in
     // scopeOpens end up in the model.
-    // LinkedHashMap preserves insertion (= open-time) order for deterministic iteration.
+    // scopeOpens is a LinkedHashMap, so iteration is in file order; the scopes are sorted by open
+    // time below.
     var scopeOpens = new LinkedHashMap<Long, Instant>();
     var scopeNames = new HashMap<Long, String>();
     var scopeOwners = new HashMap<Long, String>();
     var scopeOwnerThreadIds = new HashMap<Long, Long>();
     var scopeJoiners = new HashMap<Long, String>();
+    // The task a ScopeOpened names as its opener (#241): {parentScopeId, parentTaskId}.
+    var scopeOpeners = new HashMap<Long, long[]>();
     var scopeCloses = new HashMap<Long, Instant>();
     var scopeCancels = new HashMap<Long, CancelData>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
@@ -135,6 +145,7 @@ public final class JfrParser {
     // Events of the seven types per scopeId, whatever their type: what a scope with no ScopeOpened
     // held, for MissingEvents.eventsWithoutOpen.
     var eventsByScope = new HashMap<Long, Long>();
+    var reusedIds = new HashSet<Long>();
 
     long startNanos = System.nanoTime();
     var eventCounts = new HashMap<String, Long>();
@@ -143,7 +154,10 @@ public final class JfrParser {
       while (file.hasMoreEvents()) {
         var event = file.readEvent();
         var type = event.getEventType().getName();
-        if (!type.startsWith(EVENT_PREFIX)) continue;
+        // An event of any other type, a scope-tracer type from a newer version included, is
+        // skipped before one field is read: its fields are not ours, and getLong on a field it
+        // lacks throws (#147).
+        if (!KNOWN_TYPES.contains(type)) continue;
         eventCounts.merge(type, 1L, Long::sum);
 
         long scopeId = event.getLong("scopeId");
@@ -153,10 +167,11 @@ public final class JfrParser {
         var time = event.getStartTime();
         var thread = event.getThread();
         long javaThreadId = thread != null ? thread.getJavaThreadId() : -1L;
-        if (KNOWN_TYPES.contains(type)) eventsByScope.merge(scopeId, 1L, Long::sum);
+        eventsByScope.merge(scopeId, 1L, Long::sum);
 
         switch (type) {
           case SCOPE_OPENED -> {
+            if (scopeOpens.containsKey(scopeId)) reusedIds.add(scopeId);
             scopeOpens.put(scopeId, time);
             scopeNames.put(scopeId, scopeName);
             scopeOwners.put(scopeId, threadName);
@@ -165,6 +180,15 @@ public final class JfrParser {
             String joiner = event.hasField("joiner") ? event.getString("joiner") : null;
             if (joiner != null && !joiner.isBlank()) scopeJoiners.put(scopeId, joiner);
             else scopeJoiners.remove(scopeId);
+            // parentScopeId/parentTaskId were added in #241; older recordings have neither.
+            scopeOpeners.remove(scopeId);
+            if (event.hasField("parentScopeId") && event.hasField("parentTaskId")) {
+              long parentScopeId = event.getLong("parentScopeId");
+              if (parentScopeId > 0L) {
+                scopeOpeners.put(
+                    scopeId, new long[] {parentScopeId, event.getLong("parentTaskId")});
+              }
+            }
           }
           case TASK_FORKED -> {
             // taskName was added later — older recordings won't have it. hasField is required.
@@ -211,17 +235,28 @@ public final class JfrParser {
           case SCOPE_CANCELLED ->
               scopeCancels.merge(
                   scopeId,
-                  new CancelData(time, thread != null ? javaThreadId : null),
+                  new CancelData(
+                      time,
+                      thread != null ? javaThreadId : null,
+                      // cause was added in #250; an older event was the joiner's, the only cause
+                      CancelCause.read(event.hasField("cause"), cancelCause(event))),
                   (a, b) -> a.cancelTime().isAfter(b.cancelTime()) ? b : a);
           default -> {
-            // ignore unrecognised com.ionutbanu.scopetracer.* events for forward compatibility
+            // unreachable: only KNOWN_TYPES get this far
           }
         }
       }
     }
 
     var parentRefs =
-        findParents(scopeOpens, scopeCloses, scopeOwnerThreadIds, forks, completions, scopeNames);
+        findParents(
+            scopeOpens,
+            scopeCloses,
+            scopeOwnerThreadIds,
+            forks,
+            completions,
+            scopeNames,
+            scopeOpeners);
 
     var scopes = new ArrayList<ScopeRecord>();
     for (var entry : scopeOpens.entrySet()) {
@@ -260,7 +295,8 @@ public final class JfrParser {
               parentRefs.get(scopeId),
               cancel != null ? cancel.cancelTime() : null,
               cancel != null ? cancel.threadId() : null,
-              scopeJoiners.get(scopeId)));
+              scopeJoiners.get(scopeId),
+              cancel != null ? cancel.cause() : null));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 
@@ -294,7 +330,14 @@ public final class JfrParser {
     }
     long known = 0;
     for (var type : KNOWN_TYPES) known += eventCounts.getOrDefault(type, 0L);
-    return new Parsed(model, known);
+    if (!reusedIds.isEmpty()) {
+      log.warn(
+          "recording {} opens {} scopeId(s) more than once: recordings of several JVMs were"
+              + " probably concatenated; their scopes overwrite each other",
+          jfrFile,
+          reusedIds.size());
+    }
+    return new Parsed(model, known, reusedIds.size());
   }
 
   /**
@@ -385,7 +428,8 @@ public final class JfrParser {
       Map<Long, Long> scopeOwnerThreadIds,
       Map<Long, Map<Long, ForkData>> forks,
       Map<Long, Map<Long, CompletionData>> completions,
-      Map<Long, String> scopeNames) {
+      Map<Long, String> scopeNames,
+      Map<Long, long[]> scopeOpeners) {
     var scopes = new ArrayList<ScopeNesting.Scope>(scopeOpens.size());
     for (var entry : scopeOpens.entrySet()) {
       long scopeId = entry.getKey();
@@ -413,12 +457,47 @@ public final class JfrParser {
                 completion.executingThreadId()));
       }
     }
-    return ScopeNesting.detect(scopes, tasks).parents();
+    var parents = new HashMap<>(ScopeNesting.detect(scopes, tasks).parents());
+    // A ScopeOpened that names the task that opened it wins over the thread-id rule: the task
+    // need not have a completion event, nor even a fork event (#241). The named scope must be in
+    // the model and not the scope itself, otherwise the thread-id result stands.
+    for (var entry : scopeOpeners.entrySet()) {
+      long scopeId = entry.getKey();
+      long parentScopeId = entry.getValue()[0];
+      if (parentScopeId == scopeId || !scopeOpens.containsKey(parentScopeId)) continue;
+      if (!scopeOpens.containsKey(scopeId)) continue;
+      // A malformed recording can name scopes as each other's openers; an edge that would close a
+      // cycle leaves no root to draw from, so it is ignored and the thread-id result stands.
+      if (closesCycle(parents, scopeId, parentScopeId)) continue;
+      parents.put(
+          scopeId,
+          new ScopeRecord.ParentRef(
+              parentScopeId, scopeNames.get(parentScopeId), entry.getValue()[1]));
+    }
+    return parents;
+  }
+
+  /** Whether making {@code parentId} the parent of {@code scopeId} would make a cycle. */
+  private static boolean closesCycle(
+      Map<Long, ScopeRecord.ParentRef> parents, long scopeId, long parentId) {
+    var seen = new HashSet<Long>();
+    Long current = parentId;
+    while (current != null && seen.add(current)) {
+      if (current == scopeId) return true;
+      var ref = parents.get(current);
+      current = ref == null ? null : ref.parentScopeId();
+    }
+    return false;
   }
 
   private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}
 
-  private record CancelData(Instant cancelTime, Long threadId) {}
+  private record CancelData(Instant cancelTime, Long threadId, String cause) {}
+
+  /** The event's {@code cause}, or {@code null} when it has no such field. */
+  private static String cancelCause(RecordedEvent event) {
+    return event.hasField("cause") ? event.getString("cause") : null;
+  }
 
   private record CompletionData(
       Instant completionTime, TaskOutcome outcome, String threadName, long executingThreadId) {}

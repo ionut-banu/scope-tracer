@@ -173,7 +173,7 @@ class TraceModelJsonTest {
     assertThat(json)
         .contains(
             "\"openTime\":\"2024-01-01T10:00:00Z\",\"closeTime\":\"2024-01-01T10:00:00.020Z\","
-                + "\"cancelTime\":null,\"parent\":null,");
+                + "\"cancelTime\":null,\"cancelCause\":null,\"parent\":null,");
   }
 
   @Test
@@ -189,9 +189,10 @@ class TraceModelJsonTest {
     assertThat(json)
         .contains(
             "\"closeTime\":\"2024-01-01T10:00:00.020Z\",\"cancelTime\":\"2024-01-01T10:00:00.015Z\","
-                + "\"parent\":null,")
+                + "\"cancelCause\":null,\"parent\":null,")
         .contains(
-            "\"closeTime\":null,\"cancelTime\":\"2024-01-01T10:00:00.010Z\",\"parent\":null,");
+            "\"closeTime\":null,\"cancelTime\":\"2024-01-01T10:00:00.010Z\",\"cancelCause\":null,"
+                + "\"parent\":null,");
   }
 
   // ── repeatedScopes (#263) ──────────────────────────────────────────────────

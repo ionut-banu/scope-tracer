@@ -218,7 +218,11 @@ class AnalyzerCliIT {
     "debug, -D",
     "debug, JAVA_TOOL_OPTIONS",
     "statusListenerClass, -D",
-    "statusListenerClass, JAVA_TOOL_OPTIONS"
+    "statusListenerClass, JAVA_TOOL_OPTIONS",
+    "slf4jVerbosity, -D",
+    "slf4jVerbosity, JAVA_TOOL_OPTIONS",
+    "slf4jProvider, -D",
+    "slf4jProvider, JAVA_TOOL_OPTIONS"
   })
   void noSystemPropertyTurnsDiagnosticsOn(String property, String route) throws Exception {
     var output = dir.resolve("property.html");
@@ -237,6 +241,7 @@ class AnalyzerCliIT {
         .startsWith("analyzer: warning: " + open + " has 1 scope");
     assertNoLogFormat(new Result(run.code(), run.out(), err));
     assertThat(run.out() + err).doesNotContain("EVIL").doesNotContain("|-INFO");
+    assertThat(err).doesNotContain("SLF4J");
     if (route.equals("JAVA_TOOL_OPTIONS")) {
       assertThat(run.err()).startsWith("Picked up JAVA_TOOL_OPTIONS: " + definition);
     }
@@ -249,7 +254,14 @@ class AnalyzerCliIT {
     var options = new ArrayList<>(args(output));
     options.add("--verbose");
     var properties = new ArrayList<String>();
-    for (var property : List.of("level", "configurationFile", "debug", "statusListenerClass")) {
+    for (var property :
+        List.of(
+            "level",
+            "configurationFile",
+            "debug",
+            "statusListenerClass",
+            "slf4jVerbosity",
+            "slf4jProvider")) {
       properties.add(diagnosticProperty(property));
     }
     var run = run(properties, Map.of(), options);
@@ -263,6 +275,50 @@ class AnalyzerCliIT {
         .last()
         .asString()
         .startsWith("analyzer: warning:");
+  }
+
+  /**
+   * A Logback configuration file ahead of the jar on the class path ({@code -Xbootclasspath/a},
+   * also what {@code JAVA_TOOL_OPTIONS} can add) is never read (#144): nothing it says reaches
+   * stdout or stderr, with and without {@code --verbose}.
+   */
+  @ParameterizedTest(name = "{0}, verbose={1}")
+  @CsvSource({
+    "logback.xml, false",
+    "logback-test.xml, false",
+    "logback.xml, true",
+    "logback-test.xml, true"
+  })
+  void aLogbackFileOnTheClassPathIsNotRead(String fileName, boolean verbose) throws Exception {
+    var stray = Files.createDirectory(dir.resolve("stray-" + fileName + verbose));
+    Files.writeString(
+        stray.resolve(fileName),
+        """
+        <configuration debug="true">
+          <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+            <target>System.out</target>
+            <encoder><pattern>EVIL %d [%thread] %level %logger - %msg%n</pattern></encoder>
+          </appender>
+          <root level="TRACE"><appender-ref ref="OUT"/></root>
+        </configuration>
+        """);
+    var output = dir.resolve("stray-" + fileName + verbose + ".html");
+    var options = new ArrayList<>(args(output));
+    if (verbose) options.add("--verbose");
+    var run = run(List.of("-Xbootclasspath/a:" + stray), Map.of(), options);
+
+    assertThat(run.code()).as(run.err()).isZero();
+    assertThat(run.out()).isEqualTo(reportLine(output));
+    assertThat(run.out() + run.err()).doesNotContain("EVIL").doesNotContainPattern(TIMESTAMP);
+    var lines = run.err().lines().toList();
+    if (verbose) {
+      assertThat(lines).anyMatch(l -> l.startsWith("DEBUG " + PARSER_LOGGER + " - "));
+    } else {
+      assertThat(lines)
+          .singleElement()
+          .asString()
+          .startsWith("analyzer: warning: " + open + " has 1 scope");
+    }
   }
 
   @Test
@@ -309,6 +365,8 @@ class AnalyzerCliIT {
       case "debug" -> "-Dlogback.debug=true";
       case "statusListenerClass" ->
           "-Dlogback.statusListenerClass=ch.qos.logback.core.status.OnConsoleStatusListener";
+      case "slf4jVerbosity" -> "-Dslf4j.internal.verbosity=DEBUG";
+      case "slf4jProvider" -> "-Dslf4j.provider=com.example.NoSuchProvider";
       default -> throw new IllegalArgumentException(which);
     };
   }
