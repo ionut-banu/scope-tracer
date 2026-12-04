@@ -244,7 +244,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the agent had dropped its state, so the owner's own `close()` later emitted no
   `ScopeClosed`. Both now act on the owner's `close()` only. And `TracedScope` emits `ScopeClosed`
   when the JDK's `close()` throws (as `close()` without `join()` does when tasks were forked), as
-  the agent did.
+  the agent did. This also fixes #89: `TracedScope` skipped the owner's `close()` itself, not only
+  its event, so the scope's tasks were never cancelled and the JVM could not exit; and a
+  non-owner's `close()` of a closed `TracedScope` returned instead of throwing
+  `WrongThreadException` as on a plain scope. `ProducerCloseIT` now checks both against a plain
+  scope, under the agent and `TracedScope`.
 - **A scope with no close is incomplete, and a cancelled scope whose only unfinished task
   never ran is cancelled** (#268). The report's filter bar, overview bar colours, summary counts
   and the "Repeated scopes" section now share one rule: an unclosed scope whose tasks all
