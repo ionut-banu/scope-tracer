@@ -452,7 +452,8 @@ java -jar scope-tracer-analyzer-0.6.0-executable.jar \
 Pass `--verbose` to see the analyzer's own diagnostics on stderr: its log lines at DEBUG and
 up (with level and logger name, including one summary line per parse with the events read by
 type, the scopes and tasks found and the time taken), and a stack trace when it exits 3 or 4.
-Without it they are hidden, whatever `logback.*` system properties are set. Options may come
+Without it they are hidden, whatever `logback.*` system properties are set and whatever `logback.xml` or
+`logback-test.xml` is on the class path. Options may come
 before, between or after the two file arguments; an input path that starts with `-` is written
 `./-x.jfr`:
 

@@ -66,7 +66,7 @@ import java.util.List;
  *
  * <p>CLI-facing messages go to {@code stderr}/{@code stdout} through the streams {@link #run} is
  * given; library code in {@link JfrParser} and {@link HtmlRenderer} uses SLF4J. The {@code
- * -executable} jar configures Logback from a {@code logback.xml} that only that jar contains; the
+ * -executable} jar configures Logback from a configuration entry that only that jar contains; the
  * plain library jar configures no logging and does not need Logback.
  */
 public final class AnalyzerMain {
@@ -80,9 +80,9 @@ public final class AnalyzerMain {
           + "#high-volume-recordings-jfr-buffer-tuning";
 
   /**
-   * Read by the {@code -executable} jar's {@code logback.xml} as the root level. {@link #main} sets
-   * it before the first logger is created, every time, so a value given with {@code -D} is replaced
-   * and cannot turn diagnostics on.
+   * Read by the {@code -executable} jar's Logback configuration as the root level. {@link #main}
+   * sets it before the first logger is created, every time, so a value given with {@code -D} is
+   * replaced and cannot turn diagnostics on.
    */
   static final String LOG_LEVEL_PROPERTY = "scopetracer.analyzer.cli.logLevel";
 
@@ -102,14 +102,42 @@ public final class AnalyzerMain {
    * on stdout. SLF4J's own {@code slf4j.internal.verbosity} and {@code slf4j.provider} print its
    * bootstrap lines on stderr. Every {@code logback.*} and {@code slf4j.*} property is therefore
    * removed, whether it came from {@code -D} or {@code JAVA_TOOL_OPTIONS}, and {@link
-   * #LOG_LEVEL_PROPERTY} is always set. Called only from {@link #main}: a program that calls {@link
-   * #run} or the library keeps its own logging.
+   * #LOG_LEVEL_PROPERTY} is always set. In the executable jar {@code logback.configurationFile} is
+   * then set to the jar's own configuration entry, so that a {@code logback.xml} or {@code
+   * logback-test.xml} placed ahead of it on the class path (#144) is not read either. Called only
+   * from {@link #main}: a program that calls {@link #run} or the library keeps its own logging.
    */
   static void configureLogging(boolean verbose) {
     for (String name : System.getProperties().stringPropertyNames()) {
       if (name.startsWith("logback.") || name.startsWith("slf4j.")) System.clearProperty(name);
     }
     System.setProperty(LOG_LEVEL_PROPERTY, verbose ? "DEBUG" : "OFF");
+    String config = cliLogbackConfiguration(AnalyzerMain.class.getResource("AnalyzerMain.class"));
+    if (config != null) System.setProperty("logback.configurationFile", config);
+  }
+
+  /** The entry of the CLI jar that holds its Logback configuration; not found by name search. */
+  static final String CLI_LOGBACK_ENTRY = "scopetracer-cli-logback.xml";
+
+  /**
+   * The URL of the CLI's own Logback configuration, given where {@code AnalyzerMain.class} was
+   * loaded from, or {@code null} when it was not loaded from a jar that carries one (the plain
+   * library jar, or a class directory): then Logback is left as the host configured it. Pointing
+   * Logback at this exact entry, instead of leaving it to search the class path for {@code
+   * logback.xml}, is what keeps a configuration file placed ahead of the jar on the class path from
+   * being read.
+   */
+  static String cliLogbackConfiguration(java.net.URL mainClass) {
+    if (mainClass == null || !"jar".equals(mainClass.getProtocol())) return null;
+    String url = mainClass.toExternalForm();
+    int bang = url.indexOf("!/");
+    if (bang < 0) return null;
+    String config = url.substring(0, bang + 2) + CLI_LOGBACK_ENTRY;
+    try (var in = java.net.URI.create(config).toURL().openStream()) {
+      return config;
+    } catch (java.io.IOException | RuntimeException e) {
+      return null;
+    }
   }
 
   /**

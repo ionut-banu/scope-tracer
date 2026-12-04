@@ -257,6 +257,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   analyzer and the plugin ignore them as the spec already said they do.
 
 - **The analyzer CLI also ignores SLF4J's own system properties** (#143). `-Dslf4j.internal.verbosity` and `-Dslf4j.provider`, by `-D` or `JAVA_TOOL_OPTIONS`, no longer print SLF4J's bootstrap lines on stderr: `--verbose` is the only switch, as #58 intended.
+- **The analyzer CLI ignores a Logback configuration file on the class path** (#144). A
+  `logback.xml` or `logback-test.xml` placed ahead of the `-executable` jar (for example with
+  `-Xbootclasspath/a` or `JAVA_TOOL_OPTIONS`) no longer turns the parser's log lines on, on stdout,
+  without `--verbose`: `--verbose` is the only switch. The CLI's own configuration is now the jar
+  entry `scopetracer-cli-logback.xml`, which `logback.configurationFile` points at; the plain
+  library jar is unchanged.
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
   view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with
