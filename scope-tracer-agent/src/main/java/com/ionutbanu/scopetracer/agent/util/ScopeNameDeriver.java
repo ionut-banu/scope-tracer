@@ -1,5 +1,7 @@
 package com.ionutbanu.scopetracer.agent.util;
 
+import com.ionutbanu.scopetracer.core.FrameLabel;
+
 /**
  * Derives a human-readable scope name from the call-site stack frame that opened a {@code
  * StructuredTaskScope}.
@@ -61,19 +63,12 @@ public final class ScopeNameDeriver {
                     .orElse(DerivedFrame.UNKNOWN));
   }
 
-  private static DerivedFrame toDerivedFrame(StackWalker.StackFrame f) {
+  static DerivedFrame toDerivedFrame(StackWalker.StackFrame f) {
     String cls = f.getClassName();
     int dot = cls.lastIndexOf('.');
     String pkg = dot >= 0 ? cls.substring(0, dot) : "";
-    String simple = dot >= 0 ? cls.substring(dot + 1) : cls;
-    int dollar = simple.indexOf('$');
-    if (dollar > 0) simple = simple.substring(0, dollar);
-    String method = f.getMethodName();
-    if (method.startsWith("lambda$")) {
-      String inner = method.substring("lambda$".length());
-      int lastDollar = inner.lastIndexOf('$');
-      method = lastDollar > 0 ? inner.substring(0, lastDollar) : inner;
-    }
+    String simple = FrameLabel.simpleName(cls);
+    String method = FrameLabel.methodName(f.getMethodName());
     return new DerivedFrame(simple + "#" + method, pkg);
   }
 }
