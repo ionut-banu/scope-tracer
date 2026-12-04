@@ -135,6 +135,8 @@ public final class JfrParser {
     var scopeOwners = new HashMap<Long, String>();
     var scopeOwnerThreadIds = new HashMap<Long, Long>();
     var scopeJoiners = new HashMap<Long, String>();
+    // The task a ScopeOpened names as its opener (#241): {parentScopeId, parentTaskId}.
+    var scopeOpeners = new HashMap<Long, long[]>();
     var scopeCloses = new HashMap<Long, Instant>();
     var scopeCancels = new HashMap<Long, CancelData>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
@@ -177,6 +179,15 @@ public final class JfrParser {
             String joiner = event.hasField("joiner") ? event.getString("joiner") : null;
             if (joiner != null && !joiner.isBlank()) scopeJoiners.put(scopeId, joiner);
             else scopeJoiners.remove(scopeId);
+            // parentScopeId/parentTaskId were added in #241; older recordings have neither.
+            scopeOpeners.remove(scopeId);
+            if (event.hasField("parentScopeId") && event.hasField("parentTaskId")) {
+              long parentScopeId = event.getLong("parentScopeId");
+              if (parentScopeId > 0L) {
+                scopeOpeners.put(
+                    scopeId, new long[] {parentScopeId, event.getLong("parentTaskId")});
+              }
+            }
           }
           case TASK_FORKED -> {
             // taskName was added later — older recordings won't have it. hasField is required.
@@ -237,7 +248,14 @@ public final class JfrParser {
     }
 
     var parentRefs =
-        findParents(scopeOpens, scopeCloses, scopeOwnerThreadIds, forks, completions, scopeNames);
+        findParents(
+            scopeOpens,
+            scopeCloses,
+            scopeOwnerThreadIds,
+            forks,
+            completions,
+            scopeNames,
+            scopeOpeners);
 
     var scopes = new ArrayList<ScopeRecord>();
     for (var entry : scopeOpens.entrySet()) {
@@ -409,7 +427,8 @@ public final class JfrParser {
       Map<Long, Long> scopeOwnerThreadIds,
       Map<Long, Map<Long, ForkData>> forks,
       Map<Long, Map<Long, CompletionData>> completions,
-      Map<Long, String> scopeNames) {
+      Map<Long, String> scopeNames,
+      Map<Long, long[]> scopeOpeners) {
     var scopes = new ArrayList<ScopeNesting.Scope>(scopeOpens.size());
     for (var entry : scopeOpens.entrySet()) {
       long scopeId = entry.getKey();
@@ -437,7 +456,37 @@ public final class JfrParser {
                 completion.executingThreadId()));
       }
     }
-    return ScopeNesting.detect(scopes, tasks).parents();
+    var parents = new HashMap<>(ScopeNesting.detect(scopes, tasks).parents());
+    // A ScopeOpened that names the task that opened it wins over the thread-id rule: the task
+    // need not have a completion event, nor even a fork event (#241). The named scope must be in
+    // the model and not the scope itself, otherwise the thread-id result stands.
+    for (var entry : scopeOpeners.entrySet()) {
+      long scopeId = entry.getKey();
+      long parentScopeId = entry.getValue()[0];
+      if (parentScopeId == scopeId || !scopeOpens.containsKey(parentScopeId)) continue;
+      if (!scopeOpens.containsKey(scopeId)) continue;
+      // A malformed recording can name scopes as each other's openers; an edge that would close a
+      // cycle leaves no root to draw from, so it is ignored and the thread-id result stands.
+      if (closesCycle(parents, scopeId, parentScopeId)) continue;
+      parents.put(
+          scopeId,
+          new ScopeRecord.ParentRef(
+              parentScopeId, scopeNames.get(parentScopeId), entry.getValue()[1]));
+    }
+    return parents;
+  }
+
+  /** Whether making {@code parentId} the parent of {@code scopeId} would make a cycle. */
+  private static boolean closesCycle(
+      Map<Long, ScopeRecord.ParentRef> parents, long scopeId, long parentId) {
+    var seen = new HashSet<Long>();
+    Long current = parentId;
+    while (current != null && seen.add(current)) {
+      if (current == scopeId) return true;
+      var ref = parents.get(current);
+      current = ref == null ? null : ref.parentScopeId();
+    }
+    return false;
   }
 
   private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}

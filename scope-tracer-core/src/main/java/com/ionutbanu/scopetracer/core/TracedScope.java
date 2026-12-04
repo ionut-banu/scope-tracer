@@ -129,6 +129,13 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
   /** Global counter; each new {@code TracedScope} instance gets a unique monotonic ID. */
   private static final AtomicLong SCOPE_ID_COUNTER = new AtomicLong();
 
+  /**
+   * The task running on this thread, as {@code {scopeId, taskId}}, for the scope it opens (#241).
+   * Set around the task body in {@code doFork}, so a scope opened inside a task names that task on
+   * its {@code ScopeOpened} whether or not the task ever completes.
+   */
+  private static final ThreadLocal<long[]> CURRENT_TASK = new ThreadLocal<>();
+
   private final String name;
   private final long scopeId;
   private final StructuredTaskScope<T, R, R_X> scope;
@@ -304,6 +311,11 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
     event.joiner = joinerName;
+    long[] parent = CURRENT_TASK.get();
+    if (parent != null) {
+      event.parentScopeId = parent[0];
+      event.parentTaskId = parent[1];
+    }
     event.commit();
   }
 
@@ -451,6 +463,8 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
 
     return scope.fork(
         () -> {
+          long[] outer = CURRENT_TASK.get();
+          CURRENT_TASK.set(new long[] {this.scopeId, id});
           try {
             U result = task.call();
             var ev = new TaskSucceededEvent();
@@ -480,6 +494,9 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
             ev.exceptionStackTrace = TaskFailedEvent.formatStackTrace(e);
             ev.commit();
             throw e;
+          } finally {
+            if (outer == null) CURRENT_TASK.remove();
+            else CURRENT_TASK.set(outer);
           }
         });
   }

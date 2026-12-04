@@ -46,6 +46,8 @@ public final class TracingCallable<T> implements Callable<T> {
 
   @Override
   public T call() throws Exception {
+    long[] outer = AgentState.CURRENT_TASK.get();
+    AgentState.CURRENT_TASK.set(new long[] {scopeId, taskId});
     try {
       T result = delegate.call();
       TaskSucceededEvent ev = new TaskSucceededEvent();
@@ -75,6 +77,9 @@ public final class TracingCallable<T> implements Callable<T> {
       ev.exceptionStackTrace = TaskFailedEvent.formatStackTrace(e);
       ev.commit();
       throw e;
+    } finally {
+      if (outer == null) AgentState.CURRENT_TASK.remove();
+      else AgentState.CURRENT_TASK.set(outer);
     }
   }
 }

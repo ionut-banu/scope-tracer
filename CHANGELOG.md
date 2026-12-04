@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to the bootstrap class path`, `ignoring ... on the class path` and `skipping auto-HTML: ... in
   <dest>` is escaped as in the WARN lines; any other path, a Windows path included, is printed
   as before so it can still be copied.
+- **A scope opened inside a task with no completion event is nested under that task** (#241).
+  It was shown as a root scope, because nesting matched the scope's thread to the thread of the
+  task's completion event, and a task still running when the recording was written (a `JFR.dump`
+  of a live service) or whose completion JFR dropped has none. `ScopeOpened` has two new fields,
+  `parentScopeId` and `parentTaskId`, stamped by `TracedScope` and the agent alike from the task
+  running on the opening thread; the analyzer uses them first. Recordings made before the fields
+  still parse and nest by thread id as before. No change to the JSON's shape.
 
 ### Added
 
