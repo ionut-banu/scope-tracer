@@ -57,7 +57,8 @@ import java.time.Instant;
  *         {
  *           "label": "load", "runs": 5, "failed": 0, "cancelled": 0, "unfinished": 0,
  *           "durationNanos": { "n": 5, "p50": 1000, "p95": 2000, "p99": null, "max": 2000 },
- *           "critical": 3
+ *           "critical": 3,
+ *           "callSite": { "className": "...", "methodName": "..." | null, "line": 42 | null } | null
  *         }
  *       ]
  *     }
@@ -81,7 +82,9 @@ import java.time.Instant;
  * with a {@code closeTime}, a task row's succeeded runs), and a percentile with too few values for
  * it is {@code null} (p50 and max from 1, p95 from 5, p99 from 100). {@code key} is the scope key,
  * a nested scope's after its parent's and {@code " › "}; {@code label} is what the report shows for
- * a task row. The row's internal matching key is not written.
+ * a task row. The row's internal matching key is not written; {@code callSite} (#274) is the call
+ * site the key is made from, in the shape of a task's, and {@code null} for a row keyed by a name
+ * or by no name.
  *
  * <p>{@code callSite.className} is the fully qualified JVM binary name of the class, uncut ({@code
  * com.acme.Plain$Named}), as recorded in {@code callSiteClassName}; it is not the simple name.
@@ -179,6 +182,8 @@ public final class TraceModelJson {
     writePercentiles(sb, row.duration());
     sb.append(',');
     field(sb, "critical", row.critical());
+    sb.append(",\"callSite\":");
+    writeCallSite(sb, row.callSite());
     sb.append('}');
   }
 

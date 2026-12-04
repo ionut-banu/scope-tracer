@@ -86,7 +86,8 @@ class TraceModelJsonParserTest {
                "tasks":[
                  {"label":"load","runs":8,"failed":9,"cancelled":10,"unfinished":11,
                   "durationNanos":{"n":12,"p50":1000,"p95":null,"p99":null,"max":2000},
-                  "critical":13},
+                  "critical":13,
+                  "callSite":{"className":"com.acme.Checkout$Inner","methodName":"load","line":12}},
                  {"label":"<\\/x>","runs":1,"failed":0,"cancelled":0,"unfinished":1,
                   "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
                   "critical":0}
@@ -113,10 +114,48 @@ class TraceModelJsonParserTest {
                         10,
                         11,
                         new PluginPercentiles(12, 1000L, null, null, 2000L),
-                        13),
+                        13,
+                        CallSite.exact("com.acme.Checkout$Inner", "load", 12)),
                     new PluginRepeatedTask(
-                        "</x>", 1, 0, 0, 1, new PluginPercentiles(0, null, null, null, null), 0))));
+                        "</x>",
+                        1,
+                        0,
+                        0,
+                        1,
+                        new PluginPercentiles(0, null, null, null, null),
+                        0,
+                        null))));
     assertThat(RepeatedScopesTable.shown(model)).isTrue();
+  }
+
+  /** A row's {@code callSite} is null, or absent (an analyzer from #263), or read as exact (#274). */
+  @Test
+  void aRepeatedTaskRowsCallSiteIsNullWhenNullOrAbsent() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[],"repeatedScopes":[
+              {"key":"k","instances":2,"success":2,"failed":0,"cancelled":0,"incomplete":0,
+               "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+               "withCriticalPath":0,
+               "tasks":[
+                 {"label":"a","runs":2,"failed":0,"cancelled":0,"unfinished":0,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0,"callSite":null},
+                 {"label":"b","runs":2,"failed":0,"cancelled":0,"unfinished":0,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0},
+                 {"label":"c","runs":2,"failed":0,"cancelled":0,"unfinished":0,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0,"callSite":{"className":"Top","methodName":null,"line":null}}
+               ]}
+            ]}
+            """);
+
+    var tasks = model.repeatedScopes().get(0).tasks();
+    assertThat(tasks.get(0).callSite()).isNull();
+    assertThat(tasks.get(1).callSite()).isNull();
+    assertThat(tasks.get(2).callSite()).isEqualTo(CallSite.exact("Top", null, null));
   }
 
   @Test

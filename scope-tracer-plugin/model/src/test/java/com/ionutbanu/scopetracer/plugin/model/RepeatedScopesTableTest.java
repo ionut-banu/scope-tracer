@@ -21,7 +21,8 @@ class RepeatedScopesTableTest {
         0,
         runs - succeeded - failed,
         new PluginPercentiles(succeeded, 2 * MS, null, null, 5 * MS),
-        critical);
+        critical,
+        null);
   }
 
   /** {@code order}: 3 instances, 1 failed, 2 with a critical path, two task rows. */
@@ -165,7 +166,7 @@ class RepeatedScopesTableTest {
             0,
             List.of(
                 new PluginRepeatedTask(
-                    "a", 2, 0, 0, 2, new PluginPercentiles(0, null, null, null, null), 0)));
+                    "a", 2, 0, 0, 2, new PluginPercentiles(0, null, null, null, null), 0, null)));
 
     var rows = RepeatedScopesTable.rows(List.of(group));
 
@@ -209,7 +210,7 @@ class RepeatedScopesTableTest {
             1,
             List.of(
                 new PluginRepeatedTask(
-                    "t", 1, 4, 0, 0, new PluginPercentiles(8, 2 * MS, null, null, MS), 3)));
+                    "t", 1, 4, 0, 0, new PluginPercentiles(8, 2 * MS, null, null, MS), 3, null)));
 
     var rows = RepeatedScopesTable.rows(List.of(group));
 
@@ -287,5 +288,33 @@ class RepeatedScopesTableTest {
 
     assertThat(rows.get(0).cells().get(0)).isEqualTo("<html><b>x</b>");
     assertThat(rows.get(1).cells().get(0)).isEqualTo("    <html><i>t</i>");
+  }
+
+  /** A double-click goes to a task row's call site, exact; a group row and a bare row have none. */
+  @Test
+  void onlyATaskRowWithACallSiteHasOneToGoTo() {
+    var site = CallSite.exact("com.acme.Checkout", "load", 12);
+    var withSite =
+        new PluginRepeatedTask(
+            "load", 1, 0, 0, 0, new PluginPercentiles(1, MS, null, null, MS), 0, site);
+    var bare =
+        new PluginRepeatedTask(
+            "x", 1, 0, 0, 0, new PluginPercentiles(1, MS, null, null, MS), 0, null);
+    var group =
+        new PluginRepeatedScope(
+            "g",
+            2,
+            2,
+            0,
+            0,
+            0,
+            new PluginPercentiles(2, MS, null, null, MS),
+            2,
+            List.of(withSite, bare));
+
+    var rows = RepeatedScopesTable.rows(List.of(group));
+
+    assertThat(rows).extracting(RepeatedScopesTable.Row::callSite).containsExactly(null, site, null);
+    assertThat(rows.get(1).callSite().exact()).isTrue();
   }
 }

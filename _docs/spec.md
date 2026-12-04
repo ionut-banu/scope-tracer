@@ -592,11 +592,14 @@ order `of` returns them, so the plugin shows the report's
 repeated-scope numbers without computing any. A group is `key`,
 `instances`, `success`, `failed`, `cancelled`, `incomplete`,
 `durationNanos`, `withCriticalPath` and `tasks`; a task row is
-`label`, `runs`, `failed`, `cancelled`, `unfinished`, `durationNanos`
-and `critical`; `durationNanos` is `n`, `p50`, `p95`, `p99`, `max`,
+`label`, `runs`, `failed`, `cancelled`, `unfinished`, `durationNanos`,
+`critical` and `callSite` (#274: the call site the row's key is made
+from, shaped as a task's, `null` for a row keyed by a name or by
+none); `durationNanos` is `n`, `p50`, `p95`, `p99`, `max`,
 integer nanoseconds, a percentile below its gate `null` (`n` is a
 group's instances with a `closeTime`, a row's succeeded runs). Every
-key is always written, in that order; `key` and `label` are escaped
+key is always written, in that order (a JSON from an analyzer before
+#274 has no `callSite` on a row, which reads as `null`); `key` and `label` are escaped
 like every string, ` › ` written as the character. The row's internal
 matching key (`site:`, `name:`, `unnamed`) is not written.
 `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
@@ -1168,7 +1171,9 @@ is a failed analysis saying so, not an empty trace.
   which `TraceModelJsonParser` maps, `null` for a JSON without the
   key). The plugin computes no statistic: the only arithmetic is
   those percentages. The table is not editable or sortable, a
-  double-click on it does nothing, and its cells disable Swing's
+  double-click on a task row with a `callSite` goes to it as one on
+  the task table does (#274), a double-click on any other row does
+  nothing, and its cells disable Swing's
   HTML. With no group, or no key, "Tasks" is the task table alone,
   as before; the block is replaced with every recording shown, in the
   main content and the per-JVM tabs alike. A

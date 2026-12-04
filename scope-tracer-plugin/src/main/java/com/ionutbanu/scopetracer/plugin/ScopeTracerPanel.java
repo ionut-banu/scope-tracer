@@ -107,8 +107,8 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   private final JEditorPane recordingNotice = new JEditorPane("text/html", "");
 
   // The "Repeated scopes" block of "Tasks" (#263): the analyzer's repeatedScopes as
-  // RepeatedScopesTable formats them. Not editable, not sortable, no double-click action: a row has
-  // no call site on the wire (#274). Shown in a vertical splitter above the task table only when
+  // RepeatedScopesTable formats them. Not editable, not sortable. A double-click on a task row goes
+  // to the row's call site when it has one (#274), and does nothing on any other row. Shown in a vertical splitter above the task table only when
   // the recording has a group; otherwise "Tasks" is the task table alone, as before.
   private final DefaultTableModel repeatedModel =
       new DefaultTableModel(RepeatedScopesTable.COLUMNS.toArray(), 0) {
@@ -167,6 +167,24 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
             LOG.info("Scope Tracer: double-click row " + row + " -> " + callSite);
             if (callSite != null) {
               TaskSourceNavigator.navigate(project, table, callSite);
+            }
+          }
+        });
+
+    repeatedTable.addMouseListener(
+        new MouseAdapter() {
+          @Override
+          public void mouseClicked(MouseEvent e) {
+            if (e.getClickCount() != 2) {
+              return;
+            }
+            var row = repeatedTable.rowAtPoint(e.getPoint());
+            if (row < 0 || row >= repeatedRows.size()) {
+              return;
+            }
+            var callSite = repeatedRows.get(row).callSite();
+            if (callSite != null) {
+              TaskSourceNavigator.navigate(project, repeatedTable, callSite);
             }
           }
         });

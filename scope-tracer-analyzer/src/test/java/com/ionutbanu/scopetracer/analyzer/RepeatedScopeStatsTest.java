@@ -347,6 +347,33 @@ class RepeatedScopeStatsTest {
     assertThat(group.tasks().get(0).label()).isEqualTo("load");
   }
 
+  /** A row keyed by a call site carries it (#274); a row keyed by a name or by nothing has none. */
+  @Test
+  void aRowCarriesItsCallSiteOnlyWhenItsKeyIsOne() {
+    var scopes = new ArrayList<ScopeRecord>();
+    for (int i = 0; i < 3; i++) {
+      int open = i * 1000;
+      scopes.add(
+          scope(
+              i + 1,
+              "checkout",
+              open,
+              open + 10,
+              ok(1, "load", LOAD, open, open + 5),
+              ok(2, "named", null, open, open + 6),
+              ok(3, null, null, open, open + 7)));
+    }
+
+    var group = only(new TraceModel(scopes));
+
+    assertThat(group.tasks())
+        .extracting(TaskRow::label, TaskRow::callSite)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("load", LOAD),
+            org.assertj.core.groups.Tuple.tuple("named", null),
+            org.assertj.core.groups.Tuple.tuple("(unnamed)", null));
+  }
+
   @Test
   void withoutACallSiteATaskIsMatchedByNameAndWithNeitherIsUnnamed() {
     var scopes = new ArrayList<ScopeRecord>();

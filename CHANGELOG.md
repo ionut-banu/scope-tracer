@@ -42,6 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   report's numbers, formatted as the report writes them; the plugin computes none of them. A
   JSON from an older analyzer still parses, with no block.
 
+- **A double-click on a task row of the "Repeated scopes" table goes to its source** (#274).
+  Each `repeatedScopes[].tasks[]` object gains a nullable `callSite`, shaped as a task's: the
+  call site the row's key is made from, `null` for a row keyed by a name or by none. The
+  plugin's "Tasks" view navigates to it on a double-click on such a row, as it does on the task
+  table, and does nothing on a row without one or on a group row. A JSON without the key parses
+  with `null`.
+
 - **The report draws a scope and its nested scopes on one timeline** (#69). A root scope
   that has nested scopes gets a tree view at the top of its section: the root, its tasks and
   every scope nested under them, at any depth, on one time axis, each nested scope's block
