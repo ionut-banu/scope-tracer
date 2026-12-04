@@ -5,6 +5,9 @@ name: JDK 28 early access
 # fails nothing by itself; the agent ITs notice, because they assert the events. This runs them on
 # the newest JDK 28 EA build, so a break shows up within a week of the build that brought it,
 # not on the day of 1.0. It is not a required check and does not run on every pull request.
+# A third job runs the stress profile (#177), which exercises the agent under load: a change in
+# how the new JDK's JFR or virtual-thread scheduler behaves (event loss, ordering, the at-exit
+# report), which no IT reproduces.
 on:
   # Saturday, after both vendors' Thursday/Friday EA builds, and off the top of the hour, when
   # GitHub delays scheduled runs. GitHub mails a failed scheduled run to whoever last edited this
@@ -114,4 +117,70 @@ jobs:
             scope-tracer-*/target/failsafe-reports/
             scope-tracer-agent/*.jfr
             scope-tracer-agent/target/*.jfr
+          if-no-files-found: ignore
+
+  # The stress profile (#177): many scopes, parallel forks, JFR under pressure, on the newest 28 EA
+  # build. It needs the agent fat-jar installed, as stress.yml does. Under -Pjdk-ea, so the child
+  # JVMs get no --enable-preview (the stress ITs read scopetracer.test.preview); the flag on 28 is
+  # the agent-preview job's.
+  stress:
+    name: stress tests
+    runs-on: ubuntu-latest
+    # Longer than stress.yml's 30: a matcher break makes the stress ITs wait for events that never
+    # come, and the install and a full stress run come first.
+    timeout-minutes: 45
+
+    env:
+      # The build job's `mvn verify` already runs Spotless, SpotBugs and Jacoco on the same sources.
+      QUALITY_SKIP: -Dspotless.check.skip=true -Dspotbugs.skip=true -Djacoco.skip=true
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 28 early access
+        uses: actions/setup-java@v5
+        with:
+          java-version: '28-ea'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Record the JDK build
+        run: |
+          {
+            echo '### JDK under test'
+            echo '```'
+            java -version 2>&1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build agent fat-jar (required by stress tests)
+        run: mvn -q -DskipTests -Pjdk-ea $QUALITY_SKIP install
+
+      - name: Run stress tests on JDK 28
+        # As stress.yml: -am builds the upstream modules, -Dtest names no test and -Dit.test matches
+        # only the stress module's ITs, so only the stress ITs run and a failure fails the job.
+        run: >-
+          mvn -q -Pjdk-ea $QUALITY_SKIP -Pstress -pl scope-tracer-stress-tests -am verify
+          -Dtest=NoUnitTests
+          -Dit.test='**/stress/*IT'
+          -Dsurefire.failIfNoSpecifiedTests=false
+          -Dfailsafe.failIfNoSpecifiedTests=false
+
+      - name: Check that stress tests ran
+        # failIfNoSpecifiedTests=false lets a renamed package or IT select nothing and still pass.
+        run: |
+          n=$(find scope-tracer-stress-tests/target/failsafe-reports -name 'TEST-*.xml' 2>/dev/null | wc -l)
+          echo "stress IT reports: $n"
+          test "$n" -ge 1
+
+      - name: Upload test reports and JFR dumps on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jdk-ea-stress-test-reports
+          path: |
+            scope-tracer-stress-tests/target/surefire-reports/
+            scope-tracer-stress-tests/target/failsafe-reports/
+            /tmp/stress-*.jfr
+            scope-tracer-stress-tests/target/*.jfr
           if-no-files-found: ignore
