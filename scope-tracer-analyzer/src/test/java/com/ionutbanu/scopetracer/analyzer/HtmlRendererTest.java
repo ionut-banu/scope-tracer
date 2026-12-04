@@ -446,6 +446,43 @@ class HtmlRendererTest {
     assertThat(html).doesNotContain("data-outcome=\"failed\"");
   }
 
+  @Test
+  void unclosedScopeWithAllSuccessfulTasksIsIncompleteInTheFilterBar() {
+    var tasks =
+        List.of(
+            new TaskRecord(
+                1, null, "worker-1", -1L, T1, T1.plusMillis(1), new TaskOutcome.Success()));
+    var scope = new ScopeRecord(1L, "unclosed", "main", -1L, T0, null, tasks, null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(HtmlRenderer.scopeOutcome(scope)).isEqualTo("incomplete");
+    assertThat(html).contains("data-outcome=\"incomplete\"");
+    assertThat(html).doesNotContain("data-outcome=\"success\"");
+  }
+
+  @Test
+  void cancelledScopeWhoseOnlyUnfinishedTaskNeverRanIsCancelledInTheFilterBar() {
+    var ok =
+        new TaskRecord(1, null, "worker-1", -1L, T1, T1.plusMillis(1), new TaskOutcome.Success());
+    var neverRan = new TaskRecord(2, null, null, -1L, T1.plusMillis(3), null, null);
+    var scope =
+        new ScopeRecord(
+            1L,
+            "cancelled-scope",
+            "main",
+            -1L,
+            T0,
+            T1.plusMillis(10),
+            List.of(ok, neverRan),
+            null,
+            T1.plusMillis(2));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+
+    assertThat(HtmlRenderer.scopeOutcome(scope)).isEqualTo("cancelled");
+    assertThat(html).contains("data-outcome=\"cancelled\"");
+    assertThat(html).doesNotContain("data-outcome=\"incomplete\"");
+  }
+
   // --- stack trace rendering ---
 
   @Test

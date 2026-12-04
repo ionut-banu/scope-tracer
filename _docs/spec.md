@@ -602,7 +602,13 @@ it (the mean of the two middle values for even n, rounded down), p95
 and p99 nearest rank (index `ceil(p * n) - 1`), max the last; p50
 and max from n = 1, p95 from 5, p99 from 100, otherwise `—`. The
 summary line's median and p95 and each group `<summary>`'s median
-come from the same code. A group line gives the instances, the
+come from the same code. `scopeOutcome`, the one outcome of a scope for the filter bar, the
+overview bar, the summary counts and the groups (#268): incomplete
+when the scope has no `closeTime` (whatever its tasks did) or no
+task; else failed if any task failed, else cancelled if any task was
+cancelled, else success if every task succeeded; else, when it has a
+`cancelTime` and every task that did not succeed never started
+(`neverStarted`), cancelled; else incomplete. A group line gives the instances, the
 outcomes by `scopeOutcome` (success, failed and cancelled with their
 share of all instances to one decimal, incomplete), and the scope
 duration percentiles over the instances with a `closeTime`. A task

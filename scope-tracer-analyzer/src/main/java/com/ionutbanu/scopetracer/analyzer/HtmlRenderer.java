@@ -929,15 +929,29 @@ public final class HtmlRenderer {
 
   // ── Outcome helpers ──────────────────────────────────────────────────────────
 
-  /** Returns the worst outcome of a scope as a lowercase string for {@code data-outcome}. */
+  /**
+   * Returns the outcome of a scope as a lowercase string for {@code data-outcome}, the overview
+   * colour, the summary counts and the repeated-scopes section. A scope with no {@code closeTime}
+   * is {@code incomplete} (it had not finished, or its {@code ScopeClosed} was dropped), whatever
+   * its tasks did. Otherwise the worst task: {@code failed}, then {@code cancelled}, then {@code
+   * success} when every task succeeded. A closed scope with a {@code cancelTime} whose every
+   * non-success task never started ({@link ScopeRecord#neverStarted(TaskRecord)}) is {@code
+   * cancelled}; any other task without an outcome leaves it {@code incomplete}.
+   */
   static String scopeOutcome(ScopeRecord scope) {
-    if (scope.tasks().isEmpty()) return "incomplete";
+    if (scope.closeTime() == null || scope.tasks().isEmpty()) return "incomplete";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed))
       return "failed";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Cancelled))
       return "cancelled";
     if (scope.tasks().stream().allMatch(t -> t.outcome() instanceof TaskOutcome.Success))
       return "success";
+    if (scope.cancelTime() != null
+        && scope.tasks().stream()
+            .filter(t -> !(t.outcome() instanceof TaskOutcome.Success))
+            .allMatch(scope::neverStarted)) {
+      return "cancelled";
+    }
     return "incomplete";
   }
 
