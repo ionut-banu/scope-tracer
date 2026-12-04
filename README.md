@@ -352,10 +352,11 @@ The package glob is matched against the whole package name:
 | `com.acme.checkout.**` | the sub-packages of `com.acme.checkout`, not `com.acme.checkout` itself |
 | `com.acme.checkout` | that one package only |
 
-No value means "this package and everything below it". The nearest is `com.acme.checkout*`, which
-also takes `com.acme.checkoutx`. `exclude.package` matches the same way, so
-`exclude.package=com.acme.checkout*` drops `com.acme.checkoutx` too. Giving `include.package`
-twice keeps the last value; the two globs do not combine.
+No single value means "this package and everything below it". Give the key twice instead:
+`include.package=com.acme.checkout,include.package=com.acme.checkout.**` takes `com.acme.checkout`
+and its sub-packages but not `com.acme.checkoutx`. A repeated `include.package` or
+`exclude.package` adds to the earlier ones (a scope matches if any of them does); the other keys
+still keep the last value. `exclude.package=com.acme.checkout*` drops `com.acme.checkoutx` too.
 
 Example — trace the checkout packages (and `com.acme.checkoutx`) at a 10% sample rate (quote the agent argument so
 the shell does not expand the `*`):

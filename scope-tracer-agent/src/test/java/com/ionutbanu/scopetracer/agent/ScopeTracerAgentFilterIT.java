@@ -102,6 +102,31 @@ class ScopeTracerAgentFilterIT {
     assertThat(model.scopes()).isEmpty();
   }
 
+  @Test
+  void aRepeatedIncludePackageKeyAddsToTheFirst() throws Exception {
+    // The first glob alone matches nothing the subject opens; the second does. Before #152 the
+    // second replaced the first, so only the order-independent union keeps every scope.
+    var model =
+        launchAndParse(
+            "include.package=com.example.nonexistent,"
+                + "include.package=com.ionutbanu.scopetracer.agent");
+    assertThat(model.scopes()).hasSize(AgentTestSubject.EXPECTED_SCOPE_COUNT);
+    var reversed =
+        launchAndParse(
+            "include.package=com.ionutbanu.scopetracer.agent,"
+                + "include.package=com.example.nonexistent");
+    assertThat(reversed.scopes()).hasSize(AgentTestSubject.EXPECTED_SCOPE_COUNT);
+  }
+
+  @Test
+  void aRepeatedExcludePackageKeyAddsToTheFirst() throws Exception {
+    var model =
+        launchAndParse(
+            "exclude.package=com.example.nonexistent,"
+                + "exclude.package=com.ionutbanu.scopetracer.agent");
+    assertThat(model.scopes()).isEmpty();
+  }
+
   // --- one filter decision per scope, whichever open overload opened it (issue #51) ---
 
   /**

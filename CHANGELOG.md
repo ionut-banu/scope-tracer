@@ -22,6 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running on the opening thread; the analyzer uses them first. Recordings made before the fields
   still parse and nest by thread id as before. No change to the JSON's shape.
 
+### Changed
+
+- **A repeated `include.package` or `exclude.package` agent argument now adds to the earlier
+  ones** (#152). It used to replace them, so no argument meant "this package and everything
+  below it". `include.package=com.acme.checkout,include.package=com.acme.checkout.**` now does,
+  without taking `com.acme.checkoutx`. A scope matches when any of the globs given does. Every
+  other key given twice still keeps the last value, and a single `include.package` behaves as
+  before.
+
 ### Added
 
 - **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a
