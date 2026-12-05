@@ -2619,6 +2619,25 @@ was dropped, at the root.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
 
+## 2026-12-04 - A repeated package key accumulates (#152)
+
+- **Option (a), not a new glob suffix.** No single glob meant "this
+  package and everything below it": `com.acme.checkout*` also takes the
+  sibling `com.acme.checkoutx`, `com.acme.checkout.**` skips
+  `com.acme.checkout`. A repeated `include.package` / `exclude.package`
+  key is now a union, so the two globs the user can already write
+  combine. A suffix with its own meaning (`.**` as "and the package
+  itself") would have made one more glob dialect to document and to
+  keep stable.
+- **Only the two package keys.** `include.name`, `exclude.name` and the
+  rest keep "last wins": nothing asked for it, and changing a
+  documented argument costs a CHANGELOG entry each. A single key
+  behaves exactly as before.
+- **Chosen without a maintainer answer on the issue.** The PM's
+  stated preference was (a); it is the smaller, reversible-by-addition
+  choice, and is flagged in the issue comment for the maintainer to
+  overrule before 0.4.0 documents it.
+
 ## 2026-12-04 - The stress profile runs on JDK 28 early access as a third job (#177)
 
 - **A job in `jdk-ea.yml`**, beside the build and `agent-preview` jobs, not a separate workflow:

@@ -1317,7 +1317,9 @@ and are clamped; `sample.rate=NaN` is malformed and keeps 1.0 (it
 would otherwise drop every scope). An argument value is escaped (a `\`
 shows as `\\`) and cut to 100 characters, so a warning is always one
 line; each type and message of a reason is cut at 1,000 (see the
-`<reason>` bullet above). A key given twice keeps the last value.
+`<reason>` bullet above). A key given twice keeps the last value,
+except `include.package` and `exclude.package`, which accumulate: the
+globs given are a union (#152).
 Parsing never throws, and runs only in the bootstrap copy of the
 agent, so each warning appears once, also under a renamed jar.
 
@@ -1328,8 +1330,8 @@ last. Globs support `*`, `**`, `?` and are not segment-aware: `*` and
 match. `com.acme.checkout*` matches `com.acme.checkout`, its
 sub-packages and a sibling such as `com.acme.checkoutx`;
 `com.acme.**` matches everything under `com.acme.` and not `com.acme`
-itself; a literal matches one package. No glob means "this package
-and below".
+itself; a literal matches one package. "This package and below" is
+two globs, `include.package=com.acme.checkout,include.package=com.acme.checkout.**`.
 
 **Auto-HTML.** A `FlightRecorderListener` writes an HTML report next
 to any recording that has a destination the moment it stops: on

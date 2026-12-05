@@ -22,7 +22,8 @@ import java.util.regex.Pattern;
  * {@code com.acme.checkout}, its sub-packages and also a sibling such as {@code
  * com.acme.checkoutx}; {@code com.acme.**} matches everything under {@code com.acme.} and not
  * {@code com.acme} itself; a literal such as {@code com.acme.checkout} matches that one package
- * only. No glob means "this package and everything below it".
+ * only. For "this package and everything below it" give the agent's package key twice, with {@code
+ * com.acme.checkout} and {@code com.acme.checkout.**}.
  *
  * <p>This class must be accessible from the bootstrap classloader (it is included in the agent
  * fat-jar listed on {@code Boot-Class-Path}).

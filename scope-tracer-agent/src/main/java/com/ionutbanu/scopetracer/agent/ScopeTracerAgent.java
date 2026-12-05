@@ -92,11 +92,13 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       com.acme.checkout*} matches {@code com.acme.checkout}, its sub-packages and also a sibling
  *       such as {@code com.acme.checkoutx}; {@code com.acme.**} matches everything under {@code
  *       com.acme.} and not {@code com.acme} itself; a literal such as {@code com.acme.checkout}
- *       matches that one package. No glob means "this package and everything below it". Fails
- *       closed: scopes opened from frames the stack walker cannot identify are dropped.
+ *       matches that one package. For "this package and everything below it" give the key twice
+ *       ({@code include.package=com.acme.checkout,include.package=com.acme.checkout.**}): a
+ *       repeated {@code include.package} adds to the earlier ones. Fails closed: scopes opened from
+ *       frames the stack walker cannot identify are dropped.
  *   <li>{@code exclude.package=<glob>} — drop scopes whose call-site package matches the glob, with
  *       the same matching rules ({@code exclude.package=com.acme.checkout*} also drops {@code
- *       com.acme.checkoutx}).
+ *       com.acme.checkoutx}) and the same accumulation of a repeated key.
  *   <li>{@code sample.rate=<0.0-1.0>} — sample only this fraction of scopes that survive
  *       include/exclude filtering. {@code 1.0} (default) captures every surviving scope; {@code
  *       0.0} drops everything; {@code 0.01} keeps roughly 1%. Sampling is evaluated last so
