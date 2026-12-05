@@ -288,6 +288,14 @@ class AgentConfigTest {
   }
 
   @Test
+  void aBadMaxageAfterAGoodOneNamesTheValueItKeeps() {
+    var p = parseCapturing("record,maxage=1h,maxage=x");
+    assertThat(p.config().maxAge()).isEqualTo(java.time.Duration.ofHours(1));
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.warnings().get(0)).endsWith("keeping PT1H");
+  }
+
+  @Test
   void capsWithoutRecordWarnOnceAndChangeNothingElse() {
     var p = parseCapturing("maxsize=1g,maxage=1h");
     assertThat(p.warnings()).hasSize(1);

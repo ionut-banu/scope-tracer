@@ -75,11 +75,11 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       takes a positive whole number and a required unit ({@code ns}, {@code us}, {@code ms},
  *       {@code s}, {@code m}, {@code h}, {@code d}: {@code 1h}, {@code 30m}), default no limit.
  *       When both are given JFR applies whichever is reached first, dropping the oldest data. A
- *       malformed, zero or negative value ({@code maxsize=0} is JFR's "unlimited", which the agent
- *       does not offer) warns once and keeps the default. They apply only to the recording {@code
- *       record} starts; without {@code record} they warn once and change nothing, and the JFR
- *       recording of your own ({@code -XX:StartFlightRecording}, {@code jcmd JFR.start}) keeps its
- *       own {@code maxsize} and {@code maxage}.
+ *       malformed, zero, negative or too large value ({@code maxsize=0} is JFR's "unlimited", which
+ *       the agent does not offer) warns once and keeps the default. They apply only to the
+ *       recording {@code record} starts; without {@code record} they warn once and change nothing,
+ *       and the JFR recording of your own ({@code -XX:StartFlightRecording}, {@code jcmd
+ *       JFR.start}) keeps its own {@code maxsize} and {@code maxage}.
  *   <li>{@code html=false} — disable auto-HTML generation, on {@code JFR.stop} and at exit.
  *   <li>{@code verbose} — print every instrumented class to {@code stderr}, and why an auto-HTML
  *       report was skipped (same as {@code -Dscopetracer.agent.verbose=true}); {@code

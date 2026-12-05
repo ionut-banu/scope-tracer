@@ -186,7 +186,8 @@ record AgentConfig(
                     "ignoring maxage value '"
                         + shown(value)
                         + "' (expected a positive duration with a unit, such as 1h, 30m or 90s),"
-                        + " keeping no age limit");
+                        + " keeping "
+                        + (maxAge == null ? "no age limit" : maxAge));
               }
             }
           }

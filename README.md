@@ -283,7 +283,7 @@ for 10,000 scopes, measured on a laptop). `html=false` turns it off. A JVM kille
 | `output.suffix=<ext>` | Report file suffix in place of `.jfr` (default `.html`). |
 | `min.scopes=<N>` | No report for a recording with fewer than N scopes. |
 
-Arguments are comma-separated: `-javaagent:...agent.jar=record,html=false`. A long-running service can bound its recording: `record,maxsize=100MB,maxage=1h`. `maxsize` and `maxage` apply only to the recording `record` starts. Without `record` they print one warning and change nothing: a recording of your own (`-XX:StartFlightRecording`, `jcmd <pid> JFR.start`) keeps its own `maxsize` and `maxage`, and `JFR.stop` and the report at exit work as before. A malformed, zero or negative value prints one warning and keeps the default. If the `record`
+Arguments are comma-separated: `-javaagent:...agent.jar=record,html=false`. A long-running service can bound its recording: `record,maxsize=100MB,maxage=1h`. `maxsize` and `maxage` apply only to the recording `record` starts. Without `record` they print one warning and change nothing: a recording of your own (`-XX:StartFlightRecording`, `jcmd <pid> JFR.start`) keeps its own `maxsize` and `maxage`, and `JFR.stop` and the report at exit work as before. A malformed, zero, negative or too large value prints one warning and keeps the default. If the `record`
 location cannot be written, the agent prints one warning and runs without its own recording;
 the program is still traced into any other recording.
 
