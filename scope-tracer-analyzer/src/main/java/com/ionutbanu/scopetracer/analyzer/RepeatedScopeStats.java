@@ -126,6 +126,8 @@ final class RepeatedScopeStats {
    * @param unfinished runs with no completion
    * @param duration {@code completionTime - forkTime} over the runs that succeeded
    * @param critical instances whose critical task has this key; each instance counts once
+   * @param callSite the call site the row's key is made from (every pooled task has it), {@code
+   *     null} when the key is a name or {@code "unnamed"} (#274)
    */
   record TaskRow(
       String key,
@@ -135,7 +137,8 @@ final class RepeatedScopeStats {
       int cancelled,
       int unfinished,
       Percentiles duration,
-      int critical) {}
+      int critical,
+      CallSite callSite) {}
 
   /**
    * The groups of {@code model}, by instance count, largest first, then by key. Instances are taken
@@ -262,7 +265,15 @@ final class RepeatedScopeStats {
       String label = name != null ? name : callSite != null ? callSiteLabel(callSite) : "(unnamed)";
       durations.sort(null);
       return new TaskRow(
-          key, label, runs, failed, cancelled, unfinished, Percentiles.of(durations), critical);
+          key,
+          label,
+          runs,
+          failed,
+          cancelled,
+          unfinished,
+          Percentiles.of(durations),
+          critical,
+          key.startsWith("site:") ? callSite : null);
     }
   }
 
