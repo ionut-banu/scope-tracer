@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running on the opening thread; the analyzer uses them first. Recordings made before the fields
   still parse and nest by thread id as before. No change to the JSON's shape.
 
+### Changed
+
+- **The analyzer's `Report written to <path>` line is always one line** (#253). An output path
+  containing a line feed, an ESC or another control, format or private-use character is now
+  printed escaped, by the rules of the stderr lines (#149), instead of splitting stdout or
+  sending raw control bytes to the terminal. A path without such a character, a Windows path
+  with backslashes included, is printed exactly as before. `--verbose` output is unchanged.
+
 ### Added
 
 - **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a

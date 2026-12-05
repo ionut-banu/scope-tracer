@@ -397,7 +397,9 @@ Replace `<your-classpath>` and `com.acme.Main` with your own classpath and main 
 java -jar scope-tracer-analyzer-0.6.0-executable.jar myapp.jfr report.html
 ```
 
-On success it prints one line on stdout and nothing else:
+On success it prints one line on stdout and nothing else (a path that contains a control
+character or another character that would split the line is shown escaped, as below; any other
+path is printed as it is):
 
 ```text
 Report written to /home/me/myapp/report.html

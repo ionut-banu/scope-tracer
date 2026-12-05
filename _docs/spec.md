@@ -818,8 +818,12 @@ line.
   cause, stopping at a throwable already shown. The `I/O error` and
   `failed to parse` lines show the same chain with the first entry's
   message alone, or its type when it has no message. The
-  `Report written to` line on stdout (#253) and the `--verbose` output
-  are not escaped. The agent's WARN lines use the same escaping
+  `--verbose` output is not escaped. The `Report written to <path>` line
+  on stdout (#253) shows the path as it is, unless it holds a code point
+  that the rules above would escape other than a backslash (a line feed,
+  an ESC, a format or private-use character and so on): then the whole
+  path is escaped, backslashes doubled, and never cut. A backslash alone
+  does not count, so a Windows path stays pastable. The agent's WARN lines use the same escaping
   (#136).
 - The library's SLF4J output is hidden. `--verbose` shows it on
   stderr at DEBUG and up, as `LEVEL logger - message`, and adds the
