@@ -271,6 +271,10 @@ for 10,000 scopes, measured on a laptop). `html=false` turns it off. A JVM kille
 (`kill -9`, `Runtime.halt`) runs no shutdown hooks and gets no report; JFR leaves an empty
 `.jfr` at the recording's path, and never a half-written report.
 
+A report started by `jcmd <pid> JFR.stop` or `Recording.stop()` is written on a background thread,
+so the stop returns at once. A program that exits right after the stop waits for the report still
+being written.
+
 | Argument | Meaning |
 |----------|---------|
 | `record` | Start the agent's own recording: `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in the working directory, never written over an existing file. |

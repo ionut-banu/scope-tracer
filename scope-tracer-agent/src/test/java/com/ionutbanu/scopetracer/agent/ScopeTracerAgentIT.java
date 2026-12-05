@@ -462,13 +462,14 @@ class ScopeTracerAgentIT {
 
   /**
    * #116: the report of a recording stopped outside shutdown is written on a background thread; a
-   * program that leaves right after the stop, by returning or by {@code System.exit}, still gets
-   * it.
+   * program that calls {@code System.exit} right after the stop still gets it. A plain return of
+   * {@code main} is not tested: it passes without the fix.
    */
-  @ParameterizedTest
-  @org.junit.jupiter.params.provider.CsvSource({"return,0", "exit,7"})
-  void reportOfAStoppedRecordingIsWrittenEvenIfTheProgramLeavesAtOnce(
-      String how, int expectedExit, @TempDir Path tempDir) throws Exception {
+  @Test
+  void reportOfAStoppedRecordingIsWrittenEvenIfTheProgramExitsAtOnce(@TempDir Path tempDir)
+      throws Exception {
+    String how = "exit";
+    int expectedExit = 7;
     String agentJar = System.getProperty("agentJar", "");
     assumeTrue(
         !agentJar.isBlank() && Files.exists(Path.of(agentJar)),
@@ -487,7 +488,7 @@ class ScopeTracerAgentIT {
                     testClassesDir,
                     "com.ionutbanu.scopetracer.agent.AutoHtmlExitSubject",
                     jfr.toString(),
-                    "3000",
+                    "10000",
                     how))
             .redirectErrorStream(true)
             .start();

@@ -74,11 +74,24 @@ final class AutoHtml {
       write(dest, config);
       return;
     }
-    startTracked(() -> write(dest, config));
+    Thread t = startTracked(() -> write(dest, config));
+    // The JVM may have begun shutting down after the check above, with the hook already past this
+    // thread: then nothing else waits for it, so the caller does.
+    if (shuttingDown()) joinQuietly(t);
+  }
+
+  private static boolean joinQuietly(Thread t) {
+    try {
+      t.join();
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
   }
 
   /** Runs {@code task} on a thread the shutdown hook waits for. */
-  private static void startTracked(Runnable task) {
+  static Thread startTracked(Runnable task) {
     Thread t =
         new Thread(
             () -> {
@@ -91,11 +104,7 @@ final class AutoHtml {
             "scope-tracer-html-gen");
     IN_FLIGHT.add(t);
     t.start();
-  }
-
-  /** For tests: {@link #startTracked} without the shutdown hook. */
-  static void trackForTest(Runnable task) {
-    startTracked(task);
+    return t;
   }
 
   /** Adds, once, the shutdown hook that waits for the writes in flight. */
@@ -114,12 +123,10 @@ final class AutoHtml {
   /** Blocks until every report write that has started has finished. Never throws. */
   static void awaitWrites() {
     try {
-      for (Thread t : IN_FLIGHT.toArray(new Thread[0])) {
-        try {
-          t.join();
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-          return;
+      // Loop, not a snapshot: a write started while the hook runs is waited for too.
+      while (!IN_FLIGHT.isEmpty()) {
+        for (Thread t : IN_FLIGHT.toArray(new Thread[0])) {
+          if (!joinQuietly(t)) return;
         }
       }
     } catch (Throwable t) {

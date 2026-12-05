@@ -121,7 +121,7 @@ class AutoHtmlTest {
     var started = new java.util.concurrent.CountDownLatch(1);
     var release = new java.util.concurrent.CountDownLatch(1);
     var finished = new java.util.concurrent.atomic.AtomicBoolean();
-    AutoHtml.trackForTest(
+    AutoHtml.startTracked(
         () -> {
           started.countDown();
           try {
@@ -142,6 +142,47 @@ class AutoHtmlTest {
 
     assertThat(waiter.isAlive()).isFalse();
     assertThat(finished).isTrue();
+  }
+
+  @Test
+  void startingAWriteDoesNotWaitForIt() throws Exception {
+    var release = new java.util.concurrent.CountDownLatch(1);
+    Thread t = AutoHtml.startTracked(() -> awaitQuietly(release));
+
+    assertThat(t.isAlive()).isTrue(); // returned while the write is still running
+    release.countDown();
+    t.join(10_000);
+  }
+
+  @Test
+  void awaitWritesAlsoWaitsForAWriteStartedWhileItWaits() throws Exception {
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var secondDone = new java.util.concurrent.atomic.AtomicBoolean();
+    AutoHtml.startTracked(
+        () -> {
+          // started while awaitWrites is already waiting on the first write
+          AutoHtml.startTracked(
+              () -> {
+                awaitQuietly(release);
+                secondDone.set(true);
+              });
+        });
+    var waiter = new Thread(AutoHtml::awaitWrites);
+    waiter.start();
+    waiter.join(200);
+    release.countDown();
+    waiter.join(10_000);
+
+    assertThat(waiter.isAlive()).isFalse();
+    assertThat(secondDone).isTrue();
+  }
+
+  private static void awaitQuietly(java.util.concurrent.CountDownLatch latch) {
+    try {
+      latch.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   @Test
