@@ -101,6 +101,8 @@ cd scope-tracer-plugin && JAVA_HOME=/path/to/jdk-21 ./gradlew build
 ./gradlew buildPlugin    # the installable zip
 ```
 
+`TimelineClickBrowserTest` (in `:model`, so part of `build`) loads committed gallery reports in headless Chrome and checks what the injected `TaskClick.script` sends for clicks (#235). It finds Chrome through `$CHROME`, or `google-chrome` / `chromium` on the `PATH`; without one it is skipped on your machine, and it fails when the `CI` environment variable is set (GitHub's `ubuntu-latest` has Chrome). It reads the gallery in place, so regenerating a report reruns it.
+
 The installable zip is `scope-tracer-plugin/build/distributions/scope-tracer-plugin-<version>.zip`, made by `buildPlugin`; `build` does not rebuild it. To try a change by hand, run `buildPlugin` and install that zip (Settings, Plugins, Install Plugin from Disk). The file name carries the version, so zips from older versions stay in `build/distributions/` and `*.zip` matches all of them. To be sure the zip is fresh, run `./gradlew clean buildPlugin` (or delete `build/distributions/*.zip` first), or take the one with the newest modification time.
 
 `build` and `buildPlugin` also run `checkClassFileVersions`, which fails when a plugin class is newer than the lowest supported IDE's JBR can load (`pluginMaxClassJava` in `gradle.properties`).

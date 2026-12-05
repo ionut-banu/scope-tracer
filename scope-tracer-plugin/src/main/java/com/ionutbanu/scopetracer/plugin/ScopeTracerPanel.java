@@ -21,6 +21,7 @@ import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.CallSite;
 import com.ionutbanu.scopetracer.plugin.model.CallSiteParser;
 import com.ionutbanu.scopetracer.plugin.model.HtmlReport;
+import com.ionutbanu.scopetracer.plugin.model.LiteralCellRenderer;
 import com.ionutbanu.scopetracer.plugin.model.PluginScopeRecord;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskOutcome;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskRecord;
@@ -107,8 +108,9 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   private final JEditorPane recordingNotice = new JEditorPane("text/html", "");
 
   // The "Repeated scopes" block of "Tasks" (#263): the analyzer's repeatedScopes as
-  // RepeatedScopesTable formats them. Not editable, not sortable, no double-click action: a row has
-  // no call site on the wire (#274). Shown in a vertical splitter above the task table only when
+  // RepeatedScopesTable formats them. Not editable, not sortable. A double-click on a task row goes
+  // to the row's call site when it has one (#274), and does nothing on any other row. Shown in a
+  // vertical splitter above the task table only when
   // the recording has a group; otherwise "Tasks" is the task table alone, as before.
   private final DefaultTableModel repeatedModel =
       new DefaultTableModel(RepeatedScopesTable.COLUMNS.toArray(), 0) {
@@ -141,6 +143,8 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     super(new BorderLayout());
     this.project = project;
 
+    // Names come from the traced program: shown as written, never as HTML (#275).
+    table.setDefaultRenderer(Object.class, new LiteralCellRenderer());
     var toolbar = new JToolBar();
     toolbar.setFloatable(false);
     var openButton = new JButton("Open .jfr…");
@@ -167,6 +171,24 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
             LOG.info("Scope Tracer: double-click row " + row + " -> " + callSite);
             if (callSite != null) {
               TaskSourceNavigator.navigate(project, table, callSite);
+            }
+          }
+        });
+
+    repeatedTable.addMouseListener(
+        new MouseAdapter() {
+          @Override
+          public void mouseClicked(MouseEvent e) {
+            if (e.getClickCount() != 2) {
+              return;
+            }
+            var row = repeatedTable.rowAtPoint(e.getPoint());
+            if (row < 0 || row >= repeatedRows.size()) {
+              return;
+            }
+            var callSite = repeatedRows.get(row).callSite();
+            if (callSite != null) {
+              TaskSourceNavigator.navigate(project, repeatedTable, callSite);
             }
           }
         });
@@ -501,7 +523,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
       String cancelled = AfterCancel.scope(scope);
       tableModel.addRow(
           new Object[] {
-            scope.rowText(), scope.ownerThreadName(), "", "", cancelled == null ? "" : cancelled
+            scope.rowText(), scope.displayOwnerThread(), "", "", cancelled == null ? "" : cancelled
           });
       rowCallSites.add(null);
       for (PluginTaskRecord task : scope.tasks()) {
