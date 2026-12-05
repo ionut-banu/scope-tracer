@@ -84,7 +84,7 @@ class AgentParallelStressIT {
 
   private static void runRepetition(String agentJar, String testClassesDir, int repetition)
       throws Exception {
-    Path jfrOut = Files.createTempFile("stress-agent-", ".jfr");
+    Path jfrOut = Files.createTempFile(recordingDir(), "stress-agent-", ".jfr");
     boolean passed = false;
     try {
       runSubject(agentJar, testClassesDir, jfrOut);
@@ -122,11 +122,25 @@ class AgentParallelStressIT {
       if (passed) {
         Files.deleteIfExists(jfrOut);
       } else {
-        // Keep the recording so CI's "Upload JFR dumps on failure" step (it globs
-        // /tmp/stress-*.jfr) has something to upload for diagnosis.
+        // Keep the recording, under this module's target/ (see recordingDir), so CI's
+        // "Upload JFR dumps on failure" step (it globs scope-tracer-stress-tests/target/*.jfr)
+        // has something to upload for diagnosis.
         System.err.println("Keeping recording for diagnosis: " + jfrOut);
       }
     }
+  }
+
+  /**
+   * Where the recording is written: the module's {@code target/} directory, passed by failsafe as
+   * {@code stressOutputDir}, so a kept recording is easy to find on any OS. Falls back to {@code
+   * java.io.tmpdir} when the property is not set.
+   */
+  private static Path recordingDir() throws IOException {
+    String dir = System.getProperty("stressOutputDir", "");
+    if (dir.isBlank()) {
+      return Path.of(System.getProperty("java.io.tmpdir"));
+    }
+    return Files.createDirectories(Path.of(dir));
   }
 
   private record RecordingCounts(long opened, long closed, long forked, long succeeded) {
