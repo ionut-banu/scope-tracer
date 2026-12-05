@@ -2617,6 +2617,35 @@ was dropped, at the root.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
 
+## 2026-12-04 - A fork racing a cancel can be recorded in the other order; not fixed (#261)
+
+- **Measured, not reasoned.** `ForkAfterCancelSubject`'s `race`
+  program: task 1 fails once released, the owner busy-waits 0 to 126
+  microseconds (a different time each run) and forks task 2 without
+  polling `isCancelled()`, and task 2's body records that it ran.
+  3,840 runs per producer on one machine, on the code of #91: the
+  agent had 4 runs where the task ran with its `TaskForked` at or
+  after the `ScopeCancelled` and 8 where the JDK refused it with the
+  `TaskForked` before; `TracedScope` had 3 and 8. In all 7,680 runs a
+  task has a completion if and only if it ran.
+- **What each case costs.** A task that ran has its completion, so
+  the first kind is invisible unless that completion is dropped too.
+  The second kind (the owner is descheduled between `begin()` and
+  the JDK's check; gaps from 2 microseconds to 4 ms) is a false
+  "Events are missing" of one task, about 0.2% of such races.
+- **Not fixed.** The analyzer cannot tell a refused fork from a
+  dropped completion: the recordings are the same. A producer could
+  (the wrapper knows whether the body began) only by adding an event
+  or a field, for a case that needs an owner that forks without
+  polling while another task cancels, and costs one task in a notice
+  that says the recording may be incomplete. If it is wanted later,
+  a nullable field on `ScopeClosed` counting forks that never
+  started, read with `hasField`, is the shape; the order rules would
+  then drop out. `ForkAfterCancelIT.aRacedForkIsRecordedAsTheJdkRanIt`
+  keeps the invariant (completion iff ran, the analyzer's count is
+  exactly the no-completion forks before the cancel) and logs the
+  two counts.
+
 ## 2026-12-04 - The report declares a script-only Content-Security-Policy (#277)
 
 - **Worth it, as defence in depth.** #265 closed the known paths by

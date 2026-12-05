@@ -281,6 +281,25 @@ if the cancelling fork's own `TaskForked` and the previous fork's
 completion were both dropped, the previous fork is taken for the
 cancelling one and is not counted, one too few.
 
+Where the order rule can be wrong (#261). Both producers take a
+`TaskForked`'s `startTime` before the JDK's `fork()` and commit
+`ScopeCancelled` before the JDK sets the cancelled flag, so an owner
+that forks without polling `isCancelled()` while a subtask cancels
+can be recorded in the other order from the one the JDK saw.
+Measured with `ForkAfterCancelSubject`'s `race` program (a
+non-polling owner forking at a different moment in each run, task 2's
+body recording that it ran), 3,840 runs per producer on one machine:
+the task ran although its `TaskForked` is at or after the
+`ScopeCancelled` in 4 runs of the agent and 3 of `TracedScope`; the
+JDK refused it although its `TaskForked` is before the
+`ScopeCancelled` in 8 runs of each, about 0.2%. In every run the task
+has a completion if and only if it ran. So the first kind hides a
+loss only when that completion was also dropped, and the second shows
+as one task counted "Events are missing" that no event was dropped
+for, which the recording cannot tell from a dropped completion. The
+rules stay as they are; telling the two apart needs a producer to
+record that a task never started, which is not done.
+
 A task excused by either rule in a scope with no `ScopeClosed` still
 counts as had not finished. It stays in the model and is drawn as
 incomplete like any task with no completion; only the counts leave it
