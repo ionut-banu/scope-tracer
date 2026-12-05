@@ -81,6 +81,14 @@ JAVA_HOME=/path/to/jdk-28 mvn -B -Pjdk-ea verify
 
 The profile refuses any JDK older than 28. On JDK 27 build without it.
 
+The same workflow has a job that runs the stress profile on that build, to catch a change in how
+the new JDK's JFR or virtual-thread scheduler behaves under load. The stress module needs the
+agent fat-jar installed first:
+
+```bash
+JAVA_HOME=/path/to/jdk-28 mvn -q -DskipTests -Pjdk-ea install && JAVA_HOME=/path/to/jdk-28 mvn -q -Pjdk-ea -Pstress verify
+```
+
 The EA job is not a required check and never blocks a pull request. A red EA run is the
 maintainer's to triage: GitHub mails the failure of a scheduled run to whoever last edited its
 `cron` line, and the run's summary names the EA build. GitHub also disables scheduled workflows

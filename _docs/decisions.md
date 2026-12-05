@@ -2619,6 +2619,19 @@ was dropped, at the root.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
 
+## 2026-12-04 - The stress profile runs on JDK 28 early access as a third job (#177)
+
+- **A job in `jdk-ea.yml`**, beside the build and `agent-preview` jobs, not a separate workflow:
+  it shares the Saturday cron, `workflow_dispatch` and the workflow-path pull-request trigger,
+  runs in parallel, and needs no second `cron` line to mail a failure to.
+- **Under `-Pjdk-ea`, without `--enable-preview`.** The stress module already reads
+  `scopetracer.test.preview` and `scopetracer.preview.flag`, which the profile switches off, so
+  no test or POM change. The flag on 28 is `agent-preview`'s (#176), not repeated under load.
+- **`install` first**, as `stress.yml`: the stress ITs need the agent fat-jar. Quality plugins are
+  skipped there, as the build job already ran them.
+- **Timeout 45 minutes**, above `stress.yml`'s 30: a matcher break makes the ITs wait for events
+  that never come.
+
 ## 2026-12-04 - The bundle check looks at files, and `check` builds javadoc (#165)
 
 `check-release-bundle.sh` checked artifactIds only, so a bundle missing a jar, a sources or

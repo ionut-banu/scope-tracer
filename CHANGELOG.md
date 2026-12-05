@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The weekly JDK 28 early-access run also runs the stress tests** (`.github/workflows/jdk-ea.yml`,
+  #177). A third job installs the agent and runs the stress module under `-Pjdk-ea`, so a change in
+  how a new JDK's JFR or virtual-thread scheduler behaves under load shows up as a red run. CI only;
+  not a required check.
+
 ### Fixed
 
 - **A report killed mid-write no longer leaves its hidden temp file for good** (#115). `kill -9`, or a

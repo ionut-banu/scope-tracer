@@ -1786,7 +1786,8 @@ for only the stress module's own tests, on PRs to and pushes to `main` that
 touch core, agent, analyzer, the stress module, a POM or the workflow, and weekly. A
 weekly job (`jdk-ea.yml`, §5) runs the same `verify`, with the same
 suites and count, on the newest JDK 28 early-access build under
-`-Pjdk-ea`; it is not a required check.
+`-Pjdk-ea`, and a second job there runs the stress module's tests;
+it is not a required check.
 
 ### The oracle
 
@@ -1866,7 +1867,14 @@ try (var file = new RecordingFile(tempPath)) {
   runs `mvn -B -Pjdk-ea -Dscopetracer.test.preview=true -pl
   scope-tracer-agent -am verify`: the build stays without the flag,
   and every child JVM the agent ITs start gets `--enable-preview`, as
-  a user on 28 who keeps the flag runs (#176).
+  a user on 28 who keeps the flag runs (#176). A third job, "stress
+  tests", with the same triggers, setup and summary, runs `mvn -q
+  -DskipTests -Pjdk-ea install` and then `-Pjdk-ea -Pstress -pl
+  scope-tracer-stress-tests -am verify` with `stress.yml`'s test
+  selection, without the flag, and fails when no stress report was
+  written; it uploads its reports and JFR dumps on failure and times
+  out after 45 minutes (#177). It catches a change in how 28's JFR or
+  virtual-thread scheduler behaves under load.
 - The Plugin Verifier run (`plugin-verifier.yml`, "Plugin Verifier")
   runs `buildPlugin verifyPluginStructure verifyPlugin` as
   `release.yml`'s `check` job does (JDK 21 and 27, `mvn -q
