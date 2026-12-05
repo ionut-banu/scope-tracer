@@ -291,6 +291,25 @@ tie-break has the same limit the other way round: if the fork on the
 tick is the cancelling one and the earlier fork's completion was
 dropped, the earlier fork is not counted either.
 
+Where the order rule can be wrong (#261). Both producers take a
+`TaskForked`'s `startTime` before the JDK's `fork()` and commit
+`ScopeCancelled` before the JDK sets the cancelled flag, so an owner
+that forks without polling `isCancelled()` while a subtask cancels
+can be recorded in the other order from the one the JDK saw.
+Measured with `ForkAfterCancelSubject`'s `race` program (a
+non-polling owner forking at a different moment in each run, task 2's
+body recording that it ran), 3,840 runs per producer on one machine:
+the task ran although its `TaskForked` is at or after the
+`ScopeCancelled` in 4 runs of the agent and 3 of `TracedScope`; the
+JDK refused it although its `TaskForked` is before the
+`ScopeCancelled` in 8 runs of each, about 0.2%. In every run the task
+has a completion if and only if it ran. So the first kind hides a
+loss only when that completion was also dropped, and the second shows
+as one task counted "Events are missing" that no event was dropped
+for, which the recording cannot tell from a dropped completion. The
+rules stay as they are; telling the two apart needs a producer to
+record that a task never started, which is not done.
+
 A task excused by either rule in a scope with no `ScopeClosed` still
 counts as had not finished. It stays in the model and is drawn as
 incomplete like any task with no completion; only the counts leave it
@@ -645,8 +664,9 @@ is a 4-unit stub at its fork. Bars are the detail view's colours
 written as `style="fill:..."`. A nested scope's block is a `<details
 class="tree-scope" data-tree-scope="<scopeId>" open>` whose
 `<summary>` is its lifetime row only (name, `↳ task N of <parent>`,
-duration, task count; labels wrap rather than being cut, and carry
-their whole text as `title`), so no task bar is inside a summary; the root's
+duration, task count, then ` · joiner: <name>` when the scope has a
+joiner (#278); labels wrap rather than being cut, and carry their
+whole text as `title`), so no task bar is inside a summary; the root's
 block is a `<div>` with the same attribute and is not collapsible.
 Above 200 rows (scopes plus tasks) every `<details>` starts closed.
 The label's indent stops growing after 8 levels. In the tree a
@@ -692,7 +712,13 @@ when the scope has no `closeTime` (whatever its tasks did) or no
 task; else failed if any task failed, else cancelled if any task was
 cancelled, else success if every task succeeded; else, when it has a
 `cancelTime` and every task that did not succeed never started
-(`neverStarted`), cancelled; else incomplete. A group line gives the instances, the
+(`neverStarted`), cancelled; else incomplete. A group whose instances were opened with
+two or more different joiners (#278) gets one more line, `joiners:`
+and each joiner with `×` its instances, most instances first, then by
+name; the group is not split by joiner, so its numbers, `repeatedScopes`
+in the JSON and the plugin's block do not change, an instance with no
+joiner is not counted, and a group with one joiner (or none) gets no
+line. A group line gives the instances, the
 outcomes by `scopeOutcome` (success, failed and cancelled with their
 share of all instances to one decimal, incomplete), and the scope
 duration percentiles over the instances with a `closeTime`. A task
@@ -733,6 +759,21 @@ or unfinished gets no notice and a report byte for byte as before
 outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
+
+A scope lifetime bar's `<title>` (the detail view's and the tree's) is
+its name and duration, then ` | joiner: <name>` when the scope has a
+joiner (#278), HTML-escaped; no other bar's `<title>` changes.
+
+Every report declares `<meta http-equiv="Content-Security-Policy"
+content="script-src 'sha256-<hash>'">` in `<head>`, before any
+`<script>` or `<style>` (#277): the hash is of the exact text of the
+report's one filter script, computed from the same string at render
+time, so editing the script cannot leave a stale hash. Only
+`script-src` is set (`style-src` is #306); the `trace-data` JSON
+element has a non-script type and is unaffected. The report has no
+inline event handler and no `javascript:` URL. The plugin's
+`executeJavaScript` calls are injected by the browser host and are
+expected to be unaffected; observe it in `runIde`.
 
 `TraceModelJson.toJson` is the JSON wire format consumed by the
 plugin. Every scope object has `joiner` right after `ownerThreadId`,
@@ -828,8 +869,12 @@ line.
   cause, stopping at a throwable already shown. The `I/O error` and
   `failed to parse` lines show the same chain with the first entry's
   message alone, or its type when it has no message. The
-  `Report written to` line on stdout (#253) and the `--verbose` output
-  are not escaped. The agent's WARN lines use the same escaping
+  `--verbose` output is not escaped. The `Report written to <path>` line
+  on stdout (#253) shows the path as it is, unless it holds a code point
+  that the rules above would escape other than a backslash (a line feed,
+  an ESC, a format or private-use character and so on): then the whole
+  path is escaped, backslashes doubled, and never cut. A backslash alone
+  does not count, so a Windows path stays pastable. The agent's WARN lines use the same escaping
   (#136).
 - The library's SLF4J output is hidden. `--verbose` shows it on
   stderr at DEBUG and up, as `LEVEL logger - message`, and adds the
@@ -1417,9 +1462,12 @@ is a failed analysis saying so, not an empty trace.
   "Timeline", shown first, is the analyzer's HTML report in a
   `JBCefBrowser`, loaded from a temp file's `file:` URL and allowed to
   navigate only within that file (the overview's `#scope-N` links;
-  `ReportNavigation` decides), and "Tasks" is the task table. A task
-  with no completion event shows `<unknown>` in the "Tasks" Thread
-  column (`PluginTaskRecord.displayThread()`, #203). A cancelled
+  `ReportNavigation` decides), and "Tasks" is the task table. The "Tasks"
+  Thread column, for a task and for a scope's owner thread, follows
+  the report's rule: the thread name when not blank, else
+  `vt-<id>` when the id is above 0, else `<unknown>` (a task with no
+  completion event); `PluginTaskRecord.displayThread()`,
+  `PluginScopeRecord.displayOwnerThread()`, #203, #243. A cancelled
   scope shows `cancelled +<ms>ms` (from its open) in its row's Outcome
   column, followed by its cause's text in parentheses for
   `owner-interrupted` and `close` (`cancelled +12ms (close() before

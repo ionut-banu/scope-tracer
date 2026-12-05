@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running on the opening thread; the analyzer uses them first. Recordings made before the fields
   still parse and nest by thread id as before. No change to the JSON's shape.
 
+### Changed
+
+- **The analyzer's `Report written to <path>` line is always one line** (#253). An output path
+  containing a line feed, an ESC or another control, format or private-use character is now
+  printed escaped, by the rules of the stderr lines (#149), instead of splitting stdout or
+  sending raw control bytes to the terminal. A path without such a character, a Windows path
+  with backslashes included, is printed exactly as before. `--verbose` output is unchanged.
+
 ### Added
 
 - **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a
@@ -46,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advising to analyze each JVM's recording on its own; the exit code and the report are
   unchanged. The scopes are still not told apart. No event or field changes.
 
+- **The report carries a Content-Security-Policy** (#277). Every report has a
+  `<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-...'">` before its first
+  script or style, with the hash of the report's own filter script, computed when the report is
+  rendered. If text from a recording ever reached the page unescaped again, a `<script>` in it
+  would not run, in a browser, in the agent's at-exit report or in the plugin's "Timeline". The
+  `trace-data` JSON element is data and is not affected. Only `script-src` is set; `style-src`
+  needs the report's inline `style` attributes moved out first (#306).
+
 - **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
   field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners
   (`Joiner.awaitAllSuccessfulOrThrow`, also for the `open` overloads that take none), found at
@@ -58,6 +74,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the scope row (`<name> · <joiner>`). Recordings made before the field still parse and render
   byte for byte as before outside the embedded JSON, which gains `"joiner":null`. The gallery says so, and still says what a report cannot show: an
   `allUntil` predicate or a custom joiner's logic.
+
+- **The joiner is in the tree view, the bar tooltips and the repeated-scopes groups too**
+  (#278). A scope's row in the tree view ends with `· joiner: <name>`, its lifetime bar's
+  tooltip with `| joiner: <name>`, and a repeated-scopes group whose instances were opened with
+  different joiners gets a `joiners:` line with each name and how many instances have it (the
+  group is not split). A scope with no joiner is drawn as before, and the JSON and the plugin
+  do not change.
 
 - **The report summarises scopes that occur more than once** (#67). When a recording holds
   two or more scopes with one key (the name without a trailing `-<digits>`; a nested scope's
@@ -187,6 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The plugin's "Tasks" Thread column reads like the report** (#243). A task or a scope owner on an unnamed thread shows `vt-<id>` instead of a blank cell; `<unknown>` stays for a thread not in the recording.
 - **The agent's WARN lines are escaped like the analyzer's** (#136). In every `[scope-tracer]
   WARN` line, a backslash now shows as `\\`, so a Windows path reads `C:\\Users\\me\\x.jfr`
   and a script that greps a WARN line for a raw Windows path must look for the doubled form. A
@@ -340,6 +364,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without `--verbose`: `--verbose` is the only switch. The CLI's own configuration is now the jar
   entry `scopetracer-cli-logback.xml`, which `logback.configurationFile` points at; the plain
   library jar is unchanged.
+- **The plugin's "Tasks" table shows names literally** (#275). A scope, thread or task name beginning with `<html>` was rendered as HTML by the table's cells; every cell is now plain text, as the "Timeline" and the "Repeated scopes" table already were.
+
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
   view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with
