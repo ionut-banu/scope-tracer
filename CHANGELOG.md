@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The report of a stopped recording is no longer lost when the JVM exits while it is being
+  written** (#116). After `jcmd JFR.stop` or `Recording.stop()` the report is written on a
+  daemon thread, which the JVM does not wait for, so a program that returned or called
+  `System.exit` soon after (10,000 scopes take about 3 s) left a `.jfr` and no `.html`, with no
+  warning. A shutdown hook of the agent's now waits for a write in progress. The stop itself is
+  still not held up.
 - **The agent's INFO and DEBUG lines no longer let a path split them** (#135). A path with a
   newline or another control character in `recording to`, `HTML report written to`, `added <jar>
   to the bootstrap class path`, `ignoring ... on the class path` and `skipping auto-HTML: ... in

@@ -9,7 +9,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jdk.jfr.FlightRecorderListener;
 import jdk.jfr.Recording;
 import jdk.jfr.RecordingState;
@@ -23,7 +26,9 @@ import jdk.jfr.RecordingState;
  * written. The JVM halts once its shutdown hooks return and does not wait for a thread started
  * while it is shutting down, so then the report is written on the calling thread, and exit waits
  * for it. Otherwise it is written on a thread of its own, so a {@code stop()} in the application or
- * a {@code jcmd} is not held up.
+ * a {@code jcmd} is not held up. That thread is a daemon the JVM would not wait for, so a shutdown
+ * hook joins every write still in progress: a program that exits right after the stop still gets
+ * its report (#116).
  *
  * <p>Nothing here throws into JFR or the application: every failure is one {@code [scope-tracer]}
  * warning line and no report. The report is written to a temporary file in the target directory and
@@ -32,6 +37,11 @@ import jdk.jfr.RecordingState;
 final class AutoHtml {
 
   private AutoHtml() {}
+
+  /** The report-writing threads that have started and not finished. */
+  private static final Set<Thread> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+
+  private static final AtomicBoolean HOOK_ADDED = new AtomicBoolean();
 
   /** The listener that writes a report for every recording with a destination that stops. */
   static FlightRecorderListener listener(AgentConfig config) {
@@ -45,13 +55,83 @@ final class AutoHtml {
           if (shuttingDown()) {
             write(dest, config);
           } else {
-            new Thread(() -> write(dest, config), "scope-tracer-html-gen").start();
+            writeInBackground(dest, config);
           }
         } catch (Throwable t) {
           AgentLog.warn("auto-HTML generation failed: " + AgentLog.describe(t));
         }
       }
     };
+  }
+
+  /**
+   * Writes the report on a thread of its own and makes sure the JVM waits for it at exit. If the
+   * shutdown hook cannot be added because the JVM has just started shutting down, writes on the
+   * calling thread instead.
+   */
+  private static void writeInBackground(Path dest, AgentConfig config) {
+    if (!ensureHook()) {
+      write(dest, config);
+      return;
+    }
+    Thread t = startTracked(() -> write(dest, config));
+    // The JVM may have begun shutting down after the check above, with the hook already past this
+    // thread: then nothing else waits for it, so the caller does.
+    if (shuttingDown()) joinQuietly(t);
+  }
+
+  private static boolean joinQuietly(Thread t) {
+    try {
+      t.join();
+      return true;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  /** Runs {@code task} on a thread the shutdown hook waits for. */
+  static Thread startTracked(Runnable task) {
+    Thread t =
+        new Thread(
+            () -> {
+              try {
+                task.run();
+              } finally {
+                IN_FLIGHT.remove(Thread.currentThread());
+              }
+            },
+            "scope-tracer-html-gen");
+    IN_FLIGHT.add(t);
+    t.start();
+    return t;
+  }
+
+  /** Adds, once, the shutdown hook that waits for the writes in flight. */
+  private static boolean ensureHook() {
+    if (HOOK_ADDED.get()) return true;
+    try {
+      Runtime.getRuntime()
+          .addShutdownHook(new Thread(AutoHtml::awaitWrites, "scope-tracer-html-wait"));
+      HOOK_ADDED.set(true);
+      return true;
+    } catch (IllegalStateException e) {
+      return false;
+    }
+  }
+
+  /** Blocks until every report write that has started has finished. Never throws. */
+  static void awaitWrites() {
+    try {
+      // Loop, not a snapshot: a write started while the hook runs is waited for too.
+      while (!IN_FLIGHT.isEmpty()) {
+        for (Thread t : IN_FLIGHT.toArray(new Thread[0])) {
+          if (!joinQuietly(t)) return;
+        }
+      }
+    } catch (Throwable t) {
+      AgentLog.warn("waiting for the HTML report failed: " + AgentLog.describe(t));
+    }
   }
 
   /**

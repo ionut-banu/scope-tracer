@@ -117,6 +117,83 @@ class AutoHtmlTest {
   }
 
   @Test
+  void awaitWritesWaitsForAWriteInFlight() throws Exception {
+    var started = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var finished = new java.util.concurrent.atomic.AtomicBoolean();
+    AutoHtml.startTracked(
+        () -> {
+          started.countDown();
+          try {
+            release.await();
+          } catch (InterruptedException e) {
+            return;
+          }
+          finished.set(true);
+        });
+    started.await();
+
+    var waiter = new Thread(AutoHtml::awaitWrites);
+    waiter.start();
+    waiter.join(200);
+    assertThat(waiter.isAlive()).isTrue();
+    release.countDown();
+    waiter.join(10_000);
+
+    assertThat(waiter.isAlive()).isFalse();
+    assertThat(finished).isTrue();
+  }
+
+  @Test
+  void startingAWriteDoesNotWaitForIt() throws Exception {
+    var release = new java.util.concurrent.CountDownLatch(1);
+    Thread t = AutoHtml.startTracked(() -> awaitQuietly(release));
+
+    assertThat(t.isAlive()).isTrue(); // returned while the write is still running
+    release.countDown();
+    t.join(10_000);
+  }
+
+  @Test
+  void awaitWritesAlsoWaitsForAWriteStartedWhileItWaits() throws Exception {
+    var releaseOuter = new java.util.concurrent.CountDownLatch(1);
+    var releaseInner = new java.util.concurrent.CountDownLatch(1);
+    var innerDone = new java.util.concurrent.atomic.AtomicBoolean();
+    Thread outer = AutoHtml.startTracked(() -> awaitQuietly(releaseOuter));
+    var waiter = new Thread(AutoHtml::awaitWrites);
+    waiter.start();
+    // the waiter has taken its view of what is in flight once it is parked joining the outer write
+    long deadline = System.nanoTime() + 10_000_000_000L;
+    while (waiter.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+      Thread.onSpinWait();
+    }
+    assertThat(waiter.getState()).isEqualTo(Thread.State.WAITING);
+    AutoHtml.startTracked(
+        () -> {
+          awaitQuietly(releaseInner);
+          innerDone.set(true);
+        });
+
+    releaseOuter.countDown();
+    outer.join(10_000);
+    waiter.join(500);
+    assertThat(waiter.isAlive()).as("still waiting for the write started meanwhile").isTrue();
+    releaseInner.countDown();
+    waiter.join(10_000);
+
+    assertThat(waiter.isAlive()).isFalse();
+    assertThat(innerDone).isTrue();
+  }
+
+  private static void awaitQuietly(java.util.concurrent.CountDownLatch latch) {
+    try {
+      latch.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  @Test
   void htmlPathFollowsOutputDirAndSuffix() {
     Path jfr = Path.of("/rec/a.jfr");
     assertThat(AutoHtml.htmlPath(jfr, AgentConfig.parse(null))).isEqualTo(Path.of("/rec/a.html"));
