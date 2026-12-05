@@ -266,7 +266,14 @@ called the joiner method that returned `true`, `onFork` is called
 inside `fork()`, which only the owner calls, and `onComplete` is called
 on a subtask's thread. The fork that cancelled is the scope's task
 with the highest `taskId` among those whose `forkTime` is at or before
-the `cancelTime`, since the owner forks one task at a time. That one
+the `cancelTime`, since the owner forks one task at a time. When that
+task sits exactly on the `cancelTime` tick and has no completion, the
+clock cannot say whether it is the cancelling fork or a fork made after
+the cancel; it is excused as never started either way (#248), so the
+fork taken for the cancelling one is the highest `taskId` strictly
+before the tick, provided it has no completion either (#271). If it has
+one, it ran and did not cancel, and the fork on the tick is taken. That
+one
 task is not counted when it has no completion and the scope has a
 `ScopeClosed`; no other task is excused, and a task forked earlier
 with no completion is still counted. The rule is per scope and reads
@@ -279,7 +286,10 @@ otherwise read as a cancel from `onFork`, and a value the analyzer
 does not know excuses nothing either. One limit the recording cannot reveal:
 if the cancelling fork's own `TaskForked` and the previous fork's
 completion were both dropped, the previous fork is taken for the
-cancelling one and is not counted, one too few.
+cancelling one and is not counted, one too few. The tick
+tie-break has the same limit the other way round: if the fork on the
+tick is the cancelling one and the earlier fork's completion was
+dropped, the earlier fork is not counted either.
 
 Where the order rule can be wrong (#261). Both producers take a
 `TaskForked`'s `startTime` before the JDK's `fork()` and commit

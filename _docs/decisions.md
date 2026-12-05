@@ -2617,6 +2617,25 @@ was dropped, at the root.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
 
+## 2026-12-04 - A fork on the cancel's own tick (#271)
+
+- **The tie.** #260 takes the highest `taskId` forked at or before
+  `cancelTime` for the cancelling fork. When the owner's next fork
+  lands on the same clock tick as the `ScopeCancelled`, that fork is
+  taken and the real cancelling fork, forked earlier, is counted
+  missing: a false alarm. The clock cannot tell this from the
+  cancelling fork itself being on the tick.
+- **Prefer the fork strictly before the tick.** A fork on the tick with
+  no completion is excused as never started by #248's rule whichever
+  it is, so only the earlier fork's treatment is in doubt. Taking it
+  errs only when the cancelling fork is on the tick and the earlier
+  fork's completion was also dropped (two rare events together);
+  taking the tick fork errs on the tie alone. The earlier fork is
+  taken only when it has no completion: one with a completion ran, so
+  did not cancel.
+- **Spec §2 "Not counted" states it.** Only `ScopeRecord`'s private
+  choice of the cancelling fork changes; no event, field or JSON key.
+
 ## 2026-12-04 - The joiner in the tree, the bar titles and the repeated groups (#278)
 
 #156 named a scope's joiner in its metadata line, the JSON and the

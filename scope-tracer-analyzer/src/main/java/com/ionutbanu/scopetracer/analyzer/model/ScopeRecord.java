@@ -187,11 +187,14 @@ public record ScopeRecord(
    * its {@code cancelThreadId} is not {@code null}, its {@code ownerThreadId} is not {@code -1},
    * and the two are equal; the task has no {@code completionTime} and a {@code forkTime} at or
    * before the {@code cancelTime}; and no other task of this scope forked at or before the {@code
-   * cancelTime} has a higher {@code taskId}, because the owner forks one task at a time. Only this
-   * scope's own cancel counts: a parent's or a child's cancel excuses nothing, even on this scope's
-   * owner thread. If the cancelling fork's own {@code TaskForked} was dropped, the fork before it
-   * is taken for it, and is excused when its completion was dropped too; the recording cannot
-   * reveal that double loss.
+   * cancelTime} has a higher {@code taskId}, because the owner forks one task at a time. When the
+   * latest of them sits exactly on the {@code cancelTime} tick and the one before it, strictly
+   * earlier, has no completion either, the earlier one is taken: the fork on the tick is excused as
+   * {@link #notStartedAfterCancel(TaskRecord)} whichever it was (#271). Only this scope's own
+   * cancel counts: a parent's or a child's cancel excuses nothing, even on this scope's owner
+   * thread. If the cancelling fork's own {@code TaskForked} was dropped, the fork before it is
+   * taken for it, and is excused when its completion was dropped too; the recording cannot reveal
+   * that double loss.
    *
    * <p>The rule is valid only for a cancel the joiner asked for: false unless {@code cancelCause}
    * is {@code joiner} ({@link CancelCause#isJoiner(String)}). The {@code owner-interrupted} and
@@ -220,14 +223,42 @@ public record ScopeRecord(
         || task.forkTime().isAfter(cancelTime)) {
       return false;
     }
-    for (var other : tasks) {
-      if (other.taskId() > task.taskId()
-          && other.forkTime() != null
-          && !other.forkTime().isAfter(cancelTime)) {
-        return false;
+    var cancelling = cancellingFork();
+    return cancelling != null && cancelling.taskId() == task.taskId();
+  }
+
+  /**
+   * The fork taken for the one whose {@code onFork} cancelled this scope: the task with the highest
+   * {@code taskId} forked at or before {@code cancelTime}. When that task sits exactly on the
+   * {@code cancelTime} tick and has no completion, the clock cannot say whether it is the
+   * cancelling fork or a fork made after the cancel, which is already excused as {@link
+   * #notStartedAfterCancel(TaskRecord)} either way; the highest {@code taskId} strictly before the
+   * tick is taken instead, when it has no completion (one with a completion ran, so did not
+   * cancel). #271.
+   */
+  private TaskRecord cancellingFork() {
+    TaskRecord top = null;
+    TaskRecord before = null;
+    for (var t : tasks) {
+      var fork = t.forkTime();
+      if (fork == null || fork.isAfter(cancelTime)) {
+        continue;
+      }
+      if (top == null || t.taskId() > top.taskId()) {
+        top = t;
+      }
+      if (fork.isBefore(cancelTime) && (before == null || t.taskId() > before.taskId())) {
+        before = t;
       }
     }
-    return true;
+    if (top != null
+        && top.forkTime().equals(cancelTime)
+        && top.completionTime() == null
+        && before != null
+        && before.completionTime() == null) {
+      return before;
+    }
+    return top;
   }
 
   /**

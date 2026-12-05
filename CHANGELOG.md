@@ -142,7 +142,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TraceModel.missingEvents()`. The CLI's output is unchanged. A task forked after its scope's
   joiner cancelled it, which the JDK never starts, is not counted as missing, in the report, the
   JSON or the CLI's warning (#248), nor is the fork whose own `onFork` made the joiner cancel the
-  scope, which the JDK does not start either (#260); the library gains
+  scope, which the JDK does not start either (#260, also when the owner's next fork lands on the
+  cancel's own clock tick, #271); the library gains
   `ScopeRecord.notStartedAfterCancel`, `ScopeRecord.cancelledByItsOwnFork` and
   `ScopeRecord.neverStarted`.
 
