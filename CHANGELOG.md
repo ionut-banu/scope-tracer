@@ -54,6 +54,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advising to analyze each JVM's recording on its own; the exit code and the report are
   unchanged. The scopes are still not told apart. No event or field changes.
 
+- **The report carries a Content-Security-Policy** (#277). Every report has a
+  `<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-...'">` before its first
+  script or style, with the hash of the report's own filter script, computed when the report is
+  rendered. If text from a recording ever reached the page unescaped again, a `<script>` in it
+  would not run, in a browser, in the agent's at-exit report or in the plugin's "Timeline". The
+  `trace-data` JSON element is data and is not affected. Only `script-src` is set; `style-src`
+  needs the report's inline `style` attributes moved out first (#306).
+
 - **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
   field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners
   (`Joiner.awaitAllSuccessfulOrThrow`, also for the `open` overloads that take none), found at
