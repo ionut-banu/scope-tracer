@@ -29,7 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   below it". `include.package=com.acme.checkout,include.package=com.acme.checkout.**` now does,
   without taking `com.acme.checkoutx`. A scope matches when any of the globs given does. Every
   other key given twice still keeps the last value, and a single `include.package` behaves as
-  before.
+  before. A setup that already repeated one of these keys, relying on the last winning, now gets
+  the union: a repeated `include.package` can widen what is captured and a repeated
+  `exclude.package` can narrow it.
 
 ### Added
 

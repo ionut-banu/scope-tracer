@@ -125,6 +125,12 @@ class ScopeTracerAgentFilterIT {
             "exclude.package=com.example.nonexistent,"
                 + "exclude.package=com.ionutbanu.scopetracer.agent");
     assertThat(model.scopes()).isEmpty();
+    // The real package first: a last-wins parse would keep the nonexistent one and drop nothing.
+    var reversed =
+        launchAndParse(
+            "exclude.package=com.ionutbanu.scopetracer.agent,"
+                + "exclude.package=com.example.nonexistent");
+    assertThat(reversed.scopes()).isEmpty();
   }
 
   // --- one filter decision per scope, whichever open overload opened it (issue #51) ---
