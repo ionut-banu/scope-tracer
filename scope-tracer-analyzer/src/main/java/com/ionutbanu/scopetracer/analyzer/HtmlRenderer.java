@@ -6,11 +6,15 @@ import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +34,84 @@ import java.util.Set;
  * }</pre>
  */
 public final class HtmlRenderer {
+
+  /**
+   * The text of the report's one executable script, exactly as it sits between {@code <script>} and
+   * {@code </script>}. The Content-Security-Policy hash is computed from this same string (#277),
+   * so the two cannot drift apart.
+   */
+  private static final String FILTER_SCRIPT =
+      "\n"
+          + """
+              (function(){
+                var search   = document.getElementById('search');
+                var okSuccess  = document.getElementById('show-success');
+                var okFailed   = document.getElementById('show-failed');
+                var okCancelled = document.getElementById('show-cancelled');
+                function update() {
+                  var q = search.value.trim().toLowerCase();
+                  document.querySelectorAll('section[data-scope]').forEach(function(s) {
+                    var nm = s.dataset.scope.toLowerCase();
+                    var oc = s.dataset.outcome;
+                    var nameOk = !q || nm.indexOf(q) >= 0;
+                    var outcomeOk =
+                      (oc === 'success'    && okSuccess.checked)   ||
+                      (oc === 'failed'     && okFailed.checked)    ||
+                      (oc === 'cancelled'  && okCancelled.checked) ||
+                      (oc === 'incomplete');
+                    s.style.display = (nameOk && outcomeOk) ? '' : 'none';
+                  });
+                  document.querySelectorAll('details.scope-group').forEach(function(d) {
+                    var any = Array.from(d.querySelectorAll('section[data-scope]'))
+                      .some(function(s){ return s.style.display !== 'none'; });
+                    d.style.display = any ? '' : 'none';
+                  });
+                }
+                search.addEventListener('input', update);
+                okSuccess.addEventListener('change', update);
+                okFailed.addEventListener('change', update);
+                okCancelled.addEventListener('change', update);
+
+                var errorsOnly = document.getElementById('errors-only');
+                if (errorsOnly) errorsOnly.addEventListener('click', function() {
+                  okSuccess.checked = false;
+                  okFailed.checked = true;
+                  okCancelled.checked = true;
+                  update();
+                });
+
+                var exportBtn = document.getElementById('export-json');
+                if (exportBtn) exportBtn.addEventListener('click', function() {
+                  var data = document.getElementById('trace-data');
+                  if (!data) return;
+                  var blob = new Blob([data.textContent], {type: 'application/json'});
+                  var url = URL.createObjectURL(blob);
+                  var a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'scope-tracer-trace.json';
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                });
+              })();
+              """;
+
+  /** {@code <meta>} carrying the policy: only the filter script above may run. */
+  private static final String CSP_META =
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'sha256-"
+          + sha256Base64(FILTER_SCRIPT)
+          + "'\"/>\n";
+
+  private static String sha256Base64(String text) {
+    try {
+      var digest =
+          MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+      return Base64.getEncoder().encodeToString(digest);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e); // SHA-256 is required of every JDK
+    }
+  }
 
   // SVG coordinate width for per-scope timelines; task bars fill this space.
   private static final double TIMELINE_W = 800.0;
@@ -93,6 +175,11 @@ public final class HtmlRenderer {
         <html lang="en">
         <head>
         <meta charset="UTF-8"/>
+        """);
+    // The policy goes before every script and style, so it is in force for the whole page (#277).
+    sb.append(CSP_META);
+    sb.append(
+        """
         <title>scope-tracer report</title>
         <style>
         :root {
@@ -292,63 +379,7 @@ public final class HtmlRenderer {
     }
 
     // ── Inline filter JS ───────────────────────────────────────────────────────
-    sb.append(
-        """
-        <script>
-        (function(){
-          var search   = document.getElementById('search');
-          var okSuccess  = document.getElementById('show-success');
-          var okFailed   = document.getElementById('show-failed');
-          var okCancelled = document.getElementById('show-cancelled');
-          function update() {
-            var q = search.value.trim().toLowerCase();
-            document.querySelectorAll('section[data-scope]').forEach(function(s) {
-              var nm = s.dataset.scope.toLowerCase();
-              var oc = s.dataset.outcome;
-              var nameOk = !q || nm.indexOf(q) >= 0;
-              var outcomeOk =
-                (oc === 'success'    && okSuccess.checked)   ||
-                (oc === 'failed'     && okFailed.checked)    ||
-                (oc === 'cancelled'  && okCancelled.checked) ||
-                (oc === 'incomplete');
-              s.style.display = (nameOk && outcomeOk) ? '' : 'none';
-            });
-            document.querySelectorAll('details.scope-group').forEach(function(d) {
-              var any = Array.from(d.querySelectorAll('section[data-scope]'))
-                .some(function(s){ return s.style.display !== 'none'; });
-              d.style.display = any ? '' : 'none';
-            });
-          }
-          search.addEventListener('input', update);
-          okSuccess.addEventListener('change', update);
-          okFailed.addEventListener('change', update);
-          okCancelled.addEventListener('change', update);
-
-          var errorsOnly = document.getElementById('errors-only');
-          if (errorsOnly) errorsOnly.addEventListener('click', function() {
-            okSuccess.checked = false;
-            okFailed.checked = true;
-            okCancelled.checked = true;
-            update();
-          });
-
-          var exportBtn = document.getElementById('export-json');
-          if (exportBtn) exportBtn.addEventListener('click', function() {
-            var data = document.getElementById('trace-data');
-            if (!data) return;
-            var blob = new Blob([data.textContent], {type: 'application/json'});
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url;
-            a.download = 'scope-tracer-trace.json';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-          });
-        })();
-        </script>
-        """);
+    sb.append("<script>").append(FILTER_SCRIPT).append("</script>\n");
 
     sb.append("</body>\n</html>\n");
     return sb.toString();
@@ -829,12 +860,16 @@ public final class HtmlRenderer {
         + (afterCancel == null ? "" : " · " + afterCancel);
   }
 
-  /** The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration. */
+  /**
+   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration, then {@code
+   * | joiner: <name>} when the scope has a joiner (#278).
+   */
   static String scopeBarTitle(ScopeRecord scope) {
     var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
     return escape(scope.name())
         + " | "
-        + formatDuration(Duration.between(scope.openTime(), closeTime));
+        + formatDuration(Duration.between(scope.openTime(), closeTime))
+        + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
   }
 
   /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */

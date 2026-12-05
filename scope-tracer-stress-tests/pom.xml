@@ -62,6 +62,7 @@
           <argLine>${scopetracer.preview.flag} -XX:FlightRecorderOptions=stackdepth=64,threadbuffersize=1M,memorysize=64M,maxchunksize=128M</argLine>
           <systemPropertyVariables>
             <agentJar>${project.basedir}/../scope-tracer-agent/target/scope-tracer-agent-${project.version}-agent.jar</agentJar>
+            <stressOutputDir>${project.build.directory}</stressOutputDir>
             <testClassesDir>${project.build.testOutputDirectory}</testClassesDir>
           </systemPropertyVariables>
         </configuration>

@@ -242,14 +242,7 @@ class HtmlRendererJoinerRecordingTest {
                         s.cancelCause()))
             .toList();
     String without = HtmlRenderer.render(new TraceModel(stripped, model.leftOut()));
-    String taken = html;
-    for (var s : model.scopes()) {
-      if (s.joiner() == null) continue;
-      taken =
-          taken
-              .replace(SEP + "joiner: " + HtmlRenderer.escape(s.joiner()), "")
-              .replace("\"joiner\":\"" + s.joiner() + "\"", "\"joiner\":null");
-    }
+    String taken = JoinerText.strip(html, model.scopes());
     assertThat(taken).isEqualTo(without);
   }
 }

@@ -48,10 +48,14 @@ class ForkAfterCancelIT {
 
   private static final Logger log = LoggerFactory.getLogger(ForkAfterCancelIT.class);
   private static final int RUNS = 20;
+  private static final int RACE_RUNS = 256;
   private static final String SUBJECT = ForkAfterCancelSubject.class.getName();
   private static final String PREFIX = "com.ionutbanu.scopetracer.";
 
   private static final Map<String, Path> recordings = new HashMap<>();
+
+  /** Per producer, the race program's scope name to whether task 2's body ran: the JDK's side. */
+  private static final Map<String, Map<String, Boolean>> raceRan = new HashMap<>();
 
   @BeforeAll
   static void recordEveryProgramWithEveryProducer() throws Exception {
@@ -66,9 +70,15 @@ class ForkAfterCancelIT {
     String withCore = testClassesDir + File.pathSeparator + core;
     for (String program :
         List.of(ForkAfterCancelSubject.AFTER_CANCEL, ForkAfterCancelSubject.ON_FORK)) {
-      record("agent", program, List.of("-javaagent:" + agentJar, "-cp", testClassesDir));
-      record("traced", program, List.of("-cp", withCore));
+      record("agent", program, RUNS, List.of("-javaagent:" + agentJar, "-cp", testClassesDir));
+      record("traced", program, RUNS, List.of("-cp", withCore));
     }
+    record(
+        "agent",
+        ForkAfterCancelSubject.RACE,
+        RACE_RUNS,
+        List.of("-javaagent:" + agentJar, "-cp", testClassesDir));
+    record("traced", ForkAfterCancelSubject.RACE, RACE_RUNS, List.of("-cp", withCore));
   }
 
   @AfterAll
@@ -289,9 +299,78 @@ class ForkAfterCancelIT {
     }
   }
 
+  // --- race: a non-polling owner forks while a subtask cancels the scope (#261) ---
+
+  /**
+   * An owner that does not poll {@code isCancelled()} forks task 2 at a different moment in every
+   * run, from before task 1's failure cancels the scope to after it. Whatever the order of task 2's
+   * {@code TaskForked} and the {@code ScopeCancelled}, the recording agrees with the JDK about
+   * whether the task ran: a task whose body ran has a completion, one whose body did not has none.
+   * The analyzer counts exactly the tasks with no completion whose fork is before the cancel, and
+   * both producers hold the same kinds of event. How often the two orders disagree with the JDK is
+   * logged, not asserted: that is the oracle's number (#261), a property of the machine's timing.
+   */
+  @Test
+  void aRacedForkIsRecordedAsTheJdkRanIt() throws Exception {
+    var allowed =
+        List.of(
+            "ScopeOpened:0",
+            "ScopeCancelled:0",
+            "ScopeClosed:0",
+            "TaskForked:1",
+            "TaskFailed:1",
+            "TaskForked:2",
+            "TaskSucceeded:2");
+    for (String producer : List.of("agent", "traced")) {
+      var ranByScope = raceRan.get(producer);
+      assertThat(ranByScope).as(producer).hasSize(RACE_RUNS);
+      eventsByScope(events(producer, ForkAfterCancelSubject.RACE))
+          .forEach(
+              (scope, events) ->
+                  assertThat(events)
+                      .as("%s %s", producer, scope)
+                      .contains("TaskForked:2", "ScopeCancelled:0", "TaskFailed:1")
+                      .containsOnlyOnce("ScopeCancelled:0")
+                      .allMatch(allowed::contains));
+
+      TraceModel model = JfrParser.parse(recording(producer, ForkAfterCancelSubject.RACE));
+      assertThat(model.scopes()).as(producer).hasSize(RACE_RUNS);
+      int ranAfterCancel = 0;
+      int refusedBeforeCancel = 0;
+      for (ScopeRecord scope : model.scopes()) {
+        TaskRecord b = task2(scope);
+        boolean ran = ranByScope.get(scope.name());
+        assertThat(b.completionTime() != null)
+            .as("%s %s: task 2 ran=%s", producer, scope.name(), ran)
+            .isEqualTo(ran);
+        boolean forkedBeforeCancel = b.forkTime().isBefore(scope.cancelTime());
+        if (ran && !forkedBeforeCancel) ranAfterCancel++;
+        if (!ran && forkedBeforeCancel) refusedBeforeCancel++;
+      }
+      long missing =
+          model.scopes().stream()
+              .filter(
+                  s ->
+                      task2(s).completionTime() == null
+                          && task2(s).forkTime().isBefore(s.cancelTime()))
+              .count();
+      assertThat(model.missingEvents().tasksWithoutCompletionInClosedScopes())
+          .as("%s: tasks counted missing", producer)
+          .isEqualTo(missing)
+          .isEqualTo(refusedBeforeCancel);
+      log.info(
+          "{} race: {} runs, ran with its fork recorded at or after the cancel: {}, refused with"
+              + " its fork recorded before the cancel: {}",
+          producer,
+          RACE_RUNS,
+          ranAfterCancel,
+          refusedBeforeCancel);
+    }
+  }
+
   // --- helpers ---
 
-  private static void record(String producer, String program, List<String> jvmArgs)
+  private static void record(String producer, String program, int runs, List<String> jvmArgs)
       throws Exception {
     Path jfr = Files.createTempFile("fork-after-cancel-" + producer + "-" + program + "-", ".jfr");
     recordings.put(producer + "/" + program, jfr);
@@ -299,15 +378,25 @@ class ForkAfterCancelIT {
     command.add(ChildJvm.javaHome().resolve("bin").resolve("java").toString());
     command.addAll(ChildJvm.previewFlags());
     command.addAll(jvmArgs);
-    command.addAll(List.of(SUBJECT, jfr.toString(), producer, program, String.valueOf(RUNS)));
+    command.addAll(List.of(SUBJECT, jfr.toString(), producer, program, String.valueOf(runs)));
     var proc = new ProcessBuilder(command).redirectErrorStream(true).start();
     String output = new String(proc.getInputStream().readAllBytes());
     int exitCode = proc.waitFor();
     // The subject's per-run task2 lines are the oracle's numbers (#248): kept in the test output.
-    output
-        .lines()
-        .filter(l -> l.startsWith("task2 "))
-        .forEach(l -> log.info("{} {}: {}", producer, program, l));
+    if (!program.equals(ForkAfterCancelSubject.RACE)) {
+      output
+          .lines()
+          .filter(l -> l.startsWith("task2 "))
+          .forEach(l -> log.info("{} {}: {}", producer, program, l));
+    } else {
+      var ran = new HashMap<String, Boolean>();
+      output
+          .lines()
+          .filter(l -> l.startsWith("task2 "))
+          .map(l -> l.split(" "))
+          .forEach(f -> ran.put(f[1], f[3].equals("ran=yes")));
+      raceRan.put(producer, ran);
+    }
     if (exitCode != 0) {
       fail(
           SUBJECT
