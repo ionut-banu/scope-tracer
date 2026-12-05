@@ -2617,6 +2617,21 @@ was dropped, at the root.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
 
+## 2026-12-04 - The bundle check looks at files, and `check` builds javadoc (#165)
+
+`check-release-bundle.sh` checked artifactIds only, so a bundle missing a jar, a sources or
+javadoc jar, the agent's `-agent` jar or the analyzer's `-executable` jar passed. It now requires,
+per version directory of core, analyzer and agent, the pom, jar, sources and javadoc jars, plus
+`-agent` for the agent and `-executable` for the analyzer; the parent POM needs only its pom. Each
+missing file is its own annotation, and a missing artifactId stays one annotation. Signatures and
+checksums are not checked: the `check` build skips gpg. An empty zip is "bundle is empty" (exit 1),
+not "not a readable zip" (exit 2).
+
+The `check` job no longer passes `-Dmaven.javadoc.skip=true`. Javadoc for three modules costs a
+few seconds on a runner that already builds the bundle and the plugin, and without it the first
+javadoc build was in `publish`, after the check had passed, and the check could not prove the
+`-javadoc.jar` files exist.
+
 ## 2026-12-04 - The Timeline click script is tested in headless Chrome (#235)
 
 - **Chrome, not a JS runner.** `TimelineClickBrowserTest` in the
