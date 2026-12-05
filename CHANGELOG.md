@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`maxsize=<size>` and `maxage=<duration>` agent arguments** (#112). The agent's own recording
+  (`record`) was capped at JFR's default 250 MB with no way to change it. `maxsize=1g` raises or
+  lowers that cap and `maxage=1h` keeps only the last hour, both in JFR's syntax and units; with
+  both, whichever is reached first applies. Defaults are unchanged (250 MB, no age limit). A
+  malformed, zero or negative value (`maxsize=0` too) warns once and keeps the default. Without
+  `record` they warn once and change nothing; a recording of your own keeps its own limits.
+
 - **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a
   scope in `close()` when its owner was interrupted in `join()`, or when `close()` is reached
   without `join()` while tasks run; until now that emitted no `ScopeCancelled`, so the report

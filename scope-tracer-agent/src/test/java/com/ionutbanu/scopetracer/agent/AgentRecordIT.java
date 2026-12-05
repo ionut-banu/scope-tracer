@@ -289,6 +289,71 @@ class AgentRecordIT {
     }
   }
 
+  // --- issue #112: maxsize and maxage ---
+
+  @Test
+  void maxsizeAndMaxageReachTheRecordingJfrRuns(@TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("capped.jfr");
+    try (var child =
+        ChildJvm.start(
+            dir, List.of(javaagent("record=" + jfr + ",maxsize=123MB,maxage=2h")), "stdin")) {
+      child.awaitStdout(ExitSubject.READY);
+      String check = Jcmd.run(child.pid(), "JFR.check", "verbose=true");
+      child.writeStdin("go");
+      var run = child.finish();
+
+      assertThat(run.exitCode()).as(run.stderr()).isZero();
+      assertThat(run.agentLines()).noneMatch(l -> l.contains("WARN"));
+      assertThat(check).contains("name=" + AgentRecording.NAME).contains("maxsize=123.0MB");
+      assertThat(check).contains("maxage=2h");
+    }
+  }
+
+  @Test
+  void withNoCapArgumentsTheRecordingKeepsJfrsDefaultSizeAndNoAge(@TempDir Path dir)
+      throws Exception {
+    Path jfr = dir.resolve("default.jfr");
+    try (var child = ChildJvm.start(dir, List.of(javaagent("record=" + jfr)), "stdin")) {
+      child.awaitStdout(ExitSubject.READY);
+      String check = Jcmd.run(child.pid(), "JFR.check", "verbose=true");
+      child.writeStdin("go");
+      child.finish();
+
+      assertThat(check).contains("maxsize=250.0MB").doesNotContain("maxage=");
+    }
+  }
+
+  @Test
+  void invalidCapsWarnOnceEachKeepTheDefaultsAndStillRecord(@TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("invalid.jfr");
+    try (var child =
+        ChildJvm.start(
+            dir, List.of(javaagent("record=" + jfr + ",maxsize=0,maxage=1.5h")), "stdin")) {
+      child.awaitStdout(ExitSubject.READY);
+      String check = Jcmd.run(child.pid(), "JFR.check", "verbose=true");
+      child.writeStdin("go");
+      var run = child.finish();
+
+      assertThat(run.exitCode()).as(run.stderr()).isZero();
+      assertThat(check).contains("maxsize=250.0MB").doesNotContain("maxage=");
+      assertThat(run.agentLines().stream().filter(l -> l.contains("WARN")))
+          .hasSize(2)
+          .anyMatch(l -> l.contains("ignoring maxsize value '0'"))
+          .anyMatch(l -> l.contains("ignoring maxage value '1.5h'"));
+      assertThat(ScopeEvents.read(jfr).opened(ExitSubject.EXIT_SCOPE)).hasSize(1);
+    }
+  }
+
+  @Test
+  void capsWithoutRecordWarnOnceAndStartNoRecording(@TempDir Path dir) throws Exception {
+    var run = ChildJvm.run(dir, List.of(javaagent("maxsize=1g,maxage=1h")), "scopes", "no-record");
+
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(run.agentLines()).hasSize(1);
+    assertThat(run.agentLines().get(0)).contains("WARN maxsize and maxage only apply");
+    assertThat(AgentReportAtExitIT.filesEndingWith(dir, ".jfr")).isEmpty();
+  }
+
   // --- criteria 15, 16 and 17 ---
 
   @ParameterizedTest(name = "{0}")
