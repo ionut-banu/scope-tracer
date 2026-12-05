@@ -339,6 +339,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without `--verbose`: `--verbose` is the only switch. The CLI's own configuration is now the jar
   entry `scopetracer-cli-logback.xml`, which `logback.configurationFile` points at; the plain
   library jar is unchanged.
+- **The plugin's "Tasks" table shows names literally** (#275). A scope, thread or task name beginning with `<html>` was rendered as HTML by the table's cells; every cell is now plain text, as the "Timeline" and the "Repeated scopes" table already were.
+
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
   view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with
