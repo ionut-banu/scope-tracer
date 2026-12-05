@@ -2633,3 +2633,12 @@ was dropped, at the root.
 - **JCEF's `executeJavaScript`** is injected by the host into the
   frame, not loaded by the page, so a page CSP is not expected to
   apply. Not assumed: checked in `runIde` by the maintainer.
+
+## 2026-12-04 - The stdout path is escaped only when it would break the line (#253)
+
+Decided while grooming #253, as a recommendation for the maintainer; #135 had already kept the agent's INFO paths raw.
+
+- **Conditional escaping.** `Report written to <path>` prints the path raw unless it contains a code point `CliText` escapes other than `\`; then the whole path goes through `CliText.escape`. Always raw leaves the one-line contract false for a path with a newline or an ESC; always escaped doubles every backslash and breaks copy-paste of Windows paths.
+- **A backslash alone is not a trigger.** Otherwise the conditional would be always-escaped on Windows.
+- **Cost.** An escaped line is not marked as such, so a raw Windows path like `C:\new\x.html` reads like an escaped line feed. Only a path that also holds a real control character is escaped, so in practice an escape sequence appears only when the path was odd.
+- **`--verbose` stays raw**, multi-line by design.

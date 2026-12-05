@@ -736,22 +736,74 @@ class AnalyzerMainTest {
     assertSafeLines(run.err(), 1);
   }
 
-  @Test
-  void theReportLineStaysRawAndStderrStaysEmpty() throws Exception {
-    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-raw-out", 1);
-    var output = tempDir.resolve("o\n.html");
-    var out = new ByteArrayOutputStream();
-    var err = new ByteArrayOutputStream();
-    int code =
-        AnalyzerMain.run(
-            new String[] {jfr.toString(), output.toString()},
-            new PrintStream(out, true, StandardCharsets.UTF_8),
-            new PrintStream(err, true, StandardCharsets.UTF_8));
-    assertThat(code).isZero();
+  // --- #253: the stdout path is escaped only when it would break the line ---
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(
+      strings = {
+        "a\\b.html",
+        "caf\u00e9.html",
+        "\ud83d\ude00.html",
+        "C:\\new\\x.html",
+      })
+  void aPlainOutputPathIsPrintedRawOnStdout(String name) throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-stdout-raw", 1);
+    var output = outputNamed(name);
+    var run = run(jfr.toString(), output.toString());
+    assertThat(run.code()).isZero();
     assertThat(output).isNotEmptyFile();
-    assertThat(out.toString(StandardCharsets.UTF_8))
-        .isEqualTo("Report written to " + output.toAbsolutePath() + System.lineSeparator());
-    assertThat(err.toString(StandardCharsets.UTF_8)).isEmpty();
+    assertThat(run.out()).isEqualTo("Report written to " + output.toAbsolutePath() + "\n");
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(
+      strings = {
+        "a\nb.html",
+        "a\rb.html",
+        "a\u001b[31mb.html",
+        "a\u007fb.html",
+        "a\u200eb.html",
+        "a\u2028b.html",
+        "a\tb.html",
+        "a\\\nb.html",
+        "a\udb80\udc00b.html",
+      })
+  void anOutputPathThatWouldBreakTheLineIsEscapedOnStdout(String name) throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-stdout-esc", 1);
+    var output = outputNamed(name);
+    for (var json : List.of(false, true)) {
+      var run = run(withJson(json, jfr.toString(), output.toString()));
+      assertThat(run.code()).isZero();
+      assertThat(output).isNotEmptyFile();
+      assertThat(run.out())
+          .isEqualTo(
+              "Report written to " + CliText.escape(output.toAbsolutePath().toString()) + "\n");
+      assertThat(run.out().lines().count()).isEqualTo(1);
+      assertThat(run.out().chars().filter(c -> c < 0x20 && c != '\n')).isEmpty();
+      assertThat(run.out()).doesNotContain("\u001b", "\u007f", "\u200e", "\u2028", "\r");
+      assertThat(run.err()).isEmpty();
+    }
+  }
+
+  @Test
+  void anEscapedStdoutPathDoublesItsBackslashesToo() throws Exception {
+    var jfr = TestRecordings.complete(tempDir.resolve("in.jfr"), "cli-stdout-bs", 1);
+    var output = outputNamed("a\\b\nc.html");
+    var run = run(jfr.toString(), output.toString());
+    assertThat(run.out()).contains("a\\\\b\\nc.html").doesNotContain("a\\b\\nc");
+  }
+
+  /** A file name in the temp dir; the test is skipped when this filesystem cannot hold it. */
+  private Path outputNamed(String name) {
+    try {
+      var path = tempDir.resolve(name);
+      Files.writeString(path, "x");
+      Files.delete(path);
+      return path;
+    } catch (java.nio.file.InvalidPathException | IOException e) {
+      org.junit.jupiter.api.Assumptions.abort("filesystem refuses the name " + name);
+      throw new AssertionError(e);
+    }
   }
 
   // --- #58: warnings a user can act on ---
