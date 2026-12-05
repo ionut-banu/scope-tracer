@@ -6,8 +6,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.StructuredTaskScope;
 import java.util.concurrent.StructuredTaskScope.Joiner;
@@ -37,18 +39,22 @@ import jdk.jfr.consumer.RecordingFile;
  * </ul>
  *
  * <p>The recording, of every scope-tracer event, is written to {@code args[0]}. Then, for every
- * task 2, one line: {@code task2 <scope> forked=<yes|no> completion=<type|none>
+ * task 2, one line: {@code task2 <scope> forked=<yes|no> ran=<yes|no> completion=<type|none>
  * forkMinusCancelNanos=<n|no-cancel>}, from the recording just written. No {@code Thread.sleep}.
  */
 public final class ForkAfterCancelSubject {
 
   static final String AFTER_CANCEL = "after-cancel";
   static final String ON_FORK = "on-fork";
+  static final String RACE = "race";
 
   private static final String PREFIX = "com.ionutbanu.scopetracer.";
   private static final Duration WAIT = Duration.ofSeconds(10);
 
   private static boolean traced;
+
+  /** The scopes whose task 2 body ran, in the race program: what the JDK did, not the events. */
+  private static final Set<String> ran = ConcurrentHashMap.newKeySet();
 
   private ForkAfterCancelSubject() {}
 
@@ -65,6 +71,7 @@ public final class ForkAfterCancelSubject {
         switch (program) {
           case AFTER_CANCEL -> afterCancel(name);
           case ON_FORK -> onFork(name);
+          case RACE -> race(name, run);
           default -> throw new IllegalArgumentException("unknown program " + program);
         }
       }
@@ -89,6 +96,32 @@ public final class ForkAfterCancelSubject {
         Thread.onSpinWait();
       }
       s.fork(() -> "B");
+      joinQuietly(s);
+    }
+  }
+
+  /**
+   * A non-polling owner racing its fork against a subtask's cancel: task 1 (A) fails once released,
+   * the owner releases it, busy-waits {@code (run % 64) * 2} microseconds, and forks task 2 (B)
+   * without asking {@code isCancelled()}. The wait sweeps the fork across the moment A's failure
+   * cancels the scope.
+   */
+  private static void race(String name, int run) throws Throwable {
+    var release = new CountDownLatch(1);
+    try (var s = open(name, Joiner.awaitAllSuccessfulOrThrow())) {
+      s.fork(
+          () -> {
+            release.await();
+            throw new IllegalStateException("A fails");
+          });
+      release.countDown();
+      long until = System.nanoTime() + (run % 64) * 2_000L;
+      while (System.nanoTime() < until) Thread.onSpinWait();
+      s.fork(
+          () -> {
+            ran.add(name);
+            return "B";
+          });
       joinQuietly(s);
     }
   }
@@ -167,6 +200,8 @@ public final class ForkAfterCancelSubject {
               + scope
               + " forked="
               + (fork != null ? "yes" : "no")
+              + " ran="
+              + (ran.contains(scope) ? "yes" : "no")
               + " completion="
               + completions.getOrDefault(scope, "none")
               + " forkMinusCancelNanos="
