@@ -1281,7 +1281,9 @@ with or without `filename=`, and the agent's own recording). At exit
 JFR calls the listener from its shutdown hook, after the dump; the
 agent sees that the JVM is shutting down (`addShutdownHook` refuses)
 and writes the report on that thread, so exit waits for it - about
-3 s for 10,000 scopes. Otherwise it writes on a thread of its own. A
+3 s for 10,000 scopes. Otherwise it writes on a thread of its own, and
+a shutdown hook of the agent's joins every such write still running, so
+a program that exits right after a `JFR.stop` still gets its report. A
 recording without scope-tracer events, or with fewer than
 `min.scopes`, gets no report. The report goes to a temporary file in
 the target directory and is moved into place, so a JVM halted

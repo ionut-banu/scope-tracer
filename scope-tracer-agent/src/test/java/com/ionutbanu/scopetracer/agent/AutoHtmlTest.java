@@ -117,6 +117,34 @@ class AutoHtmlTest {
   }
 
   @Test
+  void awaitWritesWaitsForAWriteInFlight() throws Exception {
+    var started = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var finished = new java.util.concurrent.atomic.AtomicBoolean();
+    AutoHtml.trackForTest(
+        () -> {
+          started.countDown();
+          try {
+            release.await();
+          } catch (InterruptedException e) {
+            return;
+          }
+          finished.set(true);
+        });
+    started.await();
+
+    var waiter = new Thread(AutoHtml::awaitWrites);
+    waiter.start();
+    waiter.join(200);
+    assertThat(waiter.isAlive()).isTrue();
+    release.countDown();
+    waiter.join(10_000);
+
+    assertThat(waiter.isAlive()).isFalse();
+    assertThat(finished).isTrue();
+  }
+
+  @Test
   void htmlPathFollowsOutputDirAndSuffix() {
     Path jfr = Path.of("/rec/a.jfr");
     assertThat(AutoHtml.htmlPath(jfr, AgentConfig.parse(null))).isEqualTo(Path.of("/rec/a.html"));
