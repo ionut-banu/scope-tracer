@@ -52,7 +52,7 @@ scope failed: java.lang.IllegalStateException: inventory unavailable
 [scope-tracer] HTML report written to /work/trial.html
 ```
 
-Open `trial.html` in any browser: one task succeeded, one failed with `inventory unavailable`, and one was `cancelled ← #2`, the same shape as the image above. The file is fully self-contained, no server needed.
+Open `trial.html` in any browser: one task succeeded, one failed with `inventory unavailable`, and one was `cancelled ← #2`, the same shape as the image above. The file is fully self-contained, no server needed. It carries a Content-Security-Policy that allows only its own filter script (#277), so markup injected through a task or scope name cannot run script.
 
 With [JBang](https://www.jbang.dev/) installed, there is nothing to download or clone: `jbang demo@ionut-banu/scope-tracer` runs a small program with the agent attached and leaves `scope-tracer-demo.jfr` and `scope-tracer-demo.html` in the current directory, and `jbang analyze@ionut-banu/scope-tracer recording.jfr report.html` turns a recording you already have into a report. JBang fetches JDK 27 itself if you have none. The first run asks whether you trust the source it is about to run (the demo's source file, and for `analyze` the released analyzer jar on GitHub); you have to answer it, `1` trusts it once. With no terminal, as on macOS when launched from a GUI, it is a pop-up, and if left unanswered for about 10 seconds JBang trusts the source for that run only.
 
@@ -397,7 +397,9 @@ Replace `<your-classpath>` and `com.acme.Main` with your own classpath and main 
 java -jar scope-tracer-analyzer-0.6.0-executable.jar myapp.jfr report.html
 ```
 
-On success it prints one line on stdout and nothing else:
+On success it prints one line on stdout and nothing else (a path that contains a control
+character or another character that would split the line is shown escaped, as below; any other
+path is printed as it is):
 
 ```text
 Report written to /home/me/myapp/report.html

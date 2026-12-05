@@ -29,7 +29,9 @@ import java.util.List;
  *
  * <ul>
  *   <li>{@code stdout} is the one line {@code Report written to <absolute output path>}, or the
- *       usage for {@code -h} / {@code --help}. Nothing else is printed there.
+ *       usage for {@code -h} / {@code --help}. Nothing else is printed there. The path is printed
+ *       as it is unless it holds a control, format or similar character other than a backslash;
+ *       then it is escaped like the stderr lines.
  *   <li>{@code stderr} holds errors (one {@code analyzer: ...} line, or the usage on exit 1) and
  *       warnings a user can act on, printed after the report is written, one line each starting
  *       {@code analyzer: warning: }: scopes or tasks with no end event, a recording with no
@@ -185,7 +187,7 @@ public final class AnalyzerMain {
       var model = parsed.model();
       var content = args.json() ? TraceModelJson.toJson(model) : HtmlRenderer.render(model);
       Files.writeString(output, content);
-      out.println("Report written to " + output.toAbsolutePath());
+      out.println("Report written to " + CliText.stdoutPath(output.toAbsolutePath().toString()));
     } catch (NoSuchFileException e) {
       err.println(errorLine(jfr, e));
       return 2;

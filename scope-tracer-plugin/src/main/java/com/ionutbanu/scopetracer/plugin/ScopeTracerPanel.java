@@ -21,6 +21,7 @@ import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.CallSite;
 import com.ionutbanu.scopetracer.plugin.model.CallSiteParser;
 import com.ionutbanu.scopetracer.plugin.model.HtmlReport;
+import com.ionutbanu.scopetracer.plugin.model.LiteralCellRenderer;
 import com.ionutbanu.scopetracer.plugin.model.PluginScopeRecord;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskOutcome;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskRecord;
@@ -141,6 +142,8 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     super(new BorderLayout());
     this.project = project;
 
+    // Names come from the traced program: shown as written, never as HTML (#275).
+    table.setDefaultRenderer(Object.class, new LiteralCellRenderer());
     var toolbar = new JToolBar();
     toolbar.setFloatable(false);
     var openButton = new JButton("Open .jfr…");
@@ -501,7 +504,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
       String cancelled = AfterCancel.scope(scope);
       tableModel.addRow(
           new Object[] {
-            scope.rowText(), scope.ownerThreadName(), "", "", cancelled == null ? "" : cancelled
+            scope.rowText(), scope.displayOwnerThread(), "", "", cancelled == null ? "" : cancelled
           });
       rowCallSites.add(null);
       for (PluginTaskRecord task : scope.tasks()) {
