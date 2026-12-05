@@ -11,11 +11,14 @@ import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AgentConfigTest {
 
   private static final String KNOWN =
-      "record, html, verbose, output.dir, output.suffix, min.scopes, include.name, exclude.name,"
+      "record, maxsize, maxage, html, verbose, output.dir, output.suffix, min.scopes, include.name, exclude.name,"
           + " include.package, exclude.package, sample.rate";
 
   /** What {@code parse} wrote to stderr through {@link AgentLog}, line by line. */
@@ -183,6 +186,128 @@ class AgentConfigTest {
     assertThat(cfg.generateHtml()).isFalse();
     assertThat(cfg.outputDir()).isEqualTo(Path.of("/tmp"));
     assertThat(cfg.minScopes()).isEqualTo(5);
+  }
+
+  // --- maxsize / maxage (issue #112) ---
+
+  @Test
+  void capsDefaultToJfrsOwnSizeAndNoAge() {
+    var cfg = AgentConfig.parse("record");
+    assertThat(cfg.maxSizeBytes()).isEqualTo(250L * 1024 * 1024);
+    assertThat(cfg.maxAge()).isNull();
+    assertThat(AgentConfig.parse(null).maxSizeBytes()).isEqualTo(AgentRecording.MAX_SIZE_BYTES);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "250MB,262144000",
+    "250mb,262144000",
+    "250M,262144000",
+    "512k,524288",
+    "512KB,524288",
+    "1g,1073741824",
+    "1GB,1073741824",
+    "4096,4096",
+    "1,1"
+  })
+  void maxsizeTakesJfrsSizeSyntax(String value, long bytes) {
+    var p = parseCapturing("record,maxsize=" + value);
+    assertThat(p.warnings()).isEmpty();
+    assertThat(p.config().maxSizeBytes()).isEqualTo(bytes);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"0", "0MB", "-5", "-1m", "abc", "1.5m", "10x", "10 MB", "MB", "9999999999999g"})
+  void invalidMaxsizeWarnsOnceAndKeepsTheDefault(String value) {
+    var p = parseCapturing("record,maxsize=" + value);
+    assertThat(p.config().maxSizeBytes()).isEqualTo(AgentRecording.MAX_SIZE_BYTES);
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.warnings().get(0))
+        .startsWith(warn("ignoring maxsize value '" + value + "'"))
+        .endsWith("keeping 250MB");
+  }
+
+  @Test
+  void maxsizeWithNoValueWarnsAndKeepsTheDefault() {
+    var p = parseCapturing("record,maxsize");
+    assertThat(p.warnings()).containsExactly(warn("ignoring maxsize with no value"));
+    assertThat(p.config().maxSizeBytes()).isEqualTo(AgentRecording.MAX_SIZE_BYTES);
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "1h,3600000000000",
+    "30m,1800000000000",
+    "90s,90000000000",
+    "250ms,250000000",
+    "5us,5000",
+    "7ns,7",
+    "2d,172800000000000"
+  })
+  void maxageTakesJfrsDurationSyntax(String value, long nanos) {
+    var p = parseCapturing("record,maxage=" + value);
+    assertThat(p.warnings()).isEmpty();
+    assertThat(p.config().maxAge().toNanos()).isEqualTo(nanos);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"0", "0s", "10", "-1h", "1.5h", "2D", "1H", "1 h", "h", "abc", "99999999999d"})
+  void invalidMaxageWarnsOnceAndKeepsNoLimit(String value) {
+    var p = parseCapturing("record,maxage=" + value);
+    assertThat(p.config().maxAge()).isNull();
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.warnings().get(0))
+        .startsWith(warn("ignoring maxage value '" + value + "'"))
+        .endsWith("keeping no age limit");
+  }
+
+  @Test
+  void aLongInvalidCapValueIsCutToOneLine() {
+    var p = parseCapturing("record,maxsize=" + "9".repeat(500) + "\n");
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.warnings().get(0).length()).isLessThan(400);
+  }
+
+  @Test
+  void aBadCapDoesNotStopTheOtherArguments() {
+    var p = parseCapturing("record,maxsize=0,maxage=1h,min.scopes=3");
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.config().record()).isTrue();
+    assertThat(p.config().maxAge()).isEqualTo(java.time.Duration.ofHours(1));
+    assertThat(p.config().minScopes()).isEqualTo(3);
+  }
+
+  @Test
+  void aKeyGivenTwiceKeepsTheLastValidValue() {
+    assertThat(AgentConfig.parse("record,maxsize=1m,maxsize=2m").maxSizeBytes())
+        .isEqualTo(2L * 1024 * 1024);
+    assertThat(AgentConfig.parse("record,maxsize=1m,maxsize=0").maxSizeBytes())
+        .isEqualTo(1024 * 1024);
+  }
+
+  @Test
+  void aBadMaxageAfterAGoodOneNamesTheValueItKeeps() {
+    var p = parseCapturing("record,maxage=1h,maxage=x");
+    assertThat(p.config().maxAge()).isEqualTo(java.time.Duration.ofHours(1));
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.warnings().get(0)).endsWith("keeping PT1H");
+  }
+
+  @Test
+  void capsWithoutRecordWarnOnceAndChangeNothingElse() {
+    var p = parseCapturing("maxsize=1g,maxage=1h");
+    assertThat(p.warnings()).hasSize(1);
+    assertThat(p.warnings().get(0)).startsWith(warn("maxsize and maxage only apply"));
+    assertThat(p.config().record()).isFalse();
+    assertThat(parseCapturing("record=false,maxage=1h").warnings()).hasSize(1);
+  }
+
+  @Test
+  void capsAfterRecordInAnyOrderDoNotWarn() {
+    assertThat(parseCapturing("maxage=1h,record").warnings()).isEmpty();
+    assertThat(parseCapturing("maxsize=1g,record=/tmp/x.jfr").warnings()).isEmpty();
   }
 
   // --- record / record=<path> (issue #56) ---

@@ -3,7 +3,9 @@ package com.ionutbanu.scopetracer.agent;
 import com.ionutbanu.scopetracer.agent.util.Glob;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -18,6 +20,10 @@ import java.util.regex.Pattern;
  *     {@code record=<path>}).
  * @param recordPath where that recording goes as given, or {@code null} for the default file name
  *     in the working directory; resolved by {@link AgentRecording#resolveDestination}.
+ * @param maxSizeBytes the size cap of that recording, in bytes ({@code maxsize}); {@link
+ *     AgentRecording#MAX_SIZE_BYTES} when not given or not valid. Always positive.
+ * @param maxAge how long that recording keeps events ({@code maxage}), or {@code null} for no age
+ *     limit, the default. Never zero or negative.
  */
 record AgentConfig(
     boolean verbose,
@@ -27,12 +33,16 @@ record AgentConfig(
     int minScopes,
     CaptureFilter filter,
     boolean record,
-    Path recordPath) {
+    Path recordPath,
+    long maxSizeBytes,
+    Duration maxAge) {
 
   /** Every key the agent understands; the unknown-key check and its warning are built from it. */
   static final List<String> KNOWN_KEYS =
       List.of(
           "record",
+          "maxsize",
+          "maxage",
           "html",
           "verbose",
           "output.dir",
@@ -49,6 +59,67 @@ record AgentConfig(
    */
   private static final int MAX_SHOWN = 100;
 
+  /** {@code <digits>[k|kb|m|mb|g|gb]}, case-insensitive; no unit means bytes, as in JFR. */
+  private static final Pattern SIZE =
+      Pattern.compile("(\\d+)(?:(k|m|g)b?)?", Pattern.CASE_INSENSITIVE);
+
+  /** {@code <digits><ns|us|ms|s|m|h|d>}; the unit is required and lower case, as in JFR. */
+  private static final Pattern AGE = Pattern.compile("(\\d+)(ns|us|ms|s|m|h|d)");
+
+  /**
+   * A size in JFR's syntax ({@code 250MB}, {@code 512k}, {@code 1g}, a bare number of bytes).
+   *
+   * @return the bytes, or {@code -1} when {@code text} is malformed, zero (JFR's "no limit", which
+   *     the agent does not offer) or too large for a {@code long}.
+   */
+  static long parseSize(String text) {
+    Matcher m = SIZE.matcher(text);
+    if (!m.matches()) return -1;
+    try {
+      long n = Long.parseLong(m.group(1));
+      long unit =
+          switch (m.group(2) == null ? "" : m.group(2).toLowerCase(java.util.Locale.ROOT)) {
+            case "k" -> 1024L;
+            case "m" -> 1024L * 1024;
+            case "g" -> 1024L * 1024 * 1024;
+            default -> 1L;
+          };
+      long bytes = Math.multiplyExact(n, unit);
+      return bytes > 0 ? bytes : -1;
+    } catch (ArithmeticException | NumberFormatException e) {
+      return -1;
+    }
+  }
+
+  /**
+   * A duration in JFR's syntax ({@code 1h}, {@code 30m}, {@code 90s}; units {@code ns us ms s m h
+   * d}, required).
+   *
+   * @return the duration, or {@code null} when {@code text} is malformed, zero (JFR's "no limit",
+   *     which is already the default) or too long to express in nanoseconds.
+   */
+  static Duration parseAge(String text) {
+    Matcher m = AGE.matcher(text);
+    if (!m.matches()) return null;
+    try {
+      long n = Long.parseLong(m.group(1));
+      Duration d =
+          switch (m.group(2)) {
+            case "ns" -> Duration.ofNanos(n);
+            case "us" -> Duration.ofNanos(Math.multiplyExact(n, 1_000L));
+            case "ms" -> Duration.ofMillis(n);
+            case "s" -> Duration.ofSeconds(n);
+            case "m" -> Duration.ofMinutes(n);
+            case "h" -> Duration.ofHours(n);
+            default -> Duration.ofDays(n);
+          };
+      d.toNanos(); // JFR works in nanoseconds: throws for a duration that does not fit
+      return d.isPositive() ? d : null;
+    } catch (ArithmeticException | NumberFormatException e) {
+      return null;
+    }
+  }
+
   static AgentConfig parse(String args) {
     boolean verbose = Boolean.getBoolean("scopetracer.agent.verbose");
     boolean generateHtml = true;
@@ -62,6 +133,9 @@ record AgentConfig(
     double sampleRate = 1.0;
     boolean record = false;
     Path recordPath = null;
+    long maxSizeBytes = AgentRecording.MAX_SIZE_BYTES;
+    Duration maxAge = null;
+    boolean capGiven = false;
 
     if (args != null) {
       for (String raw : args.split(",")) {
@@ -86,6 +160,37 @@ record AgentConfig(
         }
         switch (key) {
           case "verbose" -> verbose = bool(key, value, verbose);
+          case "maxsize" -> {
+            if (needsValue(key, value)) {
+              long bytes = parseSize(value);
+              if (bytes > 0) {
+                maxSizeBytes = bytes;
+                capGiven = true;
+              } else {
+                AgentLog.warn(
+                    "ignoring maxsize value '"
+                        + shown(value)
+                        + "' (expected a positive size such as 250MB, 512k or 1g), keeping "
+                        + sizeText(maxSizeBytes));
+              }
+            }
+          }
+          case "maxage" -> {
+            if (needsValue(key, value)) {
+              Duration age = parseAge(value);
+              if (age != null) {
+                maxAge = age;
+                capGiven = true;
+              } else {
+                AgentLog.warn(
+                    "ignoring maxage value '"
+                        + shown(value)
+                        + "' (expected a positive duration with a unit, such as 1h, 30m or 90s),"
+                        + " keeping "
+                        + (maxAge == null ? "no age limit" : maxAge));
+              }
+            }
+          }
           case "html" -> generateHtml = bool(key, value, generateHtml);
           case "output.dir" -> {
             if (needsValue(key, value)) outputDir = toPath(key, value, outputDir);
@@ -147,6 +252,12 @@ record AgentConfig(
       }
     }
 
+    if (capGiven && !record) {
+      AgentLog.warn(
+          "maxsize and maxage only apply to the agent's own recording and have no effect without"
+              + " record; for your own recording use -XX:StartFlightRecording=maxsize=...,maxage=...");
+    }
+
     CaptureFilter filter;
     if (includeName == null
         && excludeName == null
@@ -160,7 +271,20 @@ record AgentConfig(
     }
 
     return new AgentConfig(
-        verbose, generateHtml, outputDir, outputSuffix, minScopes, filter, record, recordPath);
+        verbose,
+        generateHtml,
+        outputDir,
+        outputSuffix,
+        minScopes,
+        filter,
+        record,
+        recordPath,
+        maxSizeBytes,
+        maxAge);
+  }
+
+  private static String sizeText(long bytes) {
+    return bytes % (1024L * 1024) == 0 ? bytes / (1024L * 1024) + "MB" : bytes + " bytes";
   }
 
   /** {@code true} or {@code false}, ignoring case; a bare key or an empty value is {@code true}. */

@@ -16,10 +16,11 @@ import jdk.jfr.Recording;
  * exit, its report) without any {@code -XX:StartFlightRecording}.
  *
  * <p>The recording is named {@value #NAME}, enables only the scope-tracer events with their own
- * defaults, is dumped to its destination when the JVM exits, and is capped at {@value
- * #MAX_SIZE_BYTES} bytes, the size JFR itself applies to {@code -XX:StartFlightRecording} when no
- * limit is given. The report is written by the same listener that writes one for any other
- * recording with a destination.
+ * defaults, is dumped to its destination when the JVM exits, and is capped at {@code maxsize}
+ * ({@value #MAX_SIZE_BYTES} bytes by default, the size JFR itself applies to {@code
+ * -XX:StartFlightRecording} when no limit is given) and, when {@code maxage} is given, at that age.
+ * Past either cap JFR drops the oldest data. The report is written by the same listener that writes
+ * one for any other recording with a destination.
  */
 final class AgentRecording {
 
@@ -63,7 +64,8 @@ final class AgentRecording {
         recording.enable(type.asSubclass(Event.class));
       }
       recording.setToDisk(true);
-      recording.setMaxSize(MAX_SIZE_BYTES);
+      recording.setMaxSize(config.maxSizeBytes());
+      if (config.maxAge() != null) recording.setMaxAge(config.maxAge());
       recording.setDumpOnExit(true);
       recording.setDestination(dest);
       recording.start();

@@ -2616,3 +2616,41 @@ was dropped, at the root.
   #91 leaves close alone rather than conflict with it.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
+
+## 2026-12-05 - `maxsize` and `maxage` arguments for the agent's own recording (#112)
+
+Reverses the sentence in the #56 decision, "there is no argument for
+it". The cap was left out to keep one flag one flag, and nobody had
+asked. #112 asks whether a long-running service needs it, and it does:
+250 MB is JFR's default for a recording a person starts and stops, but
+a service that runs for weeks with `record` either fills 250 MB of
+events it does not need (a day is enough) or holds less history than
+an incident needs. The recording is the agent's own, so `-XX:StartFlightRecording`
+options cannot reach it. Taken by the orchestrator for the maintainer,
+reversible, flagged in the PR (option A of #112).
+
+- **JFR's syntax and units, not our own.** `maxsize` is a whole number
+  with an optional `k`/`kb`/`m`/`mb`/`g`/`gb` (any case; no unit is
+  bytes); `maxage` is a whole number with a required `ns`/`us`/`ms`/
+  `s`/`m`/`h`/`d`. Checked against `-XX:StartFlightRecording` on JDK 27:
+  decimals (`1.5m`), a missing age unit and `2D` are rejected there too.
+  Anyone who knows the JFR options knows these.
+- **Zero is rejected, not "unlimited".** JFR reads `maxsize=0` and
+  `maxage=0` as no limit. The agent would then put no bound on a file
+  in a process the user did not write, which is what the 250 MB default
+  was for. The default for `maxage` is already "none", so `maxage=0`
+  adds nothing. An invalid value warns once and keeps the default,
+  because `premain` must never throw and a warning plus a default is
+  how every other argument behaves.
+- **Both caps drop the oldest data.** Measured on JDK 27 (3,000,000
+  events into a disk recording with `maxsize` 40 MB, then dumped): the
+  file held events 808,764 to 2,999,999, the newest. So `maxsize`
+  alone is not a "keep the first N MB" cap, and the issue's guess that
+  it keeps the oldest events is wrong. What differs is the bound: size
+  limits disk, `maxage` limits time and so is what a service wants
+  ("the last hour"). With both, whichever is reached first applies.
+- **Only the agent's own recording.** The arguments are read by
+  `AgentRecording`, so without `record` there is nothing to cap. They
+  print one warning rather than being silently ignored (the spec's
+  rule that a meaningless argument is never silent), and the at-exit
+  report, `jcmd JFR.stop` and a user's own recording behave as before.
