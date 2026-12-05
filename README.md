@@ -98,7 +98,8 @@ Each scope gets its own section containing:
 
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
-  name), and, when the scope was cancelled, when (`cancelled: +Xms`), why when it was not
+  name; the tree view's scope rows and the scope bars' tooltips name it too), and, when the
+  scope was cancelled, when (`cancelled: +Xms`), why when it was not
   its joiner (`(close() after interrupted join())` when the owner was interrupted in
   `join()`, `(close() before join())` when `close()` came without `join()`), and how long
   `close()` waited after that (`closed Yms later`).

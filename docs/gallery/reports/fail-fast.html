@@ -95,8 +95,8 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
 <span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":30,"name":"fail-fast","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-04T20:07:08.916291753Z","closeTime":"2026-12-04T20:07:09.120516730Z","cancelTime":"2026-12-04T20:07:09.118073187Z","cancelCause":"joiner","parent":null,"tasks":[{"taskId":1,"taskName":"profile","threadName":"","threadId":112,"forkTime":"2026-12-04T20:07:08.916772362Z","completionTime":"2026-12-04T20:07:08.967338794Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":54}},{"taskId":2,"taskName":"inventory-check","threadName":"","threadId":113,"forkTime":"2026-12-04T20:07:08.917133327Z","completionTime":"2026-12-04T20:07:09.117782418Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"inventory service unavailable","stackTrace":"java.lang.IllegalStateException: inventory service unavailable\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$failFast$1(GalleryScenarios.java:57)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:487)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":55}},{"taskId":3,"taskName":"recommendations","threadName":"","threadId":114,"forkTime":"2026-12-04T20:07:08.917609033Z","completionTime":"2026-12-04T20:07:09.120293340Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":58}},{"taskId":4,"taskName":"reviews","threadName":"","threadId":115,"forkTime":"2026-12-04T20:07:08.917754018Z","completionTime":"2026-12-04T20:07:09.118429571Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":59}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 204.22ms &nbsp;|&nbsp; wall: 204.22ms</p>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":30,"name":"fail-fast","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-05T18:42:47.402502650Z","closeTime":"2026-12-05T18:42:47.605511200Z","cancelTime":"2026-12-05T18:42:47.604982148Z","cancelCause":"joiner","parent":null,"tasks":[{"taskId":1,"taskName":"profile","threadName":"","threadId":114,"forkTime":"2026-12-05T18:42:47.402853949Z","completionTime":"2026-12-05T18:42:47.453736432Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":54}},{"taskId":2,"taskName":"inventory-check","threadName":"","threadId":115,"forkTime":"2026-12-05T18:42:47.403752326Z","completionTime":"2026-12-05T18:42:47.604783976Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"inventory service unavailable","stackTrace":"java.lang.IllegalStateException: inventory service unavailable\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$failFast$1(GalleryScenarios.java:57)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:487)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":55}},{"taskId":3,"taskName":"recommendations","threadName":"","threadId":116,"forkTime":"2026-12-05T18:42:47.404055415Z","completionTime":"2026-12-05T18:42:47.605263159Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":58}},{"taskId":4,"taskName":"reviews","threadName":"","threadId":117,"forkTime":"2026-12-05T18:42:47.404869382Z","completionTime":"2026-12-05T18:42:47.605293163Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"failFast","line":59}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
+<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 203.01ms &nbsp;|&nbsp; wall: 203.01ms</p>
 <div class="filter-bar">
 <input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
 <span class="filter-sep">|</span>
@@ -113,71 +113,71 @@ svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharr
 <rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
 <a href="#scope-0" style="text-decoration:none">
 <rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#e53935;opacity:0.85">
-<title>fail-fast | 204.22ms</title>
+<title>fail-fast | 203.01ms</title>
 </rect>
 </a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">20:07:08.916</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">20:07:09.120</text>
+<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">18:42:47.402</text>
+<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">18:42:47.605</text>
 </svg>
 </div>
 <section id="scope-0" data-scope="fail-fast" data-outcome="failed">
 <h2>fail-fast <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 20:07:08.916 &nbsp;|&nbsp; duration: 204.22ms &nbsp;|&nbsp; tasks: 4 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow &nbsp;|&nbsp; cancelled: +201.78ms, closed 2.44ms later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:42:47.402 &nbsp;|&nbsp; duration: 203.01ms &nbsp;|&nbsp; tasks: 4 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow &nbsp;|&nbsp; cancelled: +202.48ms, closed 529.05µs later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="30" data-task-id="1"><td>1</td><td>profile</td><td>vt-112</td><td>+480.61µs</td><td>50.57ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="30" data-task-id="2"><td>2</td><td>inventory-check</td><td>vt-113</td><td>+841.57µs</td><td>200.65ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: inventory service unavailable</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: inventory service unavailable
+<tr data-scope-id="30" data-task-id="1"><td>1</td><td>profile</td><td>vt-114</td><td>+351.30µs</td><td>50.88ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="30" data-task-id="2"><td>2</td><td>inventory-check</td><td>vt-115</td><td>+1.25ms</td><td>201.03ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: inventory service unavailable</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: inventory service unavailable
 	at com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$failFast$1(GalleryScenarios.java:57)
 	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:487)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="30" data-task-id="3"><td>3</td><td>recommendations</td><td>vt-114</td><td>+1.32ms</td><td>202.68ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +2.22ms after cancel</span></td></tr>
-<tr data-scope-id="30" data-task-id="4"><td>4</td><td>reviews</td><td>vt-115</td><td>+1.46ms</td><td>200.68ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +356.38µs after cancel</span></td></tr>
+<tr data-scope-id="30" data-task-id="3"><td>3</td><td>recommendations</td><td>vt-116</td><td>+1.55ms</td><td>201.21ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +281.01µs after cancel</span></td></tr>
+<tr data-scope-id="30" data-task-id="4"><td>4</td><td>reviews</td><td>vt-117</td><td>+2.37ms</td><td>200.42ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +311.02µs after cancel</span></td></tr>
 </table>
 <div class="timeline-wrap">
 <svg class="timeline" viewBox="0 0 800 164" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>fail-fast | 204.22ms</title>
+<title>fail-fast | 203.01ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title>
 </rect>
-<svg data-scope-id="30" data-task-id="1" x="1.88" y="32" width="198.08" height="18" overflow="hidden">
-<rect x="0" y="0" width="198.08" height="18" fill="#4caf50" rx="2">
-<title>task 1 | profile | vt-112 | success</title>
+<svg data-scope-id="30" data-task-id="1" x="1.38" y="32" width="200.51" height="18" overflow="hidden">
+<rect x="0" y="0" width="200.51" height="18" fill="#4caf50" rx="2">
+<title>task 1 | profile | vt-114 | success</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 profile</text>
 </svg>
-<svg data-scope-id="30" data-task-id="2" x="3.30" y="58" width="785.99" height="18" overflow="hidden">
-<rect x="0" y="0" width="785.99" height="18" fill="#e53935" rx="2">
-<title>task 2 | inventory-check | vt-113 | failed: java.lang.IllegalStateException: inventory service unavailable</title>
+<svg data-scope-id="30" data-task-id="2" x="4.92" y="58" width="792.21" height="18" overflow="hidden">
+<rect x="0" y="0" width="792.21" height="18" fill="#e53935" rx="2">
+<title>task 2 | inventory-check | vt-115 | failed: java.lang.IllegalStateException: inventory service unavailable</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 inventory-check</text>
 </svg>
-<svg data-scope-id="30" data-task-id="3" x="5.16" y="84" width="793.96" height="18" overflow="hidden">
-<rect x="0" y="0" width="793.96" height="18" fill="#fb8c00" rx="2">
-<title>task 3 | recommendations | vt-114 | cancelled ← #2 · stopped +2.22ms after cancel</title>
+<svg data-scope-id="30" data-task-id="3" x="6.12" y="84" width="792.90" height="18" overflow="hidden">
+<rect x="0" y="0" width="792.90" height="18" fill="#fb8c00" rx="2">
+<title>task 3 | recommendations | vt-116 | cancelled ← #2 · stopped +281.01µs after cancel</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 recommendations</text>
 </svg>
-<svg data-scope-id="30" data-task-id="4" x="5.73" y="110" width="786.10" height="18" overflow="hidden">
-<rect x="0" y="0" width="786.10" height="18" fill="#fb8c00" rx="2">
-<title>task 4 | reviews | vt-115 | cancelled ← #2 · stopped +356.38µs after cancel</title>
+<svg data-scope-id="30" data-task-id="4" x="9.33" y="110" width="789.81" height="18" overflow="hidden">
+<rect x="0" y="0" width="789.81" height="18" fill="#fb8c00" rx="2">
+<title>task 4 | reviews | vt-117 | cancelled ← #2 · stopped +311.02µs after cancel</title>
 </rect>
 <text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#4 reviews</text>
 </svg>
-<line class="cancel-marker" x1="790.43" y1="2" x2="790.43" y2="142">
-<title>scope cancelled +201.78ms</title>
+<line class="cancel-marker" x1="797.92" y1="2" x2="797.92" y2="142">
+<title>scope cancelled +202.48ms</title>
 </line>
 <line x1="0" y1="142" x2="800" y2="142" class="tick"/>
 <line x1="0.00" y1="139" x2="0.00" y2="145" class="tick"/>
 <text x="2.00" y="154" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="195.86" y1="139" x2="195.86" y2="145" class="tick"/>
-<text x="197.86" y="154" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
-<line x1="391.72" y1="139" x2="391.72" y2="145" class="tick"/>
-<text x="393.72" y="154" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="587.59" y1="139" x2="587.59" y2="145" class="tick"/>
-<text x="589.59" y="154" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
-<line x1="783.45" y1="139" x2="783.45" y2="145" class="tick"/>
-<text x="785.45" y="154" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
+<line x1="197.04" y1="139" x2="197.04" y2="145" class="tick"/>
+<text x="199.04" y="154" class="tick-label" font-size="8" font-family="monospace">+50ms</text>
+<line x1="394.07" y1="139" x2="394.07" y2="145" class="tick"/>
+<text x="396.07" y="154" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
+<line x1="591.11" y1="139" x2="591.11" y2="145" class="tick"/>
+<text x="593.11" y="154" class="tick-label" font-size="8" font-family="monospace">+150ms</text>
+<line x1="788.14" y1="139" x2="788.14" y2="145" class="tick"/>
+<text x="790.14" y="154" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
 </svg>
 </div>
 </section>

@@ -75,6 +75,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   byte for byte as before outside the embedded JSON, which gains `"joiner":null`. The gallery says so, and still says what a report cannot show: an
   `allUntil` predicate or a custom joiner's logic.
 
+- **The joiner is in the tree view, the bar tooltips and the repeated-scopes groups too**
+  (#278). A scope's row in the tree view ends with `· joiner: <name>`, its lifetime bar's
+  tooltip with `| joiner: <name>`, and a repeated-scopes group whose instances were opened with
+  different joiners gets a `joiners:` line with each name and how many instances have it (the
+  group is not split). A scope with no joiner is drawn as before, and the JSON and the plugin
+  do not change.
+
 - **The report summarises scopes that occur more than once** (#67). When a recording holds
   two or more scopes with one key (the name without a trailing `-<digits>`; a nested scope's
   key includes its parent's), a "Repeated scopes" section after the recording timeline shows,

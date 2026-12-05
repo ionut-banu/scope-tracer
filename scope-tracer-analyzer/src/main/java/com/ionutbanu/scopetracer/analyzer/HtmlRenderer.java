@@ -860,12 +860,16 @@ public final class HtmlRenderer {
         + (afterCancel == null ? "" : " · " + afterCancel);
   }
 
-  /** The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration. */
+  /**
+   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration, then {@code
+   * | joiner: <name>} when the scope has a joiner (#278).
+   */
   static String scopeBarTitle(ScopeRecord scope) {
     var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
     return escape(scope.name())
         + " | "
-        + formatDuration(Duration.between(scope.openTime(), closeTime));
+        + formatDuration(Duration.between(scope.openTime(), closeTime))
+        + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
   }
 
   /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */
