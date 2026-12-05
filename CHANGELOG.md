@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A report killed mid-write no longer leaves its hidden temp file for good** (#115). `kill -9`, or a
+  container's SIGKILL after SIGTERM, during the at-exit report leaves `.<name>.html.<random>.tmp`
+  (16 MB in one run). The next report written to that directory deletes such files when they are
+  more than an hour old; a fresh one may belong to a JVM still writing. A file that cannot be
+  deleted gives one warning and the report is still written.
 - **The agent's INFO and DEBUG lines no longer let a path split them** (#135). A path with a
   newline or another control character in `recording to`, `HTML report written to`, `added <jar>
   to the bootstrap class path`, `ignoring ... on the class path` and `skipping auto-HTML: ... in

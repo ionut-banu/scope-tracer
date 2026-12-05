@@ -1343,7 +1343,8 @@ and writes the report on that thread, so exit waits for it - about
 recording without scope-tracer events, or with fewer than
 `min.scopes`, gets no report. The report goes to a temporary file in
 the target directory and is moved into place, so a JVM halted
-mid-write leaves no partial `.html`; every failure is one
+mid-write leaves no partial `.html`, only its hidden `.<name>.html.<hex>.tmp`, which the next report
+written to that directory deletes once it is over an hour old; every failure is one
 `[scope-tracer]` warning line. `kill -9` and `Runtime.halt` run no
 shutdown hooks and get no report.
 

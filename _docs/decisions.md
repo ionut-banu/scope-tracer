@@ -420,7 +420,9 @@ both before and after another hook. The synchronous write is why exit
 waits for the report (about 3 s for 10,000 scopes, 30 MB of HTML);
 there is no timeout, by decision, until that number is shown to
 matter. The report is written to a temporary file and moved into
-place, so a halt mid-write leaves no partial `.html`.
+place, so a halt mid-write leaves no partial `.html`. A `kill -9` still leaves the hidden temp file
+(#115): the next report in that directory deletes `.<name><suffix>.<hex>.tmp` files over an hour old.
+The temp file was not moved to `java.io.tmpdir`: an atomic move needs the same filesystem.
 
 `record` is opt-in. On by default, everyone who already drives JFR
 with `jcmd` or `-XX:StartFlightRecording` would get a second recording
