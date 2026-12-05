@@ -87,7 +87,19 @@ final class RepeatedScopesSection {
         .append(SEP)
         .append("incomplete ")
         .append(group.incomplete())
-        .append("</p>\n<p class=\"repeated-meta\">duration over ")
+        .append("</p>\n");
+    // Only for a group that mixes joiners (#278), so a report without one is unchanged.
+    if (!group.joiners().isEmpty()) {
+      sb.append("<p class=\"repeated-meta\">joiners: ");
+      boolean first = true;
+      for (var joiner : group.joiners()) {
+        if (!first) sb.append(SEP);
+        first = false;
+        sb.append(escape(joiner.name())).append(" ×").append(joiner.instances());
+      }
+      sb.append("</p>\n");
+    }
+    sb.append("<p class=\"repeated-meta\">duration over ")
         .append(d.n())
         .append(" closed: p50 ")
         .append(duration(d.p50()))

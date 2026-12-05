@@ -120,6 +120,11 @@ final class ChildJvm implements AutoCloseable {
     return new ChildJvm(builder.start());
   }
 
+  /** Starts {@code command} in {@code workDir}, for a subject other than {@link ExitSubject}. */
+  static ChildJvm startCommand(Path workDir, List<String> command) throws IOException {
+    return new ChildJvm(new ProcessBuilder(command).directory(workDir.toFile()).start());
+  }
+
   /** Runs to the end and returns what it did. */
   static Result run(Path workDir, List<String> jvmArgs, String... subjectArgs) throws Exception {
     try (var child = start(workDir, jvmArgs, subjectArgs)) {
