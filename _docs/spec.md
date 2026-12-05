@@ -1411,9 +1411,12 @@ is a failed analysis saying so, not an empty trace.
   "Timeline", shown first, is the analyzer's HTML report in a
   `JBCefBrowser`, loaded from a temp file's `file:` URL and allowed to
   navigate only within that file (the overview's `#scope-N` links;
-  `ReportNavigation` decides), and "Tasks" is the task table. A task
-  with no completion event shows `<unknown>` in the "Tasks" Thread
-  column (`PluginTaskRecord.displayThread()`, #203). A cancelled
+  `ReportNavigation` decides), and "Tasks" is the task table. The "Tasks"
+  Thread column, for a task and for a scope's owner thread, follows
+  the report's rule: the thread name when not blank, else
+  `vt-<id>` when the id is above 0, else `<unknown>` (a task with no
+  completion event); `PluginTaskRecord.displayThread()`,
+  `PluginScopeRecord.displayOwnerThread()`, #203, #243. A cancelled
   scope shows `cancelled +<ms>ms` (from its open) in its row's Outcome
   column, followed by its cause's text in parentheses for
   `owner-interrupted` and `close` (`cancelled +12ms (close() before

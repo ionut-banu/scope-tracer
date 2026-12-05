@@ -194,6 +194,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The plugin's "Tasks" Thread column reads like the report** (#243). A task or a scope owner on an unnamed thread shows `vt-<id>` instead of a blank cell; `<unknown>` stays for a thread not in the recording.
 - **The agent's WARN lines are escaped like the analyzer's** (#136). In every `[scope-tracer]
   WARN` line, a backslash now shows as `\\`, so a Windows path reads `C:\\Users\\me\\x.jfr`
   and a script that greps a WARN line for a raw Windows path must look for the doubled form. A
