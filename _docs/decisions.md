@@ -2641,3 +2641,58 @@ now show it too:
 
 Every one of the three writes nothing for a `null` joiner. The embedded
 JSON is unchanged by this issue.
+
+## 2026-12-04 - A fork racing a cancel can be recorded in the other order; not fixed (#261)
+
+- **Measured, not reasoned.** `ForkAfterCancelSubject`'s `race`
+  program: task 1 fails once released, the owner busy-waits 0 to 126
+  microseconds (a different time each run) and forks task 2 without
+  polling `isCancelled()`, and task 2's body records that it ran.
+  3,840 runs per producer on one machine, on the code of #91: the
+  agent had 4 runs where the task ran with its `TaskForked` at or
+  after the `ScopeCancelled` and 8 where the JDK refused it with the
+  `TaskForked` before; `TracedScope` had 3 and 8. In all 7,680 runs a
+  task has a completion if and only if it ran.
+- **What each case costs.** A task that ran has its completion, so
+  the first kind is invisible unless that completion is dropped too.
+  The second kind (the owner is descheduled between `begin()` and
+  the JDK's check; gaps from 2 microseconds to 4 ms) is a false
+  "Events are missing" of one task, about 0.2% of such races.
+- **Not fixed.** The analyzer cannot tell a refused fork from a
+  dropped completion: the recordings are the same. A producer could
+  (the wrapper knows whether the body began) only by adding an event
+  or a field, for a case that needs an owner that forks without
+  polling while another task cancels, and costs one task in a notice
+  that says the recording may be incomplete. If it is wanted later,
+  a nullable field on `ScopeClosed` counting forks that never
+  started, read with `hasField`, is the shape; the order rules would
+  then drop out. `ForkAfterCancelIT.aRacedForkIsRecordedAsTheJdkRanIt`
+  keeps the invariant (completion iff ran, the analyzer's count is
+  exactly the no-completion forks before the cancel) and logs the
+  two counts.
+
+## 2026-12-04 - The report declares a script-only Content-Security-Policy (#277)
+
+- **Worth it, as defence in depth.** #265 closed the known paths by
+  which recording text reaches the page; a CSP means the next missed
+  path does not run script. The report is a static file, so the policy
+  is a `<meta>` tag, not a header.
+- **A hash, not a nonce.** The filter script is fixed text; a nonce
+  would need a fresh value per render and gives nothing a hash does
+  not. The hash is computed from the same constant that is written
+  into the page, so the two cannot drift.
+- **`script-src` only.** The report's inline `style` attributes would
+  need `'unsafe-inline'` or `'unsafe-hashes'`, which restrict nothing
+  useful; moving them out is #306.
+- **JCEF's `executeJavaScript`** is injected by the host into the
+  frame, not loaded by the page, so a page CSP is not expected to
+  apply. Not assumed: checked in `runIde` by the maintainer.
+
+## 2026-12-04 - The stdout path is escaped only when it would break the line (#253)
+
+Decided while grooming #253, as a recommendation for the maintainer; #135 had already kept the agent's INFO paths raw.
+
+- **Conditional escaping.** `Report written to <path>` prints the path raw unless it contains a code point `CliText` escapes other than `\`; then the whole path goes through `CliText.escape`. Always raw leaves the one-line contract false for a path with a newline or an ESC; always escaped doubles every backslash and breaks copy-paste of Windows paths.
+- **A backslash alone is not a trigger.** Otherwise the conditional would be always-escaped on Windows.
+- **Cost.** An escaped line is not marked as such, so a raw Windows path like `C:\new\x.html` reads like an escaped line feed. Only a path that also holds a real control character is escaped, so in practice an escape sequence appears only when the path was odd.
+- **`--verbose` stays raw**, multi-line by design.
