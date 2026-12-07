@@ -36,6 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A repeated `include.package` or `exclude.package` agent argument now adds to the earlier
+  ones** (#152). It used to replace them, so no argument meant "this package and everything
+  below it". `include.package=com.acme.checkout,include.package=com.acme.checkout.**` now does,
+  without taking `com.acme.checkoutx`. A scope matches when any of the globs given does. Every
+  other key given twice still keeps the last value, and a single `include.package` behaves as
+  before. A setup that already repeated one of these keys, relying on the last winning, now gets
+  the union: a repeated `include.package` can widen what is captured and a repeated
+  `exclude.package` can narrow it.
 - **The analyzer's `Report written to <path>` line is always one line** (#253). An output path
   containing a line feed, an ESC or another control, format or private-use character is now
   printed escaped, by the rules of the stderr lines (#149), instead of splitting stdout or

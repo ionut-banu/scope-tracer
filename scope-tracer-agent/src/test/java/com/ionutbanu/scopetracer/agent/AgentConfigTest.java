@@ -79,6 +79,42 @@ class AgentConfigTest {
   }
 
   @Test
+  void repeatedIncludePackageKeysAccumulateAsAUnion() {
+    var cfg =
+        AgentConfig.parse("include.package=com.acme.checkout,include.package=com.acme.checkout.**");
+    var p = cfg.filter().includePackage();
+    assertThat(p.matcher("com.acme.checkout").matches()).isTrue();
+    assertThat(p.matcher("com.acme.checkout.sub").matches()).isTrue();
+    assertThat(p.matcher("com.acme.checkoutx").matches()).isFalse();
+    assertThat(p.matcher("com.acme").matches()).isFalse();
+  }
+
+  @Test
+  void repeatedExcludePackageKeysAccumulateAsAUnion() {
+    var cfg = AgentConfig.parse("exclude.package=com.a,exclude.package=com.b.**,exclude.package=x");
+    var p = cfg.filter().excludePackage();
+    assertThat(p.matcher("com.a").matches()).isTrue();
+    assertThat(p.matcher("com.b.c").matches()).isTrue();
+    assertThat(p.matcher("x").matches()).isTrue();
+    assertThat(p.matcher("com.c").matches()).isFalse();
+  }
+
+  @Test
+  void aRepeatedPackageKeyWithNoValueKeepsTheEarlierOnes() {
+    var cfg = AgentConfig.parse("include.package=com.a,include.package=");
+    var p = cfg.filter().includePackage();
+    assertThat(p.matcher("com.a").matches()).isTrue();
+    assertThat(p.matcher("com.b").matches()).isFalse();
+  }
+
+  @Test
+  void aRepeatedNameKeyStillKeepsTheLast() {
+    var cfg = AgentConfig.parse("include.name=a-*,include.name=b-*");
+    assertThat(cfg.filter().includeName().matcher("a-x").matches()).isFalse();
+    assertThat(cfg.filter().includeName().matcher("b-x").matches()).isTrue();
+  }
+
+  @Test
   void excludePackageCompilesGlob() {
     var cfg = AgentConfig.parse("exclude.package=com.noisy.**");
     assertThat(cfg.filter().excludePackage()).isNotNull();
