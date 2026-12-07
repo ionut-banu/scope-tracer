@@ -824,8 +824,28 @@ key is always written, in that order (a JSON from an analyzer before
 #274 has no `callSite` on a row, which reads as `null`); `key` and `label` are escaped
 like every string, ` › ` written as the character. The row's internal
 matching key (`site:`, `name:`, `unnamed`) is not written.
-`AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
-[--format=json] [--slow-cancel=<duration>] [--verbose]`. Options may come before, between or after the two positional
+**Condensed report (#117):** `HtmlRenderer.render(model, slowCancel,
+maxScopes)` draws every scope when `model.scopes().size()` (nested ones
+included) is at most `maxScopes`; `render(model)` and `render(model,
+slowCancel)` use `DEFAULT_MAX_SCOPES`, 2,000, and `UNLIMITED` never
+condenses. Above it the report is the same page with: a `<div
+id="condensed-notice">` after the summary line (the count, the limit,
+how many scopes are not drawn, `--max-scopes=unlimited` and
+`--format=json`, the totals of root and nested scopes and tasks, root
+scopes by outcome including incomplete, duration p50/p95/p99/max over
+the closed ones); the root scopes drawn with the ordinary per-scope
+rendering, ungrouped, as the failed, cancelled or unfinished ones first
+(a root counts when it or a scope under it has that outcome; failed
+before cancelled before unfinished, then open order; at most 200) and
+then the 100 closed ones with the longest lifetime, longest first,
+each root once, nested scopes with it; the overview showing those
+roots only, its links matching their sections; the repeated-scopes
+section over every scope, unchanged; and no `trace-data` element and no
+`export-json` button (the filter script, its hash and the policy are
+unchanged: the script ignores a missing button). At or below the limit
+the page is byte for byte what it was. `AnalyzerMain` is the CLI:
+`analyzer <in.jfr> <out> [--format=json] [--slow-cancel=<duration>]
+[--max-scopes=<n>|unlimited] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
 exit 1. An argument starting with `-` (other than `-` alone) is an
 option, so an input path starting with `-` is written `./-x.jfr`,
@@ -836,7 +856,17 @@ duration in JFR's syntax, `<digits><unit>` with the unit `ns`, `us`,
 `ms`, `s`, `m`, `h` or `d` required and in lower case, positive and
 short enough for nanoseconds; one second when the option is absent.
 Without a value, with a malformed, zero or too long one, or given
-twice, it is usage and exit 1.
+twice, it is usage and exit 1. `--max-scopes=<n>|unlimited` (#117) is
+the limit above: ASCII digits, 1 to 2,147,483,647, or `unlimited`;
+2,000 when absent; anything else, or twice, is usage and exit 1.
+`--format=json` ignores it. A condensed report adds one `analyzer:
+warning:` line (count, limit, how to get everything); the exit code is
+unchanged. The agent writes its report at exit with `render(model)`, so
+the limit is 2,000, with no agent argument; it logs one INFO line after
+`HTML report written to` when it condensed. The plugin runs the
+analyzer for its Timeline with no option, so a recording above the
+limit shows the condensed page there (its Tasks table, from the JSON,
+holds every task); the plugin reads nothing from `trace-data`.
 
 Exit codes:
 

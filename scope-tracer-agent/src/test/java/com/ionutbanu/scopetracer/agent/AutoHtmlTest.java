@@ -35,6 +35,32 @@ class AutoHtmlTest {
     }
   }
 
+  @Test
+  void aRecordingAboveTheLimitGetsACondensedReportWithoutThePerScopeBulk(@TempDir Path dir)
+      throws Exception {
+    Path jfr = dir.resolve("big.jfr");
+    int scopes = com.ionutbanu.scopetracer.analyzer.HtmlRenderer.DEFAULT_MAX_SCOPES + 1;
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      for (int i = 0; i < scopes; i++) {
+        try (var scope = TracedScope.open("bulk-" + i)) {
+          scope.fork(() -> "ok");
+          scope.join();
+        }
+      }
+      recording.stop();
+      recording.dump(jfr);
+    }
+
+    AutoHtml.write(jfr, AgentConfig.parse(null));
+
+    String html = Files.readString(dir.resolve("big.html"));
+    assertThat(html).contains("This report is condensed.");
+    assertThat(html).contains("holds " + scopes + " scopes, more than the limit of 2000");
+    assertThat(html).doesNotContain("id=\"trace-data\"");
+  }
+
   private static Path aged(Path file, int hours) throws Exception {
     Files.writeString(file, "partial");
     Files.setLastModifiedTime(

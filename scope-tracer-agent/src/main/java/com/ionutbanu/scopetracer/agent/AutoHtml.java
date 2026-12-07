@@ -191,6 +191,16 @@ final class AutoHtml {
       removeStaleTempFiles(parent, config.outputSuffix(), STALE_AFTER);
       writeAtomically(html, report);
       AgentLog.info("HTML report written to " + AgentLog.copyablePath(html));
+      if (model.scopes().size() > HtmlRenderer.DEFAULT_MAX_SCOPES) {
+        AgentLog.info(
+            "the report is condensed: "
+                + model.scopes().size()
+                + " scopes is more than "
+                + HtmlRenderer.DEFAULT_MAX_SCOPES
+                + ", so it shows a summary, the slowest and the failed scopes. Run the analyzer on "
+                + AgentLog.copyablePath(dest)
+                + " with --max-scopes=unlimited for every scope");
+      }
     } catch (Throwable t) {
       AgentLog.warn(
           (html != null

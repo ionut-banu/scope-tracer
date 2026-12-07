@@ -268,7 +268,8 @@ java --enable-preview \
 ```
 
 The report is written while the JVM shuts down, so a large recording delays exit (about 3 s
-for 10,000 scopes, measured on a laptop). `html=false` turns it off. A JVM killed outright
+for 10,000 scopes, measured on a laptop; the parse is most of it). A recording of more than 2,000
+scopes gets a condensed report (see [the analyzer](#the-analyzer)); the `.jfr` holds everything. `html=false` turns it off. A JVM killed outright
 (`kill -9`, `Runtime.halt`) runs no shutdown hooks and gets no report; JFR leaves an empty
 `.jfr` at the recording's path, and never a half-written report.
 
@@ -471,7 +472,7 @@ before, between or after the two file arguments; an input path that starts with 
 `./-x.jfr`:
 
 ```text
-Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--verbose]
+Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--max-scopes=<n>|unlimited] [--verbose]
 ```
 
 Pass `--slow-cancel=<duration>` to change when a task is called out for having kept running
@@ -482,6 +483,16 @@ the cancellation gets a `slow` marker in the report, and the analyzer prints one
 cancelled scope that was never closed, as in a recording dumped from a stuck process, is shown as
 `still running at least +X after cancel`, measured to the last event in the recording. The exit
 code never changes.
+
+A report draws every scope, about 5 KB each: 2,000 scopes make a 9.5 MB file, 30,000 make 143 MB.
+Above 2,000 scopes (nested ones included) the report is condensed instead: a notice with the counts, a
+summary of the whole recording (scopes by outcome, duration percentiles, the repeated-scopes
+statistics), the 100 slowest root scopes and the failed, cancelled and unfinished ones (the first
+200 if there are more), drawn as usual, and no embedded trace or "export JSON" button. 30,000
+scopes give a 1 MB report. The notice and one `analyzer: warning:` line say how many scopes are not
+drawn. `--max-scopes=<n>` moves the limit (a whole number of 1 or more) and `--max-scopes=unlimited`
+removes it; `--format=json` always holds every scope. The agent's report at exit, and the plugin's
+Timeline, use the 2,000 limit.
 
 Or use the programmatic API (put the `scope-tracer-analyzer` jar on the classpath). The
 analyzer logs through SLF4J and brings no binding: your application's own decides where its
