@@ -420,7 +420,9 @@ both before and after another hook. The synchronous write is why exit
 waits for the report (about 3 s for 10,000 scopes, 30 MB of HTML);
 there is no timeout, by decision, until that number is shown to
 matter. The report is written to a temporary file and moved into
-place, so a halt mid-write leaves no partial `.html`.
+place, so a halt mid-write leaves no partial `.html`. A `kill -9` still leaves the hidden temp file
+(#115): the next report in that directory deletes `.<name><suffix>.<hex>.tmp` files over an hour old.
+The temp file was not moved to `java.io.tmpdir`: an atomic move needs the same filesystem.
 
 `record` is opt-in. On by default, everyone who already drives JFR
 with `jcmd` or `-XX:StartFlightRecording` would get a second recording
@@ -2616,3 +2618,245 @@ was dropped, at the root.
   #91 leaves close alone rather than conflict with it.
 - **`formatStackTrace(Throwable)` is added beside the `Exception`
   overload**, which stays for binary compatibility.
+
+## 2026-12-05 - `maxsize` and `maxage` arguments for the agent's own recording (#112)
+
+Reverses the sentence in the #56 decision, "there is no argument for
+it". The cap was left out to keep one flag one flag, and nobody had
+asked. #112 asks whether a long-running service needs it, and it does:
+250 MB is JFR's default for a recording a person starts and stops, but
+a service that runs for weeks with `record` either fills 250 MB of
+events it does not need (a day is enough) or holds less history than
+an incident needs. The recording is the agent's own, so `-XX:StartFlightRecording`
+options cannot reach it. Taken by the orchestrator for the maintainer,
+reversible, flagged in the PR (option A of #112).
+
+- **JFR's syntax and units, not our own.** `maxsize` is a whole number
+  with an optional `k`/`kb`/`m`/`mb`/`g`/`gb` (any case; no unit is
+  bytes); `maxage` is a whole number with a required `ns`/`us`/`ms`/
+  `s`/`m`/`h`/`d`. Checked against `-XX:StartFlightRecording` on JDK 27:
+  decimals (`1.5m`), a missing age unit and `2D` are rejected there too.
+  Anyone who knows the JFR options knows these.
+- **Zero is rejected, not "unlimited".** JFR reads `maxsize=0` and
+  `maxage=0` as no limit. The agent would then put no bound on a file
+  in a process the user did not write, which is what the 250 MB default
+  was for. The default for `maxage` is already "none", so `maxage=0`
+  adds nothing. An invalid value warns once and keeps the default,
+  because `premain` must never throw and a warning plus a default is
+  how every other argument behaves.
+- **Both caps drop the oldest data.** Measured on JDK 27 (3,000,000
+  events into a disk recording with `maxsize` 40 MB, then dumped): the
+  file held events 808,764 to 2,999,999, the newest. So `maxsize`
+  alone is not a "keep the first N MB" cap, and the issue's guess that
+  it keeps the oldest events is wrong. What differs is the bound: size
+  limits disk, `maxage` limits time and so is what a service wants
+  ("the last hour"). With both, whichever is reached first applies.
+- **Only the agent's own recording.** The arguments are read by
+  `AgentRecording`, so without `record` there is nothing to cap. They
+  print one warning rather than being silently ignored (the spec's
+  rule that a meaningless argument is never silent), and the at-exit
+  report, `jcmd JFR.stop` and a user's own recording behave as before.
+
+## 2026-12-04 - A repeated package key accumulates (#152)
+
+- **Option (a), not a new glob suffix.** No single glob meant "this
+  package and everything below it": `com.acme.checkout*` also takes the
+  sibling `com.acme.checkoutx`, `com.acme.checkout.**` skips
+  `com.acme.checkout`. A repeated `include.package` / `exclude.package`
+  key is now a union, so the two globs the user can already write
+  combine. A suffix with its own meaning (`.**` as "and the package
+  itself") would have made one more glob dialect to document and to
+  keep stable.
+- **Only the two package keys.** `include.name`, `exclude.name` and the
+  rest keep "last wins": nothing asked for it, and changing a
+  documented argument costs a CHANGELOG entry each. A single key
+  behaves exactly as before.
+- **Chosen without a maintainer answer on the issue.** The PM's
+  stated preference was (a); it is the smaller, reversible-by-addition
+  choice, and is flagged in the issue comment for the maintainer to
+  overrule before 0.4.0 documents it.
+
+## 2026-12-04 - The stress profile runs on JDK 28 early access as a third job (#177)
+
+- **A job in `jdk-ea.yml`**, beside the build and `agent-preview` jobs, not a separate workflow:
+  it shares the Saturday cron, `workflow_dispatch` and the workflow-path pull-request trigger,
+  runs in parallel, and needs no second `cron` line to mail a failure to.
+- **Under `-Pjdk-ea`, without `--enable-preview`.** The stress module already reads
+  `scopetracer.test.preview` and `scopetracer.preview.flag`, which the profile switches off, so
+  no test or POM change. The flag on 28 is `agent-preview`'s (#176), not repeated under load.
+- **`install` first**, as `stress.yml`: the stress ITs need the agent fat-jar. Quality plugins are
+  skipped there, as the build job already ran them.
+- **Timeout 45 minutes**, above `stress.yml`'s 30: a matcher break makes the ITs wait for events
+  that never come.
+
+## 2026-12-04 - The bundle check looks at files, and `check` builds javadoc (#165)
+
+`check-release-bundle.sh` checked artifactIds only, so a bundle missing a jar, a sources or
+javadoc jar, the agent's `-agent` jar or the analyzer's `-executable` jar passed. It now requires,
+per version directory of core, analyzer and agent, the pom, jar, sources and javadoc jars, plus
+`-agent` for the agent and `-executable` for the analyzer; the parent POM needs only its pom. Each
+missing file is its own annotation, and a missing artifactId stays one annotation. Signatures and
+checksums are not checked: the `check` build skips gpg. An empty zip is "bundle is empty" (exit 1),
+not "not a readable zip" (exit 2).
+
+The `check` job no longer passes `-Dmaven.javadoc.skip=true`. Javadoc for three modules costs a
+few seconds on a runner that already builds the bundle and the plugin, and without it the first
+javadoc build was in `publish`, after the check had passed, and the check could not prove the
+`-javadoc.jar` files exist.
+
+## 2026-12-04 - The Timeline click script is tested in headless Chrome (#235)
+
+- **Chrome, not a JS runner.** `TimelineClickBrowserTest` in the
+  plugin's `:model` suite runs headless Chrome with `--dump-dom`: no
+  new dependency, no protocol client, and the same Chrome the README
+  image script already uses. A JS runner (jsdom, Playwright) would have
+  needed the maintainer's yes for a new dependency, and jsdom is not the
+  engine the IDE embeds. The page runs a harness script that dispatches
+  `click` events at real elements and writes what a stub
+  `window.cefQuery` received into the DOM; the Java test decides.
+- **Against the committed gallery.** The reports are the analyzer's
+  output, and CI's gallery step already fails when they are stale, so
+  the test needs no analyzer jar. They are a Gradle test input, so a
+  regenerated report reruns it.
+- **Skipped locally, failing on CI.** No Chrome skips the test on a
+  developer's machine; with `CI` set it fails, so the plugin job cannot
+  go green without having run it. It belongs to the existing `plugin`
+  job (which runs on every pull request), not the gallery step.
+
+## 2026-12-04 - A fork on the cancel's own tick (#271)
+
+- **The tie.** #260 takes the highest `taskId` forked at or before
+  `cancelTime` for the cancelling fork. When the owner's next fork
+  lands on the same clock tick as the `ScopeCancelled`, that fork is
+  taken and the real cancelling fork, forked earlier, is counted
+  missing: a false alarm. The clock cannot tell this from the
+  cancelling fork itself being on the tick.
+- **Prefer the fork strictly before the tick.** A fork on the tick with
+  no completion is excused as never started by #248's rule whichever
+  it is, so only the earlier fork's treatment is in doubt. Taking it
+  errs only when the cancelling fork is on the tick and the earlier
+  fork's completion was also dropped (two rare events together);
+  taking the tick fork errs on the tie alone. The earlier fork is
+  taken only when it has no completion: one with a completion ran, so
+  did not cancel.
+- **Spec §2 "Not counted" states it.** Only `ScopeRecord`'s private
+  choice of the cancelling fork changes; no event, field or JSON key.
+
+## 2026-12-04 - The joiner in the tree, the bar titles and the repeated groups (#278)
+
+#156 named a scope's joiner in its metadata line, the JSON and the
+plugin's "Tasks" row. The three other places the report names a scope
+now show it too:
+
+- **Tree row**: ` · joiner: <name>` after the task count, in the row's
+  meta text and so in its `title`. The label already wraps, so a long
+  class name needs no new CSS, and the `↳ task N of <parent>` text keeps
+  its place before the meta.
+- **Bar `<title>`**: ` | joiner: <name>` after the duration, in the one
+  function that writes it for the detail view and the tree.
+- **Repeated scopes: not split.** A group is every instance of one scope
+  key; splitting it by joiner would make two groups of one key, change
+  `RepeatedScopeStats`, the JSON `repeatedScopes` and the plugin's
+  block, and hide the thing the group exists to show, how the same
+  code path behaves over many runs. A group that mixes joiners says so
+  with a `joiners:` line (name and instance count), which is a hint
+  and not a statistic, so it is not in the JSON and the plugin's block
+  does not show it. A group with one joiner, none, or one named and the
+  rest unnamed has no line, so a report without joiners is unchanged.
+
+Every one of the three writes nothing for a `null` joiner. The embedded
+JSON is unchanged by this issue.
+
+## 2026-12-04 - A fork racing a cancel can be recorded in the other order; not fixed (#261)
+
+- **Measured, not reasoned.** `ForkAfterCancelSubject`'s `race`
+  program: task 1 fails once released, the owner busy-waits 0 to 126
+  microseconds (a different time each run) and forks task 2 without
+  polling `isCancelled()`, and task 2's body records that it ran.
+  3,840 runs per producer on one machine, on the code of #91: the
+  agent had 4 runs where the task ran with its `TaskForked` at or
+  after the `ScopeCancelled` and 8 where the JDK refused it with the
+  `TaskForked` before; `TracedScope` had 3 and 8. In all 7,680 runs a
+  task has a completion if and only if it ran.
+- **What each case costs.** A task that ran has its completion, so
+  the first kind is invisible unless that completion is dropped too.
+  The second kind (the owner is descheduled between `begin()` and
+  the JDK's check; gaps from 2 microseconds to 4 ms) is a false
+  "Events are missing" of one task, about 0.2% of such races.
+- **Not fixed.** The analyzer cannot tell a refused fork from a
+  dropped completion: the recordings are the same. A producer could
+  (the wrapper knows whether the body began) only by adding an event
+  or a field, for a case that needs an owner that forks without
+  polling while another task cancels, and costs one task in a notice
+  that says the recording may be incomplete. If it is wanted later,
+  a nullable field on `ScopeClosed` counting forks that never
+  started, read with `hasField`, is the shape; the order rules would
+  then drop out. `ForkAfterCancelIT.aRacedForkIsRecordedAsTheJdkRanIt`
+  keeps the invariant (completion iff ran, the analyzer's count is
+  exactly the no-completion forks before the cancel) and logs the
+  two counts.
+
+## 2026-12-04 - The report declares a script-only Content-Security-Policy (#277)
+
+- **Worth it, as defence in depth.** #265 closed the known paths by
+  which recording text reaches the page; a CSP means the next missed
+  path does not run script. The report is a static file, so the policy
+  is a `<meta>` tag, not a header.
+- **A hash, not a nonce.** The filter script is fixed text; a nonce
+  would need a fresh value per render and gives nothing a hash does
+  not. The hash is computed from the same constant that is written
+  into the page, so the two cannot drift.
+- **`script-src` only.** The report's inline `style` attributes would
+  need `'unsafe-inline'` or `'unsafe-hashes'`, which restrict nothing
+  useful; moving them out is #306.
+- **JCEF's `executeJavaScript`** is injected by the host into the
+  frame, not loaded by the page, so a page CSP is not expected to
+  apply. Not assumed: checked in `runIde` by the maintainer.
+
+## 2026-12-04 - The stdout path is escaped only when it would break the line (#253)
+
+Decided while grooming #253, as a recommendation for the maintainer; #135 had already kept the agent's INFO paths raw.
+
+- **Conditional escaping.** `Report written to <path>` prints the path raw unless it contains a code point `CliText` escapes other than `\`; then the whole path goes through `CliText.escape`. Always raw leaves the one-line contract false for a path with a newline or an ESC; always escaped doubles every backslash and breaks copy-paste of Windows paths.
+- **A backslash alone is not a trigger.** Otherwise the conditional would be always-escaped on Windows.
+- **Cost.** An escaped line is not marked as such, so a raw Windows path like `C:\new\x.html` reads like an escaped line feed. Only a path that also holds a real control character is escaped, so in practice an escape sequence appears only when the path was odd.
+- **`--verbose` stays raw**, multi-line by design.
+
+## 2026-12-07 - Slow cancellations are called out against a fixed threshold, and a stuck task is a lower bound (#251)
+
+Decided with the maintainer while grooming #251, which #65 left open.
+
+- **A fixed 1 s default, one CLI option.** `--slow-cancel=<duration>` in JFR's duration syntax
+  overrides it; the plugin uses the same default and has no setting. A rule relative to the
+  scope's length was not chosen: a long scope would hide a task that held it open. The analyzer
+  has its own small parser: `AgentConfig.parseAge` is package-private in the agent, which the
+  analyzer does not depend on, and a dependency was not worth the 20 lines. Zero is rejected, as
+  `maxage` rejects it. Slow is strictly greater than the threshold.
+- **A marker and one line, no exit code.** The report and the plugin's "Tasks" view mark the
+  task; the CLI prints one more `analyzer: warning:` line, so exit codes, which are stable from
+  0.4.0, do not change. A `--fail-on-slow-cancel` was not added.
+- **No slow flag in the JSON.** Slowness is a reader's rule against its own threshold, so the
+  JSON stays the model's data; the plugin applies its default itself (`AfterCancel`).
+- **A task still running when the recording ended is included, as a lower bound.** The recording's
+  end is the `startTime` of the last event in the file, of any type: the cheapest honest bound,
+  needing no new JFR event and no change to `docs/jfr-events.md`. It can be later than every
+  scope-tracer event when the recording holds `jdk.*` events; a later end gives a larger lower
+  bound, which is still valid and closer to the real time. It is not exact, so the text says `still running at least`. It applies only to a scope
+  with no `closeTime`: for a closed scope a task with no completion is a dropped event or a task
+  the JDK never started (#248, #260), and a time would claim what the recording cannot say.
+- **The model gains `recordingEnd`, nullable.** A `TraceModel` built by hand, or from a file with
+  no event, has `null` and gives such a task no text; its constructors are kept. The JSON gains
+  a top-level `recordingEnd`, last, because the plugin needs it for the same text; a JSON without
+  it parses as `null`.
+
+## 2026-12-07 - A large recording gets a condensed report above 2,000 scopes (#117)
+
+Decided by the maintainer ("summary plus the slowest and failed scopes once the count passes a limit"); the numbers and details below are the engineer's, to confirm.
+
+- **Condense, do not lazy-render.** The report is a static file with a script-only CSP (#277); lazy rendering needs more script and the embedded trace anyway. Condensing keeps the per-scope rendering and the CSP as they are.
+- **The limit is 2,000 scopes, nested ones included.** Measured on a recording of 3-task scopes (JDK 27, laptop): 1,000 scopes 4.7 MB, 2,000 9.5 MB, 5,000 24 MB, 10,000 47 MB, 30,000 143 MB, about 4.7 KB per scope, a fifth of it the embedded JSON. Up to 10 MB opens quickly in a browser; beyond it does not. Rendering is small next to parsing (30,000 scopes: 7.1 s unlimited, 2.3 s condensed).
+- **Shown: the problem roots, then the 100 slowest of the others.** First the root scopes that failed, were cancelled or did not finish, at most 200 (failed first, then cancelled, then unfinished, each in open order). Then the 100 closed root scopes with the longest lifetime that are not already among those, longest first. So up to 300 roots are drawn, and a failed root that is also among the longest is drawn once, not counted against the 100. The selection is by root scope, so a nested scope comes with its root, and a root counts as a problem when it or a scope under it is one. The summary's outcome counts are by each root's own tasks, so they can differ from the problem count; the banner says which is which. Incomplete is in the first list because a scope still running at the end of a recording is what a hung process leaves. Both caps are fixed constants, not options: one option is enough.
+- **No embedded trace, no export button.** The embedded JSON was 30 MB of 143. A partial trace behind "export JSON" would pass for the recording; the full data is `--format=json`. The filter script is untouched, so its hash is.
+- **Never silent.** The notice says how many scopes are not drawn and how to get them; the CLI prints a warning line; the agent logs an INFO line.
+- **The agent has no new argument.** It uses the default; a recording it wrote is still there to analyze with `--max-scopes=unlimited`. An agent argument is a follow-up if anyone asks.
+- **The plugin is unchanged.** Its Timeline is the analyzer's HTML with no option, so a large recording shows the condensed page; its Tasks table reads the JSON. Task clicks work for the drawn scopes only.

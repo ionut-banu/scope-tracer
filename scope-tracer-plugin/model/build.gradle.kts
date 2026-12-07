@@ -31,8 +31,18 @@ dependencies {
 val contractGoldens =
     layout.projectDirectory.dir("../../scope-tracer-analyzer/src/test/resources/contract")
 
+// The committed gallery reports the Timeline click test (#235) loads in headless Chrome: real
+// analyzer output, checked up to date by CI's gallery step. An input, so a regenerated report
+// reruns the test.
+val galleryReports = layout.projectDirectory.dir("../../docs/gallery/reports")
+
 tasks.test {
   useJUnitPlatform()
+  inputs
+      .dir(galleryReports)
+      .withPropertyName("galleryReports")
+      .withPathSensitivity(PathSensitivity.RELATIVE)
+  systemProperty("scopetracer.gallery", galleryReports.asFile.absolutePath)
   inputs
       .dir(contractGoldens)
       .withPropertyName("contractGoldens")

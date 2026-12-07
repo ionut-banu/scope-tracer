@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The scope's joiner in the report (#156): {@code &nbsp;|&nbsp; joiner: <name>} in the scope's
  * metadata line, right after {@code tasks: N} and before any {@code cancelled:} part, HTML-escaped,
- * and nowhere else. A scope with no joiner renders as before.
+ * and, from #278, in the tree row, the bar's title and a mixed group (tested in {@code
+ * HtmlRendererJoinerPlacesTest}). A scope with no joiner renders as before.
  */
 class HtmlRendererJoinerTest {
 
@@ -89,13 +90,7 @@ class HtmlRendererJoinerTest {
         HtmlRenderer.render(new TraceModel(List.of(withoutJoiner(outer), withoutJoiner(inner))));
 
     assertThat(named).isNotEqualTo(unnamed);
-    assertThat(
-            named
-                .replace(SEP + "joiner: Joiner.anySuccessfulOrThrow", "")
-                .replace(SEP + "joiner: com.acme.Checkout$1Quorum", "")
-                .replace("\"joiner\":\"Joiner.anySuccessfulOrThrow\"", "\"joiner\":null")
-                .replace("\"joiner\":\"com.acme.Checkout$1Quorum\"", "\"joiner\":null"))
-        .isEqualTo(unnamed);
+    assertThat(JoinerText.strip(named, List.of(outer, inner))).isEqualTo(unnamed);
   }
 
   // --- harness ---

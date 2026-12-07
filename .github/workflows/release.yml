@@ -58,7 +58,8 @@ jobs:
 
       # The central-publishing extension builds and uploads in one `deploy`, so the bundle cannot
       # be checked in `publish` before the upload. Build it here with -DskipUpload=true: no
-      # credentials and no signing key are needed. The checkout of the dispatched ref supplies the
+      # credentials and no signing key are needed. Javadoc is built too, so a javadoc failure and
+      # a missing -javadoc.jar stop the release here, not in `publish`. The checkout of the dispatched ref supplies the
       # script; the tag's tree supplies the bundle.
       # JDK 21 is for Gradle, which builds the plugin below; 27 is listed last, so it is JAVA_HOME
       # for Maven, and the plugin's toolchain. The same pair as ci.yml's plugin job.
@@ -73,7 +74,7 @@ jobs:
 
       - name: Build the Central bundle without uploading it
         working-directory: tagged
-        run: mvn -B -P release deploy -DskipTests -DskipITs -Dgpg.skip=true -DskipUpload=true -Dmaven.javadoc.skip=true
+        run: mvn -B -P release deploy -DskipTests -DskipITs -Dgpg.skip=true -DskipUpload=true
 
       - name: Check the bundle holds only the published artifacts
         run: bash .github/scripts/check-release-bundle.sh tagged/target/central-publishing/central-bundle.zip

@@ -23,6 +23,7 @@ import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.implementation.StubMethod;
 import net.bytebuddy.matcher.ElementMatchers;
+import net.bytebuddy.pool.TypePool;
 import net.bytebuddy.utility.AsmClassReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -344,5 +345,77 @@ class PreviewClassFileReaderTest {
             "[scope-tracer] WARN cannot instrument "
                 + TransformFailureListener.SCOPE_IMPL
                 + ", the trace will be incomplete: IllegalStateException: reader failed");
+  }
+
+  /** Records what the pool asks for, and answers from the system class loader. */
+  private static final class CountingLocator implements ClassFileLocator {
+    final List<String> locates = new ArrayList<>();
+
+    @Override
+    public Resolution locate(String name) throws IOException {
+      locates.add(name);
+      return ClassFileLocator.ForClassLoader.ofSystemLoader().locate(name);
+    }
+
+    @Override
+    public void close() {}
+  }
+
+  /**
+   * The pool is ByteBuddy's FAST strategy (#182): a {@code LazyFacade} that asks the locator for
+   * nothing until a type is used, over a pool that resolves the types a class refers to only when
+   * they are used, not when the class is read.
+   */
+  @Test
+  void theAgentsPoolResolvesLazily() {
+    var locator = new CountingLocator();
+    String name = PreviewClassFileReaderTest.class.getName();
+
+    var pool = PreviewClassFileReader.POOL.typePool(locator, null);
+    assertThat(pool).isInstanceOf(TypePool.LazyFacade.class);
+
+    // LazyFacade: describing a type asks the locator for nothing until the type is used.
+    TypeDescription type = pool.describe(name).resolve();
+    assertThat(locator.locates).isEmpty();
+    var methods = type.getDeclaredMethods();
+    assertThat(locator.locates).containsExactly(name);
+
+    // WithLazyResolution: the parameter types of its methods are not read until they are used.
+    MethodDescription.InDefinedShape describe =
+        methods.filter(ElementMatchers.named("describe")).getOnly();
+    TypeDescription pool0 = describe.getParameters().get(0).getType().asErasure();
+    assertThat(pool0.getName()).isEqualTo(AgentBuilder.PoolStrategy.class.getName());
+    assertThat(locator.locates).containsExactly(name);
+  }
+
+  /**
+   * FAST mode skips debug information, which EXTENDED reads: a parameter's name comes from the
+   * local variable table, and the tests are compiled with {@code -g}.
+   */
+  @Test
+  void theAgentsPoolReadsInFastModeWithoutParameterNames() {
+    String name = PreviewClassFileReaderTest.class.getName();
+    var locator = ClassFileLocator.ForClassLoader.ofSystemLoader();
+    var extendedPool =
+        new TypePool.Default.WithLazyResolution(
+            TypePool.CacheProvider.Simple.withObjectType(),
+            locator,
+            TypePool.Default.ReaderMode.EXTENDED,
+            AsmClassReader.Factory.Default.ASM_ONLY);
+
+    assertThat(parameterNames(extendedPool.describe(name).resolve())).contains("duration");
+    assertThat(
+            parameterNames(
+                PreviewClassFileReader.POOL.typePool(locator, null).describe(name).resolve()))
+        .isNotEmpty()
+        .doesNotContain("duration");
+  }
+
+  private static List<String> parameterNames(TypeDescription type) {
+    var names = new ArrayList<String>();
+    for (MethodDescription.InDefinedShape m : type.getDeclaredMethods()) {
+      m.getParameters().forEach(p -> names.add(p.getName()));
+    }
+    return names;
   }
 }

@@ -266,7 +266,14 @@ called the joiner method that returned `true`, `onFork` is called
 inside `fork()`, which only the owner calls, and `onComplete` is called
 on a subtask's thread. The fork that cancelled is the scope's task
 with the highest `taskId` among those whose `forkTime` is at or before
-the `cancelTime`, since the owner forks one task at a time. That one
+the `cancelTime`, since the owner forks one task at a time. When that
+task sits exactly on the `cancelTime` tick and has no completion, the
+clock cannot say whether it is the cancelling fork or a fork made after
+the cancel; it is excused as never started either way (#248), so the
+fork taken for the cancelling one is the highest `taskId` strictly
+before the tick, provided it has no completion either (#271). If it has
+one, it ran and did not cancel, and the fork on the tick is taken. That
+one
 task is not counted when it has no completion and the scope has a
 `ScopeClosed`; no other task is excused, and a task forked earlier
 with no completion is still counted. The rule is per scope and reads
@@ -279,7 +286,29 @@ otherwise read as a cancel from `onFork`, and a value the analyzer
 does not know excuses nothing either. One limit the recording cannot reveal:
 if the cancelling fork's own `TaskForked` and the previous fork's
 completion were both dropped, the previous fork is taken for the
-cancelling one and is not counted, one too few.
+cancelling one and is not counted, one too few. The tick
+tie-break has the same limit the other way round: if the fork on the
+tick is the cancelling one and the earlier fork's completion was
+dropped, the earlier fork is not counted either.
+
+Where the order rule can be wrong (#261). Both producers take a
+`TaskForked`'s `startTime` before the JDK's `fork()` and commit
+`ScopeCancelled` before the JDK sets the cancelled flag, so an owner
+that forks without polling `isCancelled()` while a subtask cancels
+can be recorded in the other order from the one the JDK saw.
+Measured with `ForkAfterCancelSubject`'s `race` program (a
+non-polling owner forking at a different moment in each run, task 2's
+body recording that it ran), 3,840 runs per producer on one machine:
+the task ran although its `TaskForked` is at or after the
+`ScopeCancelled` in 4 runs of the agent and 3 of `TracedScope`; the
+JDK refused it although its `TaskForked` is before the
+`ScopeCancelled` in 8 runs of each, about 0.2%. In every run the task
+has a completion if and only if it ran. So the first kind hides a
+loss only when that completion was also dropped, and the second shows
+as one task counted "Events are missing" that no event was dropped
+for, which the recording cannot tell from a dropped completion. The
+rules stay as they are; telling the two apart needs a producer to
+record that a task never started, which is not done.
 
 A task excused by either rule in a scope with no `ScopeClosed` still
 counts as had not finished. It stays in the model and is drawn as
@@ -578,7 +607,23 @@ class="after-cancel">` in its Outcome cell and the same text in its
 bar's `<title>`: `stopped +X after cancel` (cancelled), `returned +X
 after cancel` (succeeded) or `threw +X after cancel` (failed), `X`
 from `C` to its completion. A task forked after `C`, one that
-completed at or before it, and one with no completion get no text.
+completed at or before it, and one with no completion in a scope with
+a `closeTime` get no text. **Slow cancel (#251):** a task whose time
+after cancel is greater than the threshold (one second, or the CLI's
+`--slow-cancel`) also gets `<span class="slow-cancel">slow</span>`
+after its `after-cancel` span, and ` · slow` at the end of its bar's
+`<title>`; its colour is the palette's `--failed-text`, and the rule
+is in the stylesheet only when some task is slow. A task with no
+completion, forked at or before `C`, in a scope with a `cancelTime`
+and no `closeTime` (the scope was still open when the recording was
+written, or its `ScopeClosed` was dropped) gets `still running at
+least +X after cancel`, `X` from `C` to the recording's end
+(`TraceModel.recordingEnd`, the latest `startTime` of any event in the
+file, of any type), a lower bound; it is slow by the same rule. No
+text when the end is unknown or not after `C`. `HtmlRenderer.render
+(model, threshold)` takes the threshold, `render(model)` uses one
+second; the rule is `SlowCancel`'s, used by the detail view, the tree
+view and the CLI alike.
 The marker colour is the palette's `--cancel-line`; its rules are in
 the stylesheet only when some scope has a `cancelTime`, so a report
 of a recording without the event has neither `cancel-marker` nor
@@ -635,8 +680,9 @@ is a 4-unit stub at its fork. Bars are the detail view's colours
 written as `style="fill:..."`. A nested scope's block is a `<details
 class="tree-scope" data-tree-scope="<scopeId>" open>` whose
 `<summary>` is its lifetime row only (name, `↳ task N of <parent>`,
-duration, task count; labels wrap rather than being cut, and carry
-their whole text as `title`), so no task bar is inside a summary; the root's
+duration, task count, then ` · joiner: <name>` when the scope has a
+joiner (#278); labels wrap rather than being cut, and carry their
+whole text as `title`), so no task bar is inside a summary; the root's
 block is a `<div>` with the same attribute and is not collapsible.
 Above 200 rows (scopes plus tasks) every `<details>` starts closed.
 The label's indent stops growing after 8 levels. In the tree a
@@ -682,7 +728,13 @@ when the scope has no `closeTime` (whatever its tasks did) or no
 task; else failed if any task failed, else cancelled if any task was
 cancelled, else success if every task succeeded; else, when it has a
 `cancelTime` and every task that did not succeed never started
-(`neverStarted`), cancelled; else incomplete. A group line gives the instances, the
+(`neverStarted`), cancelled; else incomplete. A group whose instances were opened with
+two or more different joiners (#278) gets one more line, `joiners:`
+and each joiner with `×` its instances, most instances first, then by
+name; the group is not split by joiner, so its numbers, `repeatedScopes`
+in the JSON and the plugin's block do not change, an instance with no
+joiner is not counted, and a group with one joiner (or none) gets no
+line. A group line gives the instances, the
 outcomes by `scopeOutcome` (success, failed and cancelled with their
 share of all instances to one decimal, incomplete), and the scope
 duration percentiles over the instances with a `closeTime`. A task
@@ -724,8 +776,32 @@ outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
+A scope lifetime bar's `<title>` (the detail view's and the tree's) is
+its name and duration, then ` | joiner: <name>` when the scope has a
+joiner (#278), HTML-escaped; no other bar's `<title>` changes.
+
+Every report declares `<meta http-equiv="Content-Security-Policy"
+content="script-src 'sha256-<hash>'">` in `<head>`, before any
+`<script>` or `<style>` (#277): the hash is of the exact text of the
+report's one filter script, computed from the same string at render
+time, so editing the script cannot leave a stale hash. Only
+`script-src` is set (`style-src` is #306); the `trace-data` JSON
+element has a non-script type and is unaffected. The report has no
+inline event handler and no `javascript:` URL. The plugin's
+`executeJavaScript` calls are injected by the browser host and are
+expected to be unaffected; observe it in `runIde`.
+
+`TraceModel.recordingEnd` (#251) is the latest `startTime` of any event
+read from the file, whatever its type (the `jdk.*` events of the same
+recording included), `null` for a file with no event and for a model
+not read from a file; no JFR event or field is added for it. It
+bounds a task's time from below: a later end (a `jdk.*` event after the
+last scope-tracer one) gives a larger bound, still valid and closer to
+the real time.
 `TraceModelJson.toJson` is the JSON wire format consumed by the
-plugin. Every scope object has `joiner` right after `ownerThreadId`,
+plugin. After `repeatedScopes` it always writes `recordingEnd` (#251),
+an ISO-8601 instant or `null`; no slow flag is written, the threshold
+is the reader's. Every scope object has `joiner` right after `ownerThreadId`,
 a string or `null`, always written (#156), and `cancelTime` right
 after `closeTime`, an ISO-8601 instant or `null` (#65), then
 `cancelCause` right after `cancelTime`, a string or `null`, always
@@ -738,19 +814,61 @@ order `of` returns them, so the plugin shows the report's
 repeated-scope numbers without computing any. A group is `key`,
 `instances`, `success`, `failed`, `cancelled`, `incomplete`,
 `durationNanos`, `withCriticalPath` and `tasks`; a task row is
-`label`, `runs`, `failed`, `cancelled`, `unfinished`, `durationNanos`
-and `critical`; `durationNanos` is `n`, `p50`, `p95`, `p99`, `max`,
+`label`, `runs`, `failed`, `cancelled`, `unfinished`, `durationNanos`,
+`critical` and `callSite` (#274: the call site the row's key is made
+from, shaped as a task's, `null` for a row keyed by a name or by
+none); `durationNanos` is `n`, `p50`, `p95`, `p99`, `max`,
 integer nanoseconds, a percentile below its gate `null` (`n` is a
 group's instances with a `closeTime`, a row's succeeded runs). Every
-key is always written, in that order; `key` and `label` are escaped
+key is always written, in that order (a JSON from an analyzer before
+#274 has no `callSite` on a row, which reads as `null`); `key` and `label` are escaped
 like every string, ` › ` written as the character. The row's internal
 matching key (`site:`, `name:`, `unnamed`) is not written.
-`AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
-[--format=json] [--verbose]`. Options may come before, between or after the two positional
+**Condensed report (#117):** `HtmlRenderer.render(model, slowCancel,
+maxScopes)` draws every scope when `model.scopes().size()` (nested ones
+included) is at most `maxScopes`; `render(model)` and `render(model,
+slowCancel)` use `DEFAULT_MAX_SCOPES`, 2,000, and `UNLIMITED` never
+condenses. Above it the report is the same page with: a `<div
+id="condensed-notice">` after the summary line (the count, the limit,
+how many scopes are not drawn, `--max-scopes=unlimited` and
+`--format=json`, the totals of root and nested scopes and tasks, root
+scopes by outcome of their own tasks, incomplete included, duration
+p50/p95/p99/max over the closed ones); the root scopes drawn with the ordinary per-scope
+rendering, ungrouped, as the failed, cancelled or unfinished ones first
+(a root counts when it or a scope under it has that outcome; failed
+before cancelled before unfinished, then open order; at most 200) and
+then the 100 closed roots with the longest lifetime that are not
+among those, longest first (so up to 300 roots; a root in both is
+drawn once and not counted against the 100), nested scopes with their
+root; the overview showing those
+roots only, its links matching their sections; the repeated-scopes
+section over every scope, unchanged; and no `trace-data` element and no
+`export-json` button (the filter script, its hash and the policy are
+unchanged: the script ignores a missing button). At or below the limit
+the page is byte for byte what it was. `AnalyzerMain` is the CLI:
+`analyzer <in.jfr> <out> [--format=json] [--slow-cancel=<duration>]
+[--max-scopes=<n>|unlimited] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
 exit 1. An argument starting with `-` (other than `-` alone) is an
 option, so an input path starting with `-` is written `./-x.jfr`,
 and `--help` with other arguments is usage and exit 1.
+`--slow-cancel=<duration>` (#251) is the threshold past which a task
+that kept running after its scope was cancelled is called out: a
+duration in JFR's syntax, `<digits><unit>` with the unit `ns`, `us`,
+`ms`, `s`, `m`, `h` or `d` required and in lower case, positive and
+short enough for nanoseconds; one second when the option is absent.
+Without a value, with a malformed, zero or too long one, or given
+twice, it is usage and exit 1. `--max-scopes=<n>|unlimited` (#117) is
+the limit above: ASCII digits with no leading zero, 1 to 2,147,483,647, or `unlimited`;
+2,000 when absent; anything else, or twice, is usage and exit 1.
+`--format=json` ignores it. A condensed report adds one `analyzer:
+warning:` line (count, limit, how to get everything); the exit code is
+unchanged. The agent writes its report at exit with `render(model)`, so
+the limit is 2,000, with no agent argument; it logs one INFO line after
+`HTML report written to` when it condensed. The plugin runs the
+analyzer for its Timeline with no option, so a recording above the
+limit shows the condensed page there (its Tasks table, from the JSON,
+holds every task); the plugin reads nothing from `trace-data`.
 
 Exit codes:
 
@@ -793,6 +911,17 @@ line.
   recording started, or events dropped). A model with scopes gets
   neither, orphan events or not. Warnings do not change the exit
   code.
+- When the model has a task slower than the threshold (#251: a task
+  running at the cancellation of its scope, as the report's "Slow
+  cancel" rule says, `SlowCancel.slowTasks`), one more line, after
+  the others and for `--format=json` as well: `analyzer: warning:
+  <input> has N tasks in M scopes that kept running more than <threshold>
+  after their scope was cancelled; the slowest is task #<id> "<name>"
+  of scope "<scope>", <text>`, the text the report shows for that task
+  (`still running at least +X after cancel` for a lower bound). Names
+  are escaped and cut at 100 characters. A failure computing it is
+  `analyzer: warning: could not check <input> for slow cancellations:
+  <reason>`. Exit codes do not change.
 - A fourth warning, `analyzer: warning: could not check <input> for
   problems: <reason>` (the input path, then the exception's reason,
   below), is printed when computing the warnings above throws after
@@ -818,8 +947,12 @@ line.
   cause, stopping at a throwable already shown. The `I/O error` and
   `failed to parse` lines show the same chain with the first entry's
   message alone, or its type when it has no message. The
-  `Report written to` line on stdout (#253) and the `--verbose` output
-  are not escaped. The agent's WARN lines use the same escaping
+  `--verbose` output is not escaped. The `Report written to <path>` line
+  on stdout (#253) shows the path as it is, unless it holds a code point
+  that the rules above would escape other than a backslash (a line feed,
+  an ESC, a format or private-use character and so on): then the whole
+  path is escaped, backslashes doubled, and never cut. A backslash alone
+  does not count, so a Windows path stays pastable. The agent's WARN lines use the same escaping
   (#136).
 - The library's SLF4J output is hidden. `--verbose` shows it on
   stderr at DEBUG and up, as `LEVEL logger - message`, and adds the
@@ -1232,6 +1365,8 @@ Agent arguments, parsed by `AgentConfig`:
 | Argument | Effect |
 | --- | --- |
 | `record` / `record=<path>` | start the agent's own recording (below); `record=true` is `record`, `record=false` is as if absent |
+| `maxsize=<size>` | cap of the agent's own recording, JFR's syntax (`250MB`, `512k`, `1g`, bare number = bytes); default 250 MB; zero or invalid warns and keeps the default |
+| `maxage=<duration>` | age cap of the agent's own recording, JFR's syntax with a required unit (`ns us ms s m h d`); default none; zero or invalid warns and keeps the default |
 | `html` / `html=false` | `html=false`: no auto-HTML on `JFR.stop` or at exit |
 | `verbose` / `verbose=false` | print each instrumented class (the ByteBuddy listing) and why an auto-HTML report was skipped (`skipping auto-HTML: ...`); `verbose=false` turns all of it off, beating `-Dscopetracer.agent.verbose=true` |
 | `output.dir=<path>` | write auto-HTML here (created if missing) |
@@ -1259,7 +1394,9 @@ and are clamped; `sample.rate=NaN` is malformed and keeps 1.0 (it
 would otherwise drop every scope). An argument value is escaped (a `\`
 shows as `\\`) and cut to 100 characters, so a warning is always one
 line; each type and message of a reason is cut at 1,000 (see the
-`<reason>` bullet above). A key given twice keeps the last value.
+`<reason>` bullet above). A key given twice keeps the last value,
+except `include.package` and `exclude.package`, which accumulate: the
+globs given are a union (#152).
 Parsing never throws, and runs only in the bootstrap copy of the
 agent, so each warning appears once, also under a renamed jar.
 
@@ -1270,8 +1407,8 @@ last. Globs support `*`, `**`, `?` and are not segment-aware: `*` and
 match. `com.acme.checkout*` matches `com.acme.checkout`, its
 sub-packages and a sibling such as `com.acme.checkoutx`;
 `com.acme.**` matches everything under `com.acme.` and not `com.acme`
-itself; a literal matches one package. No glob means "this package
-and below".
+itself; a literal matches one package. "This package and below" is
+two globs, `include.package=com.acme.checkout,include.package=com.acme.checkout.**`.
 
 **Auto-HTML.** A `FlightRecorderListener` writes an HTML report next
 to any recording that has a destination the moment it stops: on
@@ -1281,11 +1418,14 @@ with or without `filename=`, and the agent's own recording). At exit
 JFR calls the listener from its shutdown hook, after the dump; the
 agent sees that the JVM is shutting down (`addShutdownHook` refuses)
 and writes the report on that thread, so exit waits for it - about
-3 s for 10,000 scopes. Otherwise it writes on a thread of its own. A
+3 s for 10,000 scopes. Otherwise it writes on a thread of its own, and
+a shutdown hook of the agent's joins every such write still running, so
+a program that exits right after a `JFR.stop` still gets its report. A
 recording without scope-tracer events, or with fewer than
 `min.scopes`, gets no report. The report goes to a temporary file in
 the target directory and is moved into place, so a JVM halted
-mid-write leaves no partial `.html`; every failure is one
+mid-write leaves no partial `.html`, only its hidden `.<name>.html.<hex>.tmp`, which the next report
+written to that directory deletes once it is over an hour old; every failure is one
 `[scope-tracer]` warning line. `kill -9` and `Runtime.halt` run no
 shutdown hooks and get no report.
 
@@ -1294,8 +1434,15 @@ recording (`AgentRecording`), so `-javaagent:...=record` alone leaves
 a `.jfr` and its report at exit. It is named `scope-tracer`, enables
 only the scope-tracer events (the permitted subclasses of
 `TracedScopeEvent`, seven since #65) with their own defaults, has
-`dumponexit`, is on disk and capped at `maxsize` 250 MB (JFR's own
-default for `-XX:StartFlightRecording`). The destination is
+`dumponexit`, is on disk and capped at `maxsize` (default 250 MB,
+JFR's own default for `-XX:StartFlightRecording`; the `maxsize=<size>`
+argument changes it) and, with `maxage=<duration>`, at that age (default
+none). JFR drops the oldest data past either cap, and applies whichever
+is reached first. A zero, negative, malformed or overflowing value (`maxsize=0` is
+JFR's "unlimited", which the agent does not offer) warns once and keeps
+the default. Without `record` the two have nothing to apply to: one
+warning, no other effect, and any recording of the user's own keeps its
+own limits (#112). The destination is
 `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in `user.dir` for
 `record` and `record=`; the same name inside `<path>` when it is an
 existing directory; otherwise `<path>` itself, its parents created and
@@ -1407,9 +1554,12 @@ is a failed analysis saying so, not an empty trace.
   "Timeline", shown first, is the analyzer's HTML report in a
   `JBCefBrowser`, loaded from a temp file's `file:` URL and allowed to
   navigate only within that file (the overview's `#scope-N` links;
-  `ReportNavigation` decides), and "Tasks" is the task table. A task
-  with no completion event shows `<unknown>` in the "Tasks" Thread
-  column (`PluginTaskRecord.displayThread()`, #203). A cancelled
+  `ReportNavigation` decides), and "Tasks" is the task table. The "Tasks"
+  Thread column, for a task and for a scope's owner thread, follows
+  the report's rule: the thread name when not blank, else
+  `vt-<id>` when the id is above 0, else `<unknown>` (a task with no
+  completion event); `PluginTaskRecord.displayThread()`,
+  `PluginScopeRecord.displayOwnerThread()`, #203, #243. A cancelled
   scope shows `cancelled +<ms>ms` (from its open) in its row's Outcome
   column, followed by its cause's text in parentheses for
   `owner-interrupted` and `close` (`cancelled +12ms (close() before
@@ -1422,7 +1572,14 @@ is a failed analysis saying so, not an empty trace.
   for a JSON without the key, and its `cancelCause`, mapped by name,
   `joiner` for a scope with a `cancelTime` and no `cancelCause`, JSON
   from an analyzer older than the key; milliseconds as
-  `Duration.toMillis()`, #65). A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
+  `Duration.toMillis()`, #65). A task running longer than
+  `AfterCancel.SLOW_THRESHOLD` (one second) after the cancellation has
+  ` (slow)` at the end of that text (#251), and a task with no
+  completion in a scope with no `closeTime` has `still running at
+  least +<ms>ms after cancel`, the time to the JSON's top-level
+  `recordingEnd` (`PluginTraceModel.recordingEnd`, `null` for a JSON
+  without the key, which gives such a task no text); the plugin has
+  no setting for the threshold. A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
   the name alone when the JSON's `joiner` is `null` or absent
   (`PluginScopeRecord.rowText()`, #156); the joiner never starts the
   cell. "Timeline" gets the marker through the HTML. Above the
@@ -1456,7 +1613,9 @@ is a failed analysis saying so, not an empty trace.
   which `TraceModelJsonParser` maps, `null` for a JSON without the
   key). The plugin computes no statistic: the only arithmetic is
   those percentages. The table is not editable or sortable, a
-  double-click on it does nothing, and its cells disable Swing's
+  double-click on a task row with a `callSite` goes to it as one on
+  the task table does (#274), a double-click on any other row does
+  nothing, and its cells disable Swing's
   HTML. With no group, or no key, "Tasks" is the task table alone,
   as before; the block is replaced with every recording shown, in the
   main content and the per-JVM tabs alike. A
@@ -1722,7 +1881,8 @@ for only the stress module's own tests, on PRs to and pushes to `main` that
 touch core, agent, analyzer, the stress module, a POM or the workflow, and weekly. A
 weekly job (`jdk-ea.yml`, §5) runs the same `verify`, with the same
 suites and count, on the newest JDK 28 early-access build under
-`-Pjdk-ea`; it is not a required check.
+`-Pjdk-ea`, and a second job there runs the stress module's tests;
+it is not a required check.
 
 ### The oracle
 
@@ -1802,7 +1962,14 @@ try (var file = new RecordingFile(tempPath)) {
   runs `mvn -B -Pjdk-ea -Dscopetracer.test.preview=true -pl
   scope-tracer-agent -am verify`: the build stays without the flag,
   and every child JVM the agent ITs start gets `--enable-preview`, as
-  a user on 28 who keeps the flag runs (#176).
+  a user on 28 who keeps the flag runs (#176). A third job, "stress
+  tests", with the same triggers, setup and summary, runs `mvn -q
+  -DskipTests -Pjdk-ea install` and then `-Pjdk-ea -Pstress -pl
+  scope-tracer-stress-tests -am verify` with `stress.yml`'s test
+  selection, without the flag, and fails when no stress report was
+  written; it uploads its reports and JFR dumps on failure and times
+  out after 45 minutes (#177). It catches a change in how 28's JFR or
+  virtual-thread scheduler behaves under load.
 - The Plugin Verifier run (`plugin-verifier.yml`, "Plugin Verifier")
   runs `buildPlugin verifyPluginStructure verifyPlugin` as
   `release.yml`'s `check` job does (JDK 21 and 27, `mvn -q
@@ -1836,7 +2003,9 @@ try (var file = new RecordingFile(tempPath)) {
   the parent POM, core, analyzer and agent only: the `check` job also
   builds the bundle with `-DskipUpload=true`, and
   `.github/scripts/check-release-bundle.sh` fails it when it holds any
-  other artifact (the demos and stress tests set `skipPublishing`).
+  other artifact, lacks one, or lacks a file an artifact ships (pom, jar,
+  sources, javadoc, the agent's `-agent` and the analyzer's `-executable`
+  jar; javadoc is built in `check`) (the demos and stress tests set `skipPublishing`).
   The IntelliJ plugin zip is never in the Central bundle; it goes to
   the GitHub Release and the JetBrains Marketplace (#42), where it is
   listed at https://plugins.jetbrains.com/plugin/36628-scope-tracer

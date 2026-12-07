@@ -86,7 +86,8 @@ class TraceModelJsonParserTest {
                "tasks":[
                  {"label":"load","runs":8,"failed":9,"cancelled":10,"unfinished":11,
                   "durationNanos":{"n":12,"p50":1000,"p95":null,"p99":null,"max":2000},
-                  "critical":13},
+                  "critical":13,
+                  "callSite":{"className":"com.acme.Checkout$Inner","methodName":"load","line":12}},
                  {"label":"<\\/x>","runs":1,"failed":0,"cancelled":0,"unfinished":1,
                   "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
                   "critical":0}
@@ -113,10 +114,50 @@ class TraceModelJsonParserTest {
                         10,
                         11,
                         new PluginPercentiles(12, 1000L, null, null, 2000L),
-                        13),
+                        13,
+                        CallSite.exact("com.acme.Checkout$Inner", "load", 12)),
                     new PluginRepeatedTask(
-                        "</x>", 1, 0, 0, 1, new PluginPercentiles(0, null, null, null, null), 0))));
+                        "</x>",
+                        1,
+                        0,
+                        0,
+                        1,
+                        new PluginPercentiles(0, null, null, null, null),
+                        0,
+                        null))));
     assertThat(RepeatedScopesTable.shown(model)).isTrue();
+  }
+
+  /**
+   * A row's {@code callSite} is null, or absent (an analyzer from #263), or read as exact (#274).
+   */
+  @Test
+  void aRepeatedTaskRowsCallSiteIsNullWhenNullOrAbsent() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[],"repeatedScopes":[
+              {"key":"k","instances":2,"success":2,"failed":0,"cancelled":0,"incomplete":0,
+               "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+               "withCriticalPath":0,
+               "tasks":[
+                 {"label":"a","runs":2,"failed":0,"cancelled":0,"unfinished":0,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0,"callSite":null},
+                 {"label":"b","runs":2,"failed":0,"cancelled":0,"unfinished":0,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0},
+                 {"label":"c","runs":2,"failed":0,"cancelled":0,"unfinished":0,
+                  "durationNanos":{"n":0,"p50":null,"p95":null,"p99":null,"max":null},
+                  "critical":0,"callSite":{"className":"Top","methodName":null,"line":null}}
+               ]}
+            ]}
+            """);
+
+    var tasks = model.repeatedScopes().get(0).tasks();
+    assertThat(tasks.get(0).callSite()).isNull();
+    assertThat(tasks.get(1).callSite()).isNull();
+    assertThat(tasks.get(2).callSite()).isEqualTo(CallSite.exact("Top", null, null));
   }
 
   @Test
@@ -454,6 +495,35 @@ class TraceModelJsonParserTest {
         .isEqualTo(
             CallSite.exact(
                 "com.ionutbanu.scopetracer.agent.ProducerCallSiteSubject$Inner", "fork", 67));
+  }
+
+  /** #251: a top-level {@code recordingEnd} is an instant, {@code null} or absent is null. */
+  @Test
+  void recordingEndIsParsedAndNullWhenNullOrAbsent() {
+    assertThat(
+            TraceModelJsonParser.parse(
+                    "{\"scopes\":[],\"recordingEnd\":\"2026-01-01T00:00:09.500Z\"}")
+                .recordingEnd())
+        .isEqualTo(Instant.parse("2026-01-01T00:00:09.500Z"));
+    assertThat(TraceModelJsonParser.parse("{\"scopes\":[],\"recordingEnd\":null}").recordingEnd())
+        .isNull();
+    assertThat(TraceModelJsonParser.parse("{\"scopes\":[]}").recordingEnd()).isNull();
+  }
+
+  /** The end survives the rewrite of a scope that gets the joiner cause (a JSON before #250). */
+  @Test
+  void recordingEndSurvivesTheJoinerCauseRewrite() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[{"scopeId":1,"name":"s","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,
+              "cancelTime":"2026-01-01T00:00:01Z","parent":null,"tasks":[]}],
+             "recordingEnd":"2026-01-01T00:00:05Z"}
+            """);
+
+    assertThat(model.scopes().get(0).cancelCause()).isEqualTo("joiner");
+    assertThat(model.recordingEnd()).isEqualTo(Instant.parse("2026-01-01T00:00:05Z"));
   }
 
   private static String taskJson(String taskName, String scopeName) {

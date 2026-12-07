@@ -460,6 +460,46 @@ class ScopeTracerAgentIT {
     assertThat(Files.readString(html)).contains("checkout-flow");
   }
 
+  /**
+   * #116: the report of a recording stopped outside shutdown is written on a background thread; a
+   * program that calls {@code System.exit} right after the stop still gets it. A plain return of
+   * {@code main} is not tested: it passes without the fix.
+   */
+  @Test
+  void reportOfAStoppedRecordingIsWrittenEvenIfTheProgramExitsAtOnce(@TempDir Path tempDir)
+      throws Exception {
+    String how = "exit";
+    int expectedExit = 7;
+    String agentJar = System.getProperty("agentJar", "");
+    assumeTrue(
+        !agentJar.isBlank() && Files.exists(Path.of(agentJar)),
+        "Skipping: run 'mvn verify' to build the fat-jar.");
+    String testClassesDir = System.getProperty("testClassesDir", "");
+    assumeTrue(!testClassesDir.isBlank(), "Skipping: testClassesDir system property not set.");
+
+    Path jfr = tempDir.resolve("exit.jfr");
+    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    Process p =
+        new ProcessBuilder(
+                ChildJvm.javaCommand(
+                    java,
+                    "-javaagent:" + agentJar,
+                    "-cp",
+                    testClassesDir,
+                    "com.ionutbanu.scopetracer.agent.AutoHtmlExitSubject",
+                    jfr.toString(),
+                    "10000",
+                    how))
+            .redirectErrorStream(true)
+            .start();
+    String output = new String(p.getInputStream().readAllBytes());
+    int exit = p.waitFor();
+
+    assertThat(exit).isEqualTo(expectedExit);
+    assertThat(tempDir.resolve("exit.html")).exists();
+    assertThat(output).contains("HTML report written to");
+  }
+
   // --- agent argument: output.dir ---
 
   /**

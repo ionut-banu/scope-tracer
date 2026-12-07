@@ -27,7 +27,8 @@ import java.util.ArrayList;
  * {@code null} and for a JSON without the key, from an analyzer older than it. Each scope's {@code
  * cancelCause} (#250) maps onto {@link PluginScopeRecord#cancelCause()} by name; a scope with a
  * {@code cancelTime} and no {@code cancelCause}, from an analyzer older than that key, gets {@code
- * joiner}, the only cause there was.
+ * joiner}, the only cause there was. The top-level {@code recordingEnd} (#251) maps onto {@link
+ * PluginTraceModel#recordingEnd()} by name, {@code null} for a JSON without it.
  */
 public final class TraceModelJsonParser {
 
@@ -62,7 +63,8 @@ public final class TraceModelJsonParser {
     for (var s : model.scopes()) {
       scopes.add(needsJoinerCause(s) ? withJoinerCause(s) : s);
     }
-    return new PluginTraceModel(scopes, model.missing(), model.repeatedScopes());
+    return new PluginTraceModel(
+        scopes, model.missing(), model.repeatedScopes(), model.recordingEnd());
   }
 
   /** A scope with a {@code cancelTime} and no {@code cancelCause}: JSON from before #250. */

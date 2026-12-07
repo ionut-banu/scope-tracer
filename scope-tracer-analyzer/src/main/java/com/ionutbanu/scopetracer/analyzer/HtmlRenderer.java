@@ -6,11 +6,15 @@ import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +34,84 @@ import java.util.Set;
  * }</pre>
  */
 public final class HtmlRenderer {
+
+  /**
+   * The text of the report's one executable script, exactly as it sits between {@code <script>} and
+   * {@code </script>}. The Content-Security-Policy hash is computed from this same string (#277),
+   * so the two cannot drift apart.
+   */
+  private static final String FILTER_SCRIPT =
+      "\n"
+          + """
+              (function(){
+                var search   = document.getElementById('search');
+                var okSuccess  = document.getElementById('show-success');
+                var okFailed   = document.getElementById('show-failed');
+                var okCancelled = document.getElementById('show-cancelled');
+                function update() {
+                  var q = search.value.trim().toLowerCase();
+                  document.querySelectorAll('section[data-scope]').forEach(function(s) {
+                    var nm = s.dataset.scope.toLowerCase();
+                    var oc = s.dataset.outcome;
+                    var nameOk = !q || nm.indexOf(q) >= 0;
+                    var outcomeOk =
+                      (oc === 'success'    && okSuccess.checked)   ||
+                      (oc === 'failed'     && okFailed.checked)    ||
+                      (oc === 'cancelled'  && okCancelled.checked) ||
+                      (oc === 'incomplete');
+                    s.style.display = (nameOk && outcomeOk) ? '' : 'none';
+                  });
+                  document.querySelectorAll('details.scope-group').forEach(function(d) {
+                    var any = Array.from(d.querySelectorAll('section[data-scope]'))
+                      .some(function(s){ return s.style.display !== 'none'; });
+                    d.style.display = any ? '' : 'none';
+                  });
+                }
+                search.addEventListener('input', update);
+                okSuccess.addEventListener('change', update);
+                okFailed.addEventListener('change', update);
+                okCancelled.addEventListener('change', update);
+
+                var errorsOnly = document.getElementById('errors-only');
+                if (errorsOnly) errorsOnly.addEventListener('click', function() {
+                  okSuccess.checked = false;
+                  okFailed.checked = true;
+                  okCancelled.checked = true;
+                  update();
+                });
+
+                var exportBtn = document.getElementById('export-json');
+                if (exportBtn) exportBtn.addEventListener('click', function() {
+                  var data = document.getElementById('trace-data');
+                  if (!data) return;
+                  var blob = new Blob([data.textContent], {type: 'application/json'});
+                  var url = URL.createObjectURL(blob);
+                  var a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'scope-tracer-trace.json';
+                  document.body.appendChild(a);
+                  a.click();
+                  document.body.removeChild(a);
+                  URL.revokeObjectURL(url);
+                });
+              })();
+              """;
+
+  /** {@code <meta>} carrying the policy: only the filter script above may run. */
+  private static final String CSP_META =
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'sha256-"
+          + sha256Base64(FILTER_SCRIPT)
+          + "'\"/>\n";
+
+  private static String sha256Base64(String text) {
+    try {
+      var digest =
+          MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+      return Base64.getEncoder().encodeToString(digest);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e); // SHA-256 is required of every JDK
+    }
+  }
 
   // SVG coordinate width for per-scope timelines; task bars fill this space.
   private static final double TIMELINE_W = 800.0;
@@ -63,6 +145,53 @@ public final class HtmlRenderer {
    * @return the full HTML document as a string.
    */
   public static String render(TraceModel model) {
+    return render(model, SlowCancel.DEFAULT_THRESHOLD, DEFAULT_MAX_SCOPES);
+  }
+
+  /**
+   * The number of scopes up to which the report draws every scope (#117). A recording with more is
+   * rendered condensed by {@link #render(TraceModel)}: a summary, the slowest root scopes and the
+   * failed, cancelled and unfinished ones. The agent's report at exit uses it.
+   */
+  public static final int DEFAULT_MAX_SCOPES = 2000;
+
+  /** A {@code maxScopes} for {@link #render(TraceModel, Duration, int)} that never condenses. */
+  public static final int UNLIMITED = Integer.MAX_VALUE;
+
+  /**
+   * {@link #render(TraceModel)} with the threshold past which a task that kept running after its
+   * scope was cancelled is marked slow (#251); {@code render(model)} uses one second. The marker is
+   * the text {@code slow} in the task's Outcome cell and bar title. A task with no completion in a
+   * cancelled scope with no close is measured to {@link TraceModel#recordingEnd()}, and its text
+   * says {@code still running at least}.
+   *
+   * @param model the trace to render; must not be {@code null}.
+   * @param slowCancel a task is slow when its time after cancel is greater than this; must not be
+   *     {@code null}.
+   * @return the full HTML document as a string.
+   */
+  public static String render(TraceModel model, Duration slowCancel) {
+    return render(model, slowCancel, DEFAULT_MAX_SCOPES);
+  }
+
+  /**
+   * {@link #render(TraceModel, Duration)} with the number of scopes ({@code model.scopes().size()},
+   * nested ones included) above which the report is condensed (#117): a notice, a summary of the
+   * whole recording, the {@value CondensedReport#SLOWEST} slowest root scopes and the failed,
+   * cancelled and unfinished ones (at most {@value CondensedReport#PROBLEMS}), and no embedded
+   * trace or export button. At or below {@code maxScopes}, or with {@link #UNLIMITED}, every scope
+   * is drawn.
+   *
+   * @param model the trace to render; must not be {@code null}.
+   * @param slowCancel see {@link #render(TraceModel, Duration)}.
+   * @param maxScopes the limit, at least 1.
+   * @return the full HTML document as a string.
+   * @throws IllegalArgumentException when {@code maxScopes} is less than 1.
+   */
+  public static String render(TraceModel model, Duration slowCancel, int maxScopes) {
+    if (maxScopes < 1) throw new IllegalArgumentException("maxScopes must be at least 1");
+    boolean condensed = model.scopes().size() > maxScopes;
+    var slowContext = new SlowCancel.Context(model.recordingEnd(), slowCancel);
     // A root is a scope with no parent, or whose parent is not in the model (a hand-built model:
     // JfrParser finds parents only among scopes with a ScopeOpened). Without the second half such a
     // scope would be in no section at all.
@@ -86,6 +215,10 @@ public final class HtmlRenderer {
       }
     }
 
+    // Above the limit only some root scopes are drawn (#117); the rest are counted.
+    var selection = condensed ? CondensedReport.select(rootScopes, children) : null;
+    var drawnRoots = condensed ? selection.shown() : rootScopes;
+
     var sb = new StringBuilder();
     sb.append(
         """
@@ -93,6 +226,11 @@ public final class HtmlRenderer {
         <html lang="en">
         <head>
         <meta charset="UTF-8"/>
+        """);
+    // The policy goes before every script and style, so it is in force for the whole page (#277).
+    sb.append(CSP_META);
+    sb.append(
+        """
         <title>scope-tracer report</title>
         <style>
         :root {
@@ -180,6 +318,13 @@ public final class HtmlRenderer {
           .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
     }
+    // Only in a report with a task that kept running past the threshold (#251).
+    if (!SlowCancel.slowTasks(model, slowCancel).isEmpty()) {
+      sb.append(
+          """
+          .slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }
+          """);
+    }
     // Only in a report with a repeated scope (#67), so a report without one is unchanged.
     var repeatedScopes = RepeatedScopeStats.of(model);
     if (!repeatedScopes.isEmpty()) sb.append(RepeatedScopesSection.STYLESHEET);
@@ -208,9 +353,12 @@ public final class HtmlRenderer {
     // so the browser does not execute it. No string from the recording may end or reopen the
     // element: TraceModelJson writes "/" as "\/", and embeddedJson writes every "<" as the JSON
     // escape for U+003C, which also rules out "<!--" and "<script" (#265).
-    sb.append("<script type=\"application/json\" id=\"trace-data\">")
-        .append(embeddedJson(model))
-        .append("</script>\n");
+    // A condensed report embeds nothing: the whole trace is what made it too large (#117).
+    if (!condensed) {
+      sb.append("<script type=\"application/json\" id=\"trace-data\">")
+          .append(embeddedJson(model))
+          .append("</script>\n");
+    }
 
     // ── Recording notice: events missing, scopes unfinished (only when there are some) ───────
     renderRecordingNotice(sb, model.missingEvents());
@@ -231,6 +379,9 @@ public final class HtmlRenderer {
 
     // ── Summary stats ──────────────────────────────────────────────────────────
     renderSummaryStats(sb, rootScopes, totalNs);
+    if (condensed) {
+      CondensedReport.render(sb, model.scopes().size(), maxScopes, rootScopes, children, selection);
+    }
 
     // ── Filter / search bar ────────────────────────────────────────────────────
     sb.append(
@@ -243,12 +394,17 @@ public final class HtmlRenderer {
         <label><input type="checkbox" id="show-cancelled" checked> cancelled</label>
         <span class="filter-sep">|</span>
         <button type="button" id="errors-only" title="show only failed and cancelled scopes">errors only</button>
-        <button type="button" id="export-json" title="download the trace as JSON">export JSON</button>
-        </div>
         """);
+    if (!condensed) {
+      sb.append(
+          """
+          <button type="button" id="export-json" title="download the trace as JSON">export JSON</button>
+          """);
+    }
+    sb.append("</div>\n");
 
     // ── Global wall-clock overview ─────────────────────────────────────────────
-    renderGlobalOverview(sb, rootScopes, globalMin, totalNs);
+    renderGlobalOverview(sb, drawnRoots, globalMin, totalNs, condensed);
 
     // ── Repeated scopes (#67): only when a scope key occurs twice ──────────────
     RepeatedScopesSection.render(sb, repeatedScopes);
@@ -258,9 +414,30 @@ public final class HtmlRenderer {
     // that share the same effective group key are wrapped in a <details class="scope-group">
     // collapsible. Non-consecutive occurrences of the same name are NOT merged into one group,
     // which ensures the rendered DOM order is always strictly chronological.
+    // A condensed report draws its selection as it is, in the selection's order, ungrouped: a
+    // group of the scopes picked out of a run would report statistics of the picks.
     var correlatedSuffixes = findCorrelatedSuffixes(rootScopes);
     int sectionIndex = 0;
-    int i = 0;
+    if (condensed) {
+      for (var scope : drawnRoots) {
+        if (sectionIndex == 0 && !selection.problems().isEmpty()) {
+          sb.append(
+                  "<p class=\"overview-label\">root scopes with a failed, cancelled or unfinished scope in them: ")
+              .append(selection.problems().size())
+              .append(" of ")
+              .append(selection.problemTotal())
+              .append("</p>\n");
+        }
+        if (sectionIndex == selection.problems().size()) {
+          sb.append("<p class=\"overview-label\">slowest of the other root scopes: ")
+              .append(selection.slowest().size())
+              .append("</p>\n");
+        }
+        renderScope(sb, scope, "scope-" + sectionIndex, 0, children, nestedScopes, slowContext);
+        sectionIndex++;
+      }
+    }
+    int i = condensed ? rootScopes.size() : 0;
     while (i < rootScopes.size()) {
       String key = effectiveKey(rootScopes.get(i), correlatedSuffixes);
       // Find the end of the consecutive run with this key.
@@ -282,7 +459,7 @@ public final class HtmlRenderer {
                     + ")</span></summary>\n");
       }
       for (var scope : run) {
-        renderScope(sb, scope, "scope-" + sectionIndex, 0, children, nestedScopes);
+        renderScope(sb, scope, "scope-" + sectionIndex, 0, children, nestedScopes, slowContext);
         sectionIndex++;
       }
       if (isGroup) {
@@ -292,63 +469,7 @@ public final class HtmlRenderer {
     }
 
     // ── Inline filter JS ───────────────────────────────────────────────────────
-    sb.append(
-        """
-        <script>
-        (function(){
-          var search   = document.getElementById('search');
-          var okSuccess  = document.getElementById('show-success');
-          var okFailed   = document.getElementById('show-failed');
-          var okCancelled = document.getElementById('show-cancelled');
-          function update() {
-            var q = search.value.trim().toLowerCase();
-            document.querySelectorAll('section[data-scope]').forEach(function(s) {
-              var nm = s.dataset.scope.toLowerCase();
-              var oc = s.dataset.outcome;
-              var nameOk = !q || nm.indexOf(q) >= 0;
-              var outcomeOk =
-                (oc === 'success'    && okSuccess.checked)   ||
-                (oc === 'failed'     && okFailed.checked)    ||
-                (oc === 'cancelled'  && okCancelled.checked) ||
-                (oc === 'incomplete');
-              s.style.display = (nameOk && outcomeOk) ? '' : 'none';
-            });
-            document.querySelectorAll('details.scope-group').forEach(function(d) {
-              var any = Array.from(d.querySelectorAll('section[data-scope]'))
-                .some(function(s){ return s.style.display !== 'none'; });
-              d.style.display = any ? '' : 'none';
-            });
-          }
-          search.addEventListener('input', update);
-          okSuccess.addEventListener('change', update);
-          okFailed.addEventListener('change', update);
-          okCancelled.addEventListener('change', update);
-
-          var errorsOnly = document.getElementById('errors-only');
-          if (errorsOnly) errorsOnly.addEventListener('click', function() {
-            okSuccess.checked = false;
-            okFailed.checked = true;
-            okCancelled.checked = true;
-            update();
-          });
-
-          var exportBtn = document.getElementById('export-json');
-          if (exportBtn) exportBtn.addEventListener('click', function() {
-            var data = document.getElementById('trace-data');
-            if (!data) return;
-            var blob = new Blob([data.textContent], {type: 'application/json'});
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url;
-            a.download = 'scope-tracer-trace.json';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-          });
-        })();
-        </script>
-        """);
+    sb.append("<script>").append(FILTER_SCRIPT).append("</script>\n");
 
     sb.append("</body>\n</html>\n");
     return sb.toString();
@@ -468,8 +589,16 @@ public final class HtmlRenderer {
    * unaffected.
    */
   private static void renderGlobalOverview(
-      StringBuilder sb, List<ScopeRecord> rootScopes, Instant globalMin, long totalNs) {
-    sb.append("<p class=\"overview-label\">recording timeline — click a scope to jump</p>\n");
+      StringBuilder sb,
+      List<ScopeRecord> rootScopes,
+      Instant globalMin,
+      long totalNs,
+      boolean condensed) {
+    sb.append(
+        condensed
+            ? "<p class=\"overview-label\">recording timeline of the root scopes drawn below —"
+                + " click a scope to jump</p>\n"
+            : "<p class=\"overview-label\">recording timeline — click a scope to jump</p>\n");
     sb.append("<div class=\"timeline-wrap\" style=\"margin-bottom:1.5rem\">\n");
     sb.append(
         "<svg class=\"timeline\" viewBox=\"0 0 800 44\" xmlns=\"http://www.w3.org/2000/svg\">\n");
@@ -525,7 +654,8 @@ public final class HtmlRenderer {
       String sectionId,
       int depth,
       Map<Long, List<ScopeRecord>> children,
-      Map<Long, Map<Long, String>> nestedScopes) {
+      Map<Long, Map<Long, String>> nestedScopes,
+      SlowCancel.Context slowContext) {
 
     var openTime = scope.openTime();
     var closeTime = scope.closeTime() != null ? scope.closeTime() : openTime;
@@ -581,7 +711,7 @@ public final class HtmlRenderer {
     sb.append("</div>\n");
 
     // The tree view (#69): a root and every scope nested under it on one axis
-    if (depth == 0) TreeView.render(sb, scope, children);
+    if (depth == 0) TreeView.render(sb, scope, children, slowContext);
 
     // The task whose completion made the joiner cancel the scope, when the recording says (#252)
     long cancellingTaskId = cancellingTaskId(scope);
@@ -603,7 +733,7 @@ public final class HtmlRenderer {
           isCritical && task.completionTime() != null
               ? formatDuration(Duration.between(openTime, task.completionTime()))
               : null;
-      String afterCancel = afterCancelText(cancelTime, task);
+      var afterCancel = SlowCancel.note(scope, task, slowContext);
       long triggerId = cancelledBy(cancelTime, cancellingTaskId, task);
       sb.append("<tr data-scope-id=\"")
           .append(scope.scopeId())
@@ -692,7 +822,7 @@ public final class HtmlRenderer {
           .append("\" height=\"18\" fill=\"")
           .append(color)
           .append("\" rx=\"2\">\n<title>")
-          .append(taskBarTitle(scope, task, criticalTaskId, cancellingTaskId))
+          .append(taskBarTitle(scope, task, criticalTaskId, cancellingTaskId, slowContext))
           .append("</title>\n</rect>\n");
 
       if (isCriticalBar) {
@@ -767,7 +897,7 @@ public final class HtmlRenderer {
 
     // Child scopes (rendered inside the parent section, below the timeline)
     for (var child : children.getOrDefault(scope.scopeId(), List.of())) {
-      renderScope(sb, child, null, depth + 1, children, nestedScopes);
+      renderScope(sb, child, null, depth + 1, children, nestedScopes, slowContext);
     }
     if (depth > 0) sb.append("</div>\n");
   }
@@ -802,13 +932,17 @@ public final class HtmlRenderer {
    * tree view both write it, so the two cannot disagree.
    */
   static String taskBarTitle(
-      ScopeRecord scope, TaskRecord task, long criticalTaskId, long cancellingTaskId) {
+      ScopeRecord scope,
+      TaskRecord task,
+      long criticalTaskId,
+      long cancellingTaskId,
+      SlowCancel.Context slowContext) {
     boolean isCritical = task.taskId() == criticalTaskId;
     String criticalDelta =
         isCritical && task.completionTime() != null
             ? formatDuration(Duration.between(scope.openTime(), task.completionTime()))
             : null;
-    String afterCancel = afterCancelText(scope.cancelTime(), task);
+    var afterCancel = SlowCancel.note(scope, task, slowContext);
     long triggerId = cancelledBy(scope.cancelTime(), cancellingTaskId, task);
     String tooltipName =
         (task.taskName() != null && !task.taskName().isBlank())
@@ -826,15 +960,20 @@ public final class HtmlRenderer {
             isCritical,
             criticalDelta,
             neverStarted(task, cancellingTaskId))
-        + (afterCancel == null ? "" : " · " + afterCancel);
+        + (afterCancel == null ? "" : " · " + afterCancel.text())
+        + (afterCancel != null && afterCancel.slow() ? " · slow" : "");
   }
 
-  /** The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration. */
+  /**
+   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration, then {@code
+   * | joiner: <name>} when the scope has a joiner (#278).
+   */
   static String scopeBarTitle(ScopeRecord scope) {
     var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
     return escape(scope.name())
         + " | "
-        + formatDuration(Duration.between(scope.openTime(), closeTime));
+        + formatDuration(Duration.between(scope.openTime(), closeTime))
+        + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
   }
 
   /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */
@@ -977,7 +1116,7 @@ public final class HtmlRenderer {
       long triggerId,
       boolean isCritical,
       String criticalDelta,
-      String afterCancel,
+      SlowCancel.Note afterCancel,
       boolean neverStarted) {
     var cell =
         outcome == null
@@ -995,7 +1134,8 @@ public final class HtmlRenderer {
                       : "<span class=\"outcome-cancelled\">cancelled</span>";
             };
     if (afterCancel != null) {
-      cell += " <span class=\"after-cancel\">" + escape(afterCancel) + "</span>";
+      cell += " <span class=\"after-cancel\">" + escape(afterCancel.text()) + "</span>";
+      if (afterCancel.slow()) cell += " <span class=\"slow-cancel\">slow</span>";
     }
     if (isCritical && criticalDelta != null) {
       cell +=
@@ -1077,35 +1217,6 @@ public final class HtmlRenderer {
       return -1L;
     }
     return cancellingTaskId;
-  }
-
-  /**
-   * What a task running when its scope was cancelled did afterwards: {@code stopped +X after
-   * cancel} when it threw {@code InterruptedException}, {@code returned +X after cancel} when it
-   * returned, {@code threw +X after cancel} when it threw anything else, {@code X} being its
-   * completion time minus {@code cancelTime}. Running at cancellation means forked at or before
-   * {@code cancelTime} and completed after it. {@code null} for every other task, and when the
-   * scope has no {@code cancelTime}. The trace does not say when a task was interrupted or whether
-   * it saw the interrupt, so the text says only how and when it ended.
-   */
-  static String afterCancelText(Instant cancelTime, TaskRecord task) {
-    if (cancelTime == null
-        || task.outcome() == null
-        || task.completionTime() == null
-        || task.forkTime().isAfter(cancelTime)
-        || !task.completionTime().isAfter(cancelTime)) {
-      return null;
-    }
-    String verb =
-        switch (task.outcome()) {
-          case TaskOutcome.Cancelled c -> "stopped";
-          case TaskOutcome.Success s -> "returned";
-          case TaskOutcome.Failed f -> "threw";
-        };
-    return verb
-        + " +"
-        + formatDuration(Duration.between(cancelTime, task.completionTime()))
-        + " after cancel";
   }
 
   static String outcomeColor(TaskOutcome outcome) {

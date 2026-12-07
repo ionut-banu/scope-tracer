@@ -7,8 +7,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The analyzer calls out tasks that kept running after their scope was cancelled** (#251). A
+  task that ran more than one second after the cancellation gets a `slow` marker beside its
+  `returned +X after cancel` text in the report (detail and tree views), a `(slow)` suffix in the
+  plugin's "Tasks" view, and the CLI prints one more `analyzer: warning:` line naming the slowest.
+  `--slow-cancel=<duration>` (`500ms`, `2s`, `1m`; JFR's syntax) changes the threshold; the plugin
+  has no setting and uses one second. A task with no completion event in a cancelled scope with
+  no `ScopeClosed`, as in a recording dumped from a stuck process, reads `still running at least
+  +X after cancel`, measured to the last event in the recording. The JSON gains a top-level
+  `recordingEnd` (nullable; the plugin reads it, an older JSON parses without it) and
+  `TraceModel` a nullable `recordingEnd` component, its constructors kept. No JFR event or field
+  changes, and exit codes do not change: the new line is a warning.
+
+- **A recording with more than 2,000 scopes gets a condensed report** (#117). A report draws every
+  scope, about 5 KB each (143 MB for 30,000), so the one the agent writes at exit was slow to write
+  and too large to open. Above the limit (nested scopes count) it shows a notice, a summary of the
+  whole recording (outcomes, duration percentiles, the repeated-scopes section), the root scopes
+  with a failed, cancelled or unfinished scope in them (at most 200) and the 100 slowest of the
+  others, and no embedded trace or export button: 30,000 scopes make a 1 MB report. The notice and a stderr `analyzer: warning:` line say how
+  many scopes are not drawn. `--max-scopes=<n>` moves the limit and `--max-scopes=unlimited`
+  removes it; `--format=json` is never condensed. A report at or below the limit is unchanged, byte
+  for byte. The agent has no argument for it; its log says when the report was condensed. No JFR
+  event or JSON change; `HtmlRenderer.render(model)` condenses by the same rule, `render(model,
+  slowCancel, maxScopes)` is new.
+
+### Changed
+
+- **The weekly JDK 28 early-access run also runs the stress tests** (`.github/workflows/jdk-ea.yml`,
+  #177). A third job installs the agent and runs the stress module under `-Pjdk-ea`, so a change in
+  how a new JDK's JFR or virtual-thread scheduler behaves under load shows up as a red run. CI only;
+  not a required check.
+
 ### Fixed
 
+- **The report of a stopped recording is no longer lost when the JVM exits while it is being
+  written** (#116). After `jcmd JFR.stop` or `Recording.stop()` the report is written on a
+  daemon thread, which the JVM does not wait for, so a program that returned or called
+  `System.exit` soon after (10,000 scopes take about 3 s) left a `.jfr` and no `.html`, with no
+  warning. A shutdown hook of the agent's now waits for a write in progress. The stop itself is
+  still not held up.
+- **A report killed mid-write no longer leaves its hidden temp file for good** (#115). `kill -9`, or a
+  container's SIGKILL after SIGTERM, during the at-exit report leaves `.<name>.html.<random>.tmp`
+  (16 MB in one run). The next report written to that directory deletes such files when they are
+  more than an hour old; a fresh one may belong to a JVM still writing. A file that cannot be
+  deleted gives one warning and the report is still written.
 - **The agent's INFO and DEBUG lines no longer let a path split them** (#135). A path with a
   newline or another control character in `recording to`, `HTML report written to`, `added <jar>
   to the bootstrap class path`, `ignoring ... on the class path` and `skipping auto-HTML: ... in
@@ -22,7 +66,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running on the opening thread; the analyzer uses them first. Recordings made before the fields
   still parse and nest by thread id as before. No change to the JSON's shape.
 
+### Changed
+
+- **A repeated `include.package` or `exclude.package` agent argument now adds to the earlier
+  ones** (#152). It used to replace them, so no argument meant "this package and everything
+  below it". `include.package=com.acme.checkout,include.package=com.acme.checkout.**` now does,
+  without taking `com.acme.checkoutx`. A scope matches when any of the globs given does. Every
+  other key given twice still keeps the last value, and a single `include.package` behaves as
+  before. A setup that already repeated one of these keys, relying on the last winning, now gets
+  the union: a repeated `include.package` can widen what is captured and a repeated
+  `exclude.package` can narrow it.
+- **The analyzer's `Report written to <path>` line is always one line** (#253). An output path
+  containing a line feed, an ESC or another control, format or private-use character is now
+  printed escaped, by the rules of the stderr lines (#149), instead of splitting stdout or
+  sending raw control bytes to the terminal. A path without such a character, a Windows path
+  with backslashes included, is printed exactly as before. `--verbose` output is unchanged.
+
 ### Added
+
+- **`maxsize=<size>` and `maxage=<duration>` agent arguments** (#112). The agent's own recording
+  (`record`) was capped at JFR's default 250 MB with no way to change it. `maxsize=1g` raises or
+  lowers that cap and `maxage=1h` keeps only the last hour, both in JFR's syntax and units; with
+  both, whichever is reached first applies. Defaults are unchanged (250 MB, no age limit). A
+  malformed, zero, negative or too large value (`maxsize=0` too) warns once and keeps the default. Without
+  `record` they warn once and change nothing; a recording of your own keeps its own limits.
 
 - **A scope cancelled by `close()` is recorded too, with its cause** (#250). The JDK cancels a
   scope in `close()` when its owner was interrupted in `join()`, or when `close()` is reached
@@ -46,6 +113,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   advising to analyze each JVM's recording on its own; the exit code and the report are
   unchanged. The scopes are still not told apart. No event or field changes.
 
+- **The report carries a Content-Security-Policy** (#277). Every report has a
+  `<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-...'">` before its first
+  script or style, with the hash of the report's own filter script, computed when the report is
+  rendered. If text from a recording ever reached the page unescaped again, a `<script>` in it
+  would not run, in a browser, in the agent's at-exit report or in the plugin's "Timeline". The
+  `trace-data` JSON element is data and is not affected. Only `script-src` is set; `style-src`
+  needs the report's inline `style` attributes moved out first (#306).
+
 - **Every scope names the joiner it was opened with** (#156). `ScopeOpened` has a new nullable
   field, `joiner`: `Joiner.<factory>` for one of the JDK's own joiners
   (`Joiner.awaitAllSuccessfulOrThrow`, also for the `open` overloads that take none), found at
@@ -58,6 +133,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the scope row (`<name> · <joiner>`). Recordings made before the field still parse and render
   byte for byte as before outside the embedded JSON, which gains `"joiner":null`. The gallery says so, and still says what a report cannot show: an
   `allUntil` predicate or a custom joiner's logic.
+
+- **The joiner is in the tree view, the bar tooltips and the repeated-scopes groups too**
+  (#278). A scope's row in the tree view ends with `· joiner: <name>`, its lifetime bar's
+  tooltip with `| joiner: <name>`, and a repeated-scopes group whose instances were opened with
+  different joiners gets a `joiners:` line with each name and how many instances have it (the
+  group is not split). A scope with no joiner is drawn as before, and the JSON and the plugin
+  do not change.
 
 - **The report summarises scopes that occur more than once** (#67). When a recording holds
   two or more scopes with one key (the name without a trailing `-<digits>`; a nested scope's
@@ -78,6 +160,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the plugin's "Tasks" view shows a "Repeated scopes" table above the task table with the
   report's numbers, formatted as the report writes them; the plugin computes none of them. A
   JSON from an older analyzer still parses, with no block.
+
+- **A double-click on a task row of the "Repeated scopes" table goes to its source** (#274).
+  Each `repeatedScopes[].tasks[]` object gains a nullable `callSite`, shaped as a task's: the
+  call site the row's key is made from, `null` for a row keyed by a name or by none. The
+  plugin's "Tasks" view navigates to it on a double-click on such a row, as it does on the task
+  table, and does nothing on a row without one or on a group row. A JSON without the key parses
+  with `null`.
 
 - **The report draws a scope and its nested scopes on one timeline** (#69). A root scope
   that has nested scopes gets a tree view at the top of its section: the root, its tasks and
@@ -119,7 +208,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TraceModel.missingEvents()`. The CLI's output is unchanged. A task forked after its scope's
   joiner cancelled it, which the JDK never starts, is not counted as missing, in the report, the
   JSON or the CLI's warning (#248), nor is the fork whose own `onFork` made the joiner cancel the
-  scope, which the JDK does not start either (#260); the library gains
+  scope, which the JDK does not start either (#260, also when the owner's next fork lands on the
+  cancel's own clock tick, #271); the library gains
   `ScopeRecord.notStartedAfterCancel`, `ScopeRecord.cancelledByItsOwnFork` and
   `ScopeRecord.neverStarted`.
 
@@ -186,6 +276,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The plugin's "Tasks" Thread column reads like the report** (#243). A task or a scope owner on an unnamed thread shows `vt-<id>` instead of a blank cell; `<unknown>` stays for a thread not in the recording.
 - **The agent's WARN lines are escaped like the analyzer's** (#136). In every `[scope-tracer]
   WARN` line, a backslash now shows as `\\`, so a Windows path reads `C:\\Users\\me\\x.jfr`
   and a script that greps a WARN line for a raw Windows path must look for the doubled form. A
@@ -339,6 +430,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without `--verbose`: `--verbose` is the only switch. The CLI's own configuration is now the jar
   entry `scopetracer-cli-logback.xml`, which `logback.configurationFile` points at; the plain
   library jar is unchanged.
+- **The plugin's "Tasks" table shows names literally** (#275). A scope, thread or task name beginning with `<html>` was rendered as HTML by the table's cells; every cell is now plain text, as the "Timeline" and the "Repeated scopes" table already were.
+
 - **Text from a recording can no longer break the report** (#265). A failed task's exception
   type and message were written unescaped into its bar's tooltip, in the detail view and the tree
   view: a message with an unclosed tag hid the rest of the page inside the tooltip, and one with

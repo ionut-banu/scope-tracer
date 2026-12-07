@@ -52,7 +52,7 @@ scope failed: java.lang.IllegalStateException: inventory unavailable
 [scope-tracer] HTML report written to /work/trial.html
 ```
 
-Open `trial.html` in any browser: one task succeeded, one failed with `inventory unavailable`, and one was `cancelled ← #2`, the same shape as the image above. The file is fully self-contained, no server needed.
+Open `trial.html` in any browser: one task succeeded, one failed with `inventory unavailable`, and one was `cancelled ← #2`, the same shape as the image above. The file is fully self-contained, no server needed. It carries a Content-Security-Policy that allows only its own filter script (#277), so markup injected through a task or scope name cannot run script.
 
 With [JBang](https://www.jbang.dev/) installed, there is nothing to download or clone: `jbang demo@ionut-banu/scope-tracer` runs a small program with the agent attached and leaves `scope-tracer-demo.jfr` and `scope-tracer-demo.html` in the current directory, and `jbang analyze@ionut-banu/scope-tracer recording.jfr report.html` turns a recording you already have into a report. JBang fetches JDK 27 itself if you have none. The first run asks whether you trust the source it is about to run (the demo's source file, and for `analyze` the released analyzer jar on GitHub); you have to answer it, `1` trusts it once. With no terminal, as on macOS when launched from a GUI, it is a pop-up, and if left unanswered for about 10 seconds JBang trusts the source for that run only.
 
@@ -98,7 +98,8 @@ Each scope gets its own section containing:
 
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
-  name), and, when the scope was cancelled, when (`cancelled: +Xms`), why when it was not
+  name; the tree view's scope rows and the scope bars' tooltips name it too), and, when the
+  scope was cancelled, when (`cancelled: +Xms`), why when it was not
   its joiner (`(close() after interrupted join())` when the owner was interrupted in
   `join()`, `(close() before join())` when `close()` came without `join()`), and how long
   `close()` waited after that (`closed Yms later`).
@@ -267,21 +268,29 @@ java --enable-preview \
 ```
 
 The report is written while the JVM shuts down, so a large recording delays exit (about 3 s
-for 10,000 scopes, measured on a laptop). `html=false` turns it off. A JVM killed outright
+for 10,000 scopes, measured on a laptop; the parse is most of it). A recording of more than 2,000
+scopes gets a condensed report (see [the analyzer](#the-analyzer)); the `.jfr` holds everything.
+`html=false` turns it off. A JVM killed outright
 (`kill -9`, `Runtime.halt`) runs no shutdown hooks and gets no report; JFR leaves an empty
 `.jfr` at the recording's path, and never a half-written report.
+
+A report started by `jcmd <pid> JFR.stop` or `Recording.stop()` is written on a background thread,
+so the stop returns at once. A program that exits right after the stop waits for the report still
+being written.
 
 | Argument | Meaning |
 |----------|---------|
 | `record` | Start the agent's own recording: `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in the working directory, never written over an existing file. |
 | `record=<path>` | The same, written to `<path>` (parent directories created, an existing file replaced). An existing directory means the default file name in it. `record=true` is `record`; `record=false` turns the recording off, as if the argument were absent (a file called `true` or `false` is `record=./true`). |
+| `maxsize=<size>` | Cap the agent's own recording at this size, in JFR's syntax: `250MB`, `512k`, `1g`, a bare number is bytes. Default `250MB`. Past the cap JFR drops the oldest data. `maxsize=0` is rejected (it is JFR's "unlimited"). |
+| `maxage=<duration>` | Keep only this much time of the agent's own recording, in JFR's syntax with a required unit: `ns us ms s m h d`, e.g. `1h`, `30m`. Default: no age limit. With both, whichever is reached first applies. |
 | `html=false` | No HTML report, neither on `JFR.stop` nor at exit. `html` and `html=true` keep it. |
 | `verbose` | Print every instrumented class and why an auto-HTML report was skipped (`verbose=false`, the default, prints neither, and beats `-Dscopetracer.agent.verbose=true`). |
 | `output.dir=<path>` | Write the report to this directory (created if missing) instead of beside the `.jfr`. |
 | `output.suffix=<ext>` | Report file suffix in place of `.jfr` (default `.html`). |
 | `min.scopes=<N>` | No report for a recording with fewer than N scopes. |
 
-Arguments are comma-separated: `-javaagent:...agent.jar=record,html=false`. If the `record`
+Arguments are comma-separated: `-javaagent:...agent.jar=record,html=false`. A long-running service can bound its recording: `record,maxsize=100MB,maxage=1h`. `maxsize` and `maxage` apply only to the recording `record` starts. Without `record` they print one warning and change nothing: a recording of your own (`-XX:StartFlightRecording`, `jcmd <pid> JFR.start`) keeps its own `maxsize` and `maxage`, and `JFR.stop` and the report at exit work as before. A malformed, zero, negative or too large value prints one warning and keeps the default. If the `record`
 location cannot be written, the agent prints one warning and runs without its own recording;
 the program is still traced into any other recording.
 
@@ -352,10 +361,11 @@ The package glob is matched against the whole package name:
 | `com.acme.checkout.**` | the sub-packages of `com.acme.checkout`, not `com.acme.checkout` itself |
 | `com.acme.checkout` | that one package only |
 
-No value means "this package and everything below it". The nearest is `com.acme.checkout*`, which
-also takes `com.acme.checkoutx`. `exclude.package` matches the same way, so
-`exclude.package=com.acme.checkout*` drops `com.acme.checkoutx` too. Giving `include.package`
-twice keeps the last value; the two globs do not combine.
+No single value means "this package and everything below it". Give the key twice instead:
+`include.package=com.acme.checkout,include.package=com.acme.checkout.**` takes `com.acme.checkout`
+and its sub-packages but not `com.acme.checkoutx`. A repeated `include.package` or
+`exclude.package` adds to the earlier ones (a scope matches if any of them does); the other keys
+still keep the last value. `exclude.package=com.acme.checkout*` drops `com.acme.checkoutx` too.
 
 Example — trace the checkout packages (and `com.acme.checkoutx`) at a 10% sample rate (quote the agent argument so
 the shell does not expand the `*`):
@@ -397,7 +407,9 @@ Replace `<your-classpath>` and `com.acme.Main` with your own classpath and main 
 java -jar scope-tracer-analyzer-0.6.0-executable.jar myapp.jfr report.html
 ```
 
-On success it prints one line on stdout and nothing else:
+On success it prints one line on stdout and nothing else (a path that contains a control
+character or another character that would split the line is shown escaped, as below; any other
+path is printed as it is):
 
 ```text
 Report written to /home/me/myapp/report.html
@@ -461,8 +473,28 @@ before, between or after the two file arguments; an input path that starts with 
 `./-x.jfr`:
 
 ```text
-Usage: analyzer <input.jfr> <output> [--format=json] [--verbose]
+Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--max-scopes=<n>|unlimited] [--verbose]
 ```
+
+Pass `--slow-cancel=<duration>` to change when a task is called out for having kept running
+after its scope was cancelled. The duration is in JFR's syntax (`500ms`, `2s`, `1m`; units
+`ns us ms s m h d`, required); the default is one second. A task that ran longer than that after
+the cancellation gets a `slow` marker in the report, and the analyzer prints one more
+`analyzer: warning:` line on stderr naming the slowest. A task with no completion event in a
+cancelled scope that was never closed, as in a recording dumped from a stuck process, is shown as
+`still running at least +X after cancel`, measured to the last event in the recording. The exit
+code never changes.
+
+A report draws every scope, about 5 KB each: 2,000 scopes make a 9.5 MB file, 30,000 make 143 MB.
+Above 2,000 scopes (nested ones included) the report is condensed instead: a notice with the counts, a
+summary of the whole recording (root scopes by their own tasks' outcome, duration percentiles, the
+repeated-scopes statistics), then the root scopes with a failed, cancelled or unfinished scope
+anywhere in them (the first 200 if there are more, failed first) and the 100 slowest of the other
+closed root scopes, drawn as usual, and no embedded trace or "export JSON" button. 30,000 scopes
+give a 1 MB report. The notice and one `analyzer: warning:` line say how many scopes are not
+drawn. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no leading zero) and
+`--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The agent's report at exit, and the plugin's
+Timeline, use the 2,000 limit.
 
 Or use the programmatic API (put the `scope-tracer-analyzer` jar on the classpath). The
 analyzer logs through SLF4J and brings no binding: your application's own decides where its

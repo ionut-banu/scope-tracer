@@ -82,6 +82,7 @@ class AnalyzerJsonContractTest {
           "missing.scopesWithoutOpen",
           "missing.eventsWithoutOpen",
           "repeatedScopes",
+          "recordingEnd",
           "repeatedScopes[].key",
           "repeatedScopes[].instances",
           "repeatedScopes[].success",
@@ -107,7 +108,11 @@ class AnalyzerJsonContractTest {
           "repeatedScopes[].tasks[].durationNanos.p95",
           "repeatedScopes[].tasks[].durationNanos.p99",
           "repeatedScopes[].tasks[].durationNanos.max",
-          "repeatedScopes[].tasks[].critical");
+          "repeatedScopes[].tasks[].critical",
+          "repeatedScopes[].tasks[].callSite",
+          "repeatedScopes[].tasks[].callSite.className",
+          "repeatedScopes[].tasks[].callSite.methodName",
+          "repeatedScopes[].tasks[].callSite.line");
 
   /**
    * Key paths the plugin deliberately does not read, each with the reason. A new analyzer key goes
@@ -177,6 +182,7 @@ class AnalyzerJsonContractTest {
           Map.entry("missing.scopesWithoutOpen", NUMBER),
           Map.entry("missing.eventsWithoutOpen", NUMBER),
           Map.entry("repeatedScopes", EnumSet.of(Json.ARRAY)),
+          Map.entry("recordingEnd", STRING_OR_NULL),
           Map.entry("repeatedScopes[].key", STRING),
           Map.entry("repeatedScopes[].instances", NUMBER),
           Map.entry("repeatedScopes[].success", NUMBER),
@@ -202,7 +208,11 @@ class AnalyzerJsonContractTest {
           Map.entry("repeatedScopes[].tasks[].durationNanos.p95", NUMBER_OR_NULL),
           Map.entry("repeatedScopes[].tasks[].durationNanos.p99", NUMBER_OR_NULL),
           Map.entry("repeatedScopes[].tasks[].durationNanos.max", NUMBER_OR_NULL),
-          Map.entry("repeatedScopes[].tasks[].critical", NUMBER));
+          Map.entry("repeatedScopes[].tasks[].critical", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].callSite", OBJECT_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].callSite.className", STRING),
+          Map.entry("repeatedScopes[].tasks[].callSite.methodName", STRING_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].callSite.line", NUMBER_OR_NULL));
 
   /** The {@code missing} object of a recording with nothing missing: six zeros. */
   private static final PluginMissingEvents NOTHING_MISSING =
@@ -309,7 +319,7 @@ class AnalyzerJsonContractTest {
             NOTHING_MISSING,
             NO_GROUPS);
 
-    assertSameModel(model, expected);
+    assertSameModel(model, expected, Instant.parse("2026-11-13T06:22:08.069614083Z"));
   }
 
   @Test
@@ -385,7 +395,7 @@ class AnalyzerJsonContractTest {
             NOTHING_MISSING,
             NO_GROUPS);
 
-    assertSameModel(model, expected);
+    assertSameModel(model, expected, Instant.parse("2026-11-08T10:15:20.524468375Z"));
   }
 
   /**
@@ -555,7 +565,7 @@ class AnalyzerJsonContractTest {
             new PluginMissingEvents(1, 1, 0, 0, 0, 0),
             NO_GROUPS);
 
-    assertSameModel(model, expected);
+    assertSameModel(model, expected, Instant.parse("2026-11-24T08:56:02.890995584Z"));
   }
 
   /** The structured call sites are exact; the nested and named-Callable forms are both present. */
@@ -591,6 +601,18 @@ class AnalyzerJsonContractTest {
     var tasks = parse(golden).scopes().stream().flatMap(s -> s.tasks().stream()).toList();
 
     assertThat(tasks).isNotEmpty().allSatisfy(t -> assertThat(t.callSite()).isNull());
+  }
+
+  /**
+   * #251: every golden's top-level {@code recordingEnd} is mapped, an instant, after its scopes.
+   */
+  @ParameterizedTest
+  @MethodSource("goldens")
+  void everyGoldenParsesItsRecordingEnd(String golden) throws IOException {
+    var raw = JsonParser.parseString(read(golden)).getAsJsonObject().get("recordingEnd");
+
+    assertThat(raw.isJsonNull()).isFalse();
+    assertThat(parse(golden).recordingEnd()).isEqualTo(Instant.parse(raw.getAsString()));
   }
 
   /**
@@ -719,7 +741,13 @@ class AnalyzerJsonContractTest {
                 rawTask.get("cancelled").getAsInt(),
                 rawTask.get("unfinished").getAsInt(),
                 percentiles(rawTask.getAsJsonObject("durationNanos")),
-                rawTask.get("critical").getAsInt()));
+                rawTask.get("critical").getAsInt(),
+                rawTask.get("callSite").isJsonNull()
+                    ? null
+                    : CallSite.exact(
+                        rawTask.getAsJsonObject("callSite").get("className").getAsString(),
+                        rawTask.getAsJsonObject("callSite").get("methodName").getAsString(),
+                        rawTask.getAsJsonObject("callSite").get("line").getAsInt())));
       }
       var expected =
           new PluginRepeatedScope(
@@ -1040,6 +1068,16 @@ class AnalyzerJsonContractTest {
   }
 
   // --- harness ---
+
+  /** {@code expected} with the golden's top-level {@code recordingEnd} (#251). */
+  private static void assertSameModel(
+      PluginTraceModel actual, PluginTraceModel expected, Instant recordingEnd) {
+    assertThat(actual.recordingEnd()).isEqualTo(recordingEnd);
+    assertSameModel(
+        actual,
+        new PluginTraceModel(
+            expected.scopes(), expected.missing(), expected.repeatedScopes(), recordingEnd));
+  }
 
   private static void assertSameModel(PluginTraceModel actual, PluginTraceModel expected) {
     // Strict types: Success and Cancelled have no fields, so only their type tells them apart.
