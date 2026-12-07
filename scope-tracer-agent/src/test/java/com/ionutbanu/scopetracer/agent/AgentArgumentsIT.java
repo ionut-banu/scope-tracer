@@ -80,7 +80,7 @@ class AgentArgumentsIT {
     assertThat(run.agentLines().get(0))
         .startsWith(UNKNOWN + key + "'")
         .endsWith(
-            "record, html, verbose, output.dir, output.suffix, min.scopes, include.name,"
+            "record, maxsize, maxage, html, verbose, output.dir, output.suffix, min.scopes, include.name,"
                 + " exclude.name, include.package, exclude.package, sample.rate");
     assertThat(names(dir)).isEmpty();
   }

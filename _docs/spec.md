@@ -1290,6 +1290,8 @@ Agent arguments, parsed by `AgentConfig`:
 | Argument | Effect |
 | --- | --- |
 | `record` / `record=<path>` | start the agent's own recording (below); `record=true` is `record`, `record=false` is as if absent |
+| `maxsize=<size>` | cap of the agent's own recording, JFR's syntax (`250MB`, `512k`, `1g`, bare number = bytes); default 250 MB; zero or invalid warns and keeps the default |
+| `maxage=<duration>` | age cap of the agent's own recording, JFR's syntax with a required unit (`ns us ms s m h d`); default none; zero or invalid warns and keeps the default |
 | `html` / `html=false` | `html=false`: no auto-HTML on `JFR.stop` or at exit |
 | `verbose` / `verbose=false` | print each instrumented class (the ByteBuddy listing) and why an auto-HTML report was skipped (`skipping auto-HTML: ...`); `verbose=false` turns all of it off, beating `-Dscopetracer.agent.verbose=true` |
 | `output.dir=<path>` | write auto-HTML here (created if missing) |
@@ -1357,8 +1359,15 @@ recording (`AgentRecording`), so `-javaagent:...=record` alone leaves
 a `.jfr` and its report at exit. It is named `scope-tracer`, enables
 only the scope-tracer events (the permitted subclasses of
 `TracedScopeEvent`, seven since #65) with their own defaults, has
-`dumponexit`, is on disk and capped at `maxsize` 250 MB (JFR's own
-default for `-XX:StartFlightRecording`). The destination is
+`dumponexit`, is on disk and capped at `maxsize` (default 250 MB,
+JFR's own default for `-XX:StartFlightRecording`; the `maxsize=<size>`
+argument changes it) and, with `maxage=<duration>`, at that age (default
+none). JFR drops the oldest data past either cap, and applies whichever
+is reached first. A zero, negative, malformed or overflowing value (`maxsize=0` is
+JFR's "unlimited", which the agent does not offer) warns once and keeps
+the default. Without `record` the two have nothing to apply to: one
+warning, no other effect, and any recording of the user's own keeps its
+own limits (#112). The destination is
 `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in `user.dir` for
 `record` and `record=`; the same name inside `<path>` when it is an
 existing directory; otherwise `<path>` itself, its parents created and

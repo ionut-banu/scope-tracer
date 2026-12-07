@@ -35,7 +35,8 @@ import net.bytebuddy.utility.OpenedClassReader;
  * }</pre>
  *
  * <p>The recording is named {@code scope-tracer}, holds only scope-tracer events, is capped at 250
- * MB and is written when the JVM exits (or at {@code jcmd <pid> JFR.stop name=scope-tracer}).
+ * MB (the {@code maxsize} and {@code maxage} arguments change that) and is written when the JVM
+ * exits (or at {@code jcmd <pid> JFR.stop name=scope-tracer}).
  *
  * <p><b>Auto-HTML generation:</b> When a JFR recording that has a destination file transitions to
  * {@code STOPPED}, the agent parses the file and writes an HTML report alongside it ({@code
@@ -68,6 +69,17 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       created and an existing file replaced. {@code record=true} is {@code record}; {@code
  *       record=false} records nothing of the agent's own, silently. A location that cannot be
  *       written gives a warning and no recording; the program still runs and is still instrumented.
+ *   <li>{@code maxsize=<size>} and {@code maxage=<duration>} — cap the agent's own recording, in
+ *       JFR's syntax. {@code maxsize} takes a positive whole number with an optional unit ({@code
+ *       250MB}, {@code 512k}, {@code 1g}; no unit means bytes), default 250 MB. {@code maxage}
+ *       takes a positive whole number and a required unit ({@code ns}, {@code us}, {@code ms},
+ *       {@code s}, {@code m}, {@code h}, {@code d}: {@code 1h}, {@code 30m}), default no limit.
+ *       When both are given JFR applies whichever is reached first, dropping the oldest data. A
+ *       malformed, zero, negative or too large value ({@code maxsize=0} is JFR's "unlimited", which
+ *       the agent does not offer) warns once and keeps the default. They apply only to the
+ *       recording {@code record} starts; without {@code record} they warn once and change nothing,
+ *       and the JFR recording of your own ({@code -XX:StartFlightRecording}, {@code jcmd
+ *       JFR.start}) keeps its own {@code maxsize} and {@code maxage}.
  *   <li>{@code html=false} — disable auto-HTML generation, on {@code JFR.stop} and at exit.
  *   <li>{@code verbose} — print every instrumented class to {@code stderr}, and why an auto-HTML
  *       report was skipped (same as {@code -Dscopetracer.agent.verbose=true}); {@code
