@@ -40,7 +40,13 @@ class HtmlRendererOnForkCancelTest {
     assertThat(row(html, 1, 1)).contains("cancelled ← #3</span>");
     assertThat(row(html, 1, 2)).contains("cancelled ← #3</span>");
     assertThat(html).contains("task 1 | w | cancelled ← #3");
-    assertThat(HtmlRenderer.taskBarTitle(scope, scope.tasks().get(0), -1, 3))
+    assertThat(
+            HtmlRenderer.taskBarTitle(
+                scope,
+                scope.tasks().get(0),
+                -1,
+                3,
+                SlowCancel.Context.of(new TraceModel(List.of(scope)))))
         .contains("cancelled ← #3");
   }
 

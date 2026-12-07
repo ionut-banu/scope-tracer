@@ -145,6 +145,23 @@ public final class HtmlRenderer {
    * @return the full HTML document as a string.
    */
   public static String render(TraceModel model) {
+    return render(model, SlowCancel.DEFAULT_THRESHOLD);
+  }
+
+  /**
+   * {@link #render(TraceModel)} with the threshold past which a task that kept running after its
+   * scope was cancelled is marked slow (#251); {@code render(model)} uses one second. The marker is
+   * the text {@code slow} in the task's Outcome cell and bar title. A task with no completion in a
+   * cancelled scope with no close is measured to {@link TraceModel#recordingEnd()}, and its text
+   * says {@code still running at least}.
+   *
+   * @param model the trace to render; must not be {@code null}.
+   * @param slowCancel a task is slow when its time after cancel is greater than this; must not be
+   *     {@code null}.
+   * @return the full HTML document as a string.
+   */
+  public static String render(TraceModel model, Duration slowCancel) {
+    var slowContext = new SlowCancel.Context(model.recordingEnd(), slowCancel);
     // A root is a scope with no parent, or whose parent is not in the model (a hand-built model:
     // JfrParser finds parents only among scopes with a ScopeOpened). Without the second half such a
     // scope would be in no section at all.
@@ -267,6 +284,13 @@ public final class HtmlRenderer {
           .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
     }
+    // Only in a report with a task that kept running past the threshold (#251).
+    if (!SlowCancel.slowTasks(model, slowCancel).isEmpty()) {
+      sb.append(
+          """
+          .slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }
+          """);
+    }
     // Only in a report with a repeated scope (#67), so a report without one is unchanged.
     var repeatedScopes = RepeatedScopeStats.of(model);
     if (!repeatedScopes.isEmpty()) sb.append(RepeatedScopesSection.STYLESHEET);
@@ -369,7 +393,7 @@ public final class HtmlRenderer {
                     + ")</span></summary>\n");
       }
       for (var scope : run) {
-        renderScope(sb, scope, "scope-" + sectionIndex, 0, children, nestedScopes);
+        renderScope(sb, scope, "scope-" + sectionIndex, 0, children, nestedScopes, slowContext);
         sectionIndex++;
       }
       if (isGroup) {
@@ -556,7 +580,8 @@ public final class HtmlRenderer {
       String sectionId,
       int depth,
       Map<Long, List<ScopeRecord>> children,
-      Map<Long, Map<Long, String>> nestedScopes) {
+      Map<Long, Map<Long, String>> nestedScopes,
+      SlowCancel.Context slowContext) {
 
     var openTime = scope.openTime();
     var closeTime = scope.closeTime() != null ? scope.closeTime() : openTime;
@@ -612,7 +637,7 @@ public final class HtmlRenderer {
     sb.append("</div>\n");
 
     // The tree view (#69): a root and every scope nested under it on one axis
-    if (depth == 0) TreeView.render(sb, scope, children);
+    if (depth == 0) TreeView.render(sb, scope, children, slowContext);
 
     // The task whose completion made the joiner cancel the scope, when the recording says (#252)
     long cancellingTaskId = cancellingTaskId(scope);
@@ -634,7 +659,7 @@ public final class HtmlRenderer {
           isCritical && task.completionTime() != null
               ? formatDuration(Duration.between(openTime, task.completionTime()))
               : null;
-      String afterCancel = afterCancelText(cancelTime, task);
+      var afterCancel = SlowCancel.note(scope, task, slowContext);
       long triggerId = cancelledBy(cancelTime, cancellingTaskId, task);
       sb.append("<tr data-scope-id=\"")
           .append(scope.scopeId())
@@ -723,7 +748,7 @@ public final class HtmlRenderer {
           .append("\" height=\"18\" fill=\"")
           .append(color)
           .append("\" rx=\"2\">\n<title>")
-          .append(taskBarTitle(scope, task, criticalTaskId, cancellingTaskId))
+          .append(taskBarTitle(scope, task, criticalTaskId, cancellingTaskId, slowContext))
           .append("</title>\n</rect>\n");
 
       if (isCriticalBar) {
@@ -798,7 +823,7 @@ public final class HtmlRenderer {
 
     // Child scopes (rendered inside the parent section, below the timeline)
     for (var child : children.getOrDefault(scope.scopeId(), List.of())) {
-      renderScope(sb, child, null, depth + 1, children, nestedScopes);
+      renderScope(sb, child, null, depth + 1, children, nestedScopes, slowContext);
     }
     if (depth > 0) sb.append("</div>\n");
   }
@@ -833,13 +858,17 @@ public final class HtmlRenderer {
    * tree view both write it, so the two cannot disagree.
    */
   static String taskBarTitle(
-      ScopeRecord scope, TaskRecord task, long criticalTaskId, long cancellingTaskId) {
+      ScopeRecord scope,
+      TaskRecord task,
+      long criticalTaskId,
+      long cancellingTaskId,
+      SlowCancel.Context slowContext) {
     boolean isCritical = task.taskId() == criticalTaskId;
     String criticalDelta =
         isCritical && task.completionTime() != null
             ? formatDuration(Duration.between(scope.openTime(), task.completionTime()))
             : null;
-    String afterCancel = afterCancelText(scope.cancelTime(), task);
+    var afterCancel = SlowCancel.note(scope, task, slowContext);
     long triggerId = cancelledBy(scope.cancelTime(), cancellingTaskId, task);
     String tooltipName =
         (task.taskName() != null && !task.taskName().isBlank())
@@ -857,7 +886,8 @@ public final class HtmlRenderer {
             isCritical,
             criticalDelta,
             neverStarted(task, cancellingTaskId))
-        + (afterCancel == null ? "" : " · " + afterCancel);
+        + (afterCancel == null ? "" : " · " + afterCancel.text())
+        + (afterCancel != null && afterCancel.slow() ? " · slow" : "");
   }
 
   /**
@@ -1012,7 +1042,7 @@ public final class HtmlRenderer {
       long triggerId,
       boolean isCritical,
       String criticalDelta,
-      String afterCancel,
+      SlowCancel.Note afterCancel,
       boolean neverStarted) {
     var cell =
         outcome == null
@@ -1030,7 +1060,8 @@ public final class HtmlRenderer {
                       : "<span class=\"outcome-cancelled\">cancelled</span>";
             };
     if (afterCancel != null) {
-      cell += " <span class=\"after-cancel\">" + escape(afterCancel) + "</span>";
+      cell += " <span class=\"after-cancel\">" + escape(afterCancel.text()) + "</span>";
+      if (afterCancel.slow()) cell += " <span class=\"slow-cancel\">slow</span>";
     }
     if (isCritical && criticalDelta != null) {
       cell +=
@@ -1112,35 +1143,6 @@ public final class HtmlRenderer {
       return -1L;
     }
     return cancellingTaskId;
-  }
-
-  /**
-   * What a task running when its scope was cancelled did afterwards: {@code stopped +X after
-   * cancel} when it threw {@code InterruptedException}, {@code returned +X after cancel} when it
-   * returned, {@code threw +X after cancel} when it threw anything else, {@code X} being its
-   * completion time minus {@code cancelTime}. Running at cancellation means forked at or before
-   * {@code cancelTime} and completed after it. {@code null} for every other task, and when the
-   * scope has no {@code cancelTime}. The trace does not say when a task was interrupted or whether
-   * it saw the interrupt, so the text says only how and when it ended.
-   */
-  static String afterCancelText(Instant cancelTime, TaskRecord task) {
-    if (cancelTime == null
-        || task.outcome() == null
-        || task.completionTime() == null
-        || task.forkTime().isAfter(cancelTime)
-        || !task.completionTime().isAfter(cancelTime)) {
-      return null;
-    }
-    String verb =
-        switch (task.outcome()) {
-          case TaskOutcome.Cancelled c -> "stopped";
-          case TaskOutcome.Success s -> "returned";
-          case TaskOutcome.Failed f -> "threw";
-        };
-    return verb
-        + " +"
-        + formatDuration(Duration.between(cancelTime, task.completionTime()))
-        + " after cancel";
   }
 
   static String outcomeColor(TaskOutcome outcome) {

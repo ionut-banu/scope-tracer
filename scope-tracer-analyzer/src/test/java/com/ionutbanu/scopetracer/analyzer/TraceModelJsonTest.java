@@ -30,7 +30,7 @@ class TraceModelJsonTest {
             "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
                 + "\"tasksWithoutCompletionInOpenScopes\":0,"
                 + "\"tasksWithoutCompletionInClosedScopes\":0,\"completionsWithoutFork\":0,"
-                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},\"repeatedScopes\":[]}");
+                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},\"repeatedScopes\":[],\"recordingEnd\":null}");
   }
 
   /**
@@ -49,7 +49,7 @@ class TraceModelJsonTest {
             "],\"missing\":{\"scopesWithoutClose\":2,"
                 + "\"tasksWithoutCompletionInOpenScopes\":3,"
                 + "\"tasksWithoutCompletionInClosedScopes\":1,\"completionsWithoutFork\":4,"
-                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6},\"repeatedScopes\":[]}");
+                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6},\"repeatedScopes\":[],\"recordingEnd\":null}");
     assertThat(json).startsWith("{\"scopes\":[");
   }
 
@@ -195,6 +195,29 @@ class TraceModelJsonTest {
                 + "\"parent\":null,");
   }
 
+  // ── recordingEnd (#251) ────────────────────────────────────────────────────
+
+  /** {@code recordingEnd} is the last key, after {@code repeatedScopes}, {@code null} unknown. */
+  @Test
+  void recordingEndIsTheLastKeyAndNullWhenUnknown() {
+    var json = TraceModelJson.toJson(singleTaskModel(new TaskOutcome.Success()));
+
+    assertThat(json).endsWith("],\"recordingEnd\":null}");
+    assertThat(json.indexOf("\"repeatedScopes\"")).isLessThan(json.indexOf("\"recordingEnd\""));
+  }
+
+  @Test
+  void recordingEndIsAnInstantWhenTheModelHasOne() {
+    var json = TraceModelJson.toJson(new TraceModel(List.of(), null, T2));
+
+    assertThat(json)
+        .isEqualTo(
+            "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
+                + "\"tasksWithoutCompletionInOpenScopes\":0,\"tasksWithoutCompletionInClosedScopes\":0,"
+                + "\"completionsWithoutFork\":0,\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},"
+                + "\"repeatedScopes\":[],\"recordingEnd\":\"2024-01-01T10:00:00.020Z\"}");
+  }
+
   // ── repeatedScopes (#263) ──────────────────────────────────────────────────
 
   /** None of the committed fixtures has a repeated scope: the array is there, empty, last. */
@@ -212,7 +235,9 @@ class TraceModelJsonTest {
         TraceModelJson.toJson(
             JfrParser.parse(TestRecordings.resource("recordings/" + fixture + ".jfr")));
 
-    assertThat(json).endsWith(",\"eventsWithoutOpen\":0},\"repeatedScopes\":[]}");
+    assertThat(json)
+        .containsPattern(
+            ",\"eventsWithoutOpen\":0\\},\"repeatedScopes\":\\[\\],\"recordingEnd\":\"[^\"]+\"\\}$");
     assertThat(TestJson.list(TestJson.object(json).get("repeatedScopes"))).isEmpty();
   }
 
@@ -243,7 +268,7 @@ class TraceModelJsonTest {
                 + "\"failed\":0,\"cancelled\":0,\"unfinished\":0,\"durationNanos\":{\"n\":5,"
                 + "\"p50\":5000000,\"p95\":5000000,\"p99\":null,\"max\":5000000},"
                 + "\"critical\":5,\"callSite\":{\"className\":\"com.acme.Checkout\","
-                + "\"methodName\":\"load\",\"line\":12}}]}]}");
+                + "\"methodName\":\"load\",\"line\":12}}]}],\"recordingEnd\":null}");
     assertSameAsStats(json, model);
   }
 

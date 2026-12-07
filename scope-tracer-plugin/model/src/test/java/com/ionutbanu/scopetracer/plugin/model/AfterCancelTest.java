@@ -128,4 +128,70 @@ class AfterCancelTest {
         .as("completion without an outcome")
         .isNull();
   }
+
+  // --- slow tasks and tasks still running at the end of the recording (#251) ---
+
+  private static PluginScopeRecord unclosed(Instant cancelTime) {
+    return new PluginScopeRecord(1, "s", "main", 1, OPEN, null, null, List.of(), cancelTime);
+  }
+
+  @Test
+  void aTaskPastTheThresholdEndsWithSlow() {
+    var cancelled = task(ms(10), C.plusMillis(1500), new PluginTaskOutcome.Cancelled());
+    var success = task(ms(10), C.plusMillis(2000), new PluginTaskOutcome.Success());
+    var failed = task(ms(10), C.plusMillis(1001), new PluginTaskOutcome.Failed("E", null, null));
+
+    assertThat(AfterCancel.task(scope(C), cancelled))
+        .isEqualTo("stopped +1500ms after cancel (slow)");
+    assertThat(AfterCancel.task(scope(C), success))
+        .isEqualTo("returned +2000ms after cancel (slow)");
+    assertThat(AfterCancel.task(scope(C), failed)).isEqualTo("threw +1001ms after cancel (slow)");
+  }
+
+  @Test
+  void aTaskAtExactlyTheThresholdOrBelowIsNotSlow() {
+    assertThat(
+            AfterCancel.task(
+                scope(C), task(ms(10), C.plusMillis(1000), new PluginTaskOutcome.Success())))
+        .isEqualTo("returned +1000ms after cancel");
+    assertThat(
+            AfterCancel.task(
+                scope(C), task(ms(10), C.plusMillis(999), new PluginTaskOutcome.Success())))
+        .isEqualTo("returned +999ms after cancel");
+    assertThat(AfterCancel.SLOW_THRESHOLD.toMillis()).isEqualTo(1000);
+  }
+
+  @Test
+  void aTaskWithNoCompletionInAnUnclosedScopeIsALowerBoundToTheRecordingEnd() {
+    var stuck = task(ms(10), null, null);
+
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(4200)))
+        .isEqualTo("still running at least +4200ms after cancel (slow)");
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(300)))
+        .isEqualTo("still running at least +300ms after cancel");
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(1000)))
+        .isEqualTo("still running at least +1000ms after cancel");
+  }
+
+  @Test
+  void noLowerBoundWithoutAnEndAfterTheCancelOrInAClosedScopeOrForALateFork() {
+    var stuck = task(ms(10), null, null);
+
+    assertThat(AfterCancel.task(unclosed(C), stuck)).isNull();
+    assertThat(AfterCancel.task(unclosed(C), stuck, null)).isNull();
+    assertThat(AfterCancel.task(unclosed(C), stuck, C)).isNull();
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.minusMillis(1))).isNull();
+    assertThat(AfterCancel.task(scope(C), stuck, C.plusSeconds(9))).isNull();
+    assertThat(AfterCancel.task(unclosed(C), task(C.plusMillis(1), null, null), C.plusSeconds(9)))
+        .isNull();
+    assertThat(AfterCancel.task(unclosed(null), stuck, C.plusSeconds(9))).isNull();
+  }
+
+  @Test
+  void aTaskWithACompletionInAnUnclosedScopeKeepsItsOrdinaryText() {
+    var done = task(ms(10), C.plusMillis(40), new PluginTaskOutcome.Success());
+
+    assertThat(AfterCancel.task(unclosed(C), done, C.plusSeconds(9)))
+        .isEqualTo("returned +40ms after cancel");
+  }
 }

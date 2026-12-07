@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer.model;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -22,8 +23,12 @@ import java.util.List;
  * @param scopes all {@code TracedScope} lifetimes found in the recording; unmodifiable.
  * @param leftOut what the recording held that {@code scopes} cannot show; {@link LeftOut#NONE} when
  *     the model was not read from a file, and in place of {@code null}.
+ * @param recordingEnd the latest {@code startTime} of any event in the recording, of any type, the
+ *     jdk.* ones included: the last moment the recording is known to cover (#251). A task with no
+ *     completion in a cancelled scope with no close was still running at least until then. {@code
+ *     null} when the model was not read from a file, or the file held no event.
  */
-public record TraceModel(List<ScopeRecord> scopes, LeftOut leftOut) {
+public record TraceModel(List<ScopeRecord> scopes, LeftOut leftOut, Instant recordingEnd) {
 
   /** {@code null} for {@code leftOut} is {@link LeftOut#NONE}. */
   public TraceModel {
@@ -32,7 +37,12 @@ public record TraceModel(List<ScopeRecord> scopes, LeftOut leftOut) {
 
   /** A model of {@code scopes} with nothing left out, as for a model not read from a file. */
   public TraceModel(List<ScopeRecord> scopes) {
-    this(scopes, LeftOut.NONE);
+    this(scopes, LeftOut.NONE, null);
+  }
+
+  /** A model with no known recording end: the components before {@code recordingEnd} was added. */
+  public TraceModel(List<ScopeRecord> scopes, LeftOut leftOut) {
+    this(scopes, leftOut, null);
   }
 
   /**

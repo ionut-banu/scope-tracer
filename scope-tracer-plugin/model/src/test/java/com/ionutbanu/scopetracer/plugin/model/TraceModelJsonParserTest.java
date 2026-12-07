@@ -497,6 +497,35 @@ class TraceModelJsonParserTest {
                 "com.ionutbanu.scopetracer.agent.ProducerCallSiteSubject$Inner", "fork", 67));
   }
 
+  /** #251: a top-level {@code recordingEnd} is an instant, {@code null} or absent is null. */
+  @Test
+  void recordingEndIsParsedAndNullWhenNullOrAbsent() {
+    assertThat(
+            TraceModelJsonParser.parse(
+                    "{\"scopes\":[],\"recordingEnd\":\"2026-01-01T00:00:09.500Z\"}")
+                .recordingEnd())
+        .isEqualTo(Instant.parse("2026-01-01T00:00:09.500Z"));
+    assertThat(TraceModelJsonParser.parse("{\"scopes\":[],\"recordingEnd\":null}").recordingEnd())
+        .isNull();
+    assertThat(TraceModelJsonParser.parse("{\"scopes\":[]}").recordingEnd()).isNull();
+  }
+
+  /** The end survives the rewrite of a scope that gets the joiner cause (a JSON before #250). */
+  @Test
+  void recordingEndSurvivesTheJoinerCauseRewrite() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[{"scopeId":1,"name":"s","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,
+              "cancelTime":"2026-01-01T00:00:01Z","parent":null,"tasks":[]}],
+             "recordingEnd":"2026-01-01T00:00:05Z"}
+            """);
+
+    assertThat(model.scopes().get(0).cancelCause()).isEqualTo("joiner");
+    assertThat(model.recordingEnd()).isEqualTo(Instant.parse("2026-01-01T00:00:05Z"));
+  }
+
   private static String taskJson(String taskName, String scopeName) {
     return """
         {"scopes":[

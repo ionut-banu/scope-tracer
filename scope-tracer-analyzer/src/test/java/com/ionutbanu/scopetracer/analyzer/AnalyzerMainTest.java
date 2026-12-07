@@ -126,7 +126,7 @@ class AnalyzerMainTest {
   // --- #58: arguments ---
 
   private static final String USAGE_LINE =
-      "Usage: analyzer <input.jfr> <output> [--format=json] [--verbose]";
+      "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--verbose]";
 
   private static final String URL =
       "https://github.com/ionut-banu/scope-tracer/blob/main/docs/jfr-events.md"

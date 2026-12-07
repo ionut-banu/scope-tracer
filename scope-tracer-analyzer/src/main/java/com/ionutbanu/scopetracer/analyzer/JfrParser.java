@@ -149,11 +149,17 @@ public final class JfrParser {
 
     long startNanos = System.nanoTime();
     var eventCounts = new HashMap<String, Long>();
+    // The latest startTime of any event in the file, of any type: the recording's end (#251).
+    Instant recordingEnd = null;
 
     try (var file = new RecordingFile(jfrFile)) {
       while (file.hasMoreEvents()) {
         var event = file.readEvent();
         var type = event.getEventType().getName();
+        var eventStart = event.getStartTime();
+        if (eventStart != null && (recordingEnd == null || eventStart.isAfter(recordingEnd))) {
+          recordingEnd = eventStart;
+        }
         // An event of any other type, a scope-tracer type from a newer version included, is
         // skipped before one field is read: its fields are not ours, and getLong on a field it
         // lacks throws (#147).
@@ -302,7 +308,9 @@ public final class JfrParser {
 
     var model =
         new TraceModel(
-            List.copyOf(scopes), leftOut(scopeOpens.keySet(), forks, completions, eventsByScope));
+            List.copyOf(scopes),
+            leftOut(scopeOpens.keySet(), forks, completions, eventsByScope),
+            recordingEnd);
     long incompleteScopes = incompleteScopes(model);
     long incompleteTasks = incompleteTasks(model);
     if (incompleteScopes > 0 || incompleteTasks > 0) {

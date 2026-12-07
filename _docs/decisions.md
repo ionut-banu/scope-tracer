@@ -2821,3 +2821,30 @@ Decided while grooming #253, as a recommendation for the maintainer; #135 had al
 - **A backslash alone is not a trigger.** Otherwise the conditional would be always-escaped on Windows.
 - **Cost.** An escaped line is not marked as such, so a raw Windows path like `C:\new\x.html` reads like an escaped line feed. Only a path that also holds a real control character is escaped, so in practice an escape sequence appears only when the path was odd.
 - **`--verbose` stays raw**, multi-line by design.
+
+## 2026-12-07 - Slow cancellations are called out against a fixed threshold, and a stuck task is a lower bound (#251)
+
+Decided with the maintainer while grooming #251, which #65 left open.
+
+- **A fixed 1 s default, one CLI option.** `--slow-cancel=<duration>` in JFR's duration syntax
+  overrides it; the plugin uses the same default and has no setting. A rule relative to the
+  scope's length was not chosen: a long scope would hide a task that held it open. The analyzer
+  has its own small parser: `AgentConfig.parseAge` is package-private in the agent, which the
+  analyzer does not depend on, and a dependency was not worth the 20 lines. Zero is rejected, as
+  `maxage` rejects it. Slow is strictly greater than the threshold.
+- **A marker and one line, no exit code.** The report and the plugin's "Tasks" view mark the
+  task; the CLI prints one more `analyzer: warning:` line, so exit codes, which are stable from
+  0.4.0, do not change. A `--fail-on-slow-cancel` was not added.
+- **No slow flag in the JSON.** Slowness is a reader's rule against its own threshold, so the
+  JSON stays the model's data; the plugin applies its default itself (`AfterCancel`).
+- **A task still running when the recording ended is included, as a lower bound.** The recording's
+  end is the `startTime` of the last event in the file, of any type: the cheapest honest bound,
+  needing no new JFR event and no change to `docs/jfr-events.md`. It can be later than every
+  scope-tracer event when the recording holds `jdk.*` events, which only makes the bound closer to
+  the truth. It is not exact, so the text says `still running at least`. It applies only to a scope
+  with no `closeTime`: for a closed scope a task with no completion is a dropped event or a task
+  the JDK never started (#248, #260), and a time would claim what the recording cannot say.
+- **The model gains `recordingEnd`, nullable.** A `TraceModel` built by hand, or from a file with
+  no event, has `null` and gives such a task no text; its constructors are kept. The JSON gains
+  a top-level `recordingEnd`, last, because the plugin needs it for the same text; a JSON without
+  it parses as `null`.

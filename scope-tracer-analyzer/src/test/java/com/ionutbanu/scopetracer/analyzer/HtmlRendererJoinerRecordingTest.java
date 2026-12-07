@@ -241,7 +241,8 @@ class HtmlRendererJoinerRecordingTest {
                         null,
                         s.cancelCause()))
             .toList();
-    String without = HtmlRenderer.render(new TraceModel(stripped, model.leftOut()));
+    String without =
+        HtmlRenderer.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));
     String taken = JoinerText.strip(html, model.scopes());
     assertThat(taken).isEqualTo(without);
   }

@@ -416,14 +416,16 @@ class AnalyzerCliIT {
     var run = run(List.of(), List.of("--help"));
     assertThat(run.code()).isZero();
     assertThat(run.out())
-        .isEqualTo("Usage: analyzer <input.jfr> <output> [--format=json] [--verbose]\n");
+        .isEqualTo(
+            "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--verbose]\n");
     assertThat(run.err()).isEmpty();
 
     var wrong = run(List.of(), List.of("--verbose", "--verbose", open.toString(), "x.html"));
     assertThat(wrong.code()).isEqualTo(1);
     assertThat(wrong.out()).isEmpty();
     assertThat(wrong.err())
-        .isEqualTo("Usage: analyzer <input.jfr> <output> [--format=json] [--verbose]\n");
+        .isEqualTo(
+            "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--verbose]\n");
   }
 
   // --- helpers ---

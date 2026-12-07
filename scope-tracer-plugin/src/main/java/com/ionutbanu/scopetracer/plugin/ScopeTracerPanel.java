@@ -533,7 +533,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
               task.displayThread(),
               formatOffset(scope.openTime(), task.forkTime()),
               formatDuration(task.forkTime(), task.completionTime()),
-              formatOutcome(task.outcome(), AfterCancel.task(scope, task))
+              formatOutcome(task.outcome(), AfterCancel.task(scope, task, model.recordingEnd()))
             });
         rowCallSites.add(CallSiteParser.forTask(task));
       }

@@ -214,6 +214,44 @@ final class TestRecordings {
         });
   }
 
+  /**
+   * A scope that was cancelled and never closed, as in a recording dumped from a stuck process:
+   * opened, two tasks forked, the scope cancelled, one task cancelled, the other with no completion
+   * and no {@code ScopeClosed}. Committed directly.
+   */
+  static Path stuckAfterCancel(Path jfr) throws Exception {
+    return record(
+        jfr,
+        (r, f) -> {
+          long scopeId = 7_000_000_002L;
+          var opened = new ScopeOpenedEvent();
+          opened.scopeId = scopeId;
+          opened.scopeName = "cli-stuck";
+          opened.threadName = Thread.currentThread().getName();
+          opened.commit();
+          for (int t = 1; t <= 2; t++) {
+            var forked = new TaskForkedEvent();
+            forked.scopeId = scopeId;
+            forked.scopeName = "cli-stuck";
+            forked.taskId = t;
+            forked.taskName = "job-" + t;
+            forked.threadName = Thread.currentThread().getName();
+            forked.commit();
+          }
+          var cancelled = new com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent();
+          cancelled.scopeId = scopeId;
+          cancelled.scopeName = "cli-stuck";
+          cancelled.threadName = Thread.currentThread().getName();
+          cancelled.commit();
+          var taskCancelled = new com.ionutbanu.scopetracer.core.events.TaskCancelledEvent();
+          taskCancelled.scopeId = scopeId;
+          taskCancelled.scopeName = "cli-stuck";
+          taskCancelled.taskId = 1;
+          taskCancelled.threadName = Thread.currentThread().getName();
+          taskCancelled.commit();
+        });
+  }
+
   /** A recording with no scope-tracer events: nothing is enabled but JFR's own. */
   static Path empty(Path jfr) throws IOException {
     try (var recording = new Recording()) {
