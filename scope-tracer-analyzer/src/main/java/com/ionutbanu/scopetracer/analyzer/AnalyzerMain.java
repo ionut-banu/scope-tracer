@@ -6,13 +6,15 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * CLI entry point for the scope-tracer analyzer.
  *
- * <p>Usage: {@code analyzer <input.jfr> <output> [--format=json] [--verbose]}
+ * <p>Usage: {@code analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>]
+ * [--verbose]}
  *
  * <pre>{@code
  * java --enable-preview -jar scope-tracer-analyzer-<v>-executable.jar myapp.jfr report.html
@@ -47,6 +49,12 @@ import java.util.List;
  *       own {@code slf4j.*} properties included (they are removed before logging starts).
  * </ul>
  *
+ * <p>{@code --slow-cancel=<duration>} (#251) sets how long a task may keep running after its scope
+ * was cancelled before the report marks it slow and the CLI says so: a duration in JFR's syntax
+ * ({@code 500ms}, {@code 2s}, {@code 1m}; units {@code ns us ms s m h d}, required, positive), one
+ * second when not given. A malformed or zero duration is a wrong argument, exit 1. The summary is
+ * one more {@code analyzer: warning:} line, so the exit code never changes.
+ *
  * <p>Exit codes:
  *
  * <ul>
@@ -74,7 +82,12 @@ import java.util.List;
  */
 public final class AnalyzerMain {
 
-  static final String USAGE = "Usage: analyzer <input.jfr> <output> [--format=json] [--verbose]";
+  static final String USAGE =
+      "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>]"
+          + " [--verbose]";
+
+  /** The option that sets the threshold of the slow-cancel call-out (#251). */
+  static final String SLOW_CANCEL_OPTION = "--slow-cancel=";
 
   static final String WARNING = "analyzer: warning: ";
 
@@ -185,7 +198,10 @@ public final class AnalyzerMain {
     try {
       parsed = JfrParser.parseCounting(jfr);
       var model = parsed.model();
-      var content = args.json() ? TraceModelJson.toJson(model) : HtmlRenderer.render(model);
+      var content =
+          args.json()
+              ? TraceModelJson.toJson(model)
+              : HtmlRenderer.render(model, args.slowCancelOrDefault());
       Files.writeString(output, content);
       out.println("Report written to " + CliText.stdoutPath(output.toAbsolutePath().toString()));
     } catch (NoSuchFileException e) {
@@ -214,7 +230,53 @@ public final class AnalyzerMain {
               + " for problems: "
               + CliText.reason(e));
     }
+    // Nothing here may change the code either: a bug in the summary is one more warning.
+    try {
+      var slow = slowCancelLine(jfr, parsed.model(), args.slowCancelOrDefault());
+      if (slow != null) err.println(slow);
+    } catch (RuntimeException e) {
+      err.println(
+          WARNING
+              + "could not check "
+              + CliText.escape(jfr.toString())
+              + " for slow cancellations: "
+              + CliText.reason(e));
+    }
     return 0;
+  }
+
+  /**
+   * The summary line for the tasks that kept running more than {@code threshold} after their scope
+   * was cancelled (#251), or {@code null} when there are none: how many, in how many scopes, and
+   * the slowest, by scope name, task id and name, and its text from the report ({@code still
+   * running at least +X after cancel} for a task with no completion in a scope with no close, a
+   * lower bound). Computed from the model like every warning, so the agent's recordings and {@code
+   * TracedScope}'s give the same line.
+   */
+  static String slowCancelLine(Path jfr, TraceModel model, Duration threshold) {
+    var slow = SlowCancel.slowTasks(model, threshold);
+    if (slow.isEmpty()) return null;
+    var worst = slow.get(0);
+    for (var candidate : slow) {
+      if (candidate.note().after().compareTo(worst.note().after()) > 0) worst = candidate;
+    }
+    long scopes = slow.stream().map(t -> t.scope().scopeId()).distinct().count();
+    String name = worst.task().taskName();
+    return WARNING
+        + CliText.escape(jfr.toString())
+        + " has "
+        + count(slow.size(), "task")
+        + " in "
+        + count(scopes, "scope")
+        + " that kept running more than "
+        + HtmlRenderer.formatDuration(threshold)
+        + " after their scope was cancelled; the slowest is task #"
+        + worst.task().taskId()
+        + (name == null || name.isBlank() ? "" : " \"" + CliText.escape(name, 100) + "\"")
+        + " of scope \""
+        + CliText.escape(worst.scope().name(), 100)
+        + "\", "
+        + worst.note().text();
   }
 
   /**
@@ -313,6 +375,7 @@ public final class AnalyzerMain {
     }
     boolean json = false;
     boolean verbose = false;
+    Duration slowCancel = null;
     var positional = new ArrayList<String>();
     for (String arg : args) {
       if (arg.length() > 1 && arg.startsWith("-")) {
@@ -326,7 +389,11 @@ public final class AnalyzerMain {
             verbose = true;
           }
           default -> {
-            return new Arguments.Wrong();
+            if (!arg.startsWith(SLOW_CANCEL_OPTION) || slowCancel != null) {
+              return new Arguments.Wrong();
+            }
+            slowCancel = SlowCancel.parseDuration(arg.substring(SLOW_CANCEL_OPTION.length()));
+            if (slowCancel == null) return new Arguments.Wrong();
           }
         }
       } else {
@@ -334,7 +401,7 @@ public final class AnalyzerMain {
       }
     }
     if (positional.size() != 2) return new Arguments.Wrong();
-    return new Arguments.Analyze(positional.get(0), positional.get(1), json, verbose);
+    return new Arguments.Analyze(positional.get(0), positional.get(1), json, verbose, slowCancel);
   }
 
   /** What a command line asks for. */
@@ -346,8 +413,17 @@ public final class AnalyzerMain {
     /** Not a valid command line: the usage on stderr, exit 1. */
     record Wrong() implements Arguments {}
 
-    /** Analyze {@code input} into {@code output}. */
-    record Analyze(String input, String output, boolean json, boolean verbose)
-        implements Arguments {}
+    /**
+     * Analyze {@code input} into {@code output}. {@code slowCancel} is the {@code --slow-cancel}
+     * threshold, {@code null} when not given.
+     */
+    record Analyze(String input, String output, boolean json, boolean verbose, Duration slowCancel)
+        implements Arguments {
+
+      /** {@code slowCancel}, or the default of one second. */
+      Duration slowCancelOrDefault() {
+        return slowCancel != null ? slowCancel : SlowCancel.DEFAULT_THRESHOLD;
+      }
+    }
   }
 }

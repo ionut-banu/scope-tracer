@@ -126,6 +126,15 @@ class HtmlRendererThemeTest {
     assertThat(style(h)).contains("svg .cancel-marker { stroke: var(--cancel-line);");
   }
 
+  /** The slow-cancel marker (#251) takes its colour from the palette. */
+  @Test
+  void noLiteralColourOutsideThePalettesWithASlowCancelledTask() {
+    var h = HtmlRenderer.render(HtmlRendererSlowCancelTest.slowModel());
+    assertThat(h).contains("<span class=\"slow-cancel\">slow</span>");
+    assertNoLiteralColourOutsideThePalettes(h);
+    assertThat(style(h)).contains(".slow-cancel { color: var(--failed-text);");
+  }
+
   @Test
   void noLiteralColourOutsideThePalettesWithRepeatedScopes() {
     var twice = new java.util.ArrayList<>(mixedModel().scopes());

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The analyzer calls out tasks that kept running after their scope was cancelled** (#251). A
+  task that ran more than one second after the cancellation gets a `slow` marker beside its
+  `returned +X after cancel` text in the report (detail and tree views), a `(slow)` suffix in the
+  plugin's "Tasks" view, and the CLI prints one more `analyzer: warning:` line naming the slowest.
+  `--slow-cancel=<duration>` (`500ms`, `2s`, `1m`; JFR's syntax) changes the threshold; the plugin
+  has no setting and uses one second. A task with no completion event in a cancelled scope with
+  no `ScopeClosed`, as in a recording dumped from a stuck process, reads `still running at least
+  +X after cancel`, measured to the last event in the recording. The JSON gains a top-level
+  `recordingEnd` (nullable; the plugin reads it, an older JSON parses without it) and
+  `TraceModel` a nullable `recordingEnd` component, its constructors kept. No JFR event or field
+  changes, and exit codes do not change: the new line is a warning.
+
 ### Changed
 
 - **The weekly JDK 28 early-access run also runs the stress tests** (`.github/workflows/jdk-ea.yml`,

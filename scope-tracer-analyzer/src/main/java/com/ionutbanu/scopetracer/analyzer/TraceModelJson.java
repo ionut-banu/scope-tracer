@@ -63,9 +63,17 @@ import java.time.Instant;
  *         }
  *       ]
  *     }
- *   ]
+ *   ],
+ *   "recordingEnd": "2026-01-01T00:00:09Z" | null
  * }
  * }</pre>
+ *
+ * <p>{@code recordingEnd} is {@link TraceModel#recordingEnd()} (#251): the latest start time of any
+ * event in the recording, an ISO instant, always written, last, {@code null} when the recording
+ * held no event. A reader measures a task with no completion in a cancelled scope with no {@code
+ * closeTime} to it: the task was running at least until then. A JSON from an analyzer before #251
+ * has no such key, which reads as {@code null}. No "slow" flag is written: the threshold is the
+ * reader's.
  *
  * <p>{@code missing} is {@link TraceModel#missingEvents()}: always written, after {@code scopes},
  * six numbers in the order above, every one {@code 0} for a recording with nothing missing. Counts
@@ -142,7 +150,9 @@ public final class TraceModelJson {
       firstGroup = false;
       writeGroup(sb, group);
     }
-    sb.append("]}");
+    sb.append("],");
+    fieldInstant(sb, "recordingEnd", model.recordingEnd());
+    sb.append('}');
     return sb.toString();
   }
 

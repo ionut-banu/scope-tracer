@@ -113,7 +113,8 @@ class HtmlRendererRecordedEscapingTest {
     assertThat(waiter.outcome()).isInstanceOf(TaskOutcome.Cancelled.class);
     long by =
         HtmlRenderer.cancelledBy(inner.cancelTime(), HtmlRenderer.cancellingTaskId(inner), waiter);
-    var after = HtmlRenderer.afterCancelText(inner.cancelTime(), waiter);
+    var note = SlowCancel.note(inner, waiter, SlowCancel.Context.of(model));
+    var after = note == null ? null : note.text() + (note.slow() ? " · slow" : "");
     var waiterTitle = detailTitle(html, inner.scopeId(), waiter.taskId());
     assertThat(waiterTitle)
         .isEqualTo(

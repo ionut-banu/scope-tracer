@@ -607,7 +607,23 @@ class="after-cancel">` in its Outcome cell and the same text in its
 bar's `<title>`: `stopped +X after cancel` (cancelled), `returned +X
 after cancel` (succeeded) or `threw +X after cancel` (failed), `X`
 from `C` to its completion. A task forked after `C`, one that
-completed at or before it, and one with no completion get no text.
+completed at or before it, and one with no completion in a scope with
+a `closeTime` get no text. **Slow cancel (#251):** a task whose time
+after cancel is greater than the threshold (one second, or the CLI's
+`--slow-cancel`) also gets `<span class="slow-cancel">slow</span>`
+after its `after-cancel` span, and ` · slow` at the end of its bar's
+`<title>`; its colour is the palette's `--failed-text`, and the rule
+is in the stylesheet only when some task is slow. A task with no
+completion, forked at or before `C`, in a scope with a `cancelTime`
+and no `closeTime` (the scope was still open when the recording was
+written, or its `ScopeClosed` was dropped) gets `still running at
+least +X after cancel`, `X` from `C` to the recording's end
+(`TraceModel.recordingEnd`, the latest `startTime` of any event in the
+file, of any type), a lower bound; it is slow by the same rule. No
+text when the end is unknown or not after `C`. `HtmlRenderer.render
+(model, threshold)` takes the threshold, `render(model)` uses one
+second; the rule is `SlowCancel`'s, used by the detail view, the tree
+view and the CLI alike.
 The marker colour is the palette's `--cancel-line`; its rules are in
 the stylesheet only when some scope has a `cancelTime`, so a report
 of a recording without the event has neither `cancel-marker` nor
@@ -775,8 +791,17 @@ inline event handler and no `javascript:` URL. The plugin's
 `executeJavaScript` calls are injected by the browser host and are
 expected to be unaffected; observe it in `runIde`.
 
+`TraceModel.recordingEnd` (#251) is the latest `startTime` of any event
+read from the file, whatever its type (the `jdk.*` events of the same
+recording included), `null` for a file with no event and for a model
+not read from a file; no JFR event or field is added for it. It
+bounds a task's time from below: a later end (a `jdk.*` event after the
+last scope-tracer one) gives a larger bound, still valid and closer to
+the real time.
 `TraceModelJson.toJson` is the JSON wire format consumed by the
-plugin. Every scope object has `joiner` right after `ownerThreadId`,
+plugin. After `repeatedScopes` it always writes `recordingEnd` (#251),
+an ISO-8601 instant or `null`; no slow flag is written, the threshold
+is the reader's. Every scope object has `joiner` right after `ownerThreadId`,
 a string or `null`, always written (#156), and `cancelTime` right
 after `closeTime`, an ISO-8601 instant or `null` (#65), then
 `cancelCause` right after `cancelTime`, a string or `null`, always
@@ -800,11 +825,18 @@ key is always written, in that order (a JSON from an analyzer before
 like every string, ` › ` written as the character. The row's internal
 matching key (`site:`, `name:`, `unnamed`) is not written.
 `AnalyzerMain` is the CLI: `analyzer <in.jfr> <out>
-[--format=json] [--verbose]`. Options may come before, between or after the two positional
+[--format=json] [--slow-cancel=<duration>] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
 exit 1. An argument starting with `-` (other than `-` alone) is an
 option, so an input path starting with `-` is written `./-x.jfr`,
 and `--help` with other arguments is usage and exit 1.
+`--slow-cancel=<duration>` (#251) is the threshold past which a task
+that kept running after its scope was cancelled is called out: a
+duration in JFR's syntax, `<digits><unit>` with the unit `ns`, `us`,
+`ms`, `s`, `m`, `h` or `d` required and in lower case, positive and
+short enough for nanoseconds; one second when the option is absent.
+Without a value, with a malformed, zero or too long one, or given
+twice, it is usage and exit 1.
 
 Exit codes:
 
@@ -847,6 +879,17 @@ line.
   recording started, or events dropped). A model with scopes gets
   neither, orphan events or not. Warnings do not change the exit
   code.
+- When the model has a task slower than the threshold (#251: a task
+  running at the cancellation of its scope, as the report's "Slow
+  cancel" rule says, `SlowCancel.slowTasks`), one more line, after
+  the others and for `--format=json` as well: `analyzer: warning:
+  <input> has N tasks in M scopes that kept running more than <threshold>
+  after their scope was cancelled; the slowest is task #<id> "<name>"
+  of scope "<scope>", <text>`, the text the report shows for that task
+  (`still running at least +X after cancel` for a lower bound). Names
+  are escaped and cut at 100 characters. A failure computing it is
+  `analyzer: warning: could not check <input> for slow cancellations:
+  <reason>`. Exit codes do not change.
 - A fourth warning, `analyzer: warning: could not check <input> for
   problems: <reason>` (the input path, then the exception's reason,
   below), is printed when computing the warnings above throws after
@@ -1497,7 +1540,14 @@ is a failed analysis saying so, not an empty trace.
   for a JSON without the key, and its `cancelCause`, mapped by name,
   `joiner` for a scope with a `cancelTime` and no `cancelCause`, JSON
   from an analyzer older than the key; milliseconds as
-  `Duration.toMillis()`, #65). A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
+  `Duration.toMillis()`, #65). A task running longer than
+  `AfterCancel.SLOW_THRESHOLD` (one second) after the cancellation has
+  ` (slow)` at the end of that text (#251), and a task with no
+  completion in a scope with no `closeTime` has `still running at
+  least +<ms>ms after cancel`, the time to the JSON's top-level
+  `recordingEnd` (`PluginTraceModel.recordingEnd`, `null` for a JSON
+  without the key, which gives such a task no text); the plugin has
+  no setting for the threshold. A scope row's "Scope / Task" cell is `<name> · <joiner>`, or
   the name alone when the JSON's `joiner` is `null` or absent
   (`PluginScopeRecord.rowText()`, #156); the joiner never starts the
   cell. "Timeline" gets the marker through the HTML. Above the

@@ -116,7 +116,9 @@ class CancelCauseTest {
     var model = JfrParser.parse(resource("recordings/" + fixture + ".jfr"));
     var before =
         new TraceModel(
-            model.scopes().stream().map(s -> withCause(s, null)).toList(), model.leftOut());
+            model.scopes().stream().map(s -> withCause(s, null)).toList(),
+            model.leftOut(),
+            model.recordingEnd());
 
     var html = HtmlRenderer.render(model);
     assertThat(html).doesNotContain(CancelCause.CLOSE_TEXT, CancelCause.OWNER_INTERRUPTED_TEXT);

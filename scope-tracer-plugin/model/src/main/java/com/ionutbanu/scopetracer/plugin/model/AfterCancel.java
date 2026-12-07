@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.plugin.model;
 
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * The "Tasks" view's texts for a cancelled scope (#65, #250), the plugin's counterpart of the HTML
@@ -9,7 +10,10 @@ import java.time.Duration;
  *
  * <p>A task was running at cancellation when it was forked at or before the scope's {@code
  * cancelTime} {@code C} and completed strictly after it. A task that completed at {@code C}, was
- * forked after it, or has no completion gets no text.
+ * forked after it, or has no completion gets no text, except a task with no completion in a scope
+ * with no {@code closeTime}, measured to the recording's end as a lower bound (#251): {@code still
+ * running at least +<ms>ms after cancel}. A task is slow (#251) when its time after cancel is
+ * greater than {@link #SLOW_THRESHOLD}, and its text then ends with {@value #SLOW_SUFFIX}.
  */
 public final class AfterCancel {
 
@@ -18,6 +22,12 @@ public final class AfterCancel {
 
   /** What the cause {@code close} reads as (#250), as in the HTML report. */
   public static final String CLOSE_TEXT = "close() before join()";
+
+  /** A task is slow when it kept running longer than this after the cancellation (#251). */
+  public static final Duration SLOW_THRESHOLD = Duration.ofSeconds(1);
+
+  /** What a slow task's text ends with. */
+  public static final String SLOW_SUFFIX = " (slow)";
 
   private AfterCancel() {}
 
@@ -53,18 +63,35 @@ public final class AfterCancel {
   }
 
   /**
-   * {@code stopped +<ms>ms after cancel} for a cancelled task, {@code returned ...} for a success
-   * and {@code threw ...} for a failure, the time from {@code C} to its completion; {@code null}
-   * when the scope has no {@code cancelTime} or the task was not running at it.
+   * {@link #task(PluginScopeRecord, PluginTaskRecord, Instant)} with no known recording end: a task
+   * with no completion gets no text.
    */
   public static String task(PluginScopeRecord scope, PluginTaskRecord task) {
+    return task(scope, task, null);
+  }
+
+  /**
+   * {@code stopped +<ms>ms after cancel} for a cancelled task, {@code returned ...} for a success
+   * and {@code threw ...} for a failure, the time from {@code C} to its completion; {@code still
+   * running at least +<ms>ms after cancel} for a task with no completion in a scope with no {@code
+   * closeTime}, the time from {@code C} to {@code recordingEnd}; each followed by {@value
+   * #SLOW_SUFFIX} when that time is greater than {@link #SLOW_THRESHOLD}. {@code null} when the
+   * scope has no {@code cancelTime}, the task was not running at it, or the time is a lower bound
+   * and the scope has a {@code closeTime} or {@code recordingEnd} is {@code null} or not after
+   * {@code C}.
+   */
+  public static String task(PluginScopeRecord scope, PluginTaskRecord task, Instant recordingEnd) {
     var cancelTime = scope.cancelTime();
-    if (cancelTime == null
-        || task.outcome() == null
-        || task.forkTime() == null
-        || task.completionTime() == null
-        || task.forkTime().isAfter(cancelTime)
-        || !task.completionTime().isAfter(cancelTime)) {
+    if (cancelTime == null || task.forkTime() == null || task.forkTime().isAfter(cancelTime)) {
+      return null;
+    }
+    if (task.completionTime() == null) {
+      if (scope.closeTime() != null || recordingEnd == null || !recordingEnd.isAfter(cancelTime)) {
+        return null;
+      }
+      return text("still running at least", Duration.between(cancelTime, recordingEnd));
+    }
+    if (task.outcome() == null || !task.completionTime().isAfter(cancelTime)) {
       return null;
     }
     String verb =
@@ -73,9 +100,14 @@ public final class AfterCancel {
           case PluginTaskOutcome.Success s -> "returned";
           case PluginTaskOutcome.Failed f -> "threw";
         };
+    return text(verb, Duration.between(cancelTime, task.completionTime()));
+  }
+
+  private static String text(String verb, Duration after) {
     return verb
         + " +"
-        + Duration.between(cancelTime, task.completionTime()).toMillis()
-        + "ms after cancel";
+        + after.toMillis()
+        + "ms after cancel"
+        + (after.compareTo(SLOW_THRESHOLD) > 0 ? SLOW_SUFFIX : "");
   }
 }

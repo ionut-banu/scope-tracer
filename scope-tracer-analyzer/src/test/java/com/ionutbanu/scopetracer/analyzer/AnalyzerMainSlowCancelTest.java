@@ -1,0 +1,229 @@
+package com.ionutbanu.scopetracer.analyzer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
+import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** {@code --slow-cancel} and the summary line of the tasks that kept running (#251). */
+class AnalyzerMainSlowCancelTest {
+
+  @TempDir Path tempDir;
+
+  private static final Instant T0 = Instant.parse("2026-01-01T10:00:00Z");
+  private static final Instant CANCEL = T0.plusMillis(100);
+
+  private record Result(int code, String out, String err) {}
+
+  private Result run(String... args) {
+    var out = new ByteArrayOutputStream();
+    var err = new ByteArrayOutputStream();
+    int code =
+        AnalyzerMain.run(
+            args,
+            new PrintStream(out, true, StandardCharsets.UTF_8),
+            new PrintStream(err, true, StandardCharsets.UTF_8));
+    return new Result(
+        code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+  }
+
+  // --- the argument ---
+
+  @ParameterizedTest
+  @ValueSource(strings = {"500ms", "2s", "1m", "1h", "1d", "10ns", "10us"})
+  void aJfrDurationIsAccepted(String duration) throws Exception {
+    var out = tempDir.resolve("out.html");
+
+    var result =
+        run(
+            TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString(),
+            out.toString(),
+            "--slow-cancel=" + duration);
+
+    assertThat(result.code()).isZero();
+    assertThat(out).exists();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "--slow-cancel",
+        "--slow-cancel=",
+        "--slow-cancel=5",
+        "--slow-cancel=5sec",
+        "--slow-cancel=0s",
+        "--slow-cancel=-1s",
+        "--slow-cancel=9223372036854775808ns",
+        "--slow-cancel=106752d"
+      })
+  void aMissingMalformedZeroOrTooLongDurationIsUsageAndExitOne(String option) {
+    var result = run("in.jfr", "out.html", option);
+
+    assertThat(result.code()).isEqualTo(1);
+    assertThat(result.err()).startsWith("Usage: analyzer").contains("[--slow-cancel=<duration>]");
+    assertThat(result.out()).isEmpty();
+  }
+
+  @Test
+  void theOptionGivenTwiceIsUsageAndExitOne() {
+    assertThat(run("in.jfr", "out.html", "--slow-cancel=1s", "--slow-cancel=2s").code())
+        .isEqualTo(1);
+  }
+
+  @Test
+  void theOptionMayComeBeforeBetweenOrAfterThePositionalArguments() {
+    for (var args :
+        List.of(
+            new String[] {"--slow-cancel=2s", "IN", "OUT"},
+            new String[] {"IN", "--slow-cancel=2s", "OUT"},
+            new String[] {"IN", "OUT", "--slow-cancel=2s"})) {
+      assertThat(AnalyzerMain.parse(args))
+          .isEqualTo(
+              new AnalyzerMain.Arguments.Analyze("IN", "OUT", false, false, Duration.ofSeconds(2)));
+    }
+  }
+
+  @Test
+  void withoutTheOptionTheThresholdIsOneSecond() {
+    var args = (AnalyzerMain.Arguments.Analyze) AnalyzerMain.parse(new String[] {"IN", "OUT"});
+
+    assertThat(args.slowCancel()).isNull();
+    assertThat(args.slowCancelOrDefault()).isEqualTo(Duration.ofSeconds(1));
+  }
+
+  @Test
+  void helpWithTheOptionIsUsageAndExitOne() {
+    assertThat(run("--help", "--slow-cancel=1s").code()).isEqualTo(1);
+  }
+
+  // --- the line ---
+
+  @Test
+  void aRecordingWithNoSlowTaskPrintsNoSummary() throws Exception {
+    var result =
+        run(
+            TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString(),
+            tempDir.resolve("a.html").toString());
+
+    assertThat(result.code()).isZero();
+    assertThat(result.err()).doesNotContain("after their scope was cancelled");
+  }
+
+  @Test
+  void aLowThresholdPrintsOneLineNamingTheSlowestTaskAndLeavesTheExitCodeAndStdout()
+      throws Exception {
+    var jfr = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString();
+    var plain = run(jfr, tempDir.resolve("a.html").toString());
+
+    var result = run(jfr, tempDir.resolve("b.html").toString(), "--slow-cancel=1ns");
+
+    assertThat(result.code()).isZero().isEqualTo(plain.code());
+    assertThat(result.out()).isEqualTo(plain.out().replace("a.html", "b.html"));
+    var lines =
+        result.err().lines().filter(l -> l.contains("after their scope was cancelled")).toList();
+    assertThat(lines).hasSize(1);
+    assertThat(lines.get(0))
+        .startsWith("analyzer: warning: ")
+        .contains(
+            " that kept running more than 1ns after their scope was cancelled; the slowest is task #")
+        .contains(" of scope \"");
+    assertThat(result.err().lines()).last().isEqualTo(lines.get(0));
+  }
+
+  @Test
+  void theThresholdReachesTheRenderedReport() throws Exception {
+    var jfr = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString();
+    var low = tempDir.resolve("low.html");
+    var high = tempDir.resolve("high.html");
+
+    assertThat(run(jfr, low.toString(), "--slow-cancel=1ns").code()).isZero();
+    assertThat(run(jfr, high.toString(), "--slow-cancel=1d").code()).isZero();
+
+    assertThat(Files.readString(low)).contains("class=\"slow-cancel\"");
+    assertThat(Files.readString(high)).doesNotContain("slow-cancel");
+  }
+
+  @Test
+  void theLineIsPrintedForJsonOutputToo() throws Exception {
+    var jfr = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString();
+
+    var result =
+        run(jfr, tempDir.resolve("c.json").toString(), "--format=json", "--slow-cancel=1ns");
+
+    assertThat(result.code()).isZero();
+    assertThat(result.err()).contains("after their scope was cancelled");
+  }
+
+  @Test
+  void aTaskStillRunningAtTheEndOfTheRecordingIsCountedAsALowerBound() throws Exception {
+    var jfr = TestRecordings.stuckAfterCancel(tempDir.resolve("stuck.jfr"));
+
+    var result = run(jfr.toString(), tempDir.resolve("d.html").toString(), "--slow-cancel=1ns");
+
+    assertThat(result.code()).isZero();
+    var line =
+        result.err().lines().filter(l -> l.contains("kept running")).findFirst().orElseThrow();
+    assertThat(line)
+        .contains("has 2 tasks in 1 scope that kept running more than 1ns")
+        .contains(" of scope \"cli-stuck\", ");
+    // the scope with no close event and its task have their own warning as well, before this line
+    assertThat(result.err()).contains("without a close event");
+    assertThat(Files.readString(tempDir.resolve("d.html"))).contains("still running at least +");
+  }
+
+  @Test
+  void theLineIsBuiltFromTheModelAndEscaped() {
+    var hostile = "x\ny\u001b[31m";
+    var task =
+        new TaskRecord(3, hostile, "w", -1L, T0, CANCEL.plusSeconds(5), new TaskOutcome.Success());
+    var scope =
+        new ScopeRecord(1, hostile, "main", 1, T0, T0.plusSeconds(9), List.of(task), null, CANCEL);
+
+    var line =
+        AnalyzerMain.slowCancelLine(
+            Path.of("in.jfr"), new TraceModel(List.of(scope)), Duration.ofSeconds(1));
+
+    assertThat(line)
+        .isEqualTo(
+            "analyzer: warning: in.jfr has 1 task in 1 scope that kept running more than 1.000s"
+                + " after their scope was cancelled; the slowest is task #3 \"x\\ny\\u001b[31m\""
+                + " of scope \"x\\ny\\u001b[31m\", returned +5.000s after cancel");
+    assertThat(line).doesNotContain("\n").doesNotContain("\u001b");
+  }
+
+  @Test
+  void theSlowestOfSeveralIsNamedAndTheCountsArePlural() {
+    var quick =
+        new TaskRecord(1, null, "w", -1L, T0, CANCEL.plusSeconds(2), new TaskOutcome.Success());
+    var slowest =
+        new TaskRecord(2, "", "w", -1L, T0, CANCEL.plusSeconds(7), new TaskOutcome.Cancelled());
+    var other =
+        new TaskRecord(1, "o", "w", -1L, T0, CANCEL.plusSeconds(3), new TaskOutcome.Cancelled());
+    var a =
+        new ScopeRecord(
+            1, "a", "main", 1, T0, T0.plusSeconds(9), List.of(quick, slowest), null, CANCEL);
+    var b = new ScopeRecord(2, "b", "main", 1, T0, T0.plusSeconds(9), List.of(other), null, CANCEL);
+
+    var line =
+        AnalyzerMain.slowCancelLine(
+            Path.of("in.jfr"), new TraceModel(List.of(a, b)), Duration.ofSeconds(1));
+
+    assertThat(line)
+        .contains("has 3 tasks in 2 scopes that kept running")
+        .endsWith("the slowest is task #2 of scope \"a\", stopped +7.000s after cancel");
+  }
+}

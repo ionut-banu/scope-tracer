@@ -81,7 +81,11 @@ final class TreeView {
    *
    * @param children the nested scopes of each scope, by the parent's {@code scopeId}
    */
-  static void render(StringBuilder sb, ScopeRecord root, Map<Long, List<ScopeRecord>> children) {
+  static void render(
+      StringBuilder sb,
+      ScopeRecord root,
+      Map<Long, List<ScopeRecord>> children,
+      SlowCancel.Context slowCancel) {
     if (!hasTree(root, children)) return;
     var scopes = collect(root, children);
 
@@ -100,14 +104,18 @@ final class TreeView {
 
     sb.append("<div class=\"tree\">\n");
     renderAxis(sb, axis, root.openTime());
-    var tree = new Tree(axis, children, open, new HashSet<>());
+    var tree = new Tree(axis, children, open, new HashSet<>(), slowCancel);
     renderBlock(sb, tree, root, 0, true, true);
     sb.append("</div>\n");
   }
 
   /** What every block of one tree shares. */
   private record Tree(
-      Axis axis, Map<Long, List<ScopeRecord>> children, boolean open, Set<Long> drawn) {}
+      Axis axis,
+      Map<Long, List<ScopeRecord>> children,
+      boolean open,
+      Set<Long> drawn,
+      SlowCancel.Context slowCancel) {}
 
   /** The tree's time axis: its start, and its length in nanoseconds (at least 1). */
   private record Axis(Instant start, long lengthNs) {
@@ -236,7 +244,15 @@ final class TreeView {
 
     for (var task : scope.tasks()) {
       renderTaskRow(
-          sb, tree.axis(), scope, task, depth, outlinedTaskId, criticalTaskId, cancellingTaskId);
+          sb,
+          tree.axis(),
+          scope,
+          task,
+          depth,
+          outlinedTaskId,
+          criticalTaskId,
+          cancellingTaskId,
+          tree.slowCancel());
       boolean childOnPath = scopeOnPath && task.taskId() == criticalTaskId;
       for (var child : byTask.get(task.taskId())) {
         if (!tree.drawn().contains(child.scopeId())) {
@@ -307,7 +323,8 @@ final class TreeView {
       int depth,
       long outlinedTaskId,
       long criticalTaskId,
-      long cancellingTaskId) {
+      long cancellingTaskId,
+      SlowCancel.Context slowCancel) {
     String label =
         "#"
             + task.taskId()
@@ -344,7 +361,8 @@ final class TreeView {
                 ? ";stroke:" + COLOR_CRITICAL_STROKE + ";stroke-width:2"
                 : "")
         .append("\">\n<title>")
-        .append(HtmlRenderer.taskBarTitle(scope, task, criticalTaskId, cancellingTaskId))
+        .append(
+            HtmlRenderer.taskBarTitle(scope, task, criticalTaskId, cancellingTaskId, slowCancel))
         .append("</title>\n</rect>\n</svg>\n");
     cancelMarker(sb, axis, scope);
     sb.append("</svg></div>\n");
