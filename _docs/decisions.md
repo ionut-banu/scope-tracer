@@ -420,7 +420,9 @@ both before and after another hook. The synchronous write is why exit
 waits for the report (about 3 s for 10,000 scopes, 30 MB of HTML);
 there is no timeout, by decision, until that number is shown to
 matter. The report is written to a temporary file and moved into
-place, so a halt mid-write leaves no partial `.html`.
+place, so a halt mid-write leaves no partial `.html`. A `kill -9` still leaves the hidden temp file
+(#115): the next report in that directory deletes `.<name><suffix>.<hex>.tmp` files over an hour old.
+The temp file was not moved to `java.io.tmpdir`: an atomic move needs the same filesystem.
 
 `record` is opt-in. On by default, everyone who already drives JFR
 with `jcmd` or `-XX:StartFlightRecording` would get a second recording
@@ -2654,3 +2656,168 @@ reversible, flagged in the PR (option A of #112).
   print one warning rather than being silently ignored (the spec's
   rule that a meaningless argument is never silent), and the at-exit
   report, `jcmd JFR.stop` and a user's own recording behave as before.
+
+## 2026-12-04 - A repeated package key accumulates (#152)
+
+- **Option (a), not a new glob suffix.** No single glob meant "this
+  package and everything below it": `com.acme.checkout*` also takes the
+  sibling `com.acme.checkoutx`, `com.acme.checkout.**` skips
+  `com.acme.checkout`. A repeated `include.package` / `exclude.package`
+  key is now a union, so the two globs the user can already write
+  combine. A suffix with its own meaning (`.**` as "and the package
+  itself") would have made one more glob dialect to document and to
+  keep stable.
+- **Only the two package keys.** `include.name`, `exclude.name` and the
+  rest keep "last wins": nothing asked for it, and changing a
+  documented argument costs a CHANGELOG entry each. A single key
+  behaves exactly as before.
+- **Chosen without a maintainer answer on the issue.** The PM's
+  stated preference was (a); it is the smaller, reversible-by-addition
+  choice, and is flagged in the issue comment for the maintainer to
+  overrule before 0.4.0 documents it.
+
+## 2026-12-04 - The stress profile runs on JDK 28 early access as a third job (#177)
+
+- **A job in `jdk-ea.yml`**, beside the build and `agent-preview` jobs, not a separate workflow:
+  it shares the Saturday cron, `workflow_dispatch` and the workflow-path pull-request trigger,
+  runs in parallel, and needs no second `cron` line to mail a failure to.
+- **Under `-Pjdk-ea`, without `--enable-preview`.** The stress module already reads
+  `scopetracer.test.preview` and `scopetracer.preview.flag`, which the profile switches off, so
+  no test or POM change. The flag on 28 is `agent-preview`'s (#176), not repeated under load.
+- **`install` first**, as `stress.yml`: the stress ITs need the agent fat-jar. Quality plugins are
+  skipped there, as the build job already ran them.
+- **Timeout 45 minutes**, above `stress.yml`'s 30: a matcher break makes the ITs wait for events
+  that never come.
+
+## 2026-12-04 - The bundle check looks at files, and `check` builds javadoc (#165)
+
+`check-release-bundle.sh` checked artifactIds only, so a bundle missing a jar, a sources or
+javadoc jar, the agent's `-agent` jar or the analyzer's `-executable` jar passed. It now requires,
+per version directory of core, analyzer and agent, the pom, jar, sources and javadoc jars, plus
+`-agent` for the agent and `-executable` for the analyzer; the parent POM needs only its pom. Each
+missing file is its own annotation, and a missing artifactId stays one annotation. Signatures and
+checksums are not checked: the `check` build skips gpg. An empty zip is "bundle is empty" (exit 1),
+not "not a readable zip" (exit 2).
+
+The `check` job no longer passes `-Dmaven.javadoc.skip=true`. Javadoc for three modules costs a
+few seconds on a runner that already builds the bundle and the plugin, and without it the first
+javadoc build was in `publish`, after the check had passed, and the check could not prove the
+`-javadoc.jar` files exist.
+
+## 2026-12-04 - The Timeline click script is tested in headless Chrome (#235)
+
+- **Chrome, not a JS runner.** `TimelineClickBrowserTest` in the
+  plugin's `:model` suite runs headless Chrome with `--dump-dom`: no
+  new dependency, no protocol client, and the same Chrome the README
+  image script already uses. A JS runner (jsdom, Playwright) would have
+  needed the maintainer's yes for a new dependency, and jsdom is not the
+  engine the IDE embeds. The page runs a harness script that dispatches
+  `click` events at real elements and writes what a stub
+  `window.cefQuery` received into the DOM; the Java test decides.
+- **Against the committed gallery.** The reports are the analyzer's
+  output, and CI's gallery step already fails when they are stale, so
+  the test needs no analyzer jar. They are a Gradle test input, so a
+  regenerated report reruns it.
+- **Skipped locally, failing on CI.** No Chrome skips the test on a
+  developer's machine; with `CI` set it fails, so the plugin job cannot
+  go green without having run it. It belongs to the existing `plugin`
+  job (which runs on every pull request), not the gallery step.
+
+## 2026-12-04 - A fork on the cancel's own tick (#271)
+
+- **The tie.** #260 takes the highest `taskId` forked at or before
+  `cancelTime` for the cancelling fork. When the owner's next fork
+  lands on the same clock tick as the `ScopeCancelled`, that fork is
+  taken and the real cancelling fork, forked earlier, is counted
+  missing: a false alarm. The clock cannot tell this from the
+  cancelling fork itself being on the tick.
+- **Prefer the fork strictly before the tick.** A fork on the tick with
+  no completion is excused as never started by #248's rule whichever
+  it is, so only the earlier fork's treatment is in doubt. Taking it
+  errs only when the cancelling fork is on the tick and the earlier
+  fork's completion was also dropped (two rare events together);
+  taking the tick fork errs on the tie alone. The earlier fork is
+  taken only when it has no completion: one with a completion ran, so
+  did not cancel.
+- **Spec §2 "Not counted" states it.** Only `ScopeRecord`'s private
+  choice of the cancelling fork changes; no event, field or JSON key.
+
+## 2026-12-04 - The joiner in the tree, the bar titles and the repeated groups (#278)
+
+#156 named a scope's joiner in its metadata line, the JSON and the
+plugin's "Tasks" row. The three other places the report names a scope
+now show it too:
+
+- **Tree row**: ` · joiner: <name>` after the task count, in the row's
+  meta text and so in its `title`. The label already wraps, so a long
+  class name needs no new CSS, and the `↳ task N of <parent>` text keeps
+  its place before the meta.
+- **Bar `<title>`**: ` | joiner: <name>` after the duration, in the one
+  function that writes it for the detail view and the tree.
+- **Repeated scopes: not split.** A group is every instance of one scope
+  key; splitting it by joiner would make two groups of one key, change
+  `RepeatedScopeStats`, the JSON `repeatedScopes` and the plugin's
+  block, and hide the thing the group exists to show, how the same
+  code path behaves over many runs. A group that mixes joiners says so
+  with a `joiners:` line (name and instance count), which is a hint
+  and not a statistic, so it is not in the JSON and the plugin's block
+  does not show it. A group with one joiner, none, or one named and the
+  rest unnamed has no line, so a report without joiners is unchanged.
+
+Every one of the three writes nothing for a `null` joiner. The embedded
+JSON is unchanged by this issue.
+
+## 2026-12-04 - A fork racing a cancel can be recorded in the other order; not fixed (#261)
+
+- **Measured, not reasoned.** `ForkAfterCancelSubject`'s `race`
+  program: task 1 fails once released, the owner busy-waits 0 to 126
+  microseconds (a different time each run) and forks task 2 without
+  polling `isCancelled()`, and task 2's body records that it ran.
+  3,840 runs per producer on one machine, on the code of #91: the
+  agent had 4 runs where the task ran with its `TaskForked` at or
+  after the `ScopeCancelled` and 8 where the JDK refused it with the
+  `TaskForked` before; `TracedScope` had 3 and 8. In all 7,680 runs a
+  task has a completion if and only if it ran.
+- **What each case costs.** A task that ran has its completion, so
+  the first kind is invisible unless that completion is dropped too.
+  The second kind (the owner is descheduled between `begin()` and
+  the JDK's check; gaps from 2 microseconds to 4 ms) is a false
+  "Events are missing" of one task, about 0.2% of such races.
+- **Not fixed.** The analyzer cannot tell a refused fork from a
+  dropped completion: the recordings are the same. A producer could
+  (the wrapper knows whether the body began) only by adding an event
+  or a field, for a case that needs an owner that forks without
+  polling while another task cancels, and costs one task in a notice
+  that says the recording may be incomplete. If it is wanted later,
+  a nullable field on `ScopeClosed` counting forks that never
+  started, read with `hasField`, is the shape; the order rules would
+  then drop out. `ForkAfterCancelIT.aRacedForkIsRecordedAsTheJdkRanIt`
+  keeps the invariant (completion iff ran, the analyzer's count is
+  exactly the no-completion forks before the cancel) and logs the
+  two counts.
+
+## 2026-12-04 - The report declares a script-only Content-Security-Policy (#277)
+
+- **Worth it, as defence in depth.** #265 closed the known paths by
+  which recording text reaches the page; a CSP means the next missed
+  path does not run script. The report is a static file, so the policy
+  is a `<meta>` tag, not a header.
+- **A hash, not a nonce.** The filter script is fixed text; a nonce
+  would need a fresh value per render and gives nothing a hash does
+  not. The hash is computed from the same constant that is written
+  into the page, so the two cannot drift.
+- **`script-src` only.** The report's inline `style` attributes would
+  need `'unsafe-inline'` or `'unsafe-hashes'`, which restrict nothing
+  useful; moving them out is #306.
+- **JCEF's `executeJavaScript`** is injected by the host into the
+  frame, not loaded by the page, so a page CSP is not expected to
+  apply. Not assumed: checked in `runIde` by the maintainer.
+
+## 2026-12-04 - The stdout path is escaped only when it would break the line (#253)
+
+Decided while grooming #253, as a recommendation for the maintainer; #135 had already kept the agent's INFO paths raw.
+
+- **Conditional escaping.** `Report written to <path>` prints the path raw unless it contains a code point `CliText` escapes other than `\`; then the whole path goes through `CliText.escape`. Always raw leaves the one-line contract false for a path with a newline or an ESC; always escaped doubles every backslash and breaks copy-paste of Windows paths.
+- **A backslash alone is not a trigger.** Otherwise the conditional would be always-escaped on Windows.
+- **Cost.** An escaped line is not marked as such, so a raw Windows path like `C:\new\x.html` reads like an escaped line feed. Only a path that also holds a real control character is escaped, so in practice an escape sequence appears only when the path was odd.
+- **`--verbose` stays raw**, multi-line by design.

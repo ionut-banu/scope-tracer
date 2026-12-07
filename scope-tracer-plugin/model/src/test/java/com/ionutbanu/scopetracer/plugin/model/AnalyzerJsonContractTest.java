@@ -107,7 +107,11 @@ class AnalyzerJsonContractTest {
           "repeatedScopes[].tasks[].durationNanos.p95",
           "repeatedScopes[].tasks[].durationNanos.p99",
           "repeatedScopes[].tasks[].durationNanos.max",
-          "repeatedScopes[].tasks[].critical");
+          "repeatedScopes[].tasks[].critical",
+          "repeatedScopes[].tasks[].callSite",
+          "repeatedScopes[].tasks[].callSite.className",
+          "repeatedScopes[].tasks[].callSite.methodName",
+          "repeatedScopes[].tasks[].callSite.line");
 
   /**
    * Key paths the plugin deliberately does not read, each with the reason. A new analyzer key goes
@@ -202,7 +206,11 @@ class AnalyzerJsonContractTest {
           Map.entry("repeatedScopes[].tasks[].durationNanos.p95", NUMBER_OR_NULL),
           Map.entry("repeatedScopes[].tasks[].durationNanos.p99", NUMBER_OR_NULL),
           Map.entry("repeatedScopes[].tasks[].durationNanos.max", NUMBER_OR_NULL),
-          Map.entry("repeatedScopes[].tasks[].critical", NUMBER));
+          Map.entry("repeatedScopes[].tasks[].critical", NUMBER),
+          Map.entry("repeatedScopes[].tasks[].callSite", OBJECT_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].callSite.className", STRING),
+          Map.entry("repeatedScopes[].tasks[].callSite.methodName", STRING_OR_NULL),
+          Map.entry("repeatedScopes[].tasks[].callSite.line", NUMBER_OR_NULL));
 
   /** The {@code missing} object of a recording with nothing missing: six zeros. */
   private static final PluginMissingEvents NOTHING_MISSING =
@@ -719,7 +727,13 @@ class AnalyzerJsonContractTest {
                 rawTask.get("cancelled").getAsInt(),
                 rawTask.get("unfinished").getAsInt(),
                 percentiles(rawTask.getAsJsonObject("durationNanos")),
-                rawTask.get("critical").getAsInt()));
+                rawTask.get("critical").getAsInt(),
+                rawTask.get("callSite").isJsonNull()
+                    ? null
+                    : CallSite.exact(
+                        rawTask.getAsJsonObject("callSite").get("className").getAsString(),
+                        rawTask.getAsJsonObject("callSite").get("methodName").getAsString(),
+                        rawTask.getAsJsonObject("callSite").get("line").getAsInt())));
       }
       var expected =
           new PluginRepeatedScope(

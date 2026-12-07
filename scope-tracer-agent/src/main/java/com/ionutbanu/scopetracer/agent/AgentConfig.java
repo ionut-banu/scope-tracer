@@ -213,8 +213,8 @@ record AgentConfig(
           }
           case "include.name" -> includeName = compileGlob(key, value, includeName);
           case "exclude.name" -> excludeName = compileGlob(key, value, excludeName);
-          case "include.package" -> includePackage = compileGlob(key, value, includePackage);
-          case "exclude.package" -> excludePackage = compileGlob(key, value, excludePackage);
+          case "include.package" -> includePackage = unionGlob(key, value, includePackage);
+          case "exclude.package" -> excludePackage = unionGlob(key, value, excludePackage);
           case "sample.rate" -> {
             if (needsValue(key, value)) {
               try {
@@ -321,6 +321,18 @@ record AgentConfig(
               + shown(String.valueOf(e.getReason())));
       return current;
     }
+  }
+
+  /**
+   * Like {@link #compileGlob}, but a glob given again is added to {@code current} (a match of
+   * either) instead of replacing it. A malformed or empty one warns and leaves {@code current}.
+   */
+  private static Pattern unionGlob(String key, String value, Pattern current) {
+    Pattern added = compileGlob(key, value, null);
+    if (added == null) return current;
+    if (current == null) return added;
+    return Pattern.compile(
+        "(?:" + current.pattern() + ")|(?:" + added.pattern() + ")", current.flags());
   }
 
   private static Pattern compileGlob(String key, String value, Pattern current) {

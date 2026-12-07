@@ -35,7 +35,7 @@ public final class AutoHtmlTestSubject {
       }
 
       // stop() transitions the recording to STOPPED, which triggers the FlightRecorderListener.
-      // The HTML is written on a daemon thread — sleep briefly to let it finish before exit.
+      // The HTML is written on a background thread; the agent waits for it at exit.
       recording.stop();
     }
     Thread.sleep(500);

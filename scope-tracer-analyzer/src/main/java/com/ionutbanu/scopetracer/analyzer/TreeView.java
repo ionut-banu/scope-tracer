@@ -265,7 +265,8 @@ final class TreeView {
                 ? formatDuration(Duration.between(scope.openTime(), scope.closeTime()))
                 : "not closed")
             + " · tasks: "
-            + scope.tasks().size();
+            + scope.tasks().size()
+            + (scope.joiner() == null ? "" : " · joiner: " + escape(scope.joiner()));
     String name = escape(scope.name());
     sb.append("<div class=\"tree-row\"><span class=\"tree-label\" style=\"padding-left:")
         .append(indent(depth, false))
