@@ -5,14 +5,19 @@ import com.ionutbanu.scopetracer.analyzer.JfrParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import jdk.jfr.FlightRecorderListener;
 import jdk.jfr.Recording;
 import jdk.jfr.RecordingState;
@@ -183,6 +188,7 @@ final class AutoHtml {
       String report = HtmlRenderer.render(model);
       Path parent = html.getParent();
       Files.createDirectories(parent);
+      removeStaleTempFiles(parent, config.outputSuffix(), STALE_AFTER);
       writeAtomically(html, report);
       AgentLog.info("HTML report written to " + AgentLog.copyablePath(html));
     } catch (Throwable t) {
@@ -205,6 +211,48 @@ final class AutoHtml {
     return config.outputDir() != null
         ? config.outputDir().resolve(htmlFilename)
         : dest.resolveSibling(htmlFilename);
+  }
+
+  /** A temp file untouched this long was left by a killed JVM, not by one still writing. */
+  private static final Duration STALE_AFTER = Duration.ofHours(1);
+
+  /**
+   * Deletes the {@code .<name><suffix>.<hex>.tmp} files a JVM killed mid-write left in {@code dir}
+   * (see {@link #writeAtomically}), when they are older than {@code age}. Anything else is left
+   * alone. One warning at most; never throws.
+   */
+  static void removeStaleTempFiles(Path dir, String suffix, Duration age) {
+    Pattern name = Pattern.compile("\\..+" + Pattern.quote(suffix) + "\\.[0-9a-f]{1,16}\\.tmp");
+    Instant cutoff = Instant.now().minus(age);
+    int failed = 0;
+    String firstFailure = null;
+    try (DirectoryStream<Path> files = Files.newDirectoryStream(dir)) {
+      for (Path file : files) {
+        try {
+          if (name.matcher(file.getFileName().toString()).matches()
+              && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+              && Files.getLastModifiedTime(file, LinkOption.NOFOLLOW_LINKS)
+                  .toInstant()
+                  .isBefore(cutoff)
+              && Files.deleteIfExists(file)) {
+            AgentLog.debug("removed stale temp file " + AgentLog.copyablePath(file));
+          }
+        } catch (Throwable t) {
+          if (failed++ == 0) {
+            firstFailure =
+                "cannot remove stale temp file "
+                    + AgentLog.path(file)
+                    + ": "
+                    + AgentLog.describe(t);
+          }
+        }
+      }
+    } catch (Throwable t) {
+      // an unreadable directory: the report's own write will say so
+    }
+    if (firstFailure != null) {
+      AgentLog.warn(firstFailure);
+    }
   }
 
   private static void writeAtomically(Path html, String content) throws IOException {

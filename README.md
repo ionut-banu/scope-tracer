@@ -52,7 +52,7 @@ scope failed: java.lang.IllegalStateException: inventory unavailable
 [scope-tracer] HTML report written to /work/trial.html
 ```
 
-Open `trial.html` in any browser: one task succeeded, one failed with `inventory unavailable`, and one was `cancelled ← #2`, the same shape as the image above. The file is fully self-contained, no server needed.
+Open `trial.html` in any browser: one task succeeded, one failed with `inventory unavailable`, and one was `cancelled ← #2`, the same shape as the image above. The file is fully self-contained, no server needed. It carries a Content-Security-Policy that allows only its own filter script (#277), so markup injected through a task or scope name cannot run script.
 
 With [JBang](https://www.jbang.dev/) installed, there is nothing to download or clone: `jbang demo@ionut-banu/scope-tracer` runs a small program with the agent attached and leaves `scope-tracer-demo.jfr` and `scope-tracer-demo.html` in the current directory, and `jbang analyze@ionut-banu/scope-tracer recording.jfr report.html` turns a recording you already have into a report. JBang fetches JDK 27 itself if you have none. The first run asks whether you trust the source it is about to run (the demo's source file, and for `analyze` the released analyzer jar on GitHub); you have to answer it, `1` trusts it once. With no terminal, as on macOS when launched from a GUI, it is a pop-up, and if left unanswered for about 10 seconds JBang trusts the source for that run only.
 
@@ -98,7 +98,8 @@ Each scope gets its own section containing:
 
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
-  name), and, when the scope was cancelled, when (`cancelled: +Xms`), why when it was not
+  name; the tree view's scope rows and the scope bars' tooltips name it too), and, when the
+  scope was cancelled, when (`cancelled: +Xms`), why when it was not
   its joiner (`(close() after interrupted join())` when the owner was interrupted in
   `join()`, `(close() before join())` when `close()` came without `join()`), and how long
   `close()` waited after that (`closed Yms later`).
@@ -356,10 +357,11 @@ The package glob is matched against the whole package name:
 | `com.acme.checkout.**` | the sub-packages of `com.acme.checkout`, not `com.acme.checkout` itself |
 | `com.acme.checkout` | that one package only |
 
-No value means "this package and everything below it". The nearest is `com.acme.checkout*`, which
-also takes `com.acme.checkoutx`. `exclude.package` matches the same way, so
-`exclude.package=com.acme.checkout*` drops `com.acme.checkoutx` too. Giving `include.package`
-twice keeps the last value; the two globs do not combine.
+No single value means "this package and everything below it". Give the key twice instead:
+`include.package=com.acme.checkout,include.package=com.acme.checkout.**` takes `com.acme.checkout`
+and its sub-packages but not `com.acme.checkoutx`. A repeated `include.package` or
+`exclude.package` adds to the earlier ones (a scope matches if any of them does); the other keys
+still keep the last value. `exclude.package=com.acme.checkout*` drops `com.acme.checkoutx` too.
 
 Example — trace the checkout packages (and `com.acme.checkoutx`) at a 10% sample rate (quote the agent argument so
 the shell does not expand the `*`):
@@ -401,7 +403,9 @@ Replace `<your-classpath>` and `com.acme.Main` with your own classpath and main 
 java -jar scope-tracer-analyzer-0.6.0-executable.jar myapp.jfr report.html
 ```
 
-On success it prints one line on stdout and nothing else:
+On success it prints one line on stdout and nothing else (a path that contains a control
+character or another character that would split the line is shown escaped, as below; any other
+path is printed as it is):
 
 ```text
 Report written to /home/me/myapp/report.html

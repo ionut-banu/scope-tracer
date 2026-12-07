@@ -67,8 +67,10 @@ public final class RepeatedScopesTable {
    * @param group {@code true} for a group's row, {@code false} for a task row under it
    * @param cells one string per column of {@link #COLUMNS}
    * @param tooltip the row's tooltip, or {@code null} for none
+   * @param callSite where a double-click on the row goes (#274): a task row's call site, {@code
+   *     null} for a group row and for a task row without one
    */
-  public record Row(boolean group, List<String> cells, String tooltip) {}
+  public record Row(boolean group, List<String> cells, String tooltip, CallSite callSite) {}
 
   /** Whether "Tasks" shows the block for {@code model}: when it has at least one group. */
   public static boolean shown(PluginTraceModel model) {
@@ -117,7 +119,7 @@ public final class RepeatedScopesTable {
             + " of "
             + n
             + " instances have a critical path";
-    return new Row(true, cells, tooltip);
+    return new Row(true, cells, tooltip, null);
   }
 
   private static Row taskRow(PluginRepeatedScope group, PluginRepeatedTask task) {
@@ -143,7 +145,7 @@ public final class RepeatedScopesTable {
                     + " ("
                     + percent(task.critical(), withCriticalPath)
                     + ")");
-    return new Row(false, cells, null);
+    return new Row(false, cells, null, task.callSite() == null ? null : task.callSite().asExact());
   }
 
   /**

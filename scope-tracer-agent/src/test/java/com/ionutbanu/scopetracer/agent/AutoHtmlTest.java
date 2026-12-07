@@ -35,6 +35,72 @@ class AutoHtmlTest {
     }
   }
 
+  private static Path aged(Path file, int hours) throws Exception {
+    Files.writeString(file, "partial");
+    Files.setLastModifiedTime(
+        file,
+        java.nio.file.attribute.FileTime.from(java.time.Instant.now().minusSeconds(hours * 3600L)));
+    return file;
+  }
+
+  @Test
+  void aStaleTempFileOfAKilledJvmIsRemovedWhenTheNextReportIsWritten(@TempDir Path dir)
+      throws Exception {
+    Path jfr = record(dir.resolve("r.jfr"), "cleanup-scope");
+    Path stale = aged(dir.resolve(".old.html.1a2b3c.tmp"), 2);
+    Path fresh = aged(dir.resolve(".live.html.ff00.tmp"), 0);
+    Path visible = aged(dir.resolve("old.html.1a2b3c.tmp"), 2);
+    Path noHex = aged(dir.resolve(".old.html.zz.tmp"), 2);
+    Path otherSuffix = aged(dir.resolve(".old.txt.1a2b3c.tmp"), 2);
+    Path directory = Files.createDirectory(dir.resolve(".dir.html.1a2b3c.tmp"));
+    Files.setLastModifiedTime(
+        directory,
+        java.nio.file.attribute.FileTime.from(java.time.Instant.now().minusSeconds(7200)));
+
+    AutoHtml.write(jfr, AgentConfig.parse(null));
+
+    assertThat(stale).doesNotExist();
+    assertThat(fresh).exists();
+    assertThat(visible).exists();
+    assertThat(noHex).exists();
+    assertThat(otherSuffix).exists();
+    assertThat(directory).isDirectory();
+    assertThat(Files.readString(dir.resolve("r.html"))).contains("cleanup-scope");
+  }
+
+  @Test
+  void aStaleTempFileFollowsTheConfiguredSuffix(@TempDir Path dir) throws Exception {
+    Path jfr = record(dir.resolve("r.jfr"), "suffix-scope");
+    Path mine = aged(dir.resolve(".old.report.html.1a.tmp"), 2);
+    Path other = aged(dir.resolve(".old.html.1a.tmp"), 2);
+
+    AutoHtml.write(jfr, AgentConfig.parse("output.suffix=.report.html"));
+
+    assertThat(mine).doesNotExist();
+    assertThat(other).exists();
+  }
+
+  @Test
+  void aStaleTempFileThatCannotBeRemovedDoesNotStopTheReport(@TempDir Path dir) throws Exception {
+    org.junit.jupiter.api.Assumptions.assumeTrue(
+        !"root".equals(System.getProperty("user.name")), "root ignores directory permissions");
+    Path jfr = record(dir.resolve("r.jfr"), "stuck-scope");
+    Path outDir = Files.createDirectory(dir.resolve("out"));
+    Path stale = aged(outDir.resolve(".old.html.1a.tmp"), 2);
+    var config = AgentConfig.parse("output.dir=" + outDir);
+    var perms = java.nio.file.attribute.PosixFilePermissions.fromString("r-xr-xr-x");
+    Files.setPosixFilePermissions(outDir, perms);
+    try {
+      AutoHtml.removeStaleTempFiles(outDir, ".html", java.time.Duration.ofHours(1));
+      assertThat(stale).exists();
+    } finally {
+      Files.setPosixFilePermissions(
+          outDir, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+    }
+    AutoHtml.write(jfr, config);
+    assertThat(Files.readString(outDir.resolve("r.html"))).contains("stuck-scope");
+  }
+
   @Test
   void replacesAnExistingReport(@TempDir Path dir) throws Exception {
     Path jfr = record(dir.resolve("r.jfr"), "fresh-scope");

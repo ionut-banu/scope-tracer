@@ -11,6 +11,9 @@ package com.ionutbanu.scopetracer.plugin.model;
  * @param unfinished runs with no completion
  * @param durationNanos durations of the runs that succeeded; {@code n} is how many succeeded
  * @param critical instances whose critical task is this row's
+ * @param callSite the call site the row's key is made from, shared by every pooled task, or {@code
+ *     null} when the row is keyed by a name or by none, or the JSON is from an analyzer older than
+ *     #274; exact (a fully qualified binary class name), as a task's structured call site is
  */
 public record PluginRepeatedTask(
     String label,
@@ -19,4 +22,5 @@ public record PluginRepeatedTask(
     int cancelled,
     int unfinished,
     PluginPercentiles durationNanos,
-    int critical) {}
+    int critical,
+    CallSite callSite) {}

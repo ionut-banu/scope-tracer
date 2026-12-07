@@ -50,6 +50,68 @@ class ScopeRecordOnForkCancelTest {
     assertCounts(new TraceModel(List.of(scope)), MissingEvents.NONE);
   }
 
+  /**
+   * Task 2 cancelled in {@code onFork} before the tick, the owner's next fork, task 3, lands on the
+   * cancel's tick (#271): task 2 is the cancelling fork and task 3 is excused as never started, so
+   * nothing is counted.
+   */
+  @Test
+  void aForkOnTheCancelTickDoesNotMakeTheRealCancellingForkMissing() {
+    var scope =
+        scope(
+            OWNER,
+            OWNER,
+            cancelled(1, T0.plusMillis(1)),
+            incomplete(2, T0.plusMillis(2)),
+            incomplete(3, CANCEL));
+
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 2))).isTrue();
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 3))).isFalse();
+    assertThat(scope.notStartedAfterCancel(task(scope, 3))).isTrue();
+    assertThat(scope.neverStarted(task(scope, 2))).isTrue();
+    assertThat(scope.neverStarted(task(scope, 3))).isTrue();
+    assertCounts(new TraceModel(List.of(scope)), MissingEvents.NONE);
+  }
+
+  /**
+   * Several forks on the tick: the owner forked tasks 3 and 4 after the cancel, all on its tick.
+   * Tasks 3 and 4 are excused as never started, task 2 as the cancelling fork.
+   */
+  @Test
+  void severalForksOnTheTickAreAllExcused() {
+    var scope =
+        scope(
+            OWNER,
+            OWNER,
+            cancelled(1, T0.plusMillis(1)),
+            incomplete(2, T0.plusMillis(2)),
+            incomplete(3, CANCEL),
+            incomplete(4, CANCEL));
+
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 2))).isTrue();
+    assertCounts(new TraceModel(List.of(scope)), MissingEvents.NONE);
+  }
+
+  /**
+   * The tick's fork is the cancelling one when the fork before it ran: a task with a completion did
+   * not cancel, so it is not taken, and the earlier fork with no completion elsewhere is still
+   * counted.
+   */
+  @Test
+  void aCompletedForkBeforeTheTickIsNotTakenForTheCancellingFork() {
+    var scope =
+        scope(
+            OWNER,
+            OWNER,
+            incomplete(1, T0.plusMillis(1)),
+            cancelled(2, T0.plusMillis(2)),
+            incomplete(3, CANCEL));
+
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 2))).isFalse();
+    assertThat(scope.cancelledByItsOwnFork(task(scope, 3))).isTrue();
+    assertCounts(new TraceModel(List.of(scope)), new MissingEvents(0, 0, 1, 0, 0, 0));
+  }
+
   /** Tasks 1 and 2 forked before the cancel, neither with a completion: exactly task 2 excused. */
   @Test
   void anEarlierForkWithoutCompletionIsStillCounted() {
