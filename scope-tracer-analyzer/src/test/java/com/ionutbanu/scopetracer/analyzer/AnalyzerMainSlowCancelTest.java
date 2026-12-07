@@ -145,6 +145,19 @@ class AnalyzerMainSlowCancelTest {
   }
 
   @Test
+  void theThresholdReachesTheRenderedReport() throws Exception {
+    var jfr = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString();
+    var low = tempDir.resolve("low.html");
+    var high = tempDir.resolve("high.html");
+
+    assertThat(run(jfr, low.toString(), "--slow-cancel=1ns").code()).isZero();
+    assertThat(run(jfr, high.toString(), "--slow-cancel=1d").code()).isZero();
+
+    assertThat(Files.readString(low)).contains("class=\"slow-cancel\"");
+    assertThat(Files.readString(high)).doesNotContain("slow-cancel");
+  }
+
+  @Test
   void theLineIsPrintedForJsonOutputToo() throws Exception {
     var jfr = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString();
 

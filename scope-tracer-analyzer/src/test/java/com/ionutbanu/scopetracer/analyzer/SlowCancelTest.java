@@ -182,4 +182,13 @@ class SlowCancelTest {
         .containsExactly(quick, slow);
     assertThat(SlowCancel.slowTasks(model, Duration.ofSeconds(3))).isEmpty();
   }
+
+  @Test
+  void aStillRunningTaskAtExactlyTheThresholdIsNotSlowAndJustAboveIs() {
+    var t = task(T0, null, null);
+    var s = scope(null, t);
+
+    assertThat(SlowCancel.note(s, t, ctx(CANCEL.plus(ONE_SECOND))).slow()).isFalse();
+    assertThat(SlowCancel.note(s, t, ctx(CANCEL.plus(ONE_SECOND).plusNanos(1))).slow()).isTrue();
+  }
 }

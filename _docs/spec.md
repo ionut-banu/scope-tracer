@@ -794,7 +794,10 @@ expected to be unaffected; observe it in `runIde`.
 `TraceModel.recordingEnd` (#251) is the latest `startTime` of any event
 read from the file, whatever its type (the `jdk.*` events of the same
 recording included), `null` for a file with no event and for a model
-not read from a file; no JFR event or field is added for it.
+not read from a file; no JFR event or field is added for it. It
+bounds a task's time from below: a later end (a `jdk.*` event after the
+last scope-tracer one) gives a larger bound, still valid and closer to
+the real time.
 `TraceModelJson.toJson` is the JSON wire format consumed by the
 plugin. After `repeatedScopes` it always writes `recordingEnd` (#251),
 an ISO-8601 instant or `null`; no slow flag is written, the threshold

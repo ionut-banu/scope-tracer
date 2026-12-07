@@ -192,6 +192,15 @@ class HtmlRendererSlowCancelTest {
   }
 
   @Test
+  void aLowerBoundAtExactlyTheThresholdHasNoMarkerAndJustAboveHasOne() {
+    var at = HtmlRenderer.render(stuckModel(CANCEL.plusSeconds(1), null));
+    var above = HtmlRenderer.render(stuckModel(CANCEL.plusSeconds(1).plusNanos(1), null));
+
+    assertThat(tableRow(at, 1, 2)).contains("still running at least").doesNotContain("slow-cancel");
+    assertThat(tableRow(above, 1, 2)).contains(SLOW);
+  }
+
+  @Test
   void noLowerBoundWithoutAnEndAfterTheCancelOrInAClosedScope() {
     for (var model :
         List.of(

@@ -25,8 +25,9 @@ import java.util.List;
  *     the model was not read from a file, and in place of {@code null}.
  * @param recordingEnd the latest {@code startTime} of any event in the recording, of any type, the
  *     jdk.* ones included: the last moment the recording is known to cover (#251). A task with no
- *     completion in a cancelled scope with no close was still running at least until then. {@code
- *     null} when the model was not read from a file, or the file held no event.
+ *     completion in a cancelled scope with no close was still running at least until then; a later
+ *     end gives a larger lower bound, still valid. {@code null} when the model was not read from a
+ *     file, or the file held no event.
  */
 public record TraceModel(List<ScopeRecord> scopes, LeftOut leftOut, Instant recordingEnd) {
 

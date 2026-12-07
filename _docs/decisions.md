@@ -2840,8 +2840,8 @@ Decided with the maintainer while grooming #251, which #65 left open.
 - **A task still running when the recording ended is included, as a lower bound.** The recording's
   end is the `startTime` of the last event in the file, of any type: the cheapest honest bound,
   needing no new JFR event and no change to `docs/jfr-events.md`. It can be later than every
-  scope-tracer event when the recording holds `jdk.*` events, which only makes the bound closer to
-  the truth. It is not exact, so the text says `still running at least`. It applies only to a scope
+  scope-tracer event when the recording holds `jdk.*` events; a later end gives a larger lower
+  bound, which is still valid and closer to the real time. It is not exact, so the text says `still running at least`. It applies only to a scope
   with no `closeTime`: for a closed scope a task with no completion is a dropped event or a task
   the JDK never started (#248, #260), and a time would claim what the recording cannot say.
 - **The model gains `recordingEnd`, nullable.** A `TraceModel` built by hand, or from a file with
