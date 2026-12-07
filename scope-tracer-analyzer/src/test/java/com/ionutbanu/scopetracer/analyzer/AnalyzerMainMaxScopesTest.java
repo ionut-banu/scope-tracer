@@ -41,6 +41,10 @@ class AnalyzerMainMaxScopesTest {
         "--max-scopes",
         "--max-scopes=",
         "--max-scopes=0",
+        "--max-scopes=00",
+        "--max-scopes=05",
+        "--max-scopes=0005",
+        "--max-scopes=00000000005",
         "--max-scopes=-1",
         "--max-scopes=+5",
         "--max-scopes=1.5",
@@ -142,5 +146,21 @@ class AnalyzerMainMaxScopesTest {
   @Test
   void helpWithTheOptionIsUsageAndExitOne() {
     assertThat(run("--help", "--max-scopes=1").code()).isEqualTo(1);
+  }
+
+  @Test
+  void aRecordingWithExactlyTheLimitIsNotCondensedAndOneFewerIs() throws Exception {
+    int n = JfrParser.parse(Path.of(jfr())).scopes().size();
+    assertThat(n).isGreaterThan(1);
+    var at = tempDir.resolve("at.html");
+    var below = tempDir.resolve("below.html");
+
+    var atLimit = run(jfr(), at.toString(), "--max-scopes=" + n);
+    var oneFewer = run(jfr(), below.toString(), "--max-scopes=" + (n - 1));
+
+    assertThat(atLimit.err()).isEmpty();
+    assertThat(Files.readString(at)).doesNotContain("condensed");
+    assertThat(oneFewer.err()).contains("has " + n + " scopes, more than the limit of " + (n - 1));
+    assertThat(Files.readString(below)).contains("This report is condensed.");
   }
 }

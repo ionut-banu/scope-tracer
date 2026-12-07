@@ -832,13 +832,15 @@ condenses. Above it the report is the same page with: a `<div
 id="condensed-notice">` after the summary line (the count, the limit,
 how many scopes are not drawn, `--max-scopes=unlimited` and
 `--format=json`, the totals of root and nested scopes and tasks, root
-scopes by outcome including incomplete, duration p50/p95/p99/max over
-the closed ones); the root scopes drawn with the ordinary per-scope
+scopes by outcome of their own tasks, incomplete included, duration
+p50/p95/p99/max over the closed ones); the root scopes drawn with the ordinary per-scope
 rendering, ungrouped, as the failed, cancelled or unfinished ones first
 (a root counts when it or a scope under it has that outcome; failed
 before cancelled before unfinished, then open order; at most 200) and
-then the 100 closed ones with the longest lifetime, longest first,
-each root once, nested scopes with it; the overview showing those
+then the 100 closed roots with the longest lifetime that are not
+among those, longest first (so up to 300 roots; a root in both is
+drawn once and not counted against the 100), nested scopes with their
+root; the overview showing those
 roots only, its links matching their sections; the repeated-scopes
 section over every scope, unchanged; and no `trace-data` element and no
 `export-json` button (the filter script, its hash and the policy are
@@ -857,7 +859,7 @@ duration in JFR's syntax, `<digits><unit>` with the unit `ns`, `us`,
 short enough for nanoseconds; one second when the option is absent.
 Without a value, with a malformed, zero or too long one, or given
 twice, it is usage and exit 1. `--max-scopes=<n>|unlimited` (#117) is
-the limit above: ASCII digits, 1 to 2,147,483,647, or `unlimited`;
+the limit above: ASCII digits with no leading zero, 1 to 2,147,483,647, or `unlimited`;
 2,000 when absent; anything else, or twice, is usage and exit 1.
 `--format=json` ignores it. A condensed report adds one `analyzer:
 warning:` line (count, limit, how to get everything); the exit code is

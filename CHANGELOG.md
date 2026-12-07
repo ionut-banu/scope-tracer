@@ -24,9 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A recording with more than 2,000 scopes gets a condensed report** (#117). A report draws every
   scope, about 5 KB each (143 MB for 30,000), so the one the agent writes at exit was slow to write
   and too large to open. Above the limit (nested scopes count) it shows a notice, a summary of the
-  whole recording (outcomes, duration percentiles, the repeated-scopes section), the 100 slowest root
-  scopes and the failed, cancelled and unfinished ones (at most 200), and no embedded trace or export
-  button: 30,000 scopes make a 1 MB report. The notice and a stderr `analyzer: warning:` line say how
+  whole recording (outcomes, duration percentiles, the repeated-scopes section), the root scopes
+  with a failed, cancelled or unfinished scope in them (at most 200) and the 100 slowest of the
+  others, and no embedded trace or export button: 30,000 scopes make a 1 MB report. The notice and a stderr `analyzer: warning:` line say how
   many scopes are not drawn. `--max-scopes=<n>` moves the limit and `--max-scopes=unlimited`
   removes it; `--format=json` is never condensed. A report at or below the limit is unchanged, byte
   for byte. The agent has no argument for it; its log says when the report was condensed. No JFR

@@ -13,12 +13,13 @@ import java.util.Map;
  * What the report shows of a recording with more scopes than the limit (#117): a notice, a summary
  * of everything, and the root scopes worth reading, drawn with the ordinary per-scope rendering.
  *
- * <p>Shown: the {@link #SLOWEST} root scopes with the longest lifetime, and every root scope that
- * failed, was cancelled or did not finish, to at most {@link #PROBLEMS} of them (failed first, then
- * cancelled, then unfinished, each in open order). A root scope counts for these when it, or a
- * scope nested anywhere under it, has that outcome. A scope in both lists is shown once, among the
- * problems. A shown root scope brings its nested scopes with it. Everything else is counted in the
- * summary and not drawn; the notice says how many.
+ * <p>Shown: first the root scopes that failed, were cancelled or did not finish, at most {@link
+ * #PROBLEMS} of them (failed first, then cancelled, then unfinished, each in open order); a root
+ * counts when it, or a scope nested anywhere under it, has that outcome. Then the {@link #SLOWEST}
+ * closed root scopes with the longest lifetime that are not among those, so up to {@code PROBLEMS +
+ * SLOWEST} roots are drawn and a failed root that is also among the longest-lived is drawn once. A
+ * shown root scope brings its nested scopes with it. Everything else is counted in the summary and
+ * not drawn; the notice says how many.
  *
  * <p>Nothing here changes a report at or below the limit: {@link HtmlRenderer} calls this class
  * only when the model has more scopes than the limit.
@@ -149,16 +150,18 @@ final class CondensedReport {
         .append(" scopes, more than the limit of ")
         .append(limit)
         .append(
-            ", and a report of every scope would be too large to open. It shows the summary below, the ")
-        .append(selection.slowest().size())
-        .append(" slowest root scopes and ")
+            ", and a report of every scope would be too large to open. It shows the summary below,")
+        .append(" then ")
         .append(selection.problems().size())
         .append(" of the ")
         .append(selection.problemTotal())
-        .append(" root scopes that failed, were cancelled or did not finish");
+        .append(" root scopes with a failed, cancelled or unfinished scope somewhere in them");
     if (selection.problems().size() < selection.problemTotal()) {
       sb.append(" (the first ").append(PROBLEMS).append(", failed first)");
     }
+    sb.append(", then the ")
+        .append(selection.slowest().size())
+        .append(" slowest of the other closed root scopes");
     sb.append(". <strong>")
         .append(omitted)
         .append(" of the ")
@@ -174,7 +177,7 @@ final class CondensedReport {
         .append(totalScopes - roots.size())
         .append(" nested; ")
         .append(tasks)
-        .append(" tasks</li>\n<li>root scopes: ")
+        .append(" tasks</li>\n<li>root scopes by their own tasks: ")
         .append(success)
         .append(" success, ")
         .append(failed)

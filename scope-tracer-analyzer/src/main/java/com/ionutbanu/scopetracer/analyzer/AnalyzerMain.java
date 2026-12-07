@@ -448,7 +448,10 @@ public final class AnalyzerMain {
    */
   static Integer parseMaxScopes(String text) {
     if (text.equals("unlimited")) return HtmlRenderer.UNLIMITED;
-    if (text.isEmpty() || text.length() > 10 || !text.chars().allMatch(c -> c >= '0' && c <= '9')) {
+    if (text.isEmpty()
+        || text.length() > 10
+        || text.charAt(0) == '0'
+        || !text.chars().allMatch(c -> c >= '0' && c <= '9')) {
       return null;
     }
     long n = Long.parseLong(text);

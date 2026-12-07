@@ -101,8 +101,9 @@ class HtmlRendererCondensedTest {
     var names = shownNames(html);
     assertThat(names.subList(0, 5)).containsExactly("w-0", "w-100", "w-200", "w-300", "w-400");
     assertThat(names).hasSize(5 + 100).doesNotHaveDuplicates();
-    assertThat(html).contains("failed, cancelled and unfinished root scopes: 5 of 5");
-    assertThat(html).contains("slowest root scopes: 100");
+    assertThat(html)
+        .contains("root scopes with a failed, cancelled or unfinished scope in them: 5 of 5");
+    assertThat(html).contains("slowest of the other root scopes: 100");
     assertThat(html).contains("495 success, 5 failed");
   }
 
@@ -112,7 +113,9 @@ class HtmlRendererCondensedTest {
 
     var html = HtmlRenderer.render(model, SLOW, 999);
 
-    assertThat(html).contains("200 of the 500 root scopes that failed, were cancelled or did not");
+    assertThat(html)
+        .contains(
+            "200 of the 500 root scopes with a failed, cancelled or unfinished scope somewhere in them");
     assertThat(html).contains("(the first 200, failed first)");
     assertThat(shownNames(html)).hasSize(200 + 100);
     assertThat(html).contains("<strong>700 of the 1000 scopes are not drawn.</strong>");
@@ -195,5 +198,95 @@ class HtmlRendererCondensedTest {
     assertThat(HtmlRenderer.render(model, SLOW)).contains("This report is condensed.");
     assertThat(HtmlRenderer.render(model(HtmlRenderer.DEFAULT_MAX_SCOPES, 0)))
         .doesNotContain("condensed");
+  }
+
+  /** A root scope of {@code ms} milliseconds opened at {@code open}, with one task. */
+  private static ScopeRecord longFailed(long id, String name, int open, int ms) {
+    return scope(id, name, open, open + ms, task(1, "t", LOAD, open, open + ms, failure()));
+  }
+
+  @Test
+  void aFailedRootThatIsAlsoAmongTheLongestIsDrawnOnceAndTheSlowestAreTheOthers() {
+    var scopes = new ArrayList<ScopeRecord>();
+    for (int i = 0; i < 300; i++) scopes.add(plain(i, "w-" + i));
+    scopes.add(longFailed(5000, "long-failed", 100_000, 5000)); // longest of all
+    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 300);
+
+    var names = shownNames(html);
+    assertThat(names.stream().filter("long-failed"::equals)).hasSize(1);
+    assertThat(names.get(0)).isEqualTo("long-failed");
+    assertThat(names).hasSize(1 + 100).doesNotHaveDuplicates();
+    assertThat(html).contains("slowest of the other root scopes: 100");
+    assertThat(html).contains(" then the 100 slowest of the other closed root scopes");
+  }
+
+  @Test
+  void
+      failedComeBeforeCancelledBeforeUnfinishedWhateverTheOpenOrderAndCompleteOnesAreNotProblems() {
+    var scopes = new ArrayList<ScopeRecord>();
+    scopes.add(scope(1, "unfinished-first", 0, null, task(1, "t", LOAD, 0, null, failure())));
+    scopes.add(
+        scope(
+            2,
+            "cancelled-second",
+            10,
+            20,
+            task(
+                1,
+                "t",
+                LOAD,
+                10,
+                15,
+                new com.ionutbanu.scopetracer.analyzer.model.TaskOutcome.Cancelled())));
+    scopes.add(longFailed(3, "failed-third", 30, 5));
+    for (int i = 0; i < 20; i++) scopes.add(plain(100 + i, "w-" + i));
+
+    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 5);
+
+    assertThat(shownNames(html).subList(0, 3))
+        .containsExactly("failed-third", "cancelled-second", "unfinished-first");
+    assertThat(html).contains("3 of the 3 root scopes with a failed, cancelled or unfinished");
+    assertThat(html)
+        .contains("root scopes with a failed, cancelled or unfinished scope in them: 3 of 3");
+  }
+
+  @Test
+  void unfinishedRootsThatFallOffTheCappedListAreNotDrawnAsSlowestAndDoNotBreakTheSelection() {
+    var scopes = new ArrayList<ScopeRecord>();
+    for (int i = 0; i < 250; i++) {
+      scopes.add(
+          scope(1 + i, "open-" + i, i * 10, null, task(1, "t", LOAD, i * 10, null, failure())));
+    }
+    for (int i = 0; i < 150; i++) scopes.add(plain(1000 + i, "w-" + i));
+
+    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 300);
+
+    var names = shownNames(html);
+    assertThat(names).hasSize(200 + 100).doesNotHaveDuplicates();
+    assertThat(names.subList(0, 200)).allMatch(n -> n.startsWith("open-"));
+    assertThat(names.subList(200, 300)).allMatch(n -> n.startsWith("w-"));
+    assertThat(html).contains("200 of the 250 root scopes with a failed");
+    assertThat(html)
+        .contains("<strong>100 of the 400 scopes are not drawn.</strong>".replace("100", "100"));
+  }
+
+  @Test
+  void theSummaryCountsNestedScopesTasksIncompleteRootsAndGivesTheRightPercentiles() {
+    var a = scope(1, "a", 0, 10, ok(1, "t", LOAD, 0, 5));
+    var inner =
+        child(2, "inner", 1, 4, new ScopeRecord.ParentRef(1, "a", 1), ok(1, "t", LOAD, 1, 3));
+    var b = longFailed(3, "b", 20, 10);
+    var c = scope(4, "c", 30, null, task(1, "t", LOAD, 30, null, failure()));
+    var d = scope(5, "d", 40, 60, ok(1, "t", LOAD, 40, 50));
+
+    var html = HtmlRenderer.render(new TraceModel(List.of(a, inner, b, c, d)), SLOW, 3);
+
+    assertThat(html).contains("<li>4 root scopes, 1 nested; 5 tasks</li>");
+    assertThat(html)
+        .contains(
+            "<li>root scopes by their own tasks: 2 success, 1 failed, 0 cancelled, 1 incomplete</li>");
+    assertThat(html)
+        .contains("<li>root scope duration over 3 closed: p50 10.00ms, max 20.00ms</li>");
+    assertThat(html).contains("<strong>0 of the 5 scopes are not drawn.</strong>");
   }
 }

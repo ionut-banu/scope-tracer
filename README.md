@@ -269,7 +269,8 @@ java --enable-preview \
 
 The report is written while the JVM shuts down, so a large recording delays exit (about 3 s
 for 10,000 scopes, measured on a laptop; the parse is most of it). A recording of more than 2,000
-scopes gets a condensed report (see [the analyzer](#the-analyzer)); the `.jfr` holds everything. `html=false` turns it off. A JVM killed outright
+scopes gets a condensed report (see [the analyzer](#the-analyzer)); the `.jfr` holds everything.
+`html=false` turns it off. A JVM killed outright
 (`kill -9`, `Runtime.halt`) runs no shutdown hooks and gets no report; JFR leaves an empty
 `.jfr` at the recording's path, and never a half-written report.
 
@@ -486,12 +487,13 @@ code never changes.
 
 A report draws every scope, about 5 KB each: 2,000 scopes make a 9.5 MB file, 30,000 make 143 MB.
 Above 2,000 scopes (nested ones included) the report is condensed instead: a notice with the counts, a
-summary of the whole recording (scopes by outcome, duration percentiles, the repeated-scopes
-statistics), the 100 slowest root scopes and the failed, cancelled and unfinished ones (the first
-200 if there are more), drawn as usual, and no embedded trace or "export JSON" button. 30,000
-scopes give a 1 MB report. The notice and one `analyzer: warning:` line say how many scopes are not
-drawn. `--max-scopes=<n>` moves the limit (a whole number of 1 or more) and `--max-scopes=unlimited`
-removes it; `--format=json` always holds every scope. The agent's report at exit, and the plugin's
+summary of the whole recording (root scopes by their own tasks' outcome, duration percentiles, the
+repeated-scopes statistics), then the root scopes with a failed, cancelled or unfinished scope
+anywhere in them (the first 200 if there are more, failed first) and the 100 slowest of the other
+closed root scopes, drawn as usual, and no embedded trace or "export JSON" button. 30,000 scopes
+give a 1 MB report. The notice and one `analyzer: warning:` line say how many scopes are not
+drawn. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no leading zero) and
+`--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The agent's report at exit, and the plugin's
 Timeline, use the 2,000 limit.
 
 Or use the programmatic API (put the `scope-tracer-analyzer` jar on the classpath). The

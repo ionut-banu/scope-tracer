@@ -35,11 +35,7 @@ class AutoHtmlTest {
     }
   }
 
-  @Test
-  void aRecordingAboveTheLimitGetsACondensedReportWithoutThePerScopeBulk(@TempDir Path dir)
-      throws Exception {
-    Path jfr = dir.resolve("big.jfr");
-    int scopes = com.ionutbanu.scopetracer.analyzer.HtmlRenderer.DEFAULT_MAX_SCOPES + 1;
+  private static Path recordScopes(Path jfr, int scopes) throws Exception {
     try (var recording = new Recording()) {
       recording.enable("com.ionutbanu.scopetracer.*");
       recording.start();
@@ -52,13 +48,40 @@ class AutoHtmlTest {
       recording.stop();
       recording.dump(jfr);
     }
+    return jfr;
+  }
 
-    AutoHtml.write(jfr, AgentConfig.parse(null));
+  @Test
+  void aRecordingAboveTheLimitGetsACondensedReportAndOneInfoLineAfterTheWrittenLine(
+      @TempDir Path dir) throws Exception {
+    int scopes = com.ionutbanu.scopetracer.analyzer.HtmlRenderer.DEFAULT_MAX_SCOPES + 1;
+    Path jfr = recordScopes(dir.resolve("big.jfr"), scopes);
+
+    var lines = stderrOfWrite(jfr, null).lines().toList();
 
     String html = Files.readString(dir.resolve("big.html"));
     assertThat(html).contains("This report is condensed.");
     assertThat(html).contains("holds " + scopes + " scopes, more than the limit of 2000");
     assertThat(html).doesNotContain("id=\"trace-data\"");
+    assertThat(lines).hasSize(2);
+    assertThat(lines.get(0)).startsWith("[scope-tracer] HTML report written to ");
+    assertThat(lines.get(1))
+        .startsWith(
+            "[scope-tracer] the report is condensed: " + scopes + " scopes is more than 2000")
+        .contains("--max-scopes=unlimited")
+        .doesNotContain("WARN");
+  }
+
+  @Test
+  void aRecordingAtTheLimitGetsTheFullReportAndOnlyTheWrittenLine(@TempDir Path dir)
+      throws Exception {
+    int scopes = com.ionutbanu.scopetracer.analyzer.HtmlRenderer.DEFAULT_MAX_SCOPES;
+    Path jfr = recordScopes(dir.resolve("edge.jfr"), scopes);
+
+    var lines = stderrOfWrite(jfr, null).lines().toList();
+
+    assertThat(Files.readString(dir.resolve("edge.html"))).doesNotContain("condensed");
+    assertThat(lines).singleElement().asString().contains("HTML report written to ");
   }
 
   private static Path aged(Path file, int hours) throws Exception {

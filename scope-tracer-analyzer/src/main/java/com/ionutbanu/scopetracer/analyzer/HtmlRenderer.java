@@ -421,14 +421,15 @@ public final class HtmlRenderer {
     if (condensed) {
       for (var scope : drawnRoots) {
         if (sectionIndex == 0 && !selection.problems().isEmpty()) {
-          sb.append("<p class=\"overview-label\">failed, cancelled and unfinished root scopes: ")
+          sb.append(
+                  "<p class=\"overview-label\">root scopes with a failed, cancelled or unfinished scope in them: ")
               .append(selection.problems().size())
               .append(" of ")
               .append(selection.problemTotal())
               .append("</p>\n");
         }
         if (sectionIndex == selection.problems().size()) {
-          sb.append("<p class=\"overview-label\">slowest root scopes: ")
+          sb.append("<p class=\"overview-label\">slowest of the other root scopes: ")
               .append(selection.slowest().size())
               .append("</p>\n");
         }
