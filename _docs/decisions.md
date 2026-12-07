@@ -2848,3 +2848,15 @@ Decided with the maintainer while grooming #251, which #65 left open.
   no event, has `null` and gives such a task no text; its constructors are kept. The JSON gains
   a top-level `recordingEnd`, last, because the plugin needs it for the same text; a JSON without
   it parses as `null`.
+
+## 2026-12-07 - A large recording gets a condensed report above 2,000 scopes (#117)
+
+Decided by the maintainer ("summary plus the slowest and failed scopes once the count passes a limit"); the numbers and details below are the engineer's, to confirm.
+
+- **Condense, do not lazy-render.** The report is a static file with a script-only CSP (#277); lazy rendering needs more script and the embedded trace anyway. Condensing keeps the per-scope rendering and the CSP as they are.
+- **The limit is 2,000 scopes, nested ones included.** Measured on a recording of 3-task scopes (JDK 27, laptop): 1,000 scopes 4.7 MB, 2,000 9.5 MB, 5,000 24 MB, 10,000 47 MB, 30,000 143 MB, about 4.7 KB per scope, a fifth of it the embedded JSON. Up to 10 MB opens quickly in a browser; beyond it does not. Rendering is small next to parsing (30,000 scopes: 7.1 s unlimited, 2.3 s condensed).
+- **Shown: the problem roots, then the 100 slowest of the others.** First the root scopes that failed, were cancelled or did not finish, at most 200 (failed first, then cancelled, then unfinished, each in open order). Then the 100 closed root scopes with the longest lifetime that are not already among those, longest first. So up to 300 roots are drawn, and a failed root that is also among the longest is drawn once, not counted against the 100. The selection is by root scope, so a nested scope comes with its root, and a root counts as a problem when it or a scope under it is one. The summary's outcome counts are by each root's own tasks, so they can differ from the problem count; the banner says which is which. Incomplete is in the first list because a scope still running at the end of a recording is what a hung process leaves. Both caps are fixed constants, not options: one option is enough.
+- **No embedded trace, no export button.** The embedded JSON was 30 MB of 143. A partial trace behind "export JSON" would pass for the recording; the full data is `--format=json`. The filter script is untouched, so its hash is.
+- **Never silent.** The notice says how many scopes are not drawn and how to get them; the CLI prints a warning line; the agent logs an INFO line.
+- **The agent has no new argument.** It uses the default; a recording it wrote is still there to analyze with `--max-scopes=unlimited`. An agent argument is a follow-up if anyone asks.
+- **The plugin is unchanged.** Its Timeline is the analyzer's HTML with no option, so a large recording shows the condensed page; its Tasks table reads the JSON. Task clicks work for the drawn scopes only.

@@ -77,12 +77,31 @@ class AnalyzerCliIT {
   @ValueSource(booleans = {false, true})
   void fiveThousandRootScopesPrintOneLineAndNothingOnStderr(boolean json) throws Exception {
     var output = dir.resolve(json ? "many.json" : "many.html");
-    var run = analyze(manyRoots, output, json ? List.of("--format=json") : List.of());
+    var run =
+        analyze(
+            manyRoots, output, json ? List.of("--format=json") : List.of("--max-scopes=unlimited"));
 
     assertThat(run.code()).as(run.err()).isZero();
     assertThat(run.out()).isEqualTo(reportLine(output));
     assertThat(run.err()).isEmpty();
     assertThat(JfrParser.parse(manyRoots).scopes()).hasSizeGreaterThanOrEqualTo(5_000);
+  }
+
+  /** The default limit (#117): 5,000 scopes are condensed, and the CLI says so on stderr only. */
+  @Test
+  void fiveThousandRootScopesGetACondensedReportAndOneWarningLineByDefault() throws Exception {
+    var output = dir.resolve("condensed.html");
+    var run = analyze(manyRoots, output, List.of());
+
+    assertThat(run.code()).as(run.err()).isZero();
+    assertThat(run.out()).isEqualTo(reportLine(output));
+    assertThat(run.err().lines().toList())
+        .singleElement()
+        .asString()
+        .startsWith("analyzer: warning: " + manyRoots + " has ")
+        .contains("more than the limit of 2000: the report is condensed");
+    assertThat(Files.readString(output)).contains("This report is condensed.");
+    assertThat(Files.size(output)).isLessThan(5_000_000L);
   }
 
   @ParameterizedTest
@@ -417,7 +436,7 @@ class AnalyzerCliIT {
     assertThat(run.code()).isZero();
     assertThat(run.out())
         .isEqualTo(
-            "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--verbose]\n");
+            "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--max-scopes=<n>|unlimited] [--verbose]\n");
     assertThat(run.err()).isEmpty();
 
     var wrong = run(List.of(), List.of("--verbose", "--verbose", open.toString(), "x.html"));
@@ -425,7 +444,7 @@ class AnalyzerCliIT {
     assertThat(wrong.out()).isEmpty();
     assertThat(wrong.err())
         .isEqualTo(
-            "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--verbose]\n");
+            "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] [--max-scopes=<n>|unlimited] [--verbose]\n");
   }
 
   // --- helpers ---

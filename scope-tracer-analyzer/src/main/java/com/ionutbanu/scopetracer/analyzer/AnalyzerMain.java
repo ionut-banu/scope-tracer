@@ -14,7 +14,7 @@ import java.util.List;
  * CLI entry point for the scope-tracer analyzer.
  *
  * <p>Usage: {@code analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>]
- * [--verbose]}
+ * [--max-scopes=<n>|unlimited] [--verbose]}
  *
  * <pre>{@code
  * java --enable-preview -jar scope-tracer-analyzer-<v>-executable.jar myapp.jfr report.html
@@ -55,6 +55,14 @@ import java.util.List;
  * second when not given. A malformed or zero duration is a wrong argument, exit 1. The summary is
  * one more {@code analyzer: warning:} line, so the exit code never changes.
  *
+ * <p>{@code --max-scopes=<n>} (#117) sets the number of scopes, nested ones included, above which
+ * the HTML report is condensed: a summary, the slowest root scopes and the failed, cancelled and
+ * unfinished ones, with no embedded trace; {@value HtmlRenderer#DEFAULT_MAX_SCOPES} when not given.
+ * {@code n} is a whole number from 1 (digits only), and {@code unlimited} draws every scope however
+ * large the file gets. Anything else is a wrong argument, exit 1. {@code --format=json} always
+ * holds every scope and ignores it. A condensed report adds one {@code analyzer: warning:} line
+ * that says how many scopes it leaves out, so the exit code never changes.
+ *
  * <p>Exit codes:
  *
  * <ul>
@@ -84,10 +92,13 @@ public final class AnalyzerMain {
 
   static final String USAGE =
       "Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>]"
-          + " [--verbose]";
+          + " [--max-scopes=<n>|unlimited] [--verbose]";
 
   /** The option that sets the threshold of the slow-cancel call-out (#251). */
   static final String SLOW_CANCEL_OPTION = "--slow-cancel=";
+
+  /** The option that sets the number of scopes above which the report is condensed (#117). */
+  static final String MAX_SCOPES_OPTION = "--max-scopes=";
 
   static final String WARNING = "analyzer: warning: ";
 
@@ -201,7 +212,7 @@ public final class AnalyzerMain {
       var content =
           args.json()
               ? TraceModelJson.toJson(model)
-              : HtmlRenderer.render(model, args.slowCancelOrDefault());
+              : HtmlRenderer.render(model, args.slowCancelOrDefault(), args.maxScopesOrDefault());
       Files.writeString(output, content);
       out.println("Report written to " + CliText.stdoutPath(output.toAbsolutePath().toString()));
     } catch (NoSuchFileException e) {
@@ -230,6 +241,9 @@ public final class AnalyzerMain {
               + " for problems: "
               + CliText.reason(e));
     }
+    if (!args.json() && parsed.model().scopes().size() > args.maxScopesOrDefault()) {
+      err.println(condensedLine(jfr, parsed.model().scopes().size(), args.maxScopesOrDefault()));
+    }
     // Nothing here may change the code either: a bug in the summary is one more warning.
     try {
       var slow = slowCancelLine(jfr, parsed.model(), args.slowCancelOrDefault());
@@ -243,6 +257,22 @@ public final class AnalyzerMain {
               + CliText.reason(e));
     }
     return 0;
+  }
+
+  /**
+   * The warning for a report that was condensed (#117): the recording's scope count, the limit, and
+   * the option that draws everything.
+   */
+  static String condensedLine(Path jfr, int scopes, int limit) {
+    return WARNING
+        + CliText.escape(jfr.toString())
+        + " has "
+        + count(scopes, "scope")
+        + ", more than the limit of "
+        + limit
+        + ": the report is condensed to a summary, the slowest root scopes and the failed, cancelled"
+        + " and unfinished ones. Run again with --max-scopes=unlimited for every scope, or"
+        + " --format=json for the data";
   }
 
   /**
@@ -376,6 +406,7 @@ public final class AnalyzerMain {
     boolean json = false;
     boolean verbose = false;
     Duration slowCancel = null;
+    Integer maxScopes = null;
     var positional = new ArrayList<String>();
     for (String arg : args) {
       if (arg.length() > 1 && arg.startsWith("-")) {
@@ -389,6 +420,12 @@ public final class AnalyzerMain {
             verbose = true;
           }
           default -> {
+            if (arg.startsWith(MAX_SCOPES_OPTION)) {
+              if (maxScopes != null) return new Arguments.Wrong();
+              maxScopes = parseMaxScopes(arg.substring(MAX_SCOPES_OPTION.length()));
+              if (maxScopes == null) return new Arguments.Wrong();
+              break;
+            }
             if (!arg.startsWith(SLOW_CANCEL_OPTION) || slowCancel != null) {
               return new Arguments.Wrong();
             }
@@ -401,7 +438,24 @@ public final class AnalyzerMain {
       }
     }
     if (positional.size() != 2) return new Arguments.Wrong();
-    return new Arguments.Analyze(positional.get(0), positional.get(1), json, verbose, slowCancel);
+    return new Arguments.Analyze(
+        positional.get(0), positional.get(1), json, verbose, slowCancel, maxScopes);
+  }
+
+  /**
+   * The value of {@code --max-scopes}: {@code unlimited} is {@link HtmlRenderer#UNLIMITED}, ASCII
+   * digits are a whole number of at least 1 that fits an {@code int}; anything else, {@code null}.
+   */
+  static Integer parseMaxScopes(String text) {
+    if (text.equals("unlimited")) return HtmlRenderer.UNLIMITED;
+    if (text.isEmpty()
+        || text.length() > 10
+        || text.charAt(0) == '0'
+        || !text.chars().allMatch(c -> c >= '0' && c <= '9')) {
+      return null;
+    }
+    long n = Long.parseLong(text);
+    return n >= 1 && n <= Integer.MAX_VALUE ? (int) n : null;
   }
 
   /** What a command line asks for. */
@@ -415,10 +469,22 @@ public final class AnalyzerMain {
 
     /**
      * Analyze {@code input} into {@code output}. {@code slowCancel} is the {@code --slow-cancel}
-     * threshold, {@code null} when not given.
+     * threshold and {@code maxScopes} the {@code --max-scopes} limit, each {@code null} when not
+     * given.
      */
-    record Analyze(String input, String output, boolean json, boolean verbose, Duration slowCancel)
+    record Analyze(
+        String input,
+        String output,
+        boolean json,
+        boolean verbose,
+        Duration slowCancel,
+        Integer maxScopes)
         implements Arguments {
+
+      /** {@code maxScopes}, or {@link HtmlRenderer#DEFAULT_MAX_SCOPES}. */
+      int maxScopesOrDefault() {
+        return maxScopes != null ? maxScopes : HtmlRenderer.DEFAULT_MAX_SCOPES;
+      }
 
       /** {@code slowCancel}, or the default of one second. */
       Duration slowCancelOrDefault() {

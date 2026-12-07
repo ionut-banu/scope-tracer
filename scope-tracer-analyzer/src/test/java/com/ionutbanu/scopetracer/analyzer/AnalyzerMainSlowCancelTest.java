@@ -93,7 +93,8 @@ class AnalyzerMainSlowCancelTest {
             new String[] {"IN", "OUT", "--slow-cancel=2s"})) {
       assertThat(AnalyzerMain.parse(args))
           .isEqualTo(
-              new AnalyzerMain.Arguments.Analyze("IN", "OUT", false, false, Duration.ofSeconds(2)));
+              new AnalyzerMain.Arguments.Analyze(
+                  "IN", "OUT", false, false, Duration.ofSeconds(2), null));
     }
   }
 

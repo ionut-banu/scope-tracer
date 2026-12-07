@@ -145,8 +145,18 @@ public final class HtmlRenderer {
    * @return the full HTML document as a string.
    */
   public static String render(TraceModel model) {
-    return render(model, SlowCancel.DEFAULT_THRESHOLD);
+    return render(model, SlowCancel.DEFAULT_THRESHOLD, DEFAULT_MAX_SCOPES);
   }
+
+  /**
+   * The number of scopes up to which the report draws every scope (#117). A recording with more is
+   * rendered condensed by {@link #render(TraceModel)}: a summary, the slowest root scopes and the
+   * failed, cancelled and unfinished ones. The agent's report at exit uses it.
+   */
+  public static final int DEFAULT_MAX_SCOPES = 2000;
+
+  /** A {@code maxScopes} for {@link #render(TraceModel, Duration, int)} that never condenses. */
+  public static final int UNLIMITED = Integer.MAX_VALUE;
 
   /**
    * {@link #render(TraceModel)} with the threshold past which a task that kept running after its
@@ -161,6 +171,26 @@ public final class HtmlRenderer {
    * @return the full HTML document as a string.
    */
   public static String render(TraceModel model, Duration slowCancel) {
+    return render(model, slowCancel, DEFAULT_MAX_SCOPES);
+  }
+
+  /**
+   * {@link #render(TraceModel, Duration)} with the number of scopes ({@code model.scopes().size()},
+   * nested ones included) above which the report is condensed (#117): a notice, a summary of the
+   * whole recording, the {@value CondensedReport#SLOWEST} slowest root scopes and the failed,
+   * cancelled and unfinished ones (at most {@value CondensedReport#PROBLEMS}), and no embedded
+   * trace or export button. At or below {@code maxScopes}, or with {@link #UNLIMITED}, every scope
+   * is drawn.
+   *
+   * @param model the trace to render; must not be {@code null}.
+   * @param slowCancel see {@link #render(TraceModel, Duration)}.
+   * @param maxScopes the limit, at least 1.
+   * @return the full HTML document as a string.
+   * @throws IllegalArgumentException when {@code maxScopes} is less than 1.
+   */
+  public static String render(TraceModel model, Duration slowCancel, int maxScopes) {
+    if (maxScopes < 1) throw new IllegalArgumentException("maxScopes must be at least 1");
+    boolean condensed = model.scopes().size() > maxScopes;
     var slowContext = new SlowCancel.Context(model.recordingEnd(), slowCancel);
     // A root is a scope with no parent, or whose parent is not in the model (a hand-built model:
     // JfrParser finds parents only among scopes with a ScopeOpened). Without the second half such a
@@ -184,6 +214,10 @@ public final class HtmlRenderer {
             .put(scope.parent().taskId(), scope.name());
       }
     }
+
+    // Above the limit only some root scopes are drawn (#117); the rest are counted.
+    var selection = condensed ? CondensedReport.select(rootScopes, children) : null;
+    var drawnRoots = condensed ? selection.shown() : rootScopes;
 
     var sb = new StringBuilder();
     sb.append(
@@ -319,9 +353,12 @@ public final class HtmlRenderer {
     // so the browser does not execute it. No string from the recording may end or reopen the
     // element: TraceModelJson writes "/" as "\/", and embeddedJson writes every "<" as the JSON
     // escape for U+003C, which also rules out "<!--" and "<script" (#265).
-    sb.append("<script type=\"application/json\" id=\"trace-data\">")
-        .append(embeddedJson(model))
-        .append("</script>\n");
+    // A condensed report embeds nothing: the whole trace is what made it too large (#117).
+    if (!condensed) {
+      sb.append("<script type=\"application/json\" id=\"trace-data\">")
+          .append(embeddedJson(model))
+          .append("</script>\n");
+    }
 
     // ── Recording notice: events missing, scopes unfinished (only when there are some) ───────
     renderRecordingNotice(sb, model.missingEvents());
@@ -342,6 +379,9 @@ public final class HtmlRenderer {
 
     // ── Summary stats ──────────────────────────────────────────────────────────
     renderSummaryStats(sb, rootScopes, totalNs);
+    if (condensed) {
+      CondensedReport.render(sb, model.scopes().size(), maxScopes, rootScopes, children, selection);
+    }
 
     // ── Filter / search bar ────────────────────────────────────────────────────
     sb.append(
@@ -354,12 +394,17 @@ public final class HtmlRenderer {
         <label><input type="checkbox" id="show-cancelled" checked> cancelled</label>
         <span class="filter-sep">|</span>
         <button type="button" id="errors-only" title="show only failed and cancelled scopes">errors only</button>
-        <button type="button" id="export-json" title="download the trace as JSON">export JSON</button>
-        </div>
         """);
+    if (!condensed) {
+      sb.append(
+          """
+          <button type="button" id="export-json" title="download the trace as JSON">export JSON</button>
+          """);
+    }
+    sb.append("</div>\n");
 
     // ── Global wall-clock overview ─────────────────────────────────────────────
-    renderGlobalOverview(sb, rootScopes, globalMin, totalNs);
+    renderGlobalOverview(sb, drawnRoots, globalMin, totalNs, condensed);
 
     // ── Repeated scopes (#67): only when a scope key occurs twice ──────────────
     RepeatedScopesSection.render(sb, repeatedScopes);
@@ -369,9 +414,30 @@ public final class HtmlRenderer {
     // that share the same effective group key are wrapped in a <details class="scope-group">
     // collapsible. Non-consecutive occurrences of the same name are NOT merged into one group,
     // which ensures the rendered DOM order is always strictly chronological.
+    // A condensed report draws its selection as it is, in the selection's order, ungrouped: a
+    // group of the scopes picked out of a run would report statistics of the picks.
     var correlatedSuffixes = findCorrelatedSuffixes(rootScopes);
     int sectionIndex = 0;
-    int i = 0;
+    if (condensed) {
+      for (var scope : drawnRoots) {
+        if (sectionIndex == 0 && !selection.problems().isEmpty()) {
+          sb.append(
+                  "<p class=\"overview-label\">root scopes with a failed, cancelled or unfinished scope in them: ")
+              .append(selection.problems().size())
+              .append(" of ")
+              .append(selection.problemTotal())
+              .append("</p>\n");
+        }
+        if (sectionIndex == selection.problems().size()) {
+          sb.append("<p class=\"overview-label\">slowest of the other root scopes: ")
+              .append(selection.slowest().size())
+              .append("</p>\n");
+        }
+        renderScope(sb, scope, "scope-" + sectionIndex, 0, children, nestedScopes, slowContext);
+        sectionIndex++;
+      }
+    }
+    int i = condensed ? rootScopes.size() : 0;
     while (i < rootScopes.size()) {
       String key = effectiveKey(rootScopes.get(i), correlatedSuffixes);
       // Find the end of the consecutive run with this key.
@@ -523,8 +589,16 @@ public final class HtmlRenderer {
    * unaffected.
    */
   private static void renderGlobalOverview(
-      StringBuilder sb, List<ScopeRecord> rootScopes, Instant globalMin, long totalNs) {
-    sb.append("<p class=\"overview-label\">recording timeline — click a scope to jump</p>\n");
+      StringBuilder sb,
+      List<ScopeRecord> rootScopes,
+      Instant globalMin,
+      long totalNs,
+      boolean condensed) {
+    sb.append(
+        condensed
+            ? "<p class=\"overview-label\">recording timeline of the root scopes drawn below —"
+                + " click a scope to jump</p>\n"
+            : "<p class=\"overview-label\">recording timeline — click a scope to jump</p>\n");
     sb.append("<div class=\"timeline-wrap\" style=\"margin-bottom:1.5rem\">\n");
     sb.append(
         "<svg class=\"timeline\" viewBox=\"0 0 800 44\" xmlns=\"http://www.w3.org/2000/svg\">\n");
