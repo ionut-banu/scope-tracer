@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.ionutbanu.scopetracer.analyzer.JfrParser;
+import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -24,6 +26,15 @@ import org.junit.jupiter.params.provider.ValueSource;
  * three other stress subjects end with a programmatic {@code Recording.dump(path)}, which has no
  * destination and so never reaches the at-exit report (#118).
  *
+ * <p>Each repetition ends one of two ways, and nothing else passes. Either the recording parses and
+ * the report, the 32 unfinished held scopes and the closed looping scopes are all there with no
+ * warning; or the recording is the known torn file of JFR on JDK 27.0.1.1 (about one run in four
+ * here, #118: JFR's string pool, event strings over 16 characters, virtual threads still emitting
+ * as the shutdown hook dumps), the parser fails with the JDK reader's message, the agent logs
+ * exactly one {@code auto-HTML generation failed} warning with it and writes no {@code .html}. The
+ * number of runs of the second kind is printed per route. The exit code, the timeout and "no
+ * temporary file" hold either way.
+ *
  * <p>Two routes, each a fresh child JVM per repetition: the agent's own recording ({@code
  * record=<file>}) and {@code -XX:StartFlightRecording=filename=<file>,dumponexit=true}. Tuned by
  * {@code stress.exitThreads} (default 32) and {@code stress.repetitions} (default 1). A failure
@@ -34,6 +45,16 @@ class AgentExitStressIT {
   private static final int THREADS = Integer.getInteger("stress.exitThreads", 32);
   private static final int REPETITIONS = Integer.getInteger("stress.repetitions", 1);
   private static final long CHILD_TIMEOUT_SECONDS = 120;
+
+  /**
+   * What the JDK's own reader says about a recording whose event was written with its size still
+   * unpatched, as the agent's WARN line repeats it: {@code Event can't have zero size}, {@code
+   * Unknown string encoding} or a read past the end of the file. Nothing else is accepted.
+   */
+  private static final Pattern TORN_RECORDING =
+      Pattern.compile(
+          ".*(Event can't have zero size|Unknown string encoding|Trying to read at \\d+, but file is only).*",
+          Pattern.DOTALL);
 
   @ParameterizedTest
   @ValueSource(strings = {"record", "dumponexit"})
@@ -46,12 +67,16 @@ class AgentExitStressIT {
     String testClassesDir = System.getProperty("testClassesDir", "");
     assumeTrue(!testClassesDir.isBlank(), "testClassesDir system property not set.");
 
+    int truncatedRuns = 0;
     for (int repetition = 1; repetition <= REPETITIONS; repetition++) {
-      runRepetition(route, agentJar, testClassesDir, repetition);
+      if (runRepetition(route, agentJar, testClassesDir, repetition)) truncatedRuns++;
     }
+    System.err.println(
+        "AgentExitStressIT: route %s, %d of %d repetitions hit the known JDK JFR truncation (#118)"
+            .formatted(route, truncatedRuns, REPETITIONS));
   }
 
-  private static void runRepetition(
+  private static boolean runRepetition(
       String route, String agentJar, String testClassesDir, int repetition) throws Exception {
     Path dir = Files.createTempDirectory("stress-exit-" + route + "-");
     Path jfr = dir.resolve("exit.jfr");
@@ -59,6 +84,7 @@ class AgentExitStressIT {
     Path stdout = dir.resolve("stdout.txt");
     Path stderr = dir.resolve("stderr.txt");
     boolean passed = false;
+    boolean truncated = false;
     try {
       String agent = "-javaagent:" + agentJar + (route.equals("record") ? "=record=" + jfr : "");
       var args = new ArrayList<String>();
@@ -77,7 +103,6 @@ class AgentExitStressIT {
                   Files.readString(stdout),
                   Files.readString(stderr));
       assertThat(exit).as("exit code%n%s", context).isEqualTo(AgentExitStressSubject.EXIT_CODE);
-      assertThat(html).as("report%n%s", context).exists();
       assertThat(jfr).as("recording%n%s", context).exists();
       try (Stream<Path> files = Files.list(dir)) {
         assertThat(files.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".tmp")))
@@ -86,31 +111,69 @@ class AgentExitStressIT {
       }
       List<String> agentLines =
           Files.readAllLines(stderr).stream().filter(l -> l.startsWith("[scope-tracer]")).toList();
-      assertThat(agentLines.stream().filter(l -> l.contains("WARN")))
-          .as("warnings%n%s", context)
-          .isEmpty();
-      assertThat(agentLines.stream().filter(l -> l.contains("HTML report written to")))
-          .as("report lines%n%s", context)
-          .hasSize(1);
+      List<String> warnings = agentLines.stream().filter(l -> l.contains("WARN")).toList();
+      List<String> written =
+          agentLines.stream().filter(l -> l.contains("HTML report written to")).toList();
 
-      var scopes = JfrParser.parse(jfr).scopes();
-      long held =
-          scopes.stream()
-              .filter(s -> AgentExitStressSubject.HELD_SCOPE.equals(s.name()))
-              .filter(s -> s.closeTime() == null)
-              .count();
-      long looped =
-          scopes.stream()
-              .filter(s -> AgentExitStressSubject.LOOP_SCOPE.equals(s.name()))
-              .filter(s -> s.closeTime() != null)
-              .count();
-      assertThat(held).as("held scopes without a close time%n%s", context).isEqualTo(THREADS);
-      assertThat(looped).as("closed looping scopes%n%s", context).isGreaterThanOrEqualTo(THREADS);
-      assertThat(Files.readString(html))
-          .as("report content%n%s", context)
-          .contains(AgentExitStressSubject.HELD_SCOPE)
-          .contains(AgentExitStressSubject.LOOP_SCOPE);
+      TraceModel model = null;
+      IOException unreadable = null;
+      try {
+        model = JfrParser.parse(jfr);
+      } catch (IOException e) {
+        unreadable = e;
+      }
+
+      if (unreadable == null) {
+        assertThat(warnings).as("warnings%n%s", context).isEmpty();
+        assertThat(written).as("report lines%n%s", context).hasSize(1);
+        assertThat(html).as("report%n%s", context).exists();
+        var scopes = model.scopes();
+        long held =
+            scopes.stream()
+                .filter(s -> AgentExitStressSubject.HELD_SCOPE.equals(s.name()))
+                .filter(s -> s.closeTime() == null)
+                .count();
+        long looped =
+            scopes.stream()
+                .filter(s -> AgentExitStressSubject.LOOP_SCOPE.equals(s.name()))
+                .filter(s -> s.closeTime() != null)
+                .count();
+        assertThat(held).as("held scopes without a close time%n%s", context).isEqualTo(THREADS);
+        assertThat(looped)
+            .as("closed looping scopes%n%s", context)
+            .isGreaterThanOrEqualTo(THREADS);
+        assertThat(Files.readString(html))
+            .as("report content%n%s", context)
+            .contains(AgentExitStressSubject.HELD_SCOPE)
+            .contains(AgentExitStressSubject.LOOP_SCOPE);
+      } else {
+        // The known JDK 27 JFR limitation (#118, _docs/decisions.md): see the class comment. Only
+        // that family of failures is accepted, and the agent must have said so exactly once.
+        assertThat(unreadable.getMessage())
+            .as("a truncated recording must fail the known way%n%s", context)
+            .matches(TORN_RECORDING);
+        assertThat(html).as("no report for an unreadable recording%n%s", context).doesNotExist();
+        assertThat(written).as("report lines%n%s", context).isEmpty();
+        assertThat(warnings)
+            .as("exactly one auto-HTML warning%n%s", context)
+            .hasSize(1)
+            .allSatisfy(
+                w -> {
+                  assertThat(w).contains("auto-HTML generation failed");
+                  assertThat(w).matches(TORN_RECORDING);
+                });
+        truncated = true;
+        System.err.println(
+            "AgentExitStressIT: route "
+                + route
+                + ", repetition "
+                + repetition
+                + " hit the known JDK JFR truncation ("
+                + unreadable.getMessage()
+                + ")");
+      }
       passed = true;
+      return truncated;
     } finally {
       if (passed) {
         try (Stream<Path> files = Files.walk(dir)) {

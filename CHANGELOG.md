@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   event or JSON change; `HtmlRenderer.render(model)` condenses by the same rule, `render(model,
   slowCancel, maxScopes)` is new.
 
+### Known issues
+
+- **JDK 27.0.1.1: an exit with many virtual threads still emitting can leave a torn `.jfr`** (#118). In our stress test (64 virtual threads opening scopes at `System.exit`) about 1 run in 4 left a recording that JFR wrote with one event of size 0; the JDK's reader, `jfr print` and the analyzer fail on it (`Event can't have zero size`, analyzer exit code 3), the agent logs one warning and writes no report. The program's own exit is unaffected. Not seen without the agent or on other JDKs (not measured).
+
 ### Changed
 
 - **The weekly JDK 28 early-access run also runs the stress tests** (`.github/workflows/jdk-ea.yml`,
