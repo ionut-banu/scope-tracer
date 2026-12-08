@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Known issues
 
-- **JDK 27.0.1.1: an exit with many virtual threads still emitting can leave a torn `.jfr`** (#118). In our stress test (64 virtual threads opening scopes at `System.exit`) about 1 run in 4 left a recording with one event of size 0; the JDK's reader, `jfr print` and the analyzer fail on it with one of three read errors (`Event can't have zero size`, `Unknown string encoding`, or a read past the end of the file; analyzer exit code 3), the agent logs one warning and writes no report. The program's own exit is unaffected. Seen only with the agent attached and correlated with event strings longer than 16 characters (JFR's string pool); the root cause in JFR is not established, no agent-free reproduction was found, and other JDKs were not measured.
+- **JDK 27.0.1.1: an exit with many virtual threads still emitting can leave a torn `.jfr`** (#118). In our stress test (64 virtual threads opening scopes at `System.exit`) between about a quarter and a half of the runs left a recording with one event of size 0; the JDK's reader, `jfr print` and the analyzer fail on it with one of three read errors (`Event can't have zero size`, `Unknown string encoding`, or a read past the end of the file; analyzer exit code 3), the agent logs one warning and writes no report. The program's own exit is unaffected. Seen only with the agent attached and correlated with event strings longer than 16 characters (JFR's string pool); the root cause in JFR is not established, no agent-free reproduction was found, and other JDKs were not measured.
 
 ### Changed
 

@@ -1430,7 +1430,7 @@ written to that directory deletes once it is over an hour old; every failure is 
 shutdown hooks and get no report.
 
 *Known limitation (#118).* On JDK 27.0.1.1, a JVM that exits while many
-virtual threads still commit events (about 1 run in 4 in the stress
+virtual threads still commit events (between about a quarter and a half of the runs in the stress
 test with 64) can leave a `.jfr` in which one event keeps a size of 0, and the JDK's
 reader then fails with `Event can't have zero size`, `Unknown string
 encoding` or a read past the end of the file. It was
