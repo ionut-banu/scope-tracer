@@ -1431,13 +1431,13 @@ shutdown hooks and get no report.
 
 *Known limitation (#118).* On JDK 27.0.1.1, a JVM that exits while many
 virtual threads still commit events (about 1 run in 4 in the stress
-test with 64) can leave a `.jfr` in which one event keeps a size of 0. It was
+test with 64) can leave a `.jfr` in which one event keeps a size of 0, and the JDK's
+reader then fails with `Event can't have zero size`, `Unknown string
+encoding` or a read past the end of the file. It was
 seen only with the agent attached and correlates with event strings
 longer than 16 characters (JFR's string pool); the root cause in JFR is
-not established and no agent-free reproduction was found. The JDK's own reader fails on it, so the agent
-logs one `auto-HTML generation failed ... Event can't have zero size`
-warning and writes no `.html`; the analyzer CLI prints `analyzer: I/O
-error: Event can't have zero size` and exits 3. The exit code of the
+not established and no agent-free reproduction was found. The agent logs one `auto-HTML generation failed ...` warning with that error and writes no `.html`; the analyzer CLI prints `analyzer: I/O
+error: <that error>` and exits 3. The exit code of the
 program and its exit are unaffected. See `_docs/decisions.md`
 (2026-12-08).
 

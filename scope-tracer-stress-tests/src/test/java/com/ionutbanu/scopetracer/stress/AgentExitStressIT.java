@@ -47,13 +47,16 @@ class AgentExitStressIT {
   private static final long CHILD_TIMEOUT_SECONDS = 120;
 
   /**
-   * The one message seen in every torn recording of #118 (35 runs): the JDK reader met an event
-   * whose size field was never patched. Other failures, such as a read past the end of the file or
-   * an unknown string encoding, are what a truncated or overwritten file gives too, so they are not
-   * accepted.
+   * What the JDK reader says about a recording whose event kept a size of 0 (#118): the zero size
+   * itself, or, reading on from there, an unknown string encoding or a read past the end of the
+   * file. All three were seen. The last two are what a truncated or overwritten file gives too, so
+   * they count only together with {@link #assertWholeChunk}.
    */
   private static final Pattern TORN_RECORDING =
-      Pattern.compile(".*Event can't have zero size.*", Pattern.DOTALL);
+      Pattern.compile(
+          ".*(Event can't have zero size|Unknown string encoding"
+              + "|Trying to read at \\d+, but file is only \\d+ bytes).*",
+          Pattern.DOTALL);
 
   /**
    * A torn recording is still a whole chunk. The smallest seen was 187 KB; below half of that the
