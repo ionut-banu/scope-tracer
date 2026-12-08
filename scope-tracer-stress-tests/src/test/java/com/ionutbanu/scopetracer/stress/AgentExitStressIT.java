@@ -139,9 +139,7 @@ class AgentExitStressIT {
                 .filter(s -> s.closeTime() != null)
                 .count();
         assertThat(held).as("held scopes without a close time%n%s", context).isEqualTo(THREADS);
-        assertThat(looped)
-            .as("closed looping scopes%n%s", context)
-            .isGreaterThanOrEqualTo(THREADS);
+        assertThat(looped).as("closed looping scopes%n%s", context).isGreaterThanOrEqualTo(THREADS);
         assertThat(Files.readString(html))
             .as("report content%n%s", context)
             .contains(AgentExitStressSubject.HELD_SCOPE)
@@ -221,4 +219,3 @@ class AgentExitStressIT {
     return proc.exitValue();
   }
 }
-
