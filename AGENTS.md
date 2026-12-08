@@ -13,7 +13,9 @@ Commands
   `mvn -pl scope-tracer-core -am -Dtest=TracedScopeTest#method -Dsurefire.failIfNoSpecifiedTests=false test`
 - `mvn spotless:apply` - fix formatting (google-java-format, sortPom)
 - `mvn -q -DskipTests install && mvn -q -Pstress verify` - stress
-  tests
+  tests. With `-pl scope-tracer-stress-tests` always add the agent:
+  `-pl scope-tracer-stress-tests,scope-tracer-agent -am`, or the
+  stress module runs against a stale agent fat-jar
 - `mvn -B -Pjdk-ea verify` on a JDK 28 early-access build - what the
   weekly EA job runs; refuses any JDK older than 28
 - `cd scope-tracer-plugin && ./gradlew build` - plugin and its

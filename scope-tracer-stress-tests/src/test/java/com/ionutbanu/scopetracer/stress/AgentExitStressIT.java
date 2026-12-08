@@ -47,14 +47,19 @@ class AgentExitStressIT {
   private static final long CHILD_TIMEOUT_SECONDS = 120;
 
   /**
-   * What the JDK's own reader says about a recording whose event was written with its size still
-   * unpatched, as the agent's WARN line repeats it: {@code Event can't have zero size}, {@code
-   * Unknown string encoding} or a read past the end of the file. Nothing else is accepted.
+   * The one message seen in every torn recording of #118 (35 runs): the JDK reader met an event
+   * whose size field was never patched. Other failures, such as a read past the end of the file or
+   * an unknown string encoding, are what a truncated or overwritten file gives too, so they are not
+   * accepted.
    */
   private static final Pattern TORN_RECORDING =
-      Pattern.compile(
-          ".*(Event can't have zero size|Unknown string encoding|Trying to read at \\d+, but file is only).*",
-          Pattern.DOTALL);
+      Pattern.compile(".*Event can't have zero size.*", Pattern.DOTALL);
+
+  /**
+   * A torn recording is still a whole chunk. The smallest seen was 187 KB; below half of that the
+   * file is a stub or was cut short, not the #118 case.
+   */
+  private static final long MIN_TORN_BYTES = 100_000;
 
   @ParameterizedTest
   @ValueSource(strings = {"record", "dumponexit"})
@@ -160,6 +165,7 @@ class AgentExitStressIT {
                   assertThat(w).contains("auto-HTML generation failed");
                   assertThat(w).matches(TORN_RECORDING);
                 });
+        assertWholeChunk(jfr, context);
         truncated = true;
         System.err.println(
             "AgentExitStressIT: route "
@@ -183,6 +189,20 @@ class AgentExitStressIT {
         System.err.println("Keeping child directory for diagnosis: " + dir);
       }
     }
+  }
+
+  /** The file starts with the JFR magic and its chunk header's size is the file's size. */
+  private static void assertWholeChunk(Path jfr, String context) throws IOException {
+    byte[] bytes = Files.readAllBytes(jfr);
+    assertThat(bytes.length)
+        .as("a torn recording is more than a stub%n%s", context)
+        .isGreaterThanOrEqualTo((int) MIN_TORN_BYTES);
+    var header = java.nio.ByteBuffer.wrap(bytes);
+    assertThat(header.getInt()).as("chunk magic%n%s", context).isEqualTo(0x464c5200);
+    header.getInt(); // version
+    assertThat(header.getLong())
+        .as("chunk size in the header is the file size%n%s", context)
+        .isEqualTo(bytes.length);
   }
 
   private static int runSubject(
