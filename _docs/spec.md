@@ -1429,6 +1429,18 @@ written to that directory deletes once it is over an hour old; every failure is 
 `[scope-tracer]` warning line. `kill -9` and `Runtime.halt` run no
 shutdown hooks and get no report.
 
+*Known limitation (#118).* On JDK 27.0.1.1, a JVM that exits while many
+virtual threads still commit events (between about a quarter and a half of the runs in the stress
+test with 64) can leave a `.jfr` in which one event keeps a size of 0, and the JDK's
+reader then fails with `Event can't have zero size`, `Unknown string
+encoding` or a read past the end of the file. It was
+seen only with the agent attached and correlates with event strings
+longer than 16 characters (JFR's string pool); the root cause in JFR is
+not established and no agent-free reproduction was found. The agent logs one `auto-HTML generation failed ...` warning with that error and writes no `.html`; the analyzer CLI prints `analyzer: I/O
+error: <that error>` and exits 3. The exit code of the
+program and its exit are unaffected. See `_docs/decisions.md`
+(2026-12-08).
+
 **The agent's own recording.** `record` makes `premain` start a JFR
 recording (`AgentRecording`), so `-javaagent:...=record` alone leaves
 a `.jfr` and its report at exit. It is named `scope-tracer`, enables
@@ -1867,7 +1879,7 @@ joiners.
 | agent unit | surefire | 350 |
 | agent integration (`*IT`) | failsafe, needs the fat-jar | 346 |
 | demos unit | surefire | 69 |
-| stress (`-Pstress`) | failsafe | 3 |
+| stress (`-Pstress`) | failsafe | 5 (`AgentExitStressIT` accepts the torn recording above, and prints how often) |
 | plugin `:model` | Gradle | 324 |
 
 `mvn -q verify` runs the first six: 1,494 tests (surefire plus
