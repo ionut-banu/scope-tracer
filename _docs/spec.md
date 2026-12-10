@@ -785,7 +785,8 @@ content="script-src 'sha256-<hash>'">` in `<head>`, before any
 `<script>` or `<style>` (#277): the hash is of the exact text of the
 report's one filter script, computed from the same string at render
 time, so editing the script cannot leave a stale hash. Only
-`script-src` is set (`style-src` is #306); the `trace-data` JSON
+`script-src` is set, deliberately: `style-src` was considered and declined (#306, see
+`decisions.md`, 2026-12-10); the `trace-data` JSON
 element has a non-script type and is unaffected. The report has no
 inline event handler and no `javascript:` URL. The plugin's
 `executeJavaScript` calls are injected by the browser host and are
