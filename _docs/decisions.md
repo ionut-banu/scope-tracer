@@ -2880,3 +2880,11 @@ Decided by the maintainer (option "decide against, record why"); the reasoning i
 - **What `style-src` would add.** Injected markup could no longer restyle or overlay the page, only mislead by looking different. Injected markup is already escaped everywhere a name is written (#277), so this is a second layer against a bug that should not exist.
 - **What it would cost.** The report depends on inline styles that carry data: per-depth `padding-left` on tree labels, per-scope and per-task `fill`, the legend swatches, the notice boxes, the timeline wrapper. A hash cannot cover attributes without `'unsafe-hashes'`, and `style-src 'unsafe-inline'` adds nothing. Removing them means a class per depth and per colour (or a CSSOM script, which moves rendering into the one script whose hash must not change), a change to every renderer (`HtmlRenderer`, `TreeView`, `CondensedReport`), and the plugin's click tests, for no protection against script.
 - **Reopen if** a report is ever served from a shared origin, loaded with network access, or embeds user-controlled content other than escaped names. Then restyling stops being cosmetic.
+
+## 2026-12-11 - No time limit on the at-exit report (#111)
+
+Decided by the maintainer, on the measurement below.
+
+- **Why it was open.** #56 writes the report synchronously on JFR's shutdown hook, so exit waits for it. At #56 it took about 3 s for 10,000 scopes (a 30 MB report). #117 then condensed any report above 2,000 scopes to about 5 MB.
+- **Measured now** (JDK 27.0.1.1, 4 cores, `ExitSubject many <n>` with `-javaagent:...=record`, median of 5 wall times, minus the same run with `html=false`): 1,500 scopes about 0.14 s, 10,000 about 0.48 s, 30,000 about 0.78 s, 100,000 about 2.0 s. The report is about 5 MB at every size above the limit.
+- **Decision.** No timeout and no "do not wait" option. The wait is under a second up to 30,000 scopes and grows about linearly. `html=false` already skips the report for anyone who cannot wait. Reopen if a user reports a slow exit or a service with far more scopes than measured here.
