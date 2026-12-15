@@ -2888,3 +2888,10 @@ Decided by the maintainer, on the measurement below.
 - **Why it was open.** #56 writes the report synchronously on JFR's shutdown hook, so exit waits for it. At #56 it took about 3 s for 10,000 scopes (a 30 MB report). #117 then condensed any report above 2,000 scopes to about 5 MB.
 - **Measured now** (JDK 27.0.1.1, 4 cores, `ExitSubject many <n>` with `-javaagent:...=record`, median of 5 wall times, minus the same run with `html=false`): 1,500 scopes about 0.14 s, 10,000 about 0.48 s, 30,000 about 0.78 s, 100,000 about 2.0 s. The report is about 5 MB at every size above the limit.
 - **Decision.** No timeout and no "do not wait" option. The wait is under a second up to 30,000 scopes and grows about linearly. `html=false` already skips the report for anyone who cannot wait. Reopen if a user reports a slow exit or a service with far more scopes than measured here.
+
+## 2026-12-15 - The GitHub Release is a draft until the plugin zip is attached (#330)
+
+- **What happened.** v0.7.0 failed at "Attach the signed plugin zip to the GitHub Release": `publish` had published the release, the repository's releases are immutable, and GitHub refuses assets on a published release. The Marketplace upload came after that step and was skipped.
+- **Decision.** `publish` creates the release as a draft, `publish-plugin` attaches the zip and uploads, and a last job, `publish-release`, publishes the draft. It runs whether `publish-plugin` succeeded, failed or was skipped, so a plugin failure still never holds back the Maven jars' release (as #42 decided); it does not run when `publish` failed.
+- **Cost.** A failed plugin job now means a published release without the plugin zip that cannot be fixed afterwards; the remedy is the next patch release. Keeping the release a draft on failure would let a re-run attach the zip, but it would also hide the release the landing page's download links point at.
+

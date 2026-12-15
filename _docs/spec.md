@@ -2005,8 +2005,11 @@ try (var file = new RecordingFile(tempPath)) {
   (9.11.1) in place of its own 9.9.1, which cannot read class-file
   major 71.
 - Releases are cut by tagging `v*.*.*`; `.github/workflows/release.yml`
-  deploys to Maven Central and creates a GitHub Release from the
-  matching `CHANGELOG.md` section. Its `check` job (tag matches the
+  deploys to Maven Central and creates a draft GitHub Release from the
+  matching `CHANGELOG.md` section; its last job, `publish-release`,
+  publishes the draft once `publish-plugin` has run, whatever that
+  job's result, because GitHub Releases are immutable once published
+  (#330). Its `check` job (tag matches the
   POM, then `.github/scripts/check-release-docs.sh`: README, docs,
   CHANGELOG heading and link, the JBang catalog and demo, and the
   `Released:` line below name the release version) must pass before the `publish` job runs; a
@@ -2050,7 +2053,7 @@ try (var file = new RecordingFile(tempPath)) {
   job before anything is built, naming the secret. It then rebuilds the
   zip from the tag, runs `signPlugin` and `verifyPluginSignature`,
   re-runs `check-plugin-zip.sh` on the `-signed` zip and attaches it to
-  the tag's GitHub Release. `publishPlugin` uploads the signed zip to
+  the tag's draft GitHub Release. `publishPlugin` uploads the signed zip to
   the Marketplace only when the repository variable
   `PLUGIN_MARKETPLACE_PUBLISH` is `true` (set after the first, manual
   upload, #198); otherwise the step is skipped with a notice, and with

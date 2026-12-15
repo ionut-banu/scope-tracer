@@ -169,17 +169,20 @@ jobs:
           tag_name: ${{ inputs.tag || github.ref_name }}
           name: ${{ inputs.tag || github.ref_name }}
           body_path: release-notes.md
+          # A draft: GitHub Releases are immutable once published, so the plugin zip must be
+          # attached first. The last job, `publish-release`, publishes it (#330).
+          draft: true
           files: |
             scope-tracer-core/target/scope-tracer-core-*.jar
             scope-tracer-analyzer/target/scope-tracer-analyzer-*.jar
             scope-tracer-agent/target/scope-tracer-agent-*.jar
           fail_on_unmatched_files: false
 
-  # The IntelliJ plugin (#42): rebuilt from the tag, signed, checked, attached to the GitHub
-  # Release that `publish` created, and uploaded to the JetBrains Marketplace once the repository
+  # The IntelliJ plugin (#42): rebuilt from the tag, signed, checked, attached to the draft
+  # GitHub Release that `publish` created, and uploaded to the JetBrains Marketplace once the repository
   # variable PLUGIN_MARKETPLACE_PUBLISH is 'true' (after the first, manual upload: #198). Maven
-  # Central and the GitHub Release are done before this job starts, so a red publish-plugin
-  # never affects them. Setup: docs/jetbrains-marketplace-setup.md.
+  # Central is done before this job starts, and `publish-release` publishes the GitHub Release
+  # whatever this job's result, so a red publish-plugin never affects them. Setup: docs/jetbrains-marketplace-setup.md.
   #
   # Secrets reach Gradle only as the environment of the steps that run it, under the names the
   # IntelliJ Platform Gradle Plugin reads. The gate step sees only whether each one is set.
@@ -314,3 +317,21 @@ jobs:
       - name: Delete Gradle's project cache, which holds the signing inputs
         if: always()
         run: rm -rf "$RUNNER_TEMP/gradle-project-cache" tagged/scope-tracer-plugin/.gradle
+
+  # Publishes the draft that `publish` created (#330). GitHub Releases are immutable once
+  # published, so this runs after `publish-plugin` has attached the signed zip. It runs whether
+  # `publish-plugin` succeeded, failed or was skipped: a red plugin job never keeps the Maven
+  # jars' release back. It does not run when `publish` failed, and there is no draft to publish
+  # then.
+  publish-release:
+    needs: [publish, publish-plugin]
+    if: ${{ !cancelled() && !inputs.check_only && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: gh release edit "$TAG" --draft=false
