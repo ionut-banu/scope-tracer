@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-14
+
 ### Added
 
 - **The analyzer calls out tasks that kept running after their scope was cancelled** (#251). A
@@ -515,6 +517,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Nothing is bundled into the plugin.
 - IntelliJ Platform Gradle Plugin 2.18.1 → 2.20.1
 - IntelliJ Platform (`platformVersion`) 2025.3.6.1 → 2026.3
+- Logback 1.6.6 → 1.6.8
+- Awaitility 4.3.0 → 4.4.0
+- Spotless maven-plugin 3.11.0 → 3.12.0
+- Spotless Gradle plugin 8.12.0 (new, in the plugin build)
 
 ## [0.6.0] - 2026-11-24
 
@@ -1036,7 +1042,8 @@ public API may change without notice until the first tagged release.
 - License: PolyForm Noncommercial 1.0.0.
 - `docs/jfr-events.md` documents the JFR event schema.
 
-[Unreleased]: https://github.com/ionut-banu/scope-tracer/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.3.0...v0.4.0
