@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+### Fixed
+
+- **The release workflow can attach the signed plugin zip to the GitHub Release** (#330). 0.7.0's `publish-plugin` job failed with "Cannot upload asset ... to an immutable release": GitHub Releases are immutable once published, and `publish` had already published it, so 0.7.0 has no plugin zip on its GitHub Release and was never uploaded to the JetBrains Marketplace. `publish` now creates the release as a draft, `publish-plugin` attaches the zip and uploads it, and a last job, `publish-release`, publishes the draft (also when the plugin job failed). 0.7.1 changes nothing in the library, the agent, the analyzer or the plugin's code; it is the first release whose plugin zip reaches the Marketplace.
+
 ## [0.7.0] - 2026-12-14
 
 ### Added
@@ -1042,7 +1048,8 @@ public API may change without notice until the first tagged release.
 - License: PolyForm Noncommercial 1.0.0.
 - `docs/jfr-events.md` documents the JFR event schema.
 
-[Unreleased]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.4.0...v0.5.0
