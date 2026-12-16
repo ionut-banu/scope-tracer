@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-16
+
+### Fixed
+
+- **The plugin job finds the Marketplace ZIP Signer, and a failed attach no longer skips the Marketplace upload** (#336). 0.7.1's `publish-plugin` job failed in `signPlugin` with "No Marketplace ZIP Signer executable found": the IntelliJ Platform Gradle Plugin had resolved the signer for 0.7.0 and to nothing for 0.7.1. The plugin build now declares `zipSigner()`, and `release.yml` uploads to the Marketplace before it attaches the zip to the GitHub Release. 0.7.2 changes nothing in the library, the agent, the analyzer or the plugin's code; 0.7.0 and 0.7.1 have no plugin zip on their GitHub Releases, which are immutable, so this is the first release whose plugin reaches the Marketplace.
+
 ## [0.7.1] - 2026-12-16
 
 ### Fixed
@@ -1048,7 +1054,8 @@ public API may change without notice until the first tagged release.
 - License: PolyForm Noncommercial 1.0.0.
 - `docs/jfr-events.md` documents the JFR event schema.
 
-[Unreleased]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/ionut-banu/scope-tracer/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/ionut-banu/scope-tracer/compare/v0.5.0...v0.6.0
