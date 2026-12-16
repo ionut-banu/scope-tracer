@@ -98,6 +98,10 @@ dependencies {
     // depends on it optionally (scope-tracer-gradle.xml).
     bundledPlugin("com.intellij.gradle")
     pluginVerifier()
+    // The Marketplace ZIP Signer signPlugin runs. Declared on purpose: the Gradle plugin resolved
+    // it to nothing in release 0.7.1's publish-plugin job ("No Marketplace ZIP Signer executable
+    // found", #336) although 0.7.0's run found it, and its error message asks for this entry.
+    zipSigner()
   }
 }
 

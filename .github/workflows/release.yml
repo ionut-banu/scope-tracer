@@ -286,14 +286,8 @@ jobs:
           fi
           bash .github/scripts/check-plugin-zip.sh "$SIGNED" "$VERSION" tagged/scope-tracer-plugin/gradle.properties
 
-      - name: Attach the signed plugin zip to the GitHub Release
-        if: steps.plugin.outputs.release == 'true'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
-          files: tagged/scope-tracer-plugin/build/distributions/scope-tracer-plugin-${{ steps.version.outputs.version }}-signed.zip
-          fail_on_unmatched_files: true
-
+      # Before the zip is attached: the release is a draft until `publish-release`, so attaching
+      # works, but a failure there must not cost the Marketplace upload (#336).
       # publishPlugin uploads the -signed zip and nothing else: build.gradle.kts sets its archive to
       # signPlugin's output (2.20.1 would otherwise take the unsigned zip whenever signPlugin is
       # UP-TO-DATE) and fails when that zip is missing. deleteSignedZip runs before every
@@ -313,6 +307,14 @@ jobs:
           --project-cache-dir "$RUNNER_TEMP/gradle-project-cache"
           -Dorg.gradle.java.installations.fromEnv=JAVA_HOME_27_X64
           publishPlugin
+
+      - name: Attach the signed plugin zip to the GitHub Release
+        if: steps.plugin.outputs.release == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: tagged/scope-tracer-plugin/build/distributions/scope-tracer-plugin-${{ steps.version.outputs.version }}-signed.zip
+          fail_on_unmatched_files: true
 
       - name: Delete Gradle's project cache, which holds the signing inputs
         if: always()
