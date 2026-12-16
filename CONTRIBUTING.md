@@ -314,7 +314,9 @@ stress tests opt out with `skipPublishing`. `.github/scripts/check-release-bundl
 self-test and runs in CI. The `publish` job needs it, so nothing reaches
 Central when either fails. `publish` then runs the full `mvn -P release deploy`, waits for
 Central to confirm publication, then creates
-a GitHub Release using the matching CHANGELOG section as the body.
+a draft GitHub Release using the matching CHANGELOG section as the body. GitHub Releases are
+immutable once published, so the release stays a draft until the last job, `publish-release`,
+publishes it, after `publish-plugin` has attached the signed plugin zip (#330).
 
 The `check` job also builds the tag's IntelliJ plugin, with no secret: Temurin 21 (for Gradle)
 and 27, then `./gradlew buildPlugin verifyPluginStructure verifyPlugin` in the tag's
@@ -331,13 +333,15 @@ instead of failing.
 
 After `publish`, the `publish-plugin` job rebuilds the zip from the tag, signs it with
 `signPlugin`, runs `verifyPluginSignature` and `check-plugin-zip.sh` on the signed zip, and
-attaches it to the GitHub Release. Before building it runs
+attaches it to the draft GitHub Release. Before building it runs
 `.github/scripts/check-plugin-secrets.sh` (self-test `check-plugin-secrets-test.sh`, in CI),
 which sees only whether each secret is set: it fails naming any missing signing secret, so no
 unsigned zip is ever attached or uploaded, and it decides whether `publishPlugin` uploads the
 signed zip to the Marketplace (only when `PLUGIN_MARKETPLACE_PUBLISH` is `true`, and then a
 missing `JETBRAINS_MARKETPLACE_TOKEN` fails the job). A red `publish-plugin` leaves Maven
-Central and the GitHub Release as they are; fix the secret and re-run the job.
+Central as it is and `publish-release` still publishes the GitHub Release, without the plugin
+zip, which an immutable release can no longer take (as in v0.7.0); fix the cause and cut the
+next patch release.
 
 To run the checks on a real runner without publishing, dispatch the `Release` workflow from
 `main` with `tag` set to `v0.3.0` (or any existing tag) and `check_only` ticked, or:
