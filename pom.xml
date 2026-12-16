@@ -76,7 +76,7 @@
     <awaitility.version>4.4.0</awaitility.version>
     <bytebuddy.version>1.18.17</bytebuddy.version>
 
-    <surefire.version>3.6.1</surefire.version>
+    <surefire.version>3.7.0</surefire.version>
     <compiler.plugin.version>3.16.0</compiler.plugin.version>
     <spotless.version>3.12.0</spotless.version>
     <google.java.format.version>1.36.1</google.java.format.version>
@@ -217,7 +217,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-failsafe-plugin</artifactId>
-          <version>3.6.1</version>
+          <version>3.7.0</version>
           <configuration>
             <systemPropertyVariables>
               <scopetracer.test.preview>${scopetracer.test.preview}</scopetracer.test.preview>
