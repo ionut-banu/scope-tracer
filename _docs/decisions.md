@@ -2895,3 +2895,8 @@ Decided by the maintainer, on the measurement below.
 - **Decision.** `publish` creates the release as a draft, `publish-plugin` attaches the zip and uploads, and a last job, `publish-release`, publishes the draft. It runs whether `publish-plugin` succeeded, failed or was skipped, so a plugin failure still never holds back the Maven jars' release (as #42 decided); it does not run when `publish` failed.
 - **Cost.** A failed plugin job now means a published release without the plugin zip that cannot be fixed afterwards; the remedy is the next patch release. Keeping the release a draft on failure would let a re-run attach the zip, but it would also hide the release the landing page's download links point at.
 
+## 2026-12-16 - The signer is declared, and the Marketplace upload comes before the attach (#336)
+
+- **What happened.** Release 0.7.1's `publish-plugin` failed in `signPlugin`: "No Marketplace ZIP Signer executable found". The IntelliJ Platform Gradle Plugin had resolved the signer implicitly for 0.7.0 and to nothing for 0.7.1, with no change in the build between them. `publish-release` then published an immutable v0.7.1 without the zip.
+- **Decision.** `zipSigner()` is declared in the plugin build, as the error message asks. In `release.yml` the Marketplace upload runs before the attach, so a failure to attach no longer costs the upload. The signing itself could not be run where this was written; 0.7.2 is its first test.
+
