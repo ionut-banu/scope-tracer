@@ -17,7 +17,6 @@ import com.intellij.ui.components.JBScrollPane;
 import com.intellij.ui.components.JBTabbedPane;
 import com.intellij.ui.table.JBTable;
 import com.ionutbanu.scopetracer.plugin.model.AfterCancel;
-import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.CallSite;
 import com.ionutbanu.scopetracer.plugin.model.CallSiteParser;
 import com.ionutbanu.scopetracer.plugin.model.HtmlReport;
@@ -336,7 +335,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
                   + none.taskId()
                   + (none.taskName() == null || none.taskName().isBlank()
                       ? ""
-                      : " (" + StringUtil.escapeXmlEntities(none.taskName()) + ")")
+                      : " (" + none.taskName() + ")")
                   + " has no call site to go to.",
               NotificationType.INFORMATION);
       case Lookup.Unknown unknown ->
@@ -357,40 +356,25 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     if (file == null) {
       return;
     }
-    analyzeRecording(Path.of(file.getPath()), null, false);
+    analyzeRecording(Path.of(file.getPath()));
   }
 
   /**
    * Analyzes {@code jfrPath} off the EDT and shows the result: the JSON run, then the HTML run
    * (both in this background task, with the runner's timeout and cancellation), then both views
-   * replaced on the EDT. {@code deleteAfter} removes the recording once both runs have finished
-   * (used for temp recordings made by "Run with Scope Tracer"). The analyzer's JDK is chosen in the
-   * same background task, never on the EDT; {@code tracedRunJdk} is the traced run's own JDK, or
-   * {@code null}.
+   * replaced on the EDT. The analyzer's JDK is chosen in the same background task, never on the
+   * EDT. A recording of "Run with Scope Tracer" does not come here: {@link TracedRunRecordings}
+   * reads it.
    */
-  void analyzeRecording(
-      Path jfrPath, AnalyzerJdkChooser.@Nullable Candidate tracedRunJdk, boolean deleteAfter) {
+  private void analyzeRecording(Path jfrPath) {
     new Task.Backgroundable(project, "Analyzing scope-tracer recording", true) {
       @Override
       public void run(@NotNull ProgressIndicator indicator) {
         try {
           indicator.setText("Choosing a JDK for the analyzer");
-          Path javaPath;
-          try {
-            javaPath = AnalyzerJdkSettings.resolve(project, tracedRunJdk);
-          } catch (RuntimeException e) {
-            // The analysis does not start: the temp recording goes now, and the catch below
-            // reports the failure (or, for a cancel, stays quiet).
-            if (deleteAfter) {
-              deleteQuietly(jfrPath);
-            }
-            throw e;
-          }
+          Path javaPath = AnalyzerJdkSettings.resolve(project, null);
           if (javaPath == null) {
             // The error notification, with "Configure…", is shown; the analysis does not start.
-            if (deleteAfter) {
-              deleteQuietly(jfrPath);
-            }
             return;
           }
           indicator.setText("Analyzing scope-tracer recording");
@@ -399,11 +383,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
               jfrPath,
               javaPath,
               indicator,
-              () -> {
-                if (deleteAfter) {
-                  deleteQuietly(jfrPath);
-                }
-              });
+              () -> {});
         } catch (CancellationException e) {
           // Cancelled from the progress bar, or the project closed: the analyzer is already
           // dead. Not a failure, so no error balloon; the tool window keeps what it showed.
@@ -483,7 +463,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
                 ScopeTracerNotifier.notify(
                     project,
                     "Scope Tracer",
-                    "The recording contains no StructuredTaskScope activity.",
+                    TracedRunRecordings.NO_SCOPES,
                     NotificationType.INFORMATION);
             case JCEF_NEEDED -> {
               if (JCEF_NOTICE_SHOWN.compareAndSet(false, true)) {

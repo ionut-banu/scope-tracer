@@ -12,7 +12,6 @@ import com.intellij.openapi.projectRoots.ProjectJdkTable;
 import com.intellij.openapi.projectRoots.Sdk;
 import com.intellij.openapi.roots.ProjectRootManager;
 import com.intellij.openapi.util.Computable;
-import com.intellij.openapi.util.text.StringUtil;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdk;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser.Candidate;
@@ -92,7 +91,7 @@ final class AnalyzerJdkSettings {
       ScopeTracerNotifier.notifyWithConfigure(
           project,
           "Scope Tracer: no JDK for the analyzer",
-          html(choice.failureLines()),
+          String.join("\n", choice.failureLines()),
           NotificationType.ERROR);
       return null;
     }
@@ -103,7 +102,7 @@ final class AnalyzerJdkSettings {
                 ScopeTracerNotifier.notifyWithConfigure(
                     project,
                     "Scope Tracer: chosen JDK skipped",
-                    StringUtil.escapeXmlEntities(warning),
+                    warning,
                     NotificationType.WARNING));
     return choice.chosen().get().candidate().java();
   }
@@ -210,9 +209,5 @@ final class AnalyzerJdkSettings {
     } catch (RuntimeException e) {
       return Candidate.unreadable(source, name, stored, "could not be read (" + e + ")");
     }
-  }
-
-  private static String html(List<String> lines) {
-    return String.join("<br>", lines.stream().map(StringUtil::escapeXmlEntities).toList());
   }
 }
