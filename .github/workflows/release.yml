@@ -23,6 +23,12 @@ jobs:
   check:
     runs-on: ubuntu-latest
 
+    # The two decisions every later job reads, made once, here: the version being released (the
+    # tag, once it matches the POM) and whether the tag carries a plugin.
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      plugin_release: ${{ steps.plugin.outputs.release }}
+
     steps:
       # The dispatched ref supplies the check script, so a dry run from main can check an old
       # tag. On a tag push the dispatched ref is the tag, so both checkouts are the same tree.
@@ -50,11 +56,8 @@ jobs:
 
       - name: Check the docs name this version
         env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ -n "$INPUT_TAG" ]; then VERSION="$INPUT_TAG"; VERSION="${VERSION#v}"; fi
-          bash .github/scripts/check-release-docs.sh "$VERSION" tagged
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash .github/scripts/check-release-docs.sh "$VERSION" tagged
 
       # The central-publishing extension builds and uploads in one `deploy`, so the bundle cannot
       # be checked in `publish` before the upload. Build it here with -DskipUpload=true: no
@@ -151,10 +154,8 @@ jobs:
       - name: Extract changelog section
         id: changelog
         env:
-          INPUT_TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ -n "$INPUT_TAG" ]; then VERSION="$INPUT_TAG"; VERSION="${VERSION#v}"; fi
           awk -v v="$VERSION" '
             /^## \[/ { if (found) exit; if ($0 ~ "\\[" v "\\]") { found=1; next } }
             found { print }
@@ -192,7 +193,7 @@ jobs:
   # and the last step deletes that directory however the job ended. setup-gradle is read-only
   # here: this job saves nothing to the Actions cache.
   publish-plugin:
-    needs: publish
+    needs: [check, publish]
     if: ${{ !inputs.check_only }}
     runs-on: ubuntu-latest
 
@@ -204,22 +205,11 @@ jobs:
           ref: ${{ inputs.tag || github.ref }}
           path: tagged
 
-      # The same rule as in `check`.
-      - name: Does the tag predate plugin releases?
-        id: plugin
-        run: |
-          if [ -f tagged/.github/scripts/check-plugin-zip.sh ]; then
-            echo "release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Not publishing the plugin: this tag predates plugin releases (its tree has no .github/scripts/check-plugin-zip.sh)"
-            echo "release=false" >> "$GITHUB_OUTPUT"
-          fi
-
       # Fails before anything is built when a signing secret is missing, naming it: an unsigned
       # zip is never uploaded. Decides whether the Marketplace upload runs.
       - name: Check the signing secrets and the Marketplace switch
         id: gate
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         env:
           JETBRAINS_CERTIFICATE_CHAIN_SET: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN != '' }}
           JETBRAINS_PRIVATE_KEY_SET: ${{ secrets.JETBRAINS_PRIVATE_KEY != '' }}
@@ -228,18 +218,8 @@ jobs:
           PLUGIN_MARKETPLACE_PUBLISH: ${{ vars.PLUGIN_MARKETPLACE_PUBLISH }}
         run: bash .github/scripts/check-plugin-secrets.sh
 
-      - name: Read the version
-        id: version
-        if: steps.plugin.outputs.release == 'true'
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ -n "$INPUT_TAG" ]; then VERSION="$INPUT_TAG"; VERSION="${VERSION#v}"; fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
       - name: Set up JDK 21 and 27
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         uses: actions/setup-java@v5
         with:
           java-version: |
@@ -249,18 +229,18 @@ jobs:
           cache: maven
 
       - name: Set up Gradle
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: true
 
       - name: Build the analyzer and agent jars the plugin bundles
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         working-directory: tagged
         run: mvn -B -q -DskipTests package
 
       - name: Build, sign and verify the signature of the plugin zip
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         working-directory: tagged/scope-tracer-plugin
         env:
           CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
@@ -275,9 +255,9 @@ jobs:
       # signPlugin skips itself, silently, without a chain and key; the gate above makes that
       # impossible, and this step makes sure: only the -signed zip goes on.
       - name: Check the signed plugin zip
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.check.outputs.version }}
         run: |
           SIGNED="tagged/scope-tracer-plugin/build/distributions/scope-tracer-plugin-$VERSION-signed.zip"
           if [ ! -f "$SIGNED" ]; then
@@ -295,7 +275,7 @@ jobs:
       # (#220). The task prints the file it uploads. The Marketplace reviews every version before
       # users see it.
       - name: Upload the signed plugin zip to the JetBrains Marketplace
-        if: steps.plugin.outputs.release == 'true' && steps.gate.outputs.marketplace == 'true'
+        if: needs.check.outputs.plugin_release == 'true' && steps.gate.outputs.marketplace == 'true'
         working-directory: tagged/scope-tracer-plugin
         env:
           CERTIFICATE_CHAIN: ${{ secrets.JETBRAINS_CERTIFICATE_CHAIN }}
@@ -309,11 +289,11 @@ jobs:
           publishPlugin
 
       - name: Attach the signed plugin zip to the GitHub Release
-        if: steps.plugin.outputs.release == 'true'
+        if: needs.check.outputs.plugin_release == 'true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
-          files: tagged/scope-tracer-plugin/build/distributions/scope-tracer-plugin-${{ steps.version.outputs.version }}-signed.zip
+          files: tagged/scope-tracer-plugin/build/distributions/scope-tracer-plugin-${{ needs.check.outputs.version }}-signed.zip
           fail_on_unmatched_files: true
 
       - name: Delete Gradle's project cache, which holds the signing inputs
