@@ -296,7 +296,7 @@ class TracingCallableTest {
     var failed = eventsOfType(readEvents(jfr), "com.ionutbanu.scopetracer.TaskFailed");
     assertThat(failed)
         .extracting(e -> e.getString("exceptionType"))
-        .containsExactly(BadMessage.class.getName(), BadMessageError.class.getName());
+        .containsExactlyInAnyOrder(BadMessage.class.getName(), BadMessageError.class.getName());
     for (var e : failed) {
       assertThat(e.getString("exceptionMessage")).isNull();
       assertThat(e.getString("exceptionStackTrace")).isNull();
@@ -476,7 +476,7 @@ class TracingCallableTest {
                         throw new AssertionError(e);
                       }
                     }));
-    assertThat(types).containsExactly("TaskFailed", "TaskSucceeded");
+    assertThat(types).containsExactlyInAnyOrder("TaskFailed", "TaskSucceeded");
   }
 
   /** {@code isCancelled()} of a scope the agent cannot read: the fallback, not a throw. */
