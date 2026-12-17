@@ -2,7 +2,6 @@ package com.ionutbanu.scopetracer.plugin;
 
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.diagnostic.Logger;
-import com.intellij.openapi.util.text.StringUtil;
 import com.ionutbanu.scopetracer.plugin.model.GradleTracing;
 import com.ionutbanu.scopetracer.plugin.model.TracedRunLifecycle;
 import java.io.IOException;
@@ -60,7 +59,7 @@ public final class ScopeTracerGradleTaskManagerExtension implements GradleTaskMa
       ScopeTracerNotifier.notify(
           active.project(),
           "Scope Tracer: running without tracing",
-          StringUtil.escapeXmlEntities(String.valueOf(e.getMessage())),
+          String.valueOf(e.getMessage()),
           NotificationType.WARNING);
       TracedRuns.applyRefused(active);
     }

@@ -82,7 +82,7 @@ final class TracedRunRecordings {
           ScopeTracerNotifier.notify(
               project,
               "Scope Tracer analysis failed",
-              escape(String.valueOf(e.getMessage())),
+              String.valueOf(e.getMessage()),
               NotificationType.ERROR);
         } finally {
           if (selection.deleteAfterAnalysis()) {
@@ -112,7 +112,7 @@ final class TracedRunRecordings {
       ScopeTracerNotifier.notify(
           project,
           "Scope Tracer",
-          escape(RunRecordings.keptNotice(selection, directory)),
+          RunRecordings.keptNotice(selection, directory),
           NotificationType.INFORMATION);
     }
     indicator.setText("Choosing a JDK for the analyzer");
@@ -146,7 +146,7 @@ final class TracedRunRecordings {
         ScopeTracerNotifier.notify(
             project,
             "Scope Tracer analysis failed",
-            escape(file.getFileName() + ": " + e.getMessage()),
+            file.getFileName() + ": " + e.getMessage(),
             NotificationType.ERROR);
       }
     }
@@ -197,7 +197,7 @@ final class TracedRunRecordings {
       ScopeTracerNotifier.notify(
           project,
           "Scope Tracer analysis failed",
-          escape(String.valueOf(e.getMessage())),
+          String.valueOf(e.getMessage()),
           NotificationType.ERROR);
     }
   }
@@ -286,10 +286,7 @@ final class TracedRunRecordings {
       var notice = GradleTracing.untracedNotice(Files.readString(note, StandardCharsets.UTF_8));
       if (notice != null) {
         ScopeTracerNotifier.notify(
-            project,
-            "Scope Tracer: running without tracing",
-            escape(notice).replace("\n", "<br>"),
-            NotificationType.WARNING);
+            project, "Scope Tracer: running without tracing", notice, NotificationType.WARNING);
       }
     } catch (IOException | RuntimeException e) {
       LOG.info("Scope Tracer: could not read " + note + ": " + e.getMessage());
@@ -317,10 +314,5 @@ final class TracedRunRecordings {
       LOG.info("Scope Tracer: could not list " + directory + ": " + e.getMessage());
     }
     return found;
-  }
-
-  /** Notification content is HTML; a path or message may contain '<' or '&'. */
-  private static String escape(String text) {
-    return com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(text);
   }
 }

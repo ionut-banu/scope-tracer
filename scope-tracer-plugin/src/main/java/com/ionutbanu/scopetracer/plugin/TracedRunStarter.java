@@ -1,26 +1,16 @@
 package com.ionutbanu.scopetracer.plugin;
 
-import com.intellij.execution.ExecutionListener;
 import com.intellij.execution.ExecutionManager;
 import com.intellij.execution.ProgramRunnerUtil;
 import com.intellij.execution.RunnerAndConfigurationSettings;
 import com.intellij.execution.application.ApplicationConfiguration;
-import com.intellij.execution.configurations.RunProfile;
 import com.intellij.execution.executors.DefaultRunExecutor;
-import com.intellij.execution.process.ProcessHandler;
-import com.intellij.execution.runners.ExecutionEnvironment;
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder;
 import com.intellij.notification.NotificationType;
-import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.util.text.StringUtil;
-import com.ionutbanu.scopetracer.plugin.model.DelegatedTool;
 import com.ionutbanu.scopetracer.plugin.model.RunActionState;
-import com.ionutbanu.scopetracer.plugin.model.TracedRunLifecycle;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -35,8 +25,6 @@ import org.jetbrains.annotations.Nullable;
  * starts (a declined "stop and rerun?" prompt) cannot hand the request to a later ordinary Run.
  */
 final class TracedRunStarter {
-
-  private static final Logger LOG = Logger.getInstance(TracedRunStarter.class);
 
   private TracedRunStarter() {}
 
@@ -67,24 +55,12 @@ final class TracedRunStarter {
     var decision = RunActionState.decide(true, selectionOf(settings));
     if (settings == null || !decision.runs()) {
       if (decision.explanation() != null) {
-        // Notification content is HTML; a configuration name may contain '<' or '&'.
         ScopeTracerNotifier.notify(
-            project,
-            "Scope Tracer",
-            StringUtil.escapeXmlEntities(decision.explanation()),
-            NotificationType.INFORMATION);
+            project, "Scope Tracer", decision.explanation(), NotificationType.INFORMATION);
       }
       return;
     }
     start(project, settings);
-  }
-
-  private static DelegatedTool toolOf(RunProfile runProfile) {
-    var names = new ArrayList<String>();
-    for (Class<?> type = runProfile.getClass(); type != null; type = type.getSuperclass()) {
-      names.add(type.getName());
-    }
-    return DelegatedTool.of(names);
   }
 
   private static void start(Project project, RunnerAndConfigurationSettings settings) {
@@ -125,91 +101,7 @@ final class TracedRunStarter {
     active.connection(connection);
     // Every platform callback is forwarded to the lifecycle, which decides what it means.
     connection.subscribe(
-        ExecutionManager.EXECUTION_TOPIC,
-        new ExecutionListener() {
-          private TracedRunLifecycle.Launch launch(
-              String callback, String executorId, ExecutionEnvironment env) {
-            var launch =
-                new TracedRunLifecycle.Launch(
-                    executorId, env.getExecutionId(), env.getRunProfile() == profile);
-            if (LOG.isDebugEnabled()) {
-              // What the platform sends, for the manual script's step 0 (#238).
-              LOG.debug(
-                  "Scope Tracer: "
-                      + callback
-                      + " for the request of execution id "
-                      + executionId
-                      + ": executor "
-                      + executorId
-                      + ", execution id "
-                      + launch.executionId()
-                      + ", profile "
-                      + env.getRunProfile().getName());
-            }
-            return launch;
-          }
-
-          /**
-           * The configuration's own launch is claimed; a Run launch of another profile before it is
-           * how a run IntelliJ hands to Gradle or Maven shows up (#196), and ends the request with
-           * a notice. The classes are only named, never loaded.
-           */
-          private void launchSeen(String callback, String executorId, ExecutionEnvironment env) {
-            var launch = launch(callback, executorId, env);
-            var lifecycle = active.lifecycle();
-            if (launch.sameConfiguration()) {
-              TracedRuns.apply(profile, active, lifecycle.launchSeen(launch));
-            } else {
-              TracedRuns.apply(
-                  profile,
-                  active,
-                  lifecycle.delegatedLaunchSeen(launch, toolOf(env.getRunProfile())));
-            }
-          }
-
-          @Override
-          public void processStartScheduled(
-              @NotNull String executorId, @NotNull ExecutionEnvironment env) {
-            launchSeen("processStartScheduled", executorId, env);
-          }
-
-          @Override
-          public void processStarting(
-              @NotNull String executorId, @NotNull ExecutionEnvironment env) {
-            launchSeen("processStarting", executorId, env);
-          }
-
-          @Override
-          public void processStarted(
-              @NotNull String executorId,
-              @NotNull ExecutionEnvironment env,
-              @NotNull ProcessHandler handler) {
-            launchSeen("processStarted", executorId, env);
-          }
-
-          @Override
-          public void processNotStarted(
-              @NotNull String executorId,
-              @NotNull ExecutionEnvironment env,
-              @Nullable Throwable cause) {
-            TracedRuns.apply(
-                profile,
-                active,
-                active.lifecycle().notStarted(launch("processNotStarted", executorId, env)));
-          }
-
-          @Override
-          public void processTerminated(
-              @NotNull String executorId,
-              @NotNull ExecutionEnvironment env,
-              @NotNull ProcessHandler handler,
-              int exitCode) {
-            TracedRuns.apply(
-                profile,
-                active,
-                active.lifecycle().terminated(launch("processTerminated", executorId, env)));
-          }
-        });
+        ExecutionManager.EXECUTION_TOPIC, new TracedRunListener(profile, active, executionId));
 
     // A repeated click replaces the earlier request: release it so it leaks nothing.
     var previous = TracedRuns.register(profile, active);
@@ -223,7 +115,8 @@ final class TracedRunStarter {
         ScopeTracerNotifier.notify(
             project,
             "Scope Tracer",
-            "An earlier traced run of this configuration is replaced by this one; its trace will not be shown.",
+            "An earlier traced run of this configuration is replaced by this one;"
+                + " its trace will not be shown.",
             NotificationType.INFORMATION);
       }
     }

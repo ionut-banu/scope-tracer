@@ -151,25 +151,41 @@ final class TracedRuns {
       RunProfile profile, Active active, TracedRunLifecycle.Release release) {
     for (var resource : release.resources()) {
       try {
-        switch (resource) {
-          case SUBSCRIPTION -> {
-            var connection = active.connection;
-            if (connection != null) {
-              connection.disconnect();
-            }
-            unmark(profile, active);
-          }
-          case RECORDING_DIRECTORY ->
-              TracedRunDirectories.deleteRecursively(active.recordingDirectory);
-          case AGENT_JAR -> {
-            var agentJar = active.agentJar;
-            if (agentJar != null) {
-              BundledAgent.cleanUp(agentJar);
-            }
-          }
-        }
+        // No project service is asked on this path: the project is closing.
+        free(
+            profile,
+            active,
+            resource,
+            () -> TracedRunDirectories.deleteRecursively(active.recordingDirectory));
       } catch (RuntimeException e) {
         LOG.warn("Scope Tracer: could not release " + resource + " of a closed project's run", e);
+      }
+    }
+  }
+
+  /**
+   * Frees one resource of a request. The recording directory is deleted by {@code
+   * deleteRecordingDirectory}, which is how the two callers differ.
+   */
+  private static void free(
+      RunProfile profile,
+      Active active,
+      TracedRunLifecycle.Resource resource,
+      Runnable deleteRecordingDirectory) {
+    switch (resource) {
+      case SUBSCRIPTION -> {
+        var connection = active.connection;
+        if (connection != null) {
+          connection.disconnect();
+        }
+        unmark(profile, active);
+      }
+      case RECORDING_DIRECTORY -> deleteRecordingDirectory.run();
+      case AGENT_JAR -> {
+        var agentJar = active.agentJar;
+        if (agentJar != null) {
+          BundledAgent.cleanUp(agentJar);
+        }
       }
     }
   }
@@ -196,23 +212,11 @@ final class TracedRuns {
     }
     ACTIVE.remove(profile, active);
     for (var resource : release.resources()) {
-      switch (resource) {
-        case SUBSCRIPTION -> {
-          var connection = active.connection;
-          if (connection != null) {
-            connection.disconnect();
-          }
-          unmark(profile, active);
-        }
-        case RECORDING_DIRECTORY ->
-            TracedRunDirectories.delete(active.project, active.recordingDirectory);
-        case AGENT_JAR -> {
-          var agentJar = active.agentJar;
-          if (agentJar != null) {
-            BundledAgent.cleanUp(agentJar);
-          }
-        }
-      }
+      free(
+          profile,
+          active,
+          resource,
+          () -> TracedRunDirectories.delete(active.project, active.recordingDirectory));
     }
     if (release.notice() != null) {
       ScopeTracerNotifier.notify(

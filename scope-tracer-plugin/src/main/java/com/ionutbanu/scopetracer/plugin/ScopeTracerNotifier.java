@@ -5,8 +5,13 @@ import com.intellij.notification.NotificationAction;
 import com.intellij.notification.NotificationGroupManager;
 import com.intellij.notification.NotificationType;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.text.StringUtil;
 
-/** Shows balloon notifications in the "Scope Tracer" notification group. */
+/**
+ * Shows balloon notifications in the "Scope Tracer" notification group. A notification's content is
+ * HTML, so it is escaped here, once: callers pass plain text, which may hold a path, a message or a
+ * configuration name with {@code <} or {@code &} in it, and a {@code \n} becomes a line break.
+ */
 final class ScopeTracerNotifier {
 
   private ScopeTracerNotifier() {}
@@ -28,6 +33,7 @@ final class ScopeTracerNotifier {
   private static Notification create(String title, String content, NotificationType type) {
     return NotificationGroupManager.getInstance()
         .getNotificationGroup("Scope Tracer")
-        .createNotification(title, content, type);
+        .createNotification(
+            title, StringUtil.escapeXmlEntities(content).replace("\n", "<br>"), type);
   }
 }
