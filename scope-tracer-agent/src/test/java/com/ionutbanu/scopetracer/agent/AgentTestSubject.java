@@ -116,12 +116,10 @@ public final class AgentTestSubject {
               c -> c.withName(NAMED_SCOPE).withThreadFactory(Thread.ofVirtual().factory()))) {
         scope.fork(
             () -> {
-              Thread.sleep(10);
               return "result-1";
             });
         scope.fork(
             () -> {
-              Thread.sleep(5);
               return "result-2";
             });
         // Runnable overload — traced via fork(Callable) delegation
@@ -136,7 +134,6 @@ public final class AgentTestSubject {
               c -> c.withThreadFactory(Thread.ofVirtual().factory()))) {
         scope.fork(
             () -> {
-              Thread.sleep(5);
               return "result-a";
             });
         scope.join();
@@ -168,7 +165,7 @@ public final class AgentTestSubject {
         scope.fork(
             () -> {
               taskLive.countDown();
-              Thread.sleep(Long.MAX_VALUE); // blocks until scope shuts down
+              new CountDownLatch(1).await(); // never released: ends when the scope interrupts it
               return null;
             });
         scope.fork(

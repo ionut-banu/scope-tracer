@@ -16,8 +16,6 @@ import java.util.concurrent.CancellationException;
  *   <li>An HTML run that fails (or whose file cannot be made) costs only the timeline: the result
  *       carries the trace and {@link HtmlReport.Failed}, and its file is deleted.
  *   <li>An HTML run that is cancelled cancels the analysis, as a cancelled JSON run does.
- *   <li>{@code afterRuns} (deleting the temp recording of "Run with Scope Tracer") runs exactly
- *       once, after both runs have finished, before this returns or throws.
  * </ul>
  *
  * <p>Plain Java with no IntelliJ dependency. The plugin passes the two {@link AnalyzerInvocation}
@@ -27,8 +25,7 @@ import java.util.concurrent.CancellationException;
  * var result = ReportAnalysis.run(
  *     () -> parse(AnalyzerInvocation.run(java, jar, jfr, tmp, TIMEOUT, cancelled)),
  *     () -> Files.createTempFile("scope-tracer-report-", ".html"),
- *     html -> AnalyzerInvocation.writeHtml(java, jar, jfr, html, tmp, TIMEOUT, cancelled),
- *     () -> deleteTempRecording());
+ *     html -> AnalyzerInvocation.writeHtml(java, jar, jfr, html, tmp, TIMEOUT, cancelled));
  * }</pre>
  */
 public final class ReportAnalysis {
@@ -64,14 +61,10 @@ public final class ReportAnalysis {
    * @throws IOException when the JSON run failed.
    * @throws CancellationException when either run was cancelled.
    */
-  public static <T> Result<T> run(
-      JsonRun<T> json, HtmlFile htmlFile, HtmlRun html, Runnable afterRuns) throws IOException {
-    try {
-      var trace = json.run();
-      return new Result<>(trace, html(htmlFile, html));
-    } finally {
-      afterRuns.run();
-    }
+  public static <T> Result<T> run(JsonRun<T> json, HtmlFile htmlFile, HtmlRun html)
+      throws IOException {
+    var trace = json.run();
+    return new Result<>(trace, html(htmlFile, html));
   }
 
   private static HtmlReport html(HtmlFile htmlFile, HtmlRun html) {

@@ -81,7 +81,7 @@ final class SlowCancel {
       if (scope.closeTime() != null || end == null || !end.isAfter(cancelTime)) return null;
       var after = Duration.between(cancelTime, end);
       return new Note(
-          "still running at least +" + HtmlRenderer.formatDuration(after) + " after cancel",
+          "still running at least +" + ReportFormat.formatDuration(after) + " after cancel",
           after,
           true,
           after.compareTo(context.threshold()) > 0);
@@ -95,7 +95,7 @@ final class SlowCancel {
         };
     var after = Duration.between(cancelTime, task.completionTime());
     return new Note(
-        verb + " +" + HtmlRenderer.formatDuration(after) + " after cancel",
+        verb + " +" + ReportFormat.formatDuration(after) + " after cancel",
         after,
         false,
         after.compareTo(context.threshold()) > 0);

@@ -1,27 +1,28 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.displayThread;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.escape;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.f;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.fitBarLabel;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatAxisLabel;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.niceTickIntervalNs;
+
 import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
-import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Renders a {@link TraceModel} as a self-contained HTML report with an inline SVG Gantt timeline.
@@ -35,95 +36,8 @@ import java.util.Set;
  */
 public final class HtmlRenderer {
 
-  /**
-   * The text of the report's one executable script, exactly as it sits between {@code <script>} and
-   * {@code </script>}. The Content-Security-Policy hash is computed from this same string (#277),
-   * so the two cannot drift apart.
-   */
-  private static final String FILTER_SCRIPT =
-      "\n"
-          + """
-              (function(){
-                var search   = document.getElementById('search');
-                var okSuccess  = document.getElementById('show-success');
-                var okFailed   = document.getElementById('show-failed');
-                var okCancelled = document.getElementById('show-cancelled');
-                function update() {
-                  var q = search.value.trim().toLowerCase();
-                  document.querySelectorAll('section[data-scope]').forEach(function(s) {
-                    var nm = s.dataset.scope.toLowerCase();
-                    var oc = s.dataset.outcome;
-                    var nameOk = !q || nm.indexOf(q) >= 0;
-                    var outcomeOk =
-                      (oc === 'success'    && okSuccess.checked)   ||
-                      (oc === 'failed'     && okFailed.checked)    ||
-                      (oc === 'cancelled'  && okCancelled.checked) ||
-                      (oc === 'incomplete');
-                    s.style.display = (nameOk && outcomeOk) ? '' : 'none';
-                  });
-                  document.querySelectorAll('details.scope-group').forEach(function(d) {
-                    var any = Array.from(d.querySelectorAll('section[data-scope]'))
-                      .some(function(s){ return s.style.display !== 'none'; });
-                    d.style.display = any ? '' : 'none';
-                  });
-                }
-                search.addEventListener('input', update);
-                okSuccess.addEventListener('change', update);
-                okFailed.addEventListener('change', update);
-                okCancelled.addEventListener('change', update);
-
-                var errorsOnly = document.getElementById('errors-only');
-                if (errorsOnly) errorsOnly.addEventListener('click', function() {
-                  okSuccess.checked = false;
-                  okFailed.checked = true;
-                  okCancelled.checked = true;
-                  update();
-                });
-
-                var exportBtn = document.getElementById('export-json');
-                if (exportBtn) exportBtn.addEventListener('click', function() {
-                  var data = document.getElementById('trace-data');
-                  if (!data) return;
-                  var blob = new Blob([data.textContent], {type: 'application/json'});
-                  var url = URL.createObjectURL(blob);
-                  var a = document.createElement('a');
-                  a.href = url;
-                  a.download = 'scope-tracer-trace.json';
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                  URL.revokeObjectURL(url);
-                });
-              })();
-              """;
-
-  /** {@code <meta>} carrying the policy: only the filter script above may run. */
-  private static final String CSP_META =
-      "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'sha256-"
-          + sha256Base64(FILTER_SCRIPT)
-          + "'\"/>\n";
-
-  private static String sha256Base64(String text) {
-    try {
-      var digest =
-          MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-      return Base64.getEncoder().encodeToString(digest);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e); // SHA-256 is required of every JDK
-    }
-  }
-
   // SVG coordinate width for per-scope timelines; task bars fill this space.
   private static final double TIMELINE_W = 800.0;
-
-  // Estimated rendered width of a single character at font-size="11" font-family="monospace".
-  // Conservative — real metrics vary by browser/font (~6.6px for SF Mono, ~6.8px for Consolas);
-  // 7.0 errs slightly toward truncation so we don't over-promise the fit.
-  private static final double LABEL_CHAR_WIDTH_PX = 7.0;
-
-  // Horizontal slack reserved inside each bar: 4px left padding (matches <text x="4">) plus
-  // 4px right breathing room so labels don't kiss the rounded-corner stroke.
-  private static final double LABEL_PADDING_PX = 8.0;
 
   static final String COLOR_SUCCESS = "#4caf50";
   static final String COLOR_CRITICAL_STROKE = "#d97706";
@@ -228,121 +142,11 @@ public final class HtmlRenderer {
         <meta charset="UTF-8"/>
         """);
     // The policy goes before every script and style, so it is in force for the whole page (#277).
-    sb.append(CSP_META);
-    sb.append(
-        """
-        <title>scope-tracer report</title>
-        <style>
-        :root {
-          color-scheme: light dark;
-          --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
-          --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
-          --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
-          --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
-          --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
-          --code-fg: #374151; --code-bg: #f9fafb;
-        }
-        @media (prefers-color-scheme: dark) {
-          :root:not([data-theme="light"]) {
-            --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-            --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
-            --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
-            --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
-            --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
-            --code-fg: #d0d4d8; --code-bg: #1e2126;
-          }
-        }
-        :root[data-theme="dark"] {
-          color-scheme: dark;
-          --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-          --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
-          --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
-          --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
-          --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
-          --code-fg: #d0d4d8; --code-bg: #1e2126;
-        }
-        :root[data-theme="light"] { color-scheme: light; }
-        body { font-family: monospace; background: var(--bg); color: var(--fg); margin: 2rem; max-width: 1200px; }
-        h1   { font-size: 1.2rem; margin-bottom: 0.25rem; }
-        .summary { color: var(--muted); font-size: 0.85rem; margin-bottom: 1rem; }
-        .count-success { color: var(--success-text); }
-        .count-failed { color: var(--failed-text); }
-        .count-cancelled { color: var(--cancelled-text); }
-        section  { margin-bottom: 2rem; }
-        h2   { font-size: 1rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
-        .scope-meta { color: var(--muted); font-size: 0.8rem; margin-bottom: 0.75rem; }
-        table { border-collapse: collapse; font-size: 0.82rem; margin-bottom: 0.75rem; width: 100%; }
-        th,td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); }
-        th { background: var(--th-bg); }
-        .outcome-success   { color: var(--success-text); font-weight: bold; }
-        .outcome-failed    { color: var(--failed-text); font-weight: bold; }
-        .outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }
-        .outcome-unknown   { color: var(--unknown-text); }
-        .timeline-wrap { overflow-x: auto; margin-bottom: 0.5rem; }
-        svg.timeline { display: block; width: 100%; height: auto; }
-        svg .track { fill: var(--track); }
-        svg .tick { stroke: var(--tick); stroke-width: 1; }
-        svg .tick-label { fill: var(--subtle); }
-        svg .bar-label { fill: var(--bar-text); }
-        .child-scope { margin-left: 2rem; border-left: 3px solid var(--scope-edge); padding-left: 1rem; }
-        .parent-ref  { font-size: 0.75rem; color: var(--muted); font-weight: normal; margin-left: 0.5rem; }
-        .nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }
-        .critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }
-        .legend { display: flex; gap: 1.2rem; font-size: 0.8rem; margin-bottom: 1rem; color: var(--muted); flex-wrap: wrap; }
-        .legend-item { display: flex; align-items: center; gap: 0.3rem; }
-        .legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-        .filter-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-        .filter-bar input[type="text"] { font-family: monospace; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; width: 200px; background: var(--input-bg); color: var(--fg); }
-        .filter-bar label { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
-        .filter-bar button { font-family: monospace; font-size: 0.8rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; background: var(--input-bg); cursor: pointer; color: var(--strong); }
-        .filter-bar button:hover { background: var(--hover-bg); }
-        .filter-sep { color: var(--subtle); }
-        .anchor-link { font-size: 0.75rem; color: var(--subtle); text-decoration: none; margin-left: 0.4rem; font-weight: normal; }
-        .anchor-link:hover { color: var(--link); }
-        .overview-label { font-size: 0.75rem; color: var(--subtle); margin-bottom: 0.2rem; }
-        details.scope-group { margin-bottom: 1.5rem; }
-        details.scope-group > summary { cursor: pointer; font-size: 0.9rem; font-weight: bold; padding: 0.4rem 0; list-style: none; border-bottom: 2px solid var(--border); margin-bottom: 1rem; color: var(--strong); }
-        details.scope-group > summary::marker, details.scope-group > summary::-webkit-details-marker { display: none; }
-        details.scope-group > summary::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
-        details.scope-group[open] > summary::before { content: "▼ "; }
-        .group-stats { font-size: 0.75rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
-        details.stack-trace { margin-top: 0.25rem; }
-        details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
-        pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
-        """);
-    // Only in a report with a scope its joiner cancelled, so a report without one is unchanged.
-    if (model.scopes().stream().anyMatch(s -> s.cancelTime() != null)) {
-      sb.append(
-          """
-          svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharray: 4 2; }
-          .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
-          """);
-    }
-    // Only in a report where some scope draws a deadline marker (#66): its palette token, in the
-    // same three places as the others, and the marker's stroke.
-    if (model.scopes().stream().anyMatch(s -> drawsDeadline(s, scopeTimelineNs(s)))) {
-      sb.append(
-          """
-          :root { --deadline-line: #00796b; }
-          @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --deadline-line: #4db6ac; } }
-          :root[data-theme="dark"] { --deadline-line: #4db6ac; }
-          svg .deadline-marker { stroke: var(--deadline-line); stroke-width: 2; }
-          """);
-    }
-    // Only in a report with a task that kept running past the threshold (#251).
-    if (!SlowCancel.slowTasks(model, slowCancel).isEmpty()) {
-      sb.append(
-          """
-          .slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }
-          """);
-    }
-    // Only in a report with a repeated scope (#67), so a report without one is unchanged.
+    sb.append(ReportScript.CSP_META);
+    sb.append(ReportStyles.HEAD);
     var repeatedScopes = RepeatedScopeStats.of(model);
-    if (!repeatedScopes.isEmpty()) sb.append(RepeatedScopesSection.STYLESHEET);
-    // Only in a report with a tree view (#69), so a report without nesting is unchanged.
-    if (rootScopes.stream().anyMatch(r -> TreeView.hasTree(r, children))) {
-      sb.append(TreeView.STYLESHEET);
-    }
+    ReportStyles.appendConditional(
+        sb, model, slowCancel, rootScopes, children, !repeatedScopes.isEmpty());
     sb.append(
         """
         </style>
@@ -372,7 +176,7 @@ public final class HtmlRenderer {
     }
 
     // ── Recording notice: events missing, scopes unfinished (only when there are some) ───────
-    renderRecordingNotice(sb, model.missingEvents());
+    ReportSummary.renderRecordingNotice(sb, model.missingEvents());
 
     if (model.scopes().isEmpty()) {
       sb.append("<p class=\"summary\">No scopes found in recording.</p>\n</body>\n</html>\n");
@@ -389,7 +193,7 @@ public final class HtmlRenderer {
     var totalNs = Math.max(Duration.between(globalMin, globalMax).toNanos(), 1L);
 
     // ── Summary stats ──────────────────────────────────────────────────────────
-    renderSummaryStats(sb, rootScopes, totalNs);
+    ReportSummary.renderSummaryStats(sb, rootScopes, totalNs);
     if (condensed) {
       CondensedReport.render(sb, model.scopes().size(), maxScopes, rootScopes, children, selection);
     }
@@ -427,7 +231,7 @@ public final class HtmlRenderer {
     // which ensures the rendered DOM order is always strictly chronological.
     // A condensed report draws its selection as it is, in the selection's order, ungrouped: a
     // group of the scopes picked out of a run would report statistics of the picks.
-    var correlatedSuffixes = findCorrelatedSuffixes(rootScopes);
+    var correlatedSuffixes = ScopeGrouping.findCorrelatedSuffixes(rootScopes);
     int sectionIndex = 0;
     if (condensed) {
       for (var scope : drawnRoots) {
@@ -450,11 +254,11 @@ public final class HtmlRenderer {
     }
     int i = condensed ? rootScopes.size() : 0;
     while (i < rootScopes.size()) {
-      String key = effectiveKey(rootScopes.get(i), correlatedSuffixes);
+      String key = ScopeGrouping.effectiveKey(rootScopes.get(i), correlatedSuffixes);
       // Find the end of the consecutive run with this key.
       int runEnd = i + 1;
       while (runEnd < rootScopes.size()
-          && effectiveKey(rootScopes.get(runEnd), correlatedSuffixes).equals(key)) {
+          && ScopeGrouping.effectiveKey(rootScopes.get(runEnd), correlatedSuffixes).equals(key)) {
         runEnd++;
       }
       var run = rootScopes.subList(i, runEnd);
@@ -466,7 +270,7 @@ public final class HtmlRenderer {
                 " <span class=\"group-stats\">("
                     + run.size()
                     + " scopes &nbsp;·&nbsp; "
-                    + computeGroupStats(run)
+                    + ScopeGrouping.computeGroupStats(run)
                     + ")</span></summary>\n");
       }
       for (var scope : run) {
@@ -480,115 +284,10 @@ public final class HtmlRenderer {
     }
 
     // ── Inline filter JS ───────────────────────────────────────────────────────
-    sb.append("<script>").append(FILTER_SCRIPT).append("</script>\n");
+    sb.append("<script>").append(ReportScript.FILTER_SCRIPT).append("</script>\n");
 
     sb.append("</body>\n</html>\n");
     return sb.toString();
-  }
-
-  // ── Recording notice ─────────────────────────────────────────────────────────
-
-  /**
-   * Writes {@code <div id="recording-notice">} when {@code missing} has anything to say, and
-   * nothing otherwise, so a report of a complete recording is unchanged. Two parts, each only when
-   * its tier has something: {@code data-kind="missing"}, with one list item per non-zero count, and
-   * {@code data-kind="unfinished"}; then the link to the buffer-tuning section. Styled inline with
-   * the palette's custom properties only, so the shared stylesheet stays as it is.
-   */
-  private static void renderRecordingNotice(StringBuilder sb, MissingEvents missing) {
-    if (!missing.anyMissing() && !missing.anyUnfinished()) return;
-    sb.append(
-        "<div id=\"recording-notice\" style=\"border:1px solid var(--border);"
-            + "background:var(--th-bg);color:var(--fg);padding:0.25rem 0.75rem;"
-            + "margin-bottom:1rem;font-size:0.85rem\">\n");
-    if (missing.anyMissing()) {
-      sb.append("<div data-kind=\"missing\">\n")
-          .append(
-              "<p><strong>Events are missing from this recording.</strong> The report cannot"
-                  + " show what they recorded.</p>\n")
-          .append("<ul>\n");
-      if (missing.tasksWithoutCompletionInClosedScopes() > 0) {
-        sb.append("<li>Tasks with no completion event although their scope closed: ")
-            .append(missing.tasksWithoutCompletionInClosedScopes())
-            .append(". The report draws them as incomplete.</li>\n");
-      }
-      if (missing.completionsWithoutFork() > 0) {
-        sb.append("<li>Completion events with no TaskForked event: ")
-            .append(missing.completionsWithoutFork())
-            .append(". They are left out of the report.</li>\n");
-      }
-      if (missing.scopesWithoutOpen() > 0) {
-        sb.append("<li>Scopes with no ScopeOpened event: ")
-            .append(missing.scopesWithoutOpen())
-            .append(", holding ")
-            .append(missing.eventsWithoutOpen())
-            .append(
-                " events. They are left out of the report. A scope opened before the recording"
-                    + " started has no ScopeOpened event either.</li>\n");
-      }
-      sb.append("</ul>\n</div>\n");
-    }
-    if (missing.anyUnfinished()) {
-      sb.append("<div data-kind=\"unfinished\">\n")
-          .append(
-              "<p><strong>Some scopes had not finished when the recording ended.</strong> Scopes"
-                  + " with no close event: ")
-          .append(missing.scopesWithoutClose())
-          .append("; tasks in them with no completion event: ")
-          .append(missing.tasksWithoutCompletionInOpenScopes())
-          .append(
-              ". They were still running when the recording was written, as in a recording"
-                  + " dumped from a running program, or JFR dropped their end events.</p>\n")
-          .append("</div>\n");
-    }
-    sb.append("<p>JFR drops events when a thread's buffer fills: see <a href=\"")
-        .append(AnalyzerMain.BUFFER_TUNING_URL)
-        .append(
-            "\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--link)\">JFR buffer"
-                + " tuning</a>.</p>\n")
-        .append("</div>\n");
-  }
-
-  // ── Summary stats ────────────────────────────────────────────────────────────
-
-  private static void renderSummaryStats(
-      StringBuilder sb, List<ScopeRecord> rootScopes, long totalNs) {
-    long succeeded = rootScopes.stream().filter(s -> "success".equals(scopeOutcome(s))).count();
-    long failed = rootScopes.stream().filter(s -> "failed".equals(scopeOutcome(s))).count();
-    long cancelled = rootScopes.stream().filter(s -> "cancelled".equals(scopeOutcome(s))).count();
-
-    var durations =
-        rootScopes.stream()
-            .filter(s -> s.closeTime() != null)
-            .map(s -> Duration.between(s.openTime(), s.closeTime()).toNanos())
-            .sorted()
-            .toList();
-
-    sb.append("<p class=\"summary\">")
-        .append(rootScopes.size())
-        .append(" scope(s) &nbsp;|&nbsp;")
-        .append(" <span class=\"count-success\">")
-        .append(succeeded)
-        .append(" success</span>");
-    if (failed > 0)
-      sb.append(" &nbsp;·&nbsp; <span class=\"count-failed\">")
-          .append(failed)
-          .append(" failed</span>");
-    if (cancelled > 0)
-      sb.append(" &nbsp;·&nbsp; <span class=\"count-cancelled\">")
-          .append(cancelled)
-          .append(" cancelled</span>");
-    if (!durations.isEmpty()) {
-      var percentiles = RepeatedScopeStats.Percentiles.of(durations);
-      sb.append(" &nbsp;|&nbsp; median: ")
-          .append(formatDuration(Duration.ofNanos(percentiles.p50())));
-      if (percentiles.p95() != null) {
-        sb.append(" &nbsp;|&nbsp; p95: ")
-            .append(formatDuration(Duration.ofNanos(percentiles.p95())));
-      }
-    }
-    sb.append(" &nbsp;|&nbsp; wall: ").append(formatDuration(Duration.ofNanos(totalNs)));
-    sb.append("</p>\n");
   }
 
   // ── Global overview SVG ──────────────────────────────────────────────────────
@@ -869,30 +568,14 @@ public final class HtmlRenderer {
     if (cancelTime != null) {
       long cancelNs = Duration.between(openTime, cancelTime).toNanos();
       String cancelX = f((double) cancelNs / scopeDurationNs * TIMELINE_W);
-      sb.append("<line class=\"cancel-marker\" x1=\"")
-          .append(cancelX)
-          .append("\" y1=\"2\" x2=\"")
-          .append(cancelX)
-          .append("\" y2=\"")
-          .append(axisY)
-          .append("\">\n<title>")
-          .append(cancelMarkerTitle(scope))
-          .append("</title>\n</line>\n");
+      SvgMarker.line(sb, "cancel-marker", cancelX, 2, axisY, cancelMarkerTitle(scope), true);
     }
     // Deadline marker: where the scope's timeout falls on its own timeline (#66), a solid line
     // from the same top to the axis, unlike the dashed cancel marker. Only when it falls within
     // what is drawn: not for a scope that finished first, a saturated timeout or a zero one.
     if (drawsDeadline(scope, scopeDurationNs)) {
       String deadlineX = f((double) scope.timeout().toNanos() / scopeDurationNs * TIMELINE_W);
-      sb.append("<line class=\"deadline-marker\" x1=\"")
-          .append(deadlineX)
-          .append("\" y1=\"2\" x2=\"")
-          .append(deadlineX)
-          .append("\" y2=\"")
-          .append(axisY)
-          .append("\">\n<title>")
-          .append(deadlineMarkerTitle(scope))
-          .append("</title>\n</line>\n");
+      SvgMarker.line(sb, "deadline-marker", deadlineX, 2, axisY, deadlineMarkerTitle(scope), true);
     }
     sb.append("<line x1=\"0\" y1=\"")
         .append(axisY)
@@ -1006,7 +689,7 @@ public final class HtmlRenderer {
         + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
   }
 
-  private static long scopeTimelineNs(ScopeRecord scope) {
+  static long scopeTimelineNs(ScopeRecord scope) {
     var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
     return Math.max(Duration.between(scope.openTime(), closeTime).toNanos(), 1L);
   }
@@ -1042,86 +725,6 @@ public final class HtmlRenderer {
   static String causeSuffix(ScopeRecord scope) {
     String text = CancelCause.text(scope.cancelCause());
     return text == null ? "" : " (" + escape(text) + ")";
-  }
-
-  // ── Grouping helpers ─────────────────────────────────────────────────────────
-
-  /**
-   * Strips a trailing numeric suffix (e.g. {@code "order-19"} → {@code "order"}) to group
-   * repeatedly-named scopes. Names without a numeric suffix are returned unchanged.
-   */
-  static String groupKey(String name) {
-    int lastDash = name.lastIndexOf('-');
-    if (lastDash <= 0) return name;
-    String suffix = name.substring(lastDash + 1);
-    boolean numericSuffix = !suffix.isEmpty() && suffix.chars().allMatch(Character::isDigit);
-    return numericSuffix ? name.substring(0, lastDash) : name;
-  }
-
-  /**
-   * Extracts the trailing numeric suffix from a scope name (the part after the last {@code -} when
-   * it consists entirely of digits), or {@code ""} when the name has no such suffix.
-   *
-   * <p>Examples: {@code "order-processing-001"} → {@code "001"}, {@code "checkout-flow"} → {@code
-   * ""}.
-   */
-  private static String numericSuffix(String name) {
-    int lastDash = name.lastIndexOf('-');
-    if (lastDash < 0) return "";
-    String suffix = name.substring(lastDash + 1);
-    return (!suffix.isEmpty() && suffix.chars().allMatch(Character::isDigit)) ? suffix : "";
-  }
-
-  /**
-   * Returns the set of numeric suffixes that appear across ≥ 2 distinct base names in {@code
-   * rootScopes}. Such suffixes are "correlated" — they identify pipeline stages of the same request
-   * instance (e.g. {@code "001"} shared by {@code order-processing-001} and {@code
-   * order-dispatch-001}).
-   */
-  private static Set<String> findCorrelatedSuffixes(List<ScopeRecord> rootScopes) {
-    var suffixToBaseNames = new HashMap<String, Set<String>>();
-    for (var scope : rootScopes) {
-      String suffix = numericSuffix(scope.name());
-      if (!suffix.isEmpty()) {
-        suffixToBaseNames.computeIfAbsent(suffix, k -> new HashSet<>()).add(groupKey(scope.name()));
-      }
-    }
-    var correlated = new HashSet<String>();
-    for (var entry : suffixToBaseNames.entrySet()) {
-      if (entry.getValue().size() >= 2) correlated.add(entry.getKey());
-    }
-    return correlated;
-  }
-
-  /**
-   * Returns the effective group key for {@code scope} given the pre-computed set of correlated
-   * suffixes. Correlated-suffix scopes are keyed by their suffix; all others by their base name.
-   */
-  private static String effectiveKey(ScopeRecord scope, Set<String> correlatedSuffixes) {
-    String suffix = numericSuffix(scope.name());
-    return (!suffix.isEmpty() && correlatedSuffixes.contains(suffix))
-        ? suffix
-        : groupKey(scope.name());
-  }
-
-  /** Returns a one-line stat summary for use in a group {@code <summary>} element. */
-  private static String computeGroupStats(List<ScopeRecord> group) {
-    long succeeded = group.stream().filter(s -> "success".equals(scopeOutcome(s))).count();
-    long failed = group.stream().filter(s -> "failed".equals(scopeOutcome(s))).count();
-    var durations =
-        group.stream()
-            .filter(s -> s.closeTime() != null)
-            .map(s -> Duration.between(s.openTime(), s.closeTime()).toNanos())
-            .sorted()
-            .toList();
-    var out = new StringBuilder();
-    out.append(succeeded).append("/").append(group.size()).append(" success");
-    if (failed > 0) out.append(", ").append(failed).append(" failed");
-    if (!durations.isEmpty()) {
-      out.append(" · median ")
-          .append(formatDuration(Duration.ofNanos(RepeatedScopeStats.median(durations))));
-    }
-    return out.toString();
   }
 
   // ── Outcome helpers ──────────────────────────────────────────────────────────
@@ -1317,79 +920,6 @@ public final class HtmlRenderer {
         + "</pre></details>";
   }
 
-  // ── Tick / formatting helpers ─────────────────────────────────────────────────
-
-  /**
-   * Picks a "nice" tick interval so at most {@code maxTicks} ticks appear on the axis. The interval
-   * is always a round number of ns/µs/ms/s to keep labels readable.
-   */
-  static long niceTickIntervalNs(long durationNs, int maxTicks) {
-    long[] candidates = {
-      1L,
-      2L,
-      5L,
-      10L,
-      20L,
-      50L,
-      100L,
-      200L,
-      500L,
-      1_000L,
-      2_000L,
-      5_000L,
-      10_000L,
-      20_000L,
-      50_000L,
-      100_000L,
-      200_000L,
-      500_000L,
-      1_000_000L,
-      2_000_000L,
-      5_000_000L,
-      10_000_000L,
-      20_000_000L,
-      50_000_000L,
-      100_000_000L,
-      200_000_000L,
-      500_000_000L,
-      1_000_000_000L,
-      2_000_000_000L,
-      5_000_000_000L
-    };
-    long target = Math.max(durationNs / maxTicks, 1L);
-    for (long c : candidates) {
-      if (c >= target) return c;
-    }
-    return candidates[candidates.length - 1];
-  }
-
-  static String formatAxisLabel(long ns) {
-    if (ns == 0) return "0";
-    if (ns < 1_000L) return ns + "ns";
-    if (ns < 1_000_000L) {
-      long v = ns / 1_000L;
-      return (ns % 1_000L == 0) ? v + "µs" : String.format(Locale.ROOT, "%.2fµs", ns / 1_000.0);
-    }
-    if (ns < 1_000_000_000L) {
-      long v = ns / 1_000_000L;
-      return (ns % 1_000_000L == 0)
-          ? v + "ms"
-          : String.format(Locale.ROOT, "%.2fms", ns / 1_000_000.0);
-    }
-    long v = ns / 1_000_000_000L;
-    return (ns % 1_000_000_000L == 0)
-        ? v + "s"
-        : String.format(Locale.ROOT, "%.3fs", ns / 1_000_000_000.0);
-  }
-
-  static String formatDuration(Duration d) {
-    long ns = d.toNanos();
-    if (ns < 1_000L) return ns + "ns";
-    if (ns < 1_000_000L) return String.format(Locale.ROOT, "%.2fµs", ns / 1_000.0);
-    if (ns < 1_000_000_000L) return String.format(Locale.ROOT, "%.2fms", ns / 1_000_000.0);
-    return String.format(Locale.ROOT, "%.3fs", ns / 1_000_000_000.0);
-  }
-
   /**
    * Renders the task-name table cell. Returns the escaped name when present, or an em-dash
    * placeholder when the recording carries no label for this task (older recordings, or auto-
@@ -1398,17 +928,6 @@ public final class HtmlRenderer {
   private static String displayTaskName(String taskName) {
     if (taskName == null || taskName.isBlank()) return "<span class=\"outcome-unknown\">—</span>";
     return escape(taskName);
-  }
-
-  /**
-   * The label for a task's or scope owner's thread: the name when non-blank, else {@code vt-<id>}
-   * when the id is known, else {@code <unknown>} - a task with no completion event, whose thread is
-   * not in the recording (#203).
-   */
-  static String displayThread(String threadName, long threadId) {
-    if (threadName != null && !threadName.isBlank()) return threadName;
-    if (threadId > 0) return "vt-" + threadId;
-    return "<unknown>";
   }
 
   /**
@@ -1421,67 +940,5 @@ public final class HtmlRenderer {
    */
   static String embeddedJson(TraceModel model) {
     return TraceModelJson.toJson(model).replace("<", "\\u003c");
-  }
-
-  static String escape(String s) {
-    if (s == null) return "";
-    return s.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;");
-  }
-
-  static String f(double v) {
-    return String.format(Locale.ROOT, "%.2f", v);
-  }
-
-  /**
-   * Picks the longest task-bar label variant that fits inside {@code barWidthPx}, using a
-   * char-width approximation for the bar's monospace font. Tiers, in order of preference:
-   *
-   * <ol>
-   *   <li>{@code "#N taskName"} — full label
-   *   <li>{@code "#N method:line"} — when {@code taskName} contains {@code '#'}, drop the class
-   *       prefix. For our {@code Class#method:line} caller-frame format this preserves the
-   *       actionable half.
-   *   <li>Right-truncate the best surviving candidate (class-dropped form when available, else the
-   *       full name) with {@code "…"}. Skipped when fewer than 4 name chars + ellipsis would fit
-   *       after {@code "#N "}.
-   *   <li>{@code "#N"} alone — guaranteed final fallback.
-   * </ol>
-   *
-   * <p>The bar's nested {@code <svg overflow="hidden">} viewport still hard-clips the result as a
-   * safety net for char-width estimation drift across browsers/fonts.
-   */
-  static String fitBarLabel(long taskId, String taskName, double barWidthPx) {
-    String index = "#" + taskId;
-    int maxChars = (int) Math.floor((barWidthPx - LABEL_PADDING_PX) / LABEL_CHAR_WIDTH_PX);
-    if (maxChars <= 0) return index;
-    if (taskName == null || taskName.isBlank()) return index;
-
-    // Tier 1: full label
-    String full = index + " " + taskName;
-    if (full.length() <= maxChars) return full;
-
-    // Tier 2: drop class prefix (e.g. "LiveOrderProcessingDemo#runFulfillment:160" →
-    // "runFulfillment:160")
-    int hash = taskName.indexOf('#');
-    String shortened = null;
-    if (hash > 0 && hash < taskName.length() - 1) {
-      shortened = index + " " + taskName.substring(hash + 1);
-      if (shortened.length() <= maxChars) return shortened;
-    }
-
-    // Tier 3: ellipsis-truncate the best surviving candidate. Require at least
-    // "#N " + 4 name chars + "…" to bother.
-    String candidate = shortened != null ? shortened : full;
-    int minLen = index.length() + 1 + 4 + 1; // "#N " + 4 chars + "…"
-    if (maxChars >= minLen) {
-      // candidate.substring(0, maxChars - 1) keeps maxChars-1 chars, then "…" makes maxChars total
-      return candidate.substring(0, maxChars - 1) + "…";
-    }
-
-    // Tier 4: index alone
-    return index;
   }
 }

@@ -382,8 +382,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
               () -> AnalyzerProcessRunner.analyze(jfrPath, javaPath, indicator::isCanceled),
               jfrPath,
               javaPath,
-              indicator,
-              () -> {});
+              indicator);
         } catch (CancellationException e) {
           // Cancelled from the progress bar, or the project closed: the analyzer is already
           // dead. Not a failure, so no error balloon; the tool window keeps what it showed.
@@ -410,15 +409,14 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   void showAnalyzed(
       PluginTraceModel model, Path jfrPath, Path javaPath, ProgressIndicator indicator)
       throws IOException {
-    show(() -> model, jfrPath, javaPath, indicator, () -> {});
+    show(() -> model, jfrPath, javaPath, indicator);
   }
 
   private void show(
       ReportAnalysis.JsonRun<PluginTraceModel> json,
       Path jfrPath,
       Path javaPath,
-      ProgressIndicator indicator,
-      Runnable afterRuns)
+      ProgressIndicator indicator)
       throws IOException {
     var result =
         ReportAnalysis.run(
@@ -427,8 +425,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
             html -> {
               indicator.setText("Rendering the scope-tracer timeline");
               AnalyzerProcessRunner.writeHtml(jfrPath, javaPath, html, indicator::isCanceled);
-            },
-            afterRuns);
+            });
     var model = result.trace();
     var display =
         ReportViews.decide(

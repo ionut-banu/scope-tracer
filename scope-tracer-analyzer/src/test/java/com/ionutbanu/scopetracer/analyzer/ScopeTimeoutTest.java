@@ -107,6 +107,64 @@ class ScopeTimeoutTest {
     assertThat(html).contains("<title>scope cancelled +40.00ms (timed out)</title>");
   }
 
+  // --- the tree view (#351) ---
+
+  /** A parent scope whose one task opened a child scope with a 20 ms timeout. */
+  private static TraceModel nested(Duration childTimeout, long childCloseMillis) {
+    var parentTask =
+        new TaskRecord(
+            1, "t", "w", 11, T0.plusMillis(1), T0.plusMillis(80), new TaskOutcome.Success());
+    var parent =
+        new ScopeRecord(1, "parent", "main", 1, T0, T0.plusMillis(90), List.of(parentTask), null);
+    var childTask =
+        new TaskRecord(
+            1,
+            "c",
+            "w2",
+            12,
+            T0.plusMillis(11),
+            T0.plusMillis(childCloseMillis - 1),
+            new TaskOutcome.Success());
+    var child =
+        new ScopeRecord(
+            2,
+            "child",
+            "w",
+            11,
+            T0.plusMillis(10),
+            T0.plusMillis(10 + childCloseMillis),
+            List.of(childTask),
+            new ScopeRecord.ParentRef(1, "parent", 1),
+            null,
+            -1L,
+            null,
+            null,
+            childTimeout);
+    return new TraceModel(List.of(parent, child));
+  }
+
+  @Test
+  void theTreeViewDrawsTheDeadlineMarkerWhereTheDetailViewDoes() {
+    var html = HtmlRenderer.render(nested(Duration.ofMillis(20), 40));
+
+    var tree = HtmlRendererTreeTest.trees(html).get(0);
+    assertThat(tree)
+        .contains("<line class=\"deadline-marker\"")
+        .contains("<title>deadline +20.00ms</title></line>");
+    assertThat(html).contains("--deadline-line: #00796b");
+  }
+
+  @Test
+  void theTreeViewDrawsNoDeadlineMarkerWhereTheDetailViewDoesNot() {
+    var late = HtmlRenderer.render(nested(Duration.ofSeconds(60), 40));
+    var zero = HtmlRenderer.render(nested(Duration.ZERO, 40));
+    var none = HtmlRenderer.render(nested(null, 40));
+
+    for (var html : List.of(late, zero, none)) {
+      assertThat(HtmlRendererTreeTest.trees(html).get(0)).doesNotContain("deadline-marker");
+    }
+  }
+
   // --- JSON ---
 
   @Test
