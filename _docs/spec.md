@@ -104,13 +104,13 @@ user-facing and is kept exact; this section does not repeat it.
 
 | Event | When | `taskId` |
 | --- | --- | --- |
-| `ScopeOpenedEvent` | scope opened; names the scope's joiner (`joiner`) | 0 |
+| `ScopeOpenedEvent` | scope opened; names the scope's joiner (`joiner`) and its timeout (`timeoutNanos`, #66) | 0 |
 | `TaskForkedEvent` | `fork()`, on the caller thread: `startTime` before the JDK's `fork()` runs, committed only when it returned (#91) | ≥1 |
 | `TaskSucceededEvent` | task returns normally | same as fork |
 | `TaskFailedEvent` | task throws anything else: an exception, an `Error`, or its own `InterruptedException` in a scope not cancelled (#91) | same as fork |
 | `TaskCancelledEvent` | task throws `InterruptedException` after its scope was cancelled | same as fork |
 | `ScopeClosedEvent` | `close()`, after all task threads finish | 0 |
-| `ScopeCancelledEvent` | the scope is cancelled, with its `cause`: `joiner` at the first `true` from `onFork` or `onComplete`, on the thread that called it; `owner-interrupted` or `close` at `close()` entry on the owner thread, when the JDK cancels there | 0 |
+| `ScopeCancelledEvent` | the scope is cancelled, with its `cause`: `joiner` at the first `true` from `onFork` or `onComplete`, on the thread that called it; `owner-interrupted` or `close` at `close()` entry on the owner thread, when the JDK cancels there; `timeout` when the JDK's timer fires (agent only, #66) | 0 |
 
 All seven extend `jdk.jfr.Event` and implement the sealed interface
 `TracedScopeEvent` (`com.ionutbanu.scopetracer.core.events`), so a
@@ -156,7 +156,7 @@ before the JDK interrupts the remaining tasks, so at or before every
 own `InterruptedException` before the cancel has a `TaskFailedEvent`
 (the JDK reports it `FAILED`, #91), earlier; under the default joiner
 that completion is itself what cancels the scope. Its one extra field, `cause` (#250),
-says which of three cancellations it records:
+says which of four cancellations it records:
 
 - `joiner`: the joiner asked for it, the first `true` from `onFork` or
   `onComplete`, committed on the thread that called it (#65).
@@ -174,6 +174,24 @@ says which of three cancellations it records:
   `close()` throws, is the JDK's to decide: the event follows
   `isCancelled()` either way. Committed at the same point as
   `owner-interrupted`.
+- `timeout` (#66): the scope's `Configuration.withTimeout` expired. The
+  JDK schedules the timeout on the owner thread, inside `open`, and
+  its timer later runs a callback on a `ForkJoinPool` worker that, when
+  the scope is not yet cancelled, marks the timeout expired and
+  cancels the scope, which interrupts the tasks; `Joiner.timeout()` is
+  called by `join()` on the owner thread afterwards, never at the
+  deadline (measured on JDK 27.0.1.0.2, #66). A joiner that cancels
+  first leaves the timer a no-op, so a scope whose joiner cancelled
+  before the deadline has cause `joiner` only. The JDK accepts a zero or
+  negative timeout and its timer then fires at once. `ScopeOpened`
+  records the timeout in `timeoutNanos`: the agent, the only producer
+  that can see it, writes the nanoseconds, `-1` for a zero or negative
+  one, saturating at `Long.MAX_VALUE`; `TracedScope` writes `0` and
+  emits no `timeout` cause (decision A of #66: `StructuredTaskScope.
+  Configuration` is sealed and exposes no way to read its timeout, so
+  a `TracedScope` cannot name it honestly; a follow-up issue tracks
+  it). A reader reads `0` as unknown, so the report and the plugin
+  show no timeout for a traced scope.
 
 `owner-interrupted` and `close` follow the JDK's own flag: they are
 emitted exactly when `isCancelled()` is `false` at `close()` entry and
@@ -183,7 +201,7 @@ had already cancelled. A `close()` from a thread that is not the owner
 (which the JDK refuses), a second `close()`, and a `join()` called
 from another thread change nothing. Whichever cause reaches the
 scope's once-guard first is the scope's one event, whatever thread it
-is on; a later one emits nothing. A timeout emits nothing (#66), nor
+is on; a later one emits nothing. A timeout (#66) is the cause `timeout`: the agent commits it on the JDK's timer thread, at the entry of the timer's callback and before the JDK interrupts the tasks, when the scope is not yet cancelled; a zero or negative timeout can fire before `open` returns, and then the agent commits it on the owner thread right after `ScopeOpened`. `TracedScope` emits nothing for a timeout (decision A of #66, in `decisions.md`), nor
 does a joiner method that throws (the JDK does not call `onComplete`
 once a scope is cancelled). The event is not inferred from the other
 events: a failure that cancels (the default joiner) cannot be told
@@ -233,8 +251,8 @@ because the data can prove loss for one and not the other (#68):
   `ScopeClosed` (which is emitted after every task thread finished, so
   the completion is not in the file - usually dropped, but a task
   ending in an `Error` had none in recordings before #91, and a task forked
-  after a cancellation that emitted no `ScopeCancelled`: a timeout, or
-  any recording before 0.7.0; an owner-interrupted or closed scope
+  after a cancellation that emitted no `ScopeCancelled`: a timeout of a
+  `TracedScope` scope, or any recording before 0.7.0; an owner-interrupted or closed scope
   emits one since #250, and one whose `ScopeCancelled` was dropped is
   counted the same way, its cancel not inferred from its
   `TaskCancelled` events); a
@@ -499,8 +517,8 @@ gives both. No usable frame leaves the three fields null / `0`.
   has none (#65), `cancelThreadId`, `joiner`: the
   `ScopeOpened` event's `joiner`, read behind `hasField`, `null` when
   the field is absent, `null`, empty or blank (#156), and, last,
-  `cancelCause` (#250): the `cause` of that earliest `ScopeCancelled`
-  verbatim, `joiner` when the event has no `cause` field (read behind
+  `cancelCause` (#250), the `cause` of that earliest `ScopeCancelled`
+  verbatim, and, last of all, `timeout` (#66), a `Duration`: the `ScopeOpened` event's `timeoutNanos` read behind `hasField`, `null` when the field is absent or `0`, `Duration.ZERO` for `-1`; the twelve-argument constructor stays and gives `null`. `cancelCause`: `joiner` when the event has no `cause` field (read behind
   `hasField`; a `null` value reads the same), `null` when the scope
   has no `cancelTime`. An unknown, empty or blank value is kept as it
   is. The eight-, nine-, ten- and eleven-argument constructors stay
@@ -632,8 +650,8 @@ of a recording without the event has neither `cancel-marker` nor
 duration in parentheses, in the metadata line before `, closed`
 (`cancelled: +12ms (close() before join()), closed 3ms later`) and at
 the end of the marker's `<title>`: `close() after interrupted join()`
-for `owner-interrupted`, `close() before join()` for `close`;
-`joiner` and an unknown value add nothing. Everything else above is
+for `owner-interrupted`, `close() before join()` for `close`, `timed out` for `timeout` (#66);
+`joiner` and an unknown value add nothing. A scope opened with a timeout (`timeoutNanos` not `null`) gets `timeout: <duration>` in the metadata line, after `joiner:` and before `cancelled:`, and, when the deadline falls within the scope's drawn timeline (`0 < timeout <= its duration`), a solid vertical `<line class="deadline-marker">` at `open + timeout` in the scope's timeline, `<title>deadline +<timeout></title>`, colour `--deadline-line` (3:1 on the background in both themes), its rules in the stylesheet only when some scope draws one. No marker for a zero timeout, a deadline past the close, or a saturated one. Everything else above is
 drawn the same for every cause. A scope with
 a `cancelTime` gets no critical path, even when every task succeeded:
 it ended because it was cancelled, not with its slowest task.
@@ -646,8 +664,8 @@ whether a failure, a success or a quorum. A cancelled task that
 completed at or after `C` reads `cancelled ← #N` in its Outcome cell
 and its bar's `<title>`, `N` that task. Every other cancelled task
 reads plain `cancelled`: one that ended before `C`, and every one of a
-scope with no `cancelTime` (a recording without the event, a timeout)
-or with another cause (`owner-interrupted`, `close` or an unknown
+scope with no `cancelTime` (a recording without the event, a timeout of a `TracedScope` scope)
+or with another cause (`owner-interrupted`, `close`, `timeout` or an unknown
 value: committed on the owner's thread, which for a nested scope is
 its parent task's thread, so a task's completion there names nothing)
 or with no match (a completion JFR dropped; a cancel on the owner's
@@ -806,7 +824,7 @@ is the reader's. Every scope object has `joiner` right after `ownerThreadId`,
 a string or `null`, always written (#156), and `cancelTime` right
 after `closeTime`, an ISO-8601 instant or `null` (#65), then
 `cancelCause` right after `cancelTime`, a string or `null`, always
-written and escaped like every other string (#250). After `scopes` it always writes `missing`, the six
+written and escaped like every other string (#250), then `timeoutNanos` right after `cancelCause`, a number or `null` (#66): `null` when the recording has no timeout for the scope, `0` for a zero or negative one, otherwise the timeout in nanoseconds. After `scopes` it always writes `missing`, the six
 `MissingEvents` counts as numbers in the order above (counts, not
 sentences: the plugin words them itself). After `missing` it always
 writes `repeatedScopes` (#263): `[]` when the recording has no group,
@@ -1319,6 +1337,26 @@ or SLF4J version, is the same with the agent as without.
   is not found on the running JDK, the scope is still traced, no
   `owner-interrupted` or `close` event is emitted, and the matcher-miss
   warning (#130) names `join()` or `isCancelled()`.
+- `ScopeOpened.timeoutNanos` and `ScopeCancelled` with cause `timeout`
+  (#66), from two more private methods of `StructuredTaskScopeImpl`
+  (matchers in `MatcherMissListener`, which names them in the
+  matcher-miss warning, #130): an enter advice on `scheduleTimeout
+  (Duration)` keeps the duration in a thread-local (`TimeoutCause`),
+  keyed by the scope, which `ScopeOpenAdvice` takes at `open`'s exit
+  (`0` when there was none); an enter advice on the synthetic timer
+  callback `lambda$scheduleTimeout$N()` commits the event on the
+  timer's thread when the scope is not yet cancelled, through the
+  scope's once-guard. A scope found cancelled right after `ScopeOpened`
+  was committed (a zero or negative timeout) gets its event there, on
+  the owner thread. ByteBuddy does not offer synthetic methods to an
+  advice by default, so the agent's `ByteBuddy` instance un-ignores
+  exactly that callback. The fields `timeoutExpired` and `cancelled`
+  are not read: ByteBuddy's field advice has no optional form, so a JDK
+  without one would not be transformed at all. `ProducerTimeoutIT`
+  runs the measurement's rows under the agent, under `TracedScope` and
+  plain, and requires the agent's event at or before the first
+  `TaskCancelled`, `timeoutNanos` `0` and no timeout cause from
+  `TracedScope`, and nothing from the plain run.
   `ProducerCloseCauseIT` runs rows (a) to (d) of #250 and its extra
   cases 20 times each under the agent, under `TracedScope` and plain,
   and checks every event against the program's own `isCancelled()`
@@ -1575,14 +1613,14 @@ is a failed analysis saying so, not an empty trace.
   `PluginScopeRecord.displayOwnerThread()`, #203, #243. A cancelled
   scope shows `cancelled +<ms>ms` (from its open) in its row's Outcome
   column, followed by its cause's text in parentheses for
-  `owner-interrupted` and `close` (`cancelled +12ms (close() before
-  join())`, the report's texts, #250; `joiner` and an unknown value add
+  `owner-interrupted`, `close` and `timeout` (`cancelled +12ms (close() before
+  join())`, `(timed out)`, the report's texts, #250, #66; `joiner` and an unknown value add
   nothing), and each task running at the cancellation
   (forked at or before it, completed strictly after it) has ` · `
   and `stopped`, `returned` or `threw +<ms>ms after cancel` after its
   outcome (`AfterCancel` in `:model`, from the scope's `cancelTime`,
   which `TraceModelJsonParser` maps onto `PluginScopeRecord`, `null`
-  for a JSON without the key, and its `cancelCause`, mapped by name,
+  for a JSON without the key, its `timeoutNanos` (#66), a nullable number mapped by name onto `PluginScopeRecord`, `null` for a JSON without the key, and its `cancelCause`, mapped by name,
   `joiner` for a scope with a `cancelTime` and no `cancelCause`, JSON
   from an analyzer older than the key; milliseconds as
   `Duration.toMillis()`, #65). A task running longer than

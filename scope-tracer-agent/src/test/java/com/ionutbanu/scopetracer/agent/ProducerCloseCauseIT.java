@@ -340,6 +340,8 @@ class ProducerCloseCauseIT {
           .computeIfAbsent(e.getString("scopeName"), k -> new ArrayList<>())
           .add(e.getString("cause"));
     }
+    // #66: the agent also records a timeout cause, which TracedScope cannot; not a close cause
+    byName.values().forEach(causes -> causes.remove("timeout"));
     return byName;
   }
 

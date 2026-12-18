@@ -19,6 +19,9 @@ public final class CancelCause {
   /** What {@value ScopeCancelledEvent#CAUSE_CLOSE} reads as in the report. */
   public static final String CLOSE_TEXT = "close() before join()";
 
+  /** What {@value ScopeCancelledEvent#CAUSE_TIMEOUT} reads as in the report (#66). */
+  public static final String TIMEOUT_TEXT = "timed out";
+
   private CancelCause() {}
 
   /**
@@ -50,7 +53,8 @@ public final class CancelCause {
   /**
    * The text shown after the cancel time: {@value #OWNER_INTERRUPTED_TEXT} for {@value
    * ScopeCancelledEvent#CAUSE_OWNER_INTERRUPTED}, {@value #CLOSE_TEXT} for {@value
-   * ScopeCancelledEvent#CAUSE_CLOSE}; {@code null} for {@value ScopeCancelledEvent#CAUSE_JOINER},
+   * ScopeCancelledEvent#CAUSE_CLOSE}, {@value #TIMEOUT_TEXT} for {@value
+   * ScopeCancelledEvent#CAUSE_TIMEOUT}; {@code null} for {@value ScopeCancelledEvent#CAUSE_JOINER},
    * {@code null}, and a value this version does not know (cancelled, cause unknown).
    *
    * @param cause a scope's {@link ScopeRecord#cancelCause()}.
@@ -61,6 +65,7 @@ public final class CancelCause {
     return switch (cause) {
       case ScopeCancelledEvent.CAUSE_OWNER_INTERRUPTED -> OWNER_INTERRUPTED_TEXT;
       case ScopeCancelledEvent.CAUSE_CLOSE -> CLOSE_TEXT;
+      case ScopeCancelledEvent.CAUSE_TIMEOUT -> TIMEOUT_TEXT;
       default -> null;
     };
   }

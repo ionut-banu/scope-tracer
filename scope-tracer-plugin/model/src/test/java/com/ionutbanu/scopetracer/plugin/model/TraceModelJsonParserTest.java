@@ -283,6 +283,33 @@ class TraceModelJsonParserTest {
     assertThat(scopes).hasSize(2).allSatisfy(s -> assertThat(s.cancelTime()).isNull());
   }
 
+  /** {@code timeoutNanos} (#66): a number maps onto the record, {@code null} and no key to null. */
+  @Test
+  void timeoutNanosMapsByNameAndIsNullWhenAbsent() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[
+             {"scopeId":1,"name":"a","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,"cancelTime":null,
+              "cancelCause":null,"timeoutNanos":2000000000,"parent":null,"tasks":[]},
+             {"scopeId":2,"name":"b","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,"cancelTime":null,
+              "cancelCause":null,"timeoutNanos":0,"parent":null,"tasks":[]},
+             {"scopeId":3,"name":"c","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,"cancelTime":null,
+              "cancelCause":null,"timeoutNanos":null,"parent":null,"tasks":[]},
+             {"scopeId":4,"name":"d","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,"cancelTime":null,
+              "parent":null,"tasks":[]}
+            ],"missing":null,"repeatedScopes":[]}
+            """);
+
+    assertThat(model.scopes())
+        .extracting(PluginScopeRecord::timeoutNanos)
+        .containsExactly(2_000_000_000L, 0L, null, null);
+  }
+
   /** {@code cancelCause} (#250): each value maps onto the record verbatim, known or not. */
   @Test
   void parsesCancelCause() {

@@ -167,7 +167,8 @@ class CancelCauseTest {
   void theTextOfEachCause() {
     assertThat(CancelCause.text("owner-interrupted")).isEqualTo("close() after interrupted join()");
     assertThat(CancelCause.text("close")).isEqualTo("close() before join()");
-    for (String none : new String[] {"joiner", null, "timeout", "", " ", H}) {
+    assertThat(CancelCause.text("timeout")).isEqualTo("timed out");
+    for (String none : new String[] {"joiner", null, "", " ", H}) {
       assertThat(CancelCause.text(none)).as("[%s]", none).isNull();
     }
     assertThat(CancelCause.read(false, "close")).isEqualTo("joiner");
@@ -190,11 +191,16 @@ class CancelCauseTest {
         .contains(
             SEP + "cancelled: +12.00ms (close() after interrupted join()), closed 3.00ms later")
         .contains("<title>scope cancelled +12.00ms (close() after interrupted join())</title>");
+
+    var timedOut = HtmlRenderer.render(new TraceModel(List.of(cancelledScope("timeout"))));
+    assertThat(timedOut)
+        .contains(SEP + "cancelled: +12.00ms (timed out), closed 3.00ms later</div>")
+        .contains("<title>scope cancelled +12.00ms (timed out)</title>");
   }
 
   /** {@code joiner}, no cause, and a value this version does not know: no text at all. */
   @ParameterizedTest
-  @ValueSource(strings = {"joiner", "timeout", "", "  "})
+  @ValueSource(strings = {"joiner", "", "  "})
   void otherCausesAddNoText(String cause) {
     var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(cause))));
     var none = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(null))));

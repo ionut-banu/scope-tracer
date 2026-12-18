@@ -47,10 +47,17 @@ class AfterCancelTest {
         .isEqualTo("cancelled +250ms (close() before join())");
   }
 
+  /** The cause {@code timeout} (#66) reads as {@code timed out}, as in the HTML report. */
+  @Test
+  void aTimeoutReadsAsTimedOut() {
+    assertThat(AfterCancel.scope(cancelledBy("timeout"))).isEqualTo("cancelled +250ms (timed out)");
+    assertThat(AfterCancel.causeText("timeout")).isEqualTo("timed out");
+  }
+
   /** The joiner's cause, no cause and a value this version does not know add nothing. */
   @Test
   void otherCausesAddNoText() {
-    for (String cause : new String[] {"joiner", null, "timeout", "", " ", "<b>x</b>"}) {
+    for (String cause : new String[] {"joiner", null, "", " ", "<b>x</b>"}) {
       assertThat(AfterCancel.scope(cancelledBy(cause)))
           .as("[%s]", cause)
           .isEqualTo("cancelled +250ms");

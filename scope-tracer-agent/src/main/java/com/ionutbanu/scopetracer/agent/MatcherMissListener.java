@@ -25,11 +25,12 @@ import net.bytebuddy.utility.JavaModule;
  * <p>The check runs when ByteBuddy reports the transformation ({@code onTransformation}), on the
  * thread that loads or retransforms the class: it applies the advices' own matchers, {@link #OPEN},
  * {@link #CONSTRUCTOR}, {@link #FORK}, {@link #CLOSE} and {@link #JOIN}, and {@link #IS_CANCELLED}
- * for the method {@link CloseCancel} calls by reflection (#250), to the methods of the type
- * ByteBuddy just transformed, counting only methods that are not abstract. {@code premain} does no
- * work for it. On {@code StructuredTaskScope} only {@code open} is checked: its {@code fork} and
- * {@code close} are abstract on JDK 27, and the advice applied to them there weaves nothing.
- * Several misses in one class are joined on one line, in the order above.
+ * for the method {@link CloseCancel} calls by reflection (#250), {@link #SCHEDULE_TIMEOUT} and
+ * {@link #TIMER_CALLBACK} for the timeout hooks (#66), to the methods of the type ByteBuddy just
+ * transformed, counting only methods that are not abstract. {@code premain} does no work for it. On
+ * {@code StructuredTaskScope} only {@code open} is checked: its {@code fork} and {@code close} are
+ * abstract on JDK 27, and the advice applied to them there weaves nothing. Several misses in one
+ * class are joined on one line, in the order above.
  *
  * <p>It does not see every JDK change: one that every matcher still matches but that changes what
  * the advice sees ({@code fork(Runnable)} no longer calling {@code fork(Callable)}, the
@@ -95,6 +96,26 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
           .and(ElementMatchers.takesArguments(0))
           .and(ElementMatchers.returns(boolean.class));
 
+  /**
+   * {@code ScheduleTimeoutAdvice} (#66): the impl's private {@code scheduleTimeout(Duration)},
+   * which {@code open} calls for a scope with a timeout. Without it {@code timeoutNanos} is 0.
+   */
+  static final ElementMatcher.Junction<MethodDescription> SCHEDULE_TIMEOUT =
+      ElementMatchers.<MethodDescription>named("scheduleTimeout")
+          .and(ElementMatchers.not(ElementMatchers.isStatic()))
+          .and(ElementMatchers.takesArguments(1))
+          .and(ElementMatchers.takesArgument(0, ElementMatchers.named("java.time.Duration")));
+
+  /**
+   * {@code TimeoutFiredAdvice} (#66): the impl's synthetic timer callback, {@code
+   * lambda$scheduleTimeout$0}, which the JDK's timer runs when the timeout expires. Matched by the
+   * prefix, so the lambda's number may change. Without it no {@code timeout} cause is emitted.
+   */
+  static final ElementMatcher.Junction<MethodDescription> TIMER_CALLBACK =
+      ElementMatchers.<MethodDescription>nameStartsWith("lambda$scheduleTimeout$")
+          .and(ElementMatchers.not(ElementMatchers.isStatic()))
+          .and(ElementMatchers.takesArguments(0));
+
   static final String NO_MATCH = "no method matched ";
   static final String OPEN_LABEL = "open (public static)";
   static final String CONSTRUCTOR_LABEL = "the constructor (Joiner, ThreadFactory, String)";
@@ -102,6 +123,8 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
   static final String CLOSE_LABEL = "close()";
   static final String JOIN_LABEL = "join()";
   static final String IS_CANCELLED_LABEL = "isCancelled()";
+  static final String SCHEDULE_TIMEOUT_LABEL = "scheduleTimeout(Duration)";
+  static final String TIMER_CALLBACK_LABEL = "the timer callback lambda$scheduleTimeout$N()";
 
   /** A method the advice weaves into: one ByteBuddy's {@code Advice} does not skip. */
   private static final ElementMatcher.Junction<MethodDescription> HAS_CODE =
@@ -150,8 +173,9 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
 
   /**
    * Every {@code no method matched <advice>} reason for {@code type}, in the order {@code open},
-   * the constructor, {@code fork}, {@code close}, {@code join}, {@code isCancelled}; empty when
-   * each advice matched a method with code, and for a class other than the two scope classes.
+   * the constructor, {@code fork}, {@code close}, {@code join}, {@code isCancelled}, {@code
+   * scheduleTimeout}, {@code cancel} and the field {@code timeoutExpired}; empty when each advice
+   * matched a method with code, and for a class other than the two scope classes.
    */
   static List<String> misses(TypeDescription type) {
     var misses = new ArrayList<String>();
@@ -164,6 +188,8 @@ final class MatcherMissListener extends AgentBuilder.Listener.Adapter {
       if (noMatch(type, CLOSE)) misses.add(NO_MATCH + CLOSE_LABEL);
       if (noMatch(type, JOIN)) misses.add(NO_MATCH + JOIN_LABEL);
       if (noMatch(type, IS_CANCELLED)) misses.add(NO_MATCH + IS_CANCELLED_LABEL);
+      if (noMatch(type, SCHEDULE_TIMEOUT)) misses.add(NO_MATCH + SCHEDULE_TIMEOUT_LABEL);
+      if (noMatch(type, TIMER_CALLBACK)) misses.add(NO_MATCH + TIMER_CALLBACK_LABEL);
     }
     return misses;
   }

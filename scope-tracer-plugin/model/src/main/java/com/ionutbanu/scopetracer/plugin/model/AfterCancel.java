@@ -23,6 +23,9 @@ public final class AfterCancel {
   /** What the cause {@code close} reads as (#250), as in the HTML report. */
   public static final String CLOSE_TEXT = "close() before join()";
 
+  /** What the cause {@code timeout} reads as (#66), as in the HTML report. */
+  public static final String TIMEOUT_TEXT = "timed out";
+
   /** A task is slow when it kept running longer than this after the cancellation (#251). */
   public static final Duration SLOW_THRESHOLD = Duration.ofSeconds(1);
 
@@ -33,8 +36,8 @@ public final class AfterCancel {
 
   /**
    * The text of a scope's cancel cause (#250): {@value #OWNER_INTERRUPTED_TEXT} for {@code
-   * owner-interrupted}, {@value #CLOSE_TEXT} for {@code close}; {@code null} for {@code joiner}, no
-   * cause, and a value this version does not know.
+   * owner-interrupted}, {@value #CLOSE_TEXT} for {@code close}, {@value #TIMEOUT_TEXT} for {@code
+   * timeout}; {@code null} for {@code joiner}, no cause, and a value this version does not know.
    */
   public static String causeText(String cancelCause) {
     if (cancelCause == null) {
@@ -43,6 +46,7 @@ public final class AfterCancel {
     return switch (cancelCause) {
       case "owner-interrupted" -> OWNER_INTERRUPTED_TEXT;
       case "close" -> CLOSE_TEXT;
+      case "timeout" -> TIMEOUT_TEXT;
       default -> null;
     };
   }

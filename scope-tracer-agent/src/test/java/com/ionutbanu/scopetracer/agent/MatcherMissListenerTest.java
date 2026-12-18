@@ -75,7 +75,11 @@ class MatcherMissListenerTest {
     /** {@code public boolean isCancelled()}, with code (#250). */
     IS_CANCELLED,
     /** {@code public Boolean isCancelled()}: another return type. */
-    IS_CANCELLED_BOXED
+    IS_CANCELLED_BOXED,
+    /** {@code private scheduleTimeout(Duration)}, with code (#66). */
+    SCHEDULE_TIMEOUT,
+    /** {@code private lambda$scheduleTimeout$0()}, with code (#66). */
+    TIMER_CALLBACK
   }
 
   /**
@@ -88,7 +92,10 @@ class MatcherMissListenerTest {
     FORK(SCOPE_IMPL, Member.FORK, "fork(Callable)"),
     CLOSE(SCOPE_IMPL, Member.CLOSE, "close()"),
     JOIN(SCOPE_IMPL, Member.JOIN, "join()"),
-    IS_CANCELLED(SCOPE_IMPL, Member.IS_CANCELLED, "isCancelled()");
+    IS_CANCELLED(SCOPE_IMPL, Member.IS_CANCELLED, "isCancelled()"),
+    SCHEDULE_TIMEOUT(SCOPE_IMPL, Member.SCHEDULE_TIMEOUT, "scheduleTimeout(Duration)"),
+    TIMER_CALLBACK(
+        SCOPE_IMPL, Member.TIMER_CALLBACK, "the timer callback lambda$scheduleTimeout$N()");
 
     final String type;
     final Member member;
@@ -111,7 +118,9 @@ class MatcherMissListenerTest {
           Member.CLOSE,
           Member.FORK_RUNNABLE,
           Member.JOIN,
-          Member.IS_CANCELLED);
+          Member.IS_CANCELLED,
+          Member.SCHEDULE_TIMEOUT,
+          Member.TIMER_CALLBACK);
 
   /** A type named {@code name} that declares exactly {@code members} (and no default ctor). */
   static TypeDescription type(String name, Set<Member> members) {
@@ -175,6 +184,13 @@ class MatcherMissListenerTest {
             case IS_CANCELLED ->
                 b.defineMethod("isCancelled", boolean.class, Visibility.PUBLIC)
                     .intercept(FixedValue.value(false));
+            case SCHEDULE_TIMEOUT ->
+                b.defineMethod("scheduleTimeout", void.class, Visibility.PRIVATE)
+                    .withParameters(java.time.Duration.class)
+                    .intercept(StubMethod.INSTANCE);
+            case TIMER_CALLBACK ->
+                b.defineMethod("lambda$scheduleTimeout$0", void.class, Visibility.PRIVATE)
+                    .intercept(StubMethod.INSTANCE);
             case IS_CANCELLED_BOXED ->
                 b.defineMethod("isCancelled", Boolean.class, Visibility.PUBLIC)
                     .intercept(FixedValue.nullValue());
@@ -284,7 +300,13 @@ class MatcherMissListenerTest {
   @Test
   void twoMissesInOneClassGiveOneLineWithBothReasons() {
     var members =
-        EnumSet.of(Member.CONSTRUCTOR, Member.FORK_RUNNABLE, Member.JOIN, Member.IS_CANCELLED);
+        EnumSet.of(
+            Member.CONSTRUCTOR,
+            Member.FORK_RUNNABLE,
+            Member.JOIN,
+            Member.IS_CANCELLED,
+            Member.SCHEDULE_TIMEOUT,
+            Member.TIMER_CALLBACK);
 
     assertThat(linesFor(type(SCOPE_IMPL, members)))
         .containsExactly(
@@ -307,7 +329,11 @@ class MatcherMissListenerTest {
                 + NO_MATCH
                 + "join(), "
                 + NO_MATCH
-                + "isCancelled()");
+                + "isCancelled(), "
+                + NO_MATCH
+                + "scheduleTimeout(Duration), "
+                + NO_MATCH
+                + "the timer callback lambda$scheduleTimeout$N()");
   }
 
   /** #250: an {@code isCancelled} that does not return {@code boolean} is not the one called. */
@@ -331,7 +357,9 @@ class MatcherMissListenerTest {
             Member.ABSTRACT_FORK,
             Member.ABSTRACT_CLOSE,
             Member.JOIN,
-            Member.IS_CANCELLED);
+            Member.IS_CANCELLED,
+            Member.SCHEDULE_TIMEOUT,
+            Member.TIMER_CALLBACK);
 
     assertThat(linesFor(type(SCOPE_IMPL, members)))
         .containsExactly(
@@ -394,7 +422,15 @@ class MatcherMissListenerTest {
   void aClassReportedAgainOnRetransformationIsNamedOnce() {
     var listener = new MatcherMissListener(new CannotInstrument());
     TypeDescription impl =
-        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
+        type(
+            SCOPE_IMPL,
+            EnumSet.of(
+                Member.FORK,
+                Member.CLOSE,
+                Member.JOIN,
+                Member.IS_CANCELLED,
+                Member.SCHEDULE_TIMEOUT,
+                Member.TIMER_CALLBACK));
     TypeDescription scope = type(SCOPE, EnumSet.noneOf(Member.class));
     List<String> lines =
         stderrOf(
@@ -419,7 +455,15 @@ class MatcherMissListenerTest {
   void eightThreadsReportingTheSameClassPrintOneLine() {
     var listener = new MatcherMissListener(new CannotInstrument());
     TypeDescription impl =
-        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
+        type(
+            SCOPE_IMPL,
+            EnumSet.of(
+                Member.FORK,
+                Member.CLOSE,
+                Member.JOIN,
+                Member.IS_CANCELLED,
+                Member.SCHEDULE_TIMEOUT,
+                Member.TIMER_CALLBACK));
 
     List<String> lines = stderrOf(() -> onEightThreads(() -> transformed(listener, impl)));
 
@@ -438,7 +482,15 @@ class MatcherMissListenerTest {
     var failures = new TransformFailureListener(lines);
     var misses = new MatcherMissListener(lines);
     TypeDescription impl =
-        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
+        type(
+            SCOPE_IMPL,
+            EnumSet.of(
+                Member.FORK,
+                Member.CLOSE,
+                Member.JOIN,
+                Member.IS_CANCELLED,
+                Member.SCHEDULE_TIMEOUT,
+                Member.TIMER_CALLBACK));
 
     List<String> printed =
         stderrOf(
@@ -457,7 +509,15 @@ class MatcherMissListenerTest {
     var failures = new TransformFailureListener(lines);
     var misses = new MatcherMissListener(lines);
     TypeDescription impl =
-        type(SCOPE_IMPL, EnumSet.of(Member.FORK, Member.CLOSE, Member.JOIN, Member.IS_CANCELLED));
+        type(
+            SCOPE_IMPL,
+            EnumSet.of(
+                Member.FORK,
+                Member.CLOSE,
+                Member.JOIN,
+                Member.IS_CANCELLED,
+                Member.SCHEDULE_TIMEOUT,
+                Member.TIMER_CALLBACK));
 
     List<String> printed =
         stderrOf(

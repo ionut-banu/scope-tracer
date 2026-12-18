@@ -2,16 +2,20 @@ package com.ionutbanu.scopetracer.agent;
 
 import com.ionutbanu.scopetracer.agent.advice.ForkAdvice;
 import com.ionutbanu.scopetracer.agent.advice.JoinAdvice;
+import com.ionutbanu.scopetracer.agent.advice.ScheduleTimeoutAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeCloseAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeConstructorAdvice;
 import com.ionutbanu.scopetracer.agent.advice.ScopeOpenAdvice;
+import com.ionutbanu.scopetracer.agent.advice.TimeoutFiredAdvice;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
 import jdk.jfr.FlightRecorder;
+import net.bytebuddy.ByteBuddy;
 import net.bytebuddy.agent.builder.AgentBuilder;
 import net.bytebuddy.asm.Advice;
+import net.bytebuddy.description.method.MethodDescription;
 import net.bytebuddy.dynamic.ClassFileLocator;
 import net.bytebuddy.matcher.ElementMatchers;
 import net.bytebuddy.utility.OpenedClassReader;
@@ -399,6 +403,8 @@ public final class ScopeTracerAgent {
       Advice forkAdvice = advice(ForkAdvice.class, adviceSource);
       Advice closeAdvice = advice(ScopeCloseAdvice.class, adviceSource);
       Advice joinAdvice = advice(JoinAdvice.class, adviceSource);
+      Advice scheduleTimeoutAdvice = advice(ScheduleTimeoutAdvice.class, adviceSource);
+      Advice timeoutFiredAdvice = advice(TimeoutFiredAdvice.class, adviceSource);
 
       // Fork/close are implemented in StructuredTaskScopeImpl (the non-public concrete class
       // returned by open()), not in the public StructuredTaskScope API class. We match the
@@ -414,7 +420,8 @@ public final class ScopeTracerAgent {
       // RedefinitionStrategy.Listener — a different overload from AgentBuilder.with(Listener).
       // We must add the redefinition listener before transitioning back to AgentBuilder.
       var redefinable =
-          new AgentBuilder.Default().with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION);
+          new AgentBuilder.Default(byteBuddy())
+              .with(AgentBuilder.RedefinitionStrategy.RETRANSFORMATION);
       AgentBuilder agentBuilder;
       if (config.verbose()) {
         agentBuilder =
@@ -463,7 +470,11 @@ public final class ScopeTracerAgent {
               (b, typeDescription, classLoader, module, protectionDomain) ->
                   b.visit(forkAdvice.on(MatcherMissListener.FORK))
                       .visit(closeAdvice.on(MatcherMissListener.CLOSE))
-                      .visit(joinAdvice.on(MatcherMissListener.JOIN)))
+                      .visit(joinAdvice.on(MatcherMissListener.JOIN))
+                      // The timeout's duration and moment (#66): private methods of the impl, so
+                      // they match nothing on the API class.
+                      .visit(scheduleTimeoutAdvice.on(MatcherMissListener.SCHEDULE_TIMEOUT))
+                      .visit(timeoutFiredAdvice.on(MatcherMissListener.TIMER_CALLBACK)))
           .installOn(inst);
     }
 
@@ -479,6 +490,19 @@ public final class ScopeTracerAgent {
      * agent's, or, with another method name or descriptor, make the JDK reject {@code
      * StructuredTaskScope} with a {@code ClassFormatError} (#123).
      */
+    /**
+     * ByteBuddy leaves synthetic methods out of what an advice can visit (its default {@code
+     * ignore}), and the JDK's timer callback is one: a lambda body. Everything else it skips stays
+     * skipped, so no bridge method gets an advice a second time (#66).
+     */
+    static ByteBuddy byteBuddy() {
+      return new ByteBuddy()
+          .ignore(
+              ElementMatchers.<MethodDescription>isSynthetic()
+                  .and(ElementMatchers.not(MatcherMissListener.TIMER_CALLBACK))
+                  .or(ElementMatchers.isDefaultFinalizer()));
+    }
+
     static Advice advice(Class<?> type, ClassFileLocator second) {
       return Advice.to(
           type,

@@ -318,6 +318,17 @@ public final class HtmlRenderer {
           .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
     }
+    // Only in a report where some scope draws a deadline marker (#66): its palette token, in the
+    // same three places as the others, and the marker's stroke.
+    if (model.scopes().stream().anyMatch(s -> drawsDeadline(s, scopeTimelineNs(s)))) {
+      sb.append(
+          """
+          :root { --deadline-line: #00796b; }
+          @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --deadline-line: #4db6ac; } }
+          :root[data-theme="dark"] { --deadline-line: #4db6ac; }
+          svg .deadline-marker { stroke: var(--deadline-line); stroke-width: 2; }
+          """);
+    }
     // Only in a report with a task that kept running past the threshold (#251).
     if (!SlowCancel.slowTasks(model, slowCancel).isEmpty()) {
       sb.append(
@@ -697,6 +708,10 @@ public final class HtmlRenderer {
     if (scope.joiner() != null) {
       sb.append(" &nbsp;|&nbsp; joiner: ").append(escape(scope.joiner()));
     }
+    // right after the joiner segment, where it would be when the joiner is unknown (#66)
+    if (scope.timeout() != null) {
+      sb.append(" &nbsp;|&nbsp; timeout: ").append(formatDuration(scope.timeout()));
+    }
     var cancelTime = scope.cancelTime();
     if (cancelTime != null) {
       sb.append(" &nbsp;|&nbsp; cancelled: +")
@@ -864,6 +879,21 @@ public final class HtmlRenderer {
           .append(cancelMarkerTitle(scope))
           .append("</title>\n</line>\n");
     }
+    // Deadline marker: where the scope's timeout falls on its own timeline (#66), a solid line
+    // from the same top to the axis, unlike the dashed cancel marker. Only when it falls within
+    // what is drawn: not for a scope that finished first, a saturated timeout or a zero one.
+    if (drawsDeadline(scope, scopeDurationNs)) {
+      String deadlineX = f((double) scope.timeout().toNanos() / scopeDurationNs * TIMELINE_W);
+      sb.append("<line class=\"deadline-marker\" x1=\"")
+          .append(deadlineX)
+          .append("\" y1=\"2\" x2=\"")
+          .append(deadlineX)
+          .append("\" y2=\"")
+          .append(axisY)
+          .append("\">\n<title>")
+          .append(deadlineMarkerTitle(scope))
+          .append("</title>\n</line>\n");
+    }
     sb.append("<line x1=\"0\" y1=\"")
         .append(axisY)
         .append("\" x2=\"")
@@ -974,6 +1004,28 @@ public final class HtmlRenderer {
         + " | "
         + formatDuration(Duration.between(scope.openTime(), closeTime))
         + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
+  }
+
+  private static long scopeTimelineNs(ScopeRecord scope) {
+    var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
+    return Math.max(Duration.between(scope.openTime(), closeTime).toNanos(), 1L);
+  }
+
+  /**
+   * Whether the scope's timeout falls within its drawn timeline of {@code scopeDurationNs}: it has
+   * a positive timeout no later than the end of that timeline.
+   */
+  static boolean drawsDeadline(ScopeRecord scope, long scopeDurationNs) {
+    var timeout = scope.timeout();
+    return timeout != null
+        && !timeout.isZero()
+        && scopeDurationNs > 0
+        && timeout.compareTo(Duration.ofNanos(scopeDurationNs)) <= 0;
+  }
+
+  /** The text of a deadline marker's {@code <title>}: {@code deadline +<timeout>}. */
+  static String deadlineMarkerTitle(ScopeRecord scope) {
+    return "deadline +" + formatDuration(scope.timeout());
   }
 
   /** The text of a cancel marker's {@code <title>}; the scope must have a {@code cancelTime}. */
