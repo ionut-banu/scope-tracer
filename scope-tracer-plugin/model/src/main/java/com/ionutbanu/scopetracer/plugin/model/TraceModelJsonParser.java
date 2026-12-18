@@ -27,7 +27,9 @@ import java.util.ArrayList;
  * {@code null} and for a JSON without the key, from an analyzer older than it. Each scope's {@code
  * cancelCause} (#250) maps onto {@link PluginScopeRecord#cancelCause()} by name; a scope with a
  * {@code cancelTime} and no {@code cancelCause}, from an analyzer older than that key, gets {@code
- * joiner}, the only cause there was. The top-level {@code recordingEnd} (#251) maps onto {@link
+ * joiner}, the only cause there was. Each scope's {@code timeoutNanos} (#66) maps onto {@link
+ * PluginScopeRecord#timeoutNanos()} by name, {@code null} for a JSON {@code null} and for a JSON
+ * without the key. The top-level {@code recordingEnd} (#251) maps onto {@link
  * PluginTraceModel#recordingEnd()} by name, {@code null} for a JSON without it.
  */
 public final class TraceModelJsonParser {
@@ -84,7 +86,8 @@ public final class TraceModelJsonParser {
         s.tasks(),
         s.cancelTime(),
         s.joiner(),
-        "joiner");
+        "joiner",
+        s.timeoutNanos());
   }
 
   private static Instant parseInstant(JsonElement json, Type type, JsonDeserializationContext ctx) {

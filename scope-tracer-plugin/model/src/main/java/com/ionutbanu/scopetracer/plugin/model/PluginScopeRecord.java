@@ -13,7 +13,9 @@ import java.util.List;
  * is why the scope was cancelled (#250): {@code joiner}, {@code owner-interrupted}, {@code close},
  * or a value a later analyzer adds; {@code null} when the scope has no {@code cancelTime}, and
  * {@code joiner} for a scope with a {@code cancelTime} whose JSON, from an analyzer older than that
- * key, has none ({@link TraceModelJsonParser}).
+ * key, has none ({@link TraceModelJsonParser}). {@code timeoutNanos} is the timeout the scope was
+ * opened with (#66), in nanoseconds: {@code null} when none was recorded (and for JSON from an
+ * analyzer older than that key), {@code 0} for a zero or negative one, otherwise the timeout.
  */
 public record PluginScopeRecord(
     long scopeId,
@@ -26,7 +28,36 @@ public record PluginScopeRecord(
     List<PluginTaskRecord> tasks,
     Instant cancelTime,
     String joiner,
-    String cancelCause) {
+    String cancelCause,
+    Long timeoutNanos) {
+
+  /** A scope whose timeout is not given: {@code timeoutNanos} {@code null}. */
+  public PluginScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      PluginParentRef parent,
+      List<PluginTaskRecord> tasks,
+      Instant cancelTime,
+      String joiner,
+      String cancelCause) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        parent,
+        tasks,
+        cancelTime,
+        joiner,
+        cancelCause,
+        null);
+  }
 
   /** A scope whose cancel cause is not given: {@code cancelCause} {@code null}. */
   public PluginScopeRecord(

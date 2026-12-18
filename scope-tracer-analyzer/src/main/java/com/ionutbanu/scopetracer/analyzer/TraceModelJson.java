@@ -27,7 +27,8 @@ import java.time.Instant;
  *       "scopeId": 1, "name": "...", "ownerThreadName": "...", "ownerThreadId": 42,
  *       "joiner": "Joiner.awaitAllSuccessfulOrThrow" | null,
  *       "openTime": "2026-01-01T00:00:00Z", "closeTime": "..." | null, "cancelTime": "..." | null,
- *       "cancelCause": "joiner" | "owner-interrupted" | "close" | "..." | null,
+ *       "cancelCause": "joiner" | "owner-interrupted" | "close" | "timeout" | "..." | null,
+ *       "timeoutNanos": 5000000000 | 0 | null,
  *       "parent": { "parentScopeId": 0, "scopeName": "...", "taskId": 7 } | null,
  *       "tasks": [
  *         {
@@ -116,6 +117,11 @@ import java.time.Instant;
  * cancelTime}: the cause of the scope's earliest {@code ScopeCancelled}, verbatim ({@code joiner},
  * {@code owner-interrupted}, {@code close}, or a value a later version adds), {@code joiner} for an
  * event recorded before the field existed, and {@code null} for a scope with no {@code cancelTime}.
+ *
+ * <p>{@code timeoutNanos} is {@link ScopeRecord#timeout()} (#66), right after {@code cancelCause}:
+ * the timeout the scope was opened with in nanoseconds, {@code 0} for a zero or negative one (which
+ * the JDK accepts), and {@code null} when none was recorded: no timeout, a producer that cannot
+ * read it ({@code TracedScope}), or a recording made before the field existed.
  *
  * <p>{@code closeTime} is {@code null} for a scope with no {@code ScopeClosed} event, and {@code
  * completionTime} and {@code outcome} are both {@code null} for a task with no completion event
@@ -254,6 +260,8 @@ public final class TraceModelJson {
     fieldInstant(sb, "cancelTime", scope.cancelTime());
     sb.append(',');
     field(sb, "cancelCause", scope.cancelCause());
+    sb.append(',');
+    fieldNullable(sb, "timeoutNanos", scope.timeout() == null ? null : scope.timeout().toNanos());
     sb.append(',');
     sb.append("\"parent\":");
     if (scope.parent() == null) {

@@ -4,6 +4,7 @@ import jdk.jfr.Category;
 import jdk.jfr.Event;
 import jdk.jfr.Label;
 import jdk.jfr.Name;
+import jdk.jfr.Timespan;
 
 /**
  * Emitted once when a {@link com.ionutbanu.scopetracer.core.TracedScope} is opened. Scope-level
@@ -39,6 +40,18 @@ public final class ScopeOpenedEvent extends Event implements TracedScopeEvent {
    */
   @Label("Joiner")
   public String joiner;
+
+  /**
+   * The timeout the scope was opened with (#66), in nanoseconds, the configured {@code Duration}
+   * saturated at {@code Long.MAX_VALUE}; {@code -1} for a zero or negative one, which the JDK
+   * accepts; {@code 0} when none was recorded: no timeout, a producer that cannot read it ({@code
+   * TracedScope} has no public way to read the configured timeout), or a recording made before this
+   * field was added. A JFR primitive cannot be null, so {@code 0} is "none", as {@code
+   * callSiteLine} does. Parsers must use {@code event.hasField("timeoutNanos")} before reading.
+   */
+  @Label("Timeout")
+  @Timespan(Timespan.NANOSECONDS)
+  public long timeoutNanos;
 
   /**
    * The {@code scopeId} of the scope whose task opened this one (#241), or {@code 0} when the scope

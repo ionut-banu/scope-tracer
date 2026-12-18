@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer.model;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
@@ -39,6 +40,11 @@ import java.util.List;
  *     before it existed, when the joiner was the only cause). {@code null} when the scope has no
  *     {@code cancelTime}, and in a record built with the constructors from before this component,
  *     whose cancel is read as the joiner's ({@link CancelCause#isJoiner(String)}).
+ * @param timeout the timeout the scope was opened with, as its {@code ScopeOpened} event's {@code
+ *     timeoutNanos} gives it (#66): {@code null} when none was recorded (no timeout, a producer
+ *     that cannot read it, a recording from before the field, or {@code 0}), {@link Duration#ZERO}
+ *     for {@code -1} (a zero or negative timeout, which the JDK accepts), otherwise the configured
+ *     duration.
  */
 public record ScopeRecord(
     long scopeId,
@@ -52,7 +58,47 @@ public record ScopeRecord(
     Instant cancelTime,
     Long cancelThreadId,
     String joiner,
-    String cancelCause) {
+    String cancelCause,
+    Duration timeout) {
+
+  /**
+   * A scope whose timeout is not given: the components before {@code timeout} was added, which
+   * every caller written before it still uses. {@code timeout} is {@code null}.
+   *
+   * <pre>{@code
+   * var scope =
+   *     new ScopeRecord(
+   *         1, "checkout", "main", 1, open, close, tasks, null, cancelTime, threadId, joiner, "joiner");
+   * }</pre>
+   */
+  public ScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      List<TaskRecord> tasks,
+      ParentRef parent,
+      Instant cancelTime,
+      Long cancelThreadId,
+      String joiner,
+      String cancelCause) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        tasks,
+        parent,
+        cancelTime,
+        cancelThreadId,
+        joiner,
+        cancelCause,
+        null);
+  }
 
   /**
    * A scope whose cancel cause is not given: the components before {@code cancelCause} was added,

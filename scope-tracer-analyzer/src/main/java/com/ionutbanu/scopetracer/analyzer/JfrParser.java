@@ -8,6 +8,7 @@ import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -136,6 +137,7 @@ public final class JfrParser {
     var scopeOwners = new HashMap<Long, String>();
     var scopeOwnerThreadIds = new HashMap<Long, Long>();
     var scopeJoiners = new HashMap<Long, String>();
+    var scopeTimeouts = new HashMap<Long, Duration>();
     // The task a ScopeOpened names as its opener (#241): {parentScopeId, parentTaskId}.
     var scopeOpeners = new HashMap<Long, long[]>();
     var scopeCloses = new HashMap<Long, Instant>();
@@ -186,6 +188,14 @@ public final class JfrParser {
             String joiner = event.hasField("joiner") ? event.getString("joiner") : null;
             if (joiner != null && !joiner.isBlank()) scopeJoiners.put(scopeId, joiner);
             else scopeJoiners.remove(scopeId);
+            // timeoutNanos was added in #66; older recordings have no such field. hasField is
+            // required. 0 is none recorded, -1 a zero or negative timeout.
+            scopeTimeouts.remove(scopeId);
+            if (event.hasField("timeoutNanos")) {
+              long nanos = event.getLong("timeoutNanos");
+              if (nanos > 0L) scopeTimeouts.put(scopeId, Duration.ofNanos(nanos));
+              else if (nanos == -1L) scopeTimeouts.put(scopeId, Duration.ZERO);
+            }
             // parentScopeId/parentTaskId were added in #241; older recordings have neither.
             scopeOpeners.remove(scopeId);
             if (event.hasField("parentScopeId") && event.hasField("parentTaskId")) {
@@ -302,7 +312,8 @@ public final class JfrParser {
               cancel != null ? cancel.cancelTime() : null,
               cancel != null ? cancel.threadId() : null,
               scopeJoiners.get(scopeId),
-              cancel != null ? cancel.cause() : null));
+              cancel != null ? cancel.cause() : null,
+              scopeTimeouts.get(scopeId)));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 

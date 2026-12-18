@@ -5,6 +5,7 @@ import com.ionutbanu.scopetracer.agent.CancelRecordingJoiner;
 import com.ionutbanu.scopetracer.agent.CaptureFilter;
 import com.ionutbanu.scopetracer.agent.FirstOpenCheck;
 import com.ionutbanu.scopetracer.agent.ScopeState;
+import com.ionutbanu.scopetracer.agent.TimeoutCause;
 import com.ionutbanu.scopetracer.agent.util.JoinerNames;
 import com.ionutbanu.scopetracer.agent.util.ScopeNameDeriver;
 import com.ionutbanu.scopetracer.core.events.ScopeOpenedEvent;
@@ -37,7 +38,10 @@ import net.bytebuddy.asm.Advice;
  *   <li>Emits a {@code ScopeOpenedEvent} JFR event, whose {@code joiner} names the application's
  *       joiner, the one the forwarding joiner forwards to ({@link JoinerNames}, #156). It is named
  *       only here, after the filter, so a dropped scope costs nothing extra; with no pending joiner
- *       (the constructor advice did not run) the field is {@code null}.
+ *       (the constructor advice did not run) the field is {@code null}. Its {@code timeoutNanos}
+ *       comes from {@link ScheduleTimeoutAdvice} (#66).
+ *   <li>For a scope that is already cancelled, emits {@code ScopeCancelled} with cause {@code
+ *       timeout} right after it ({@link TimeoutCause#afterOpened}).
  * </ol>
  */
 public final class ScopeOpenAdvice {
@@ -55,6 +59,8 @@ public final class ScopeOpenAdvice {
     FirstOpenCheck.onOpen(scope);
     // An outer, delegating open frame returning a scope an inner frame already decided on.
     if (!AgentState.OPENED_SCOPES.add(scope)) return;
+    // Taken before the filter, so a dropped scope leaves nothing behind for the next one (#66).
+    long timeoutNanos = TimeoutCause.takeTimeoutNanos(scope);
 
     String pending = AgentState.PENDING_SCOPE_NAME.get();
     AgentState.PENDING_SCOPE_NAME.remove();
@@ -91,11 +97,15 @@ public final class ScopeOpenAdvice {
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
     event.joiner = joiner != null ? JoinerNames.name(joiner.callerJoiner()) : null;
+    event.timeoutNanos = timeoutNanos;
     long[] parent = AgentState.CURRENT_TASK.get();
     if (parent != null) {
       event.parentScopeId = parent[0];
       event.parentTaskId = parent[1];
     }
     event.commit();
+    // A zero or negative timeout can cancel the scope before open() returns, before the timer's
+    // hook has a state to claim: the cancel is recorded here instead, after ScopeOpened (#66).
+    TimeoutCause.afterOpened(scope, state);
   }
 }
