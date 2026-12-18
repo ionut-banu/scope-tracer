@@ -3,10 +3,10 @@ package com.ionutbanu.scopetracer.analyzer;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.COLOR_CRITICAL_STROKE;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.COLOR_INCOMPLETE;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.COLOR_SCOPE_BAR;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.escape;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.f;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.formatAxisLabel;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.formatDuration;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.escape;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.f;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatAxisLabel;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -168,7 +168,7 @@ final class TreeView {
         .append((int) TRACK_W)
         .append("\" y2=\"18\" class=\"tick\"/>\n");
     // Ticks at whole intervals from the root's open, labelled as offsets from it
-    long interval = HtmlRenderer.niceTickIntervalNs(axis.lengthNs(), 8);
+    long interval = ReportFormat.niceTickIntervalNs(axis.lengthNs(), 8);
     long rootOffset = Duration.between(axis.start(), rootOpen).toNanos();
     long first = -Math.floorDiv(rootOffset, interval);
     for (long k = first; rootOffset + k * interval <= axis.lengthNs(); k++) {
@@ -311,7 +311,7 @@ final class TreeView {
         .append("\"><title>")
         .append(HtmlRenderer.scopeBarTitle(scope))
         .append("</title></rect>\n");
-    cancelMarker(sb, axis, scope);
+    markers(sb, axis, scope);
     sb.append("</svg></div>\n");
   }
 
@@ -364,23 +364,25 @@ final class TreeView {
         .append(
             HtmlRenderer.taskBarTitle(scope, task, criticalTaskId, cancellingTaskId, slowCancel))
         .append("</title>\n</rect>\n</svg>\n");
-    cancelMarker(sb, axis, scope);
+    markers(sb, axis, scope);
     sb.append("</svg></div>\n");
   }
 
-  /** A segment of the scope's cancel marker across one of its own rows, when it has one. */
-  private static void cancelMarker(StringBuilder sb, Axis axis, ScopeRecord scope) {
-    if (scope.cancelTime() == null) return;
-    String x = f(axis.x(scope.cancelTime()));
-    sb.append("<line class=\"cancel-marker\" x1=\"")
-        .append(x)
-        .append("\" y1=\"0\" x2=\"")
-        .append(x)
-        .append("\" y2=\"")
-        .append(ROW_H)
-        .append("\"><title>")
-        .append(HtmlRenderer.cancelMarkerTitle(scope))
-        .append("</title></line>\n");
+  /**
+   * The segments of the scope's cancel marker (#65) and deadline marker (#66) across one of its own
+   * rows, for each the scope has. The deadline is drawn by the detail view's rule.
+   */
+  private static void markers(StringBuilder sb, Axis axis, ScopeRecord scope) {
+    if (scope.cancelTime() != null) {
+      String x = f(axis.x(scope.cancelTime()));
+      SvgMarker.line(
+          sb, "cancel-marker", x, 0, ROW_H, HtmlRenderer.cancelMarkerTitle(scope), false);
+    }
+    if (HtmlRenderer.drawsDeadline(scope, HtmlRenderer.scopeTimelineNs(scope))) {
+      String x = f(axis.x(scope.openTime().plus(scope.timeout())));
+      SvgMarker.line(
+          sb, "deadline-marker", x, 0, ROW_H, HtmlRenderer.deadlineMarkerTitle(scope), false);
+    }
   }
 
   private static void openTrack(StringBuilder sb) {

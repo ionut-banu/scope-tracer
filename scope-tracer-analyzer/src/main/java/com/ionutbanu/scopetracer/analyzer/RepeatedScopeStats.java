@@ -20,7 +20,7 @@ import java.util.Map;
  * them.
  *
  * <p>An instance is a {@link ScopeRecord}, root or nested. Its key is its name with a trailing
- * {@code -<digits>} removed ({@link HtmlRenderer#groupKey(String)}), and for a nested scope its
+ * {@code -<digits>} removed ({@link ScopeGrouping#groupKey(String)}), and for a nested scope its
  * parent's key, then {@code " › "}, then that; the parent is found by {@code parentScopeId}, and
  * one not in the model counts as none. A group is every instance of one key, anywhere in the
  * recording, and is returned only with two or more. Within a group a task's key is its call site,
@@ -278,7 +278,7 @@ final class RepeatedScopeStats {
   }
 
   /**
-   * The scope key of {@code scope}: its {@link HtmlRenderer#groupKey(String)}, after its parent's
+   * The scope key of {@code scope}: its {@link ScopeGrouping#groupKey(String)}, after its parent's
    * key and {@link #NESTED_SEPARATOR} when its {@code parentScopeId} is in {@code byId}. A parent
    * chain that loops (only a hand-built model can have one) stops at the first scope seen twice.
    */
@@ -293,7 +293,7 @@ final class RepeatedScopeStats {
     for (int i = chain.size() - 1; i >= 0; i--) {
       if (i < chain.size() - 1) key.append(NESTED_SEPARATOR);
       var name = chain.get(i).name();
-      key.append(HtmlRenderer.groupKey(name == null ? "" : name));
+      key.append(ScopeGrouping.groupKey(name == null ? "" : name));
     }
     return key.toString();
   }

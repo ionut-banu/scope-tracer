@@ -4,18 +4,20 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * One scope of a {@link PluginTraceModel}, as the analyzer's JSON gives it. {@code cancelTime} is
- * when the scope's joiner cancelled it (#65), {@code null} when it did not or the recording has no
- * {@code ScopeCancelled} event, and when the JSON, from an analyzer older than that key, has none.
- * {@code joiner} is the joiner the scope was opened with (#156), {@code Joiner.<factory>} for one
- * of the JDK's own and otherwise its binary class name; {@code null} when the recording does not
- * name it, and when the JSON, from an analyzer older than that key, has none. {@code cancelCause}
- * is why the scope was cancelled (#250): {@code joiner}, {@code owner-interrupted}, {@code close},
- * or a value a later analyzer adds; {@code null} when the scope has no {@code cancelTime}, and
- * {@code joiner} for a scope with a {@code cancelTime} whose JSON, from an analyzer older than that
- * key, has none ({@link TraceModelJsonParser}). {@code timeoutNanos} is the timeout the scope was
- * opened with (#66), in nanoseconds: {@code null} when none was recorded (and for JSON from an
- * analyzer older than that key), {@code 0} for a zero or negative one, otherwise the timeout.
+ * One scope of a {@link PluginTraceModel}, as the analyzer's JSON gives it. The shorter
+ * constructors are the compatibility surface for code written before the later components; a
+ * component added from now on does not get another one. {@code cancelTime} is when the scope's
+ * joiner cancelled it (#65), {@code null} when it did not or the recording has no {@code
+ * ScopeCancelled} event, and when the JSON, from an analyzer older than that key, has none. {@code
+ * joiner} is the joiner the scope was opened with (#156), {@code Joiner.<factory>} for one of the
+ * JDK's own and otherwise its binary class name; {@code null} when the recording does not name it,
+ * and when the JSON, from an analyzer older than that key, has none. {@code cancelCause} is why the
+ * scope was cancelled (#250): {@code joiner}, {@code owner-interrupted}, {@code close}, or a value
+ * a later analyzer adds; {@code null} when the scope has no {@code cancelTime}, and {@code joiner}
+ * for a scope with a {@code cancelTime} whose JSON, from an analyzer older than that key, has none
+ * ({@link TraceModelJsonParser}). {@code timeoutNanos} is the timeout the scope was opened with
+ * (#66), in nanoseconds: {@code null} when none was recorded (and for JSON from an analyzer older
+ * than that key), {@code 0} for a zero or negative one, otherwise the timeout.
  */
 public record PluginScopeRecord(
     long scopeId,

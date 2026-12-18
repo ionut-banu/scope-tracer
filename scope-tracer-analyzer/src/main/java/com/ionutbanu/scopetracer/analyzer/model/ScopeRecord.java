@@ -7,6 +7,10 @@ import java.util.List;
 /**
  * Represents one {@code TracedScope} lifetime as reconstructed from JFR events.
  *
+ * <p>The shorter constructors are the compatibility surface for code written against an earlier
+ * version, which leave out the components added since (each defaults to {@code null}). A component
+ * added from now on does not get another one: build the record with the canonical constructor.
+ *
  * @param scopeId globally unique monotonic ID; mirrors the {@code scopeId} stamped on every JFR
  *     event by this scope. Used as the primary key for parent-child lookup — it is unambiguous even
  *     when multiple scopes share the same name.
@@ -21,8 +25,8 @@ import java.util.List;
  * @param cancelTime the {@code startTime} of the earliest {@code ScopeCancelled} event of this
  *     scope: when its {@code Joiner} first asked to cancel it, or, for the causes of #250, when its
  *     owner entered the {@code close()} in which the JDK cancelled it. {@code null} when the scope
- *     has none: not cancelled, cancelled by its timeout, recorded before the event existed, or its
- *     event was dropped by JFR.
+ *     has none: not cancelled, cancelled by a timeout of a scope traced by {@code TracedScope}
+ *     (which records none), recorded before the event existed, or its event was dropped by JFR.
  * @param cancelThreadId the Java thread id of the thread that emitted the earliest {@code
  *     ScopeCancelled} of this scope, the one {@code cancelTime} is read from: the thread on which
  *     the {@code Joiner} asked to cancel, or the owner's for a {@code close()} cause. {@code null}

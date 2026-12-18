@@ -1,7 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.escape;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.formatDuration;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.escape;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
 
 import java.time.Duration;
 import java.util.List;

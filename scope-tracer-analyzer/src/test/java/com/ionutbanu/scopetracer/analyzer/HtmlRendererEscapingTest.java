@@ -27,7 +27,7 @@ class HtmlRendererEscapingTest {
   static final String H =
       "<b>&\"x</b><p>p<div>d</svg><svg><script>document.title='pwned'</script></svg><!--<script>";
 
-  static final String E = HtmlRenderer.escape(H);
+  static final String E = ReportFormat.escape(H);
 
   static final String ISE = "java.lang.IllegalStateException";
 

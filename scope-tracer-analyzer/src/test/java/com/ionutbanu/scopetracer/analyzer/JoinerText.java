@@ -24,7 +24,7 @@ final class JoinerText {
     String out = JOINERS_LINE.matcher(html).replaceAll("");
     for (var s : scopes) {
       if (s.joiner() == null) continue;
-      String name = HtmlRenderer.escape(s.joiner());
+      String name = ReportFormat.escape(s.joiner());
       out =
           out.replace(" &nbsp;|&nbsp; joiner: " + name, "")
               .replace(" · joiner: " + name, "")

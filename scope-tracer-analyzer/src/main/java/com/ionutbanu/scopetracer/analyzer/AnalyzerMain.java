@@ -299,7 +299,7 @@ public final class AnalyzerMain {
         + " in "
         + count(scopes, "scope")
         + " that kept running more than "
-        + HtmlRenderer.formatDuration(threshold)
+        + ReportFormat.formatDuration(threshold)
         + " after their scope was cancelled; the slowest is task #"
         + worst.task().taskId()
         + (name == null || name.isBlank() ? "" : " \"" + CliText.escape(name, 100) + "\"")

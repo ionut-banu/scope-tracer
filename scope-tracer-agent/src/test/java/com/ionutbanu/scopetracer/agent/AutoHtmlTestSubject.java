@@ -28,7 +28,6 @@ public final class AutoHtmlTestSubject {
               c -> c.withName("checkout-flow").withThreadFactory(Thread.ofVirtual().factory()))) {
         scope.fork(
             () -> {
-              Thread.sleep(20);
               return "ok";
             });
         scope.join();
@@ -38,6 +37,5 @@ public final class AutoHtmlTestSubject {
       // The HTML is written on a background thread; the agent waits for it at exit.
       recording.stop();
     }
-    Thread.sleep(500);
   }
 }

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The tree view draws a scope's deadline marker** (#351), as the detail view does.
 - **A scope's timeout is recorded and shown** (#66). The agent writes `ScopeOpened.timeoutNanos` (new, nullable; `0` none recorded, `-1` a zero or negative timeout) and a `ScopeCancelled` with cause `timeout` when the JDK's timer cancels the scope, on the timer's thread and before it interrupts the tasks. The report names the timeout in a scope's metadata line (`timeout: 50.00ms`), draws a deadline marker where it falls inside the scope's timeline, and reads the cause as `timed out`; the analyzer's JSON has `timeoutNanos` after `cancelCause`, and the plugin shows `(timed out)`. `TracedScope` cannot read a scope's timeout (the JDK's `Configuration` is sealed), so it records `timeoutNanos` `0` and no timeout event; see `_docs/decisions.md`.
 
 ## [0.7.2] - 2026-12-16

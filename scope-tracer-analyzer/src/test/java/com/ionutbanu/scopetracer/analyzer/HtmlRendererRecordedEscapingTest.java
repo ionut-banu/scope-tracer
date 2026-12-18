@@ -97,10 +97,10 @@ class HtmlRendererRecordedEscapingTest {
         if (message != null && message.contains(H)) carryingH++;
         var title = detailTitle(html, s.scopeId(), t.taskId());
         var row = tableRow(html, s.scopeId(), t.taskId());
-        assertThat(title).contains("failed: " + HtmlRenderer.escape(label));
+        assertThat(title).contains("failed: " + ReportFormat.escape(label));
         assertThat(row)
             .contains(
-                "<span class=\"outcome-failed\">failed: " + HtmlRenderer.escape(label) + "</span>");
+                "<span class=\"outcome-failed\">failed: " + ReportFormat.escape(label) + "</span>");
         for (var part : RAW_PARTS) {
           assertThat(title).as("task %s, raw %s", t.taskName(), part).doesNotContain(part);
           assertThat(row).as("task %s, raw %s", t.taskName(), part).doesNotContain(part);
@@ -121,8 +121,8 @@ class HtmlRendererRecordedEscapingTest {
             "task "
                 + waiter.taskId()
                 + " | waiter | "
-                + HtmlRenderer.escape(
-                    HtmlRenderer.displayThread(waiter.threadName(), waiter.threadId()))
+                + ReportFormat.escape(
+                    ReportFormat.displayThread(waiter.threadName(), waiter.threadId()))
                 + " | "
                 + (by >= 0 ? "cancelled ← #" + by : "cancelled")
                 + (after == null ? "" : " · " + after))
@@ -202,8 +202,8 @@ class HtmlRendererRecordedEscapingTest {
             "task "
                 + stuck.taskId()
                 + " | stuck | "
-                + HtmlRenderer.escape(
-                    HtmlRenderer.displayThread(stuck.threadName(), stuck.threadId()))
+                + ReportFormat.escape(
+                    ReportFormat.displayThread(stuck.threadName(), stuck.threadId()))
                 + " | incomplete")
         .doesNotContain("pwned");
   }

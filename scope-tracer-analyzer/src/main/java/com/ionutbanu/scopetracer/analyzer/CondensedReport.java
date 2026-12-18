@@ -1,6 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer;
 
-import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.formatDuration;
+import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import java.time.Duration;

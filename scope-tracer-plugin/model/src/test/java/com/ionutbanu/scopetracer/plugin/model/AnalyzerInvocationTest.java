@@ -244,8 +244,7 @@ class AnalyzerInvocationTest {
                 ReportAnalysis.run(
                     () -> run(jfr, GENEROUS, () -> false),
                     () -> Files.createTempFile(inputs, "scope-tracer-report-", ".html"),
-                    html -> writeHtml(jfr, html, GENEROUS, () -> false),
-                    () -> {}));
+                    html -> writeHtml(jfr, html, GENEROUS, () -> false)));
 
     assertThat(result.trace()).isEqualTo("{\"scopes\":[]}");
     assertThat(result.html()).isInstanceOf(HtmlReport.Failed.class);
@@ -273,12 +272,11 @@ class AnalyzerInvocationTest {
                               calls.add("html file");
                               return Files.createTempFile(inputs, "scope-tracer-report-", ".html");
                             },
-                            html -> calls.add("html run"),
-                            () -> calls.add("after runs")))
+                            html -> calls.add("html run")))
                 .isInstanceOf(com.google.gson.JsonParseException.class)
                 .hasMessageContaining("analyzer wrote no trace"));
 
-    assertThat(calls).containsExactly("after runs");
+    assertThat(calls).isEmpty();
     try (var left = Files.list(inputs)) {
       assertThat(left.filter(p -> p.getFileName().toString().startsWith("scope-tracer-")))
           .isEmpty();
