@@ -4,7 +4,48 @@ scope-tracer is meant to be left on, so this page says what it adds. The numbers
 
 ## Results
 
-Not published yet. The figure has to come from named hardware, not from a shared CI runner or a cloud container, and the last full run has not been done on one. When it is, this section holds the table below with the JDK build, CPU model and core count, OS, commit, JMH settings and the raw JSON.
+Measured on an Apple M2 Pro with 32 GB (macOS version not recorded), with Temurin 27.0.1 (`27.0.1.0.2+1`), the code of the benchmark commit `ee1234c` (#357). JMH 1.37: 3 forks, 5 warm-up and 8 measurement iterations of one second per row, `-prof gc`. Times are nanoseconds per operation, "±" is JMH's 99.9% confidence interval, and allocation is bytes per operation. The tasks do nothing, so these are the worst case for the percentage, not the typical one.
+
+**One scope and what is in it.** Cost of an open, join and close with nothing forked, and of one fork (the 1000-task row minus the 0-task row, over 1000):
+
+| Variant | JFR | open+join+close, ns | fork, ns | open+join+close, B | fork, B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| baseline (untraced) | any | 15 | 340 | 160 | 317 |
+| `TracedScope` | none | 32 | 2,865 | 352 | 1,401 |
+| `TracedScope` | events off | 18 | 2,733 | 160 | 1,500 |
+| `TracedScope` | events on | 1,594 | 4,174 | 416 | 1,516 |
+| agent | none | 336 | 2,695 | 569 | 1,417 |
+| agent | events off | 344 | 2,649 | 569 | 1,484 |
+| agent | events on | 1,794 | 3,979 | 700 | 1,559 |
+
+**Whole workloads**, ns per operation (one scope, or one `nested` call):
+
+| Variant | JFR | scope, 4 tasks | scope, 1000 tasks | nested (5 scopes, 20 tasks) |
+| --- | --- | ---: | ---: | ---: |
+| baseline | events on | 10,893 ± 55 | 337,416 ± 2,083 | 38,900 ± 836 |
+| `TracedScope` | none | 17,501 ± 142 | 2,865,305 ± 66,294 | 53,016 ± 665 |
+| `TracedScope` | events off | 17,242 ± 223 | 2,732,715 ± 160,916 | 54,649 ± 308 |
+| `TracedScope` | events on | 23,690 ± 676 | 4,175,754 ± 167,673 | 110,621 ± 4,963 |
+| agent | none | 17,628 ± 102 | 2,694,969 ± 109,081 | 56,387 ± 493 |
+| agent | events off | 17,513 ± 117 | 2,649,600 ± 102,577 | 57,600 ± 470 |
+| agent | events on | 24,536 ± 546 | 3,981,048 ± 158,018 | 116,256 ± 5,072 |
+
+(The baseline is the same with JFR none, off and on: 10,434, 10,948 and 10,893 ns for 4 tasks.)
+
+**The agent's filter and sampler**, 4-task scope, events on (baseline 10,893 ns and 1,576 B; agent with everything traced 24,536 ns and 6,821 B):
+
+| Agent arguments | ns | ± | B |
+| --- | ---: | ---: | ---: |
+| `sample.rate=0.1` | 11,898 | 122 | 2,272 |
+| `exclude.name=**` (every scope dropped at open) | 10,654 | 294 | 1,824 |
+
+What this says, for these tasks that do nothing:
+
+- A scope with a few tasks takes about 7 µs longer traced (17.5 against 10.4 µs), and 13 µs longer with the events on. The agent and `TracedScope` cost about the same.
+- Attached but with the events disabled in JFR, the cost is the same as with no recording at all: turning the events off does not make tracing cheaper, it only removes the 1.6 µs per scope and about 1.4 µs per fork that writing the events adds.
+- Most of the cost is per fork: about 2.4 µs more and 1.1 kB more allocation per forked task even with the events off, which is what the instrumentation itself costs. A task that does real work, such as a network call, makes that small.
+- A dropped scope costs almost nothing: `exclude.name=**` is within noise of the baseline in time, and about 250 bytes more per scope. `sample.rate=0.1` costs about 1 µs per scope on average: the 10% of scopes it keeps are traced in full, the rest are dropped.
+- The agent adds about 0.3 µs to every scope it sees, before any event, and `TracedScope` adds 0.02 µs.
 
 ## What is measured
 
