@@ -359,6 +359,7 @@ plain STS ───agent───────┘                                
 | `scope-tracer-agent` | Maven | core, analyzer, ByteBuddy | bytecode instrumentation, auto-HTML |
 | `scope-tracer-demos` | Maven | core, analyzer | runnable examples, correct and buggy |
 | `scope-tracer-stress-tests` | Maven, `-Pstress` | agent fat-jar | high-volume ITs |
+| `scope-tracer-benchmarks` | Maven, `-Pbench` | core, agent fat-jar, JMH | what tracing costs: `docs/overhead.md` |
 | `scope-tracer-plugin` | Gradle | analyzer jar (as a resource) | IntelliJ tool window |
 
 Code lives under `com.ionutbanu.scopetracer.{core,analyzer,agent,demos,plugin}`.
@@ -1919,6 +1920,7 @@ joiners.
 | agent integration (`*IT`) | failsafe, needs the fat-jar | 346 |
 | demos unit | surefire | 69 |
 | stress (`-Pstress`) | failsafe | 5 (`AgentExitStressIT` accepts the torn recording above, and prints how often) |
+| benchmarks smoke (`-Pbench`) | surefire | 2 (`BenchSmokeTest`: one short fork per way of tracing, event counts checked) |
 | plugin `:model` | Gradle | 324 |
 
 `mvn -q verify` runs the first six: 1,494 tests (surefire plus
@@ -1934,6 +1936,15 @@ weekly job (`jdk-ea.yml`, §5) runs the same `verify`, with the same
 suites and count, on the newest JDK 28 early-access build under
 `-Pjdk-ea`, and a second job there runs the stress module's tests;
 it is not a required check.
+
+The overhead benchmarks (`scope-tracer-benchmarks`, `-Pbench`, JMH) measure
+baseline, `TracedScope` and the agent on three workloads, with JFR's
+scope-tracer events off and on. Before a traced timing counts, a short
+check run in the same JVM must find the events the workload opens and
+forks, exactly (`sampled` and `none` for the agent's sampler and an
+exclude-all filter). The published figure is in `docs/overhead.md`, from
+named hardware, refreshed by hand before a release; no CI job gates on it,
+as shared runners are too noisy.
 
 ### The oracle
 

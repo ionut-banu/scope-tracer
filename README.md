@@ -658,6 +658,7 @@ Gradle runs on JDK 21; the plugin compiles with `--release 25` on a JDK 27 toolc
 | `scope-tracer-agent` | `com.ionutbanu:scope-tracer-agent` | Java agent; instruments `StructuredTaskScope` at bytecode level |
 | `scope-tracer-demos` | — | Runnable example programs; run from a checkout (see "Demos") |
 | `scope-tracer-stress-tests` | — | Concurrency stress tests; only built with `-Pstress` |
+| `scope-tracer-benchmarks` | — | JMH overhead benchmarks of `TracedScope` and the agent (see [docs/overhead.md](docs/overhead.md)); only built with `-Pbench` |
 | `scope-tracer-plugin` | — | IntelliJ plugin; separate Gradle build, not in the Maven reactor |
 
 ---
