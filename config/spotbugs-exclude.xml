@@ -17,4 +17,9 @@
         <Package name="~com\.ionutbanu\.scopetracer\.core\.events.*"/>
     </Match>
 
+    <!-- Code the JMH annotation processor generates for scope-tracer-benchmarks. -->
+    <Match>
+        <Package name="~com\.ionutbanu\.scopetracer\.bench\.jmh_generated.*"/>
+    </Match>
+
 </FindBugsFilter>
