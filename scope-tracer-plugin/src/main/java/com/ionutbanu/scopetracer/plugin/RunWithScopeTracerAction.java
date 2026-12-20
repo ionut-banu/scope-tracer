@@ -9,11 +9,11 @@ import org.jetbrains.annotations.NotNull;
 
 /**
  * Tools → "Run with Scope Tracer": runs the selected Java Application, JUnit or TestNG run
- * configuration
- * with the scope-tracer agent attached and, when the run ends, opens its recordings in the Scope
- * Tracer tool window. Shown whenever a project is open; {@link RunActionState} decides whether a
- * click runs or explains why it cannot. The gutter and editor context-menu entry for tests is
- * {@code RunTestWithScopeTracerAction}; both start the run through {@link TracedRunStarter}.
+ * configuration with the scope-tracer agent attached and, when the run ends, opens its recordings
+ * in the Scope Tracer tool window. Shown whenever a project is open; {@link RunActionState} decides
+ * whether a click runs or explains why it cannot. The gutter and editor context-menu entry for
+ * tests is {@code RunTestWithScopeTracerAction}; both start the run through {@link
+ * TracedRunStarter}.
  */
 public final class RunWithScopeTracerAction extends AnAction {
 
