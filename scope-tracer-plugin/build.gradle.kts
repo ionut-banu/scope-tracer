@@ -93,6 +93,9 @@ dependencies {
     // JUnit run configurations and the test gutter / context-menu entry (#64, approved by the
     // maintainer on that issue). plugin.xml depends on it optionally (scope-tracer-junit.xml).
     bundledPlugin("JUnit")
+    // TestNG run configurations (#195, approved by the maintainer on that issue). plugin.xml
+    // depends on it optionally (scope-tracer-testng.xml).
+    bundledPlugin("TestNG-J")
     // Gradle run configurations and the task manager extension point that adds the init script
     // for a traced Gradle test run (#193, approved by the maintainer on that issue). plugin.xml
     // depends on it optionally (scope-tracer-gradle.xml).

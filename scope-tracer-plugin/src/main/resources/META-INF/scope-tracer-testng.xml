@@ -1,0 +1,8 @@
+<!-- Loaded only when the bundled TestNG plugin (id "TestNG-J") is present (#195). Everything that
+     names a TestNG class is here, so the plugin still loads without it. The gutter and
+     context-menu entry is in plugin.xml: it asks the tracedConfigurationKind extension point. -->
+<idea-plugin>
+  <extensions defaultExtensionNs="com.ionutbanu.scopetracer.plugin">
+    <tracedConfigurationKind implementation="com.ionutbanu.scopetracer.plugin.TestNGConfigurationKind"/>
+  </extensions>
+</idea-plugin>
