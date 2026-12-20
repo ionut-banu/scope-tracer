@@ -1743,7 +1743,7 @@ is a failed analysis saying so, not an empty trace.
   (`RunContextGroupInner`, after Run and Debug) on a test class,
   method, package or directory. It is a `BaseRunConfigurationAction`
   restricted to the configurations a `tracedConfigurationKind` offers
-  for tests (`JUnitConfiguration`, and a `GradleRunConfiguration`
+  for tests (`JUnitConfiguration`, `TestNGConfiguration` (#195), and a `GradleRunConfiguration`
   Gradle's test producers made, "run as test"), so it offers exactly what the
   context's Run offers (an existing configuration, or a temporary one
   created as Run creates it, with Run's chooser when there are
@@ -1751,11 +1751,12 @@ is a failed analysis saying so, not an empty trace.
   can be run; it takes the configuration from the context
   (`ConfigurationContext`), the Tools entry the selected one, and both
   ask `RunActionState`. The action is in `plugin.xml` and names no
-  JUnit or Gradle class. The JUnit code is in an optional config file
+  JUnit, TestNG or Gradle class. The JUnit code is in an optional config file
   (`scope-tracer-junit.xml`, depending on the bundled plugin `JUnit`)
   and registers JUnit through the plugin's own
   `tracedConfigurationKind` extension point, so the plugin loads
-  without it; the Gradle code likewise (`scope-tracer-gradle.xml`,
+  without it; the TestNG code likewise (`scope-tracer-testng.xml`,
+  depending on the bundled plugin `TestNG-J`); the Gradle code likewise (`scope-tracer-gradle.xml`,
   depending on the bundled plugin `com.intellij.gradle`). A Gradle
   run configuration (any task list; in 2026.3 the test gutter of a
   project whose "Run tests using" is Gradle makes one, and no JUnit
@@ -1874,12 +1875,12 @@ is a failed analysis saying so, not an empty trace.
   Tools entry is shown whenever a project is open, whatever is
   selected (`RunActionState` decides). When no configuration is
   selected, clicking it shows an information notification saying to
-  select or create a Java Application, JUnit or Gradle run
+  select or create a Java Application, JUnit, TestNG or Gradle run
   configuration; when the selected one is of another type (Remote JVM
-  Debug, Kotlin, TestNG, ...), the notification says `"<name>" has run
+  Debug, Kotlin, Ant Target, ...), the notification says `"<name>" has run
   configuration type "<type>".`, with no article before the type
   (#212), and that "Run with Scope Tracer" runs Java Application,
-  JUnit and Gradle configurations. Neither starts a run.
+  JUnit, TestNG and Gradle configurations. Neither starts a run.
 - `build.gradle.kts` reads `analyzerVersion` from the parent POM, so
   the bundled jar always matches the Maven project version.
 - The plugin's version is that same version: `version` and

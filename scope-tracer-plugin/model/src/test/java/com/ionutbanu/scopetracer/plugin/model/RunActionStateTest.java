@@ -33,7 +33,7 @@ class RunActionStateTest {
     assertThat(d.runs()).isFalse();
     assertThat(d.explanation())
         .isEqualTo(
-            "No run configuration is selected. Select or create a Java Application, JUnit or Gradle run configuration, then choose \"Run with Scope Tracer\" again.");
+            "No run configuration is selected. Select or create a Java Application, JUnit, TestNG or Gradle run configuration, then choose \"Run with Scope Tracer\" again.");
   }
 
   /** Until #64 a JUnit configuration was explained; now it runs, like an application. */
@@ -45,6 +45,22 @@ class RunActionStateTest {
     assertThat(d.enabled()).isTrue();
     assertThat(d.runs()).isTrue();
     assertThat(d.explanation()).isNull();
+  }
+
+  /** #195: a TestNG configuration runs through the same patcher as a JUnit one. */
+  @Test
+  void aTestNGConfigurationRuns() {
+    Decision d = RunActionState.decide(true, new Selection.TestNG());
+
+    assertThat(d.visible()).isTrue();
+    assertThat(d.enabled()).isTrue();
+    assertThat(d.runs()).isTrue();
+    assertThat(d.explanation()).isNull();
+  }
+
+  @Test
+  void noProjectOpenHidesTheActionForATestNGConfigurationToo() {
+    assertThat(RunActionState.decide(false, new Selection.TestNG()).visible()).isFalse();
   }
 
   @Test
@@ -119,8 +135,8 @@ class RunActionStateTest {
 
   @Test
   void theExplanationForAnotherTypeNamesGradleAmongTheTypesThatRun() {
-    assertThat(RunActionState.decide(true, new Selection.Other("x", "TestNG")).explanation())
-        .contains("runs Java Application, JUnit and Gradle configurations");
+    assertThat(RunActionState.decide(true, new Selection.Other("x", "Ant Target")).explanation())
+        .contains("runs Java Application, JUnit, TestNG and Gradle configurations");
   }
 
   @Test
@@ -150,6 +166,6 @@ class RunActionStateTest {
                 + name
                 + "\" has run configuration type \""
                 + typeName
-                + "\". \"Run with Scope Tracer\" runs Java Application, JUnit and Gradle configurations: select or create one, then choose it again.");
+                + "\". \"Run with Scope Tracer\" runs Java Application, JUnit, TestNG and Gradle configurations: select or create one, then choose it again.");
   }
 }

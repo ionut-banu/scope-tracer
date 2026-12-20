@@ -30,6 +30,12 @@ public final class RunActionState {
     record JUnit() implements Selection {}
 
     /**
+     * A TestNG run configuration (a class, a method, a package, a group, a suite or a pattern),
+     * which the action runs like a JUnit one (#195).
+     */
+    record TestNG() implements Selection {}
+
+    /**
      * A Gradle run configuration: any task list, including the one the test gutter creates in a
      * Gradle project. The action runs it through Gradle with an init script that traces its {@code
      * Test} tasks only (#193, {@link GradleTracing}).
@@ -40,7 +46,7 @@ public final class RunActionState {
      * Any other run configuration.
      *
      * @param name the configuration's name, as the run widget shows it.
-     * @param typeName its type's display name, for example {@code "TestNG"}.
+     * @param typeName its type's display name, for example {@code "Ant Target"}.
      */
     record Other(String name, String typeName) implements Selection {}
   }
@@ -65,7 +71,7 @@ public final class RunActionState {
 
   /** The explanation when no run configuration is selected. */
   static final String NOTHING_SELECTED =
-      "No run configuration is selected. Select or create a Java Application, JUnit or Gradle run configuration, then choose \"Run with Scope Tracer\" again.";
+      "No run configuration is selected. Select or create a Java Application, JUnit, TestNG or Gradle run configuration, then choose \"Run with Scope Tracer\" again.";
 
   /**
    * Decides the action's state.
@@ -80,6 +86,7 @@ public final class RunActionState {
     return switch (selection) {
       case Selection.Application a -> RUN;
       case Selection.JUnit j -> RUN;
+      case Selection.TestNG t -> RUN;
       case Selection.Gradle g -> RUN;
       case Selection.None n -> new Decision(true, true, NOTHING_SELECTED);
       // No article before the type name (#212): "a Ant Target" read wrongly, and any article
@@ -92,7 +99,7 @@ public final class RunActionState {
                   + o.name()
                   + "\" has run configuration type \""
                   + o.typeName()
-                  + "\". \"Run with Scope Tracer\" runs Java Application, JUnit and Gradle configurations: select or create one, then choose it again.");
+                  + "\". \"Run with Scope Tracer\" runs Java Application, JUnit, TestNG and Gradle configurations: select or create one, then choose it again.");
     };
   }
 }
