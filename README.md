@@ -365,8 +365,8 @@ being written.
 
 | Argument | Meaning |
 |----------|---------|
-| `record` | Start the agent's own recording: `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in the working directory, never written over an existing file. |
-| `record=<path>` | The same, written to `<path>` (parent directories created, an existing file replaced). An existing directory means the default file name in it. `record=true` is `record`; `record=false` turns the recording off, as if the argument were absent (a file called `true` or `false` is `record=./true`). |
+| `record` | Start the agent's own recording: `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in the working directory, never written over an existing file. No effect in a JDK tool (module `jdk.*` or `java.*`). |
+| `record=<path>` | The same, written to `<path>` (parent directories created, an existing file replaced). An existing directory means the default file name in it. `record=true` is `record`; `record=false` turns the recording off, as if the argument were absent (a file called `true` or `false` is `record=./true`). No effect in a JDK tool (module `jdk.*` or `java.*`). |
 | `maxsize=<size>` | Cap the agent's own recording at this size, in JFR's syntax: `250MB`, `512k`, `1g`, a bare number is bytes. Default `250MB`. Past the cap JFR drops the oldest data. `maxsize=0` is rejected (it is JFR's "unlimited"). |
 | `maxage=<duration>` | Keep only this much time of the agent's own recording, in JFR's syntax with a required unit: `ns us ms s m h d`, e.g. `1h`, `30m`. Default: no age limit. With both, whichever is reached first applies. |
 | `html=false` | No HTML report, neither on `JFR.stop` nor at exit. `html` and `html=true` keep it. |
