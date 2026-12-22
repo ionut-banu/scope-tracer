@@ -30,8 +30,8 @@ import java.util.regex.Pattern;
  */
 final class SlowCancel {
 
-  /** The threshold when {@code --slow-cancel} is not given: one second. */
-  static final Duration DEFAULT_THRESHOLD = Duration.ofSeconds(1);
+  /** The threshold when {@code --slow-cancel} is not given: 100 ms. */
+  static final Duration DEFAULT_THRESHOLD = Duration.ofMillis(100);
 
   /** {@code <digits><ns|us|ms|s|m|h|d>}; the unit is required and lower case, as in JFR. */
   private static final Pattern DURATION = Pattern.compile("(\\d+)(ns|us|ms|s|m|h|d)");

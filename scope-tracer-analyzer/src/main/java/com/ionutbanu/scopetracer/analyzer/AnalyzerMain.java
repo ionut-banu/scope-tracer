@@ -51,9 +51,9 @@ import java.util.List;
  *
  * <p>{@code --slow-cancel=<duration>} (#251) sets how long a task may keep running after its scope
  * was cancelled before the report marks it slow and the CLI says so: a duration in JFR's syntax
- * ({@code 500ms}, {@code 2s}, {@code 1m}; units {@code ns us ms s m h d}, required, positive), one
- * second when not given. A malformed or zero duration is a wrong argument, exit 1. The summary is
- * one more {@code analyzer: warning:} line, so the exit code never changes.
+ * ({@code 500ms}, {@code 2s}, {@code 1m}; units {@code ns us ms s m h d}, required, positive), 100
+ * ms when not given. A malformed or zero duration is a wrong argument, exit 1. The summary is one
+ * more {@code analyzer: warning:} line, so the exit code never changes.
  *
  * <p>{@code --max-scopes=<n>} (#117) sets the number of scopes, nested ones included, above which
  * the HTML report is condensed: a summary, the slowest root scopes and the failed, cancelled and
@@ -486,7 +486,7 @@ public final class AnalyzerMain {
         return maxScopes != null ? maxScopes : HtmlRenderer.DEFAULT_MAX_SCOPES;
       }
 
-      /** {@code slowCancel}, or the default of one second. */
+      /** {@code slowCancel}, or the default of 100 ms. */
       Duration slowCancelOrDefault() {
         return slowCancel != null ? slowCancel : SlowCancel.DEFAULT_THRESHOLD;
       }

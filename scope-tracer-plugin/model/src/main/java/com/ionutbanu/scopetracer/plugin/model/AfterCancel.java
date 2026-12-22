@@ -26,8 +26,10 @@ public final class AfterCancel {
   /** What the cause {@code timeout} reads as (#66), as in the HTML report. */
   public static final String TIMEOUT_TEXT = "timed out";
 
-  /** A task is slow when it kept running longer than this after the cancellation (#251). */
-  public static final Duration SLOW_THRESHOLD = Duration.ofSeconds(1);
+  /**
+   * A task is slow when it kept running longer than this, 100 ms, after the cancellation (#251).
+   */
+  public static final Duration SLOW_THRESHOLD = Duration.ofMillis(100);
 
   /** What a slow task's text ends with. */
   public static final String SLOW_SUFFIX = " (slow)";

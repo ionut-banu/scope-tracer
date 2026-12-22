@@ -121,7 +121,7 @@ class HtmlRendererSlowCancelTest {
                     1,
                     "s",
                     T0.plusSeconds(9),
-                    task(1, T0, CANCEL.plusSeconds(1), new TaskOutcome.Success()),
+                    task(1, T0, CANCEL.plusMillis(100), new TaskOutcome.Success()),
                     task(2, T0, CANCEL.minusMillis(1), new TaskOutcome.Success()),
                     task(3, T0, CANCEL, new TaskOutcome.Success()),
                     task(4, CANCEL.plusMillis(1), CANCEL.plusSeconds(8), new TaskOutcome.Success()),
@@ -129,8 +129,19 @@ class HtmlRendererSlowCancelTest {
     var html = HtmlRenderer.render(model);
 
     assertThat(html).doesNotContain("slow-cancel").doesNotContain(" · slow");
-    assertThat(tableRow(html, 1, 1)).contains("returned +1.000s after cancel</span></td>");
+    assertThat(tableRow(html, 1, 1)).contains("returned +100.00ms after cancel</span></td>");
     for (int id : new int[] {2, 3, 4, 5}) assertThat(tableRow(html, 1, id)).doesNotContain("after");
+  }
+
+  @Test
+  void aTaskJustAboveTheDefaultThresholdHasTheMarker() {
+    var done = CANCEL.plusMillis(100).plusNanos(1);
+    var model =
+        new TraceModel(
+            List.of(
+                scope(1, "s", T0.plusSeconds(9), task(1, T0, done, new TaskOutcome.Success()))));
+
+    assertThat(tableRow(HtmlRenderer.render(model), 1, 1)).contains(SLOW);
   }
 
   @Test
@@ -143,8 +154,24 @@ class HtmlRendererSlowCancelTest {
     assertThat(count(strict, "class=\"slow-cancel\"")).isEqualTo(1);
     assertThat(tableRow(strict, 1, 1)).contains(SLOW);
     assertThat(count(loose, "class=\"slow-cancel\"")).isEqualTo(3);
-    assertThat(HtmlRenderer.render(model))
-        .isEqualTo(HtmlRenderer.render(model, Duration.ofSeconds(1)));
+  }
+
+  @Test
+  void theRendererWithoutAThresholdUses100ms() {
+    var model =
+        new TraceModel(
+            List.of(
+                scope(
+                    1,
+                    "s",
+                    T0.plusSeconds(5),
+                    task(1, T0, CANCEL.plusMillis(500), new TaskOutcome.Success()))));
+
+    var html = HtmlRenderer.render(model);
+
+    assertThat(html).isEqualTo(HtmlRenderer.render(model, Duration.ofMillis(100)));
+    assertThat(tableRow(html, 1, 1)).contains(SLOW);
+    assertThat(HtmlRenderer.render(model, Duration.ofSeconds(1))).doesNotContain("slow-cancel");
   }
 
   // --- a task still running when the recording ended ---
@@ -184,17 +211,17 @@ class HtmlRendererSlowCancelTest {
 
   @Test
   void aLowerBoundBelowTheThresholdIsShownWithoutTheMarker() {
-    var html = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(400), null));
+    var html = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(50), null));
 
     assertThat(tableRow(html, 1, 2))
-        .contains("still running at least +400.00ms after cancel</span></td>");
+        .contains("still running at least +50.00ms after cancel</span></td>");
     assertThat(html).doesNotContain("slow-cancel");
   }
 
   @Test
   void aLowerBoundAtExactlyTheThresholdHasNoMarkerAndJustAboveHasOne() {
-    var at = HtmlRenderer.render(stuckModel(CANCEL.plusSeconds(1), null));
-    var above = HtmlRenderer.render(stuckModel(CANCEL.plusSeconds(1).plusNanos(1), null));
+    var at = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(100), null));
+    var above = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(100).plusNanos(1), null));
 
     assertThat(tableRow(at, 1, 2)).contains("still running at least").doesNotContain("slow-cancel");
     assertThat(tableRow(above, 1, 2)).contains(SLOW);
@@ -241,11 +268,11 @@ class HtmlRendererSlowCancelTest {
             new ParentRef(1, "outer", 1),
             late);
     var html =
-        HtmlRenderer.render(new TraceModel(List.of(parent, child), null, late.plusMillis(500)));
+        HtmlRenderer.render(new TraceModel(List.of(parent, child), null, late.plusMillis(50)));
 
     assertThat(detailTitle(html, 1, 1))
-        .endsWith("still running at least +3.500s after cancel · slow");
-    assertThat(detailTitle(html, 2, 1)).endsWith("still running at least +500.00ms after cancel");
+        .endsWith("still running at least +3.050s after cancel · slow");
+    assertThat(detailTitle(html, 2, 1)).endsWith("still running at least +50.00ms after cancel");
     assertThat(detailTitle(html, 2, 1)).doesNotContain("slow");
   }
 

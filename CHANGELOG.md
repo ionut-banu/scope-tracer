@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The slow-cancel default is 100 ms, down from one second** (#362). A task that keeps running more than 100 ms after its scope is cancelled is now marked slow in the HTML report (the agent's at-exit report included) and in the plugin's "Tasks" view, and the analyzer prints its slow-cancel warning line, so the same recording can show more slow tasks than before. Exit codes are unchanged, and `--slow-cancel=<duration>` still sets any other value.
+
 ### Added
 
 - **"Run with Scope Tracer" for TestNG run configurations** (#195). The plugin runs a `TestNGConfiguration` like a JUnit one, from the Tools menu and the test gutter and context menu. The plugin depends optionally on the bundled `TestNG-J` plugin, so it still loads without it.

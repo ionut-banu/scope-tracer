@@ -2,6 +2,7 @@ package com.ionutbanu.scopetracer.plugin.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -99,8 +100,8 @@ class AfterCancelTest {
     var scope = scope(C);
     assertThat(AfterCancel.task(scope, task(ms(10), ms(300), new PluginTaskOutcome.Cancelled())))
         .isEqualTo("stopped +50ms after cancel");
-    assertThat(AfterCancel.task(scope, task(ms(10), ms(1250), new PluginTaskOutcome.Success())))
-        .isEqualTo("returned +1000ms after cancel");
+    assertThat(AfterCancel.task(scope, task(ms(10), ms(340), new PluginTaskOutcome.Success())))
+        .isEqualTo("returned +90ms after cancel");
     assertThat(
             AfterCancel.task(
                 scope,
@@ -146,26 +147,35 @@ class AfterCancelTest {
   void aTaskPastTheThresholdEndsWithSlow() {
     var cancelled = task(ms(10), C.plusMillis(1500), new PluginTaskOutcome.Cancelled());
     var success = task(ms(10), C.plusMillis(2000), new PluginTaskOutcome.Success());
-    var failed = task(ms(10), C.plusMillis(1001), new PluginTaskOutcome.Failed("E", null, null));
+    var failed = task(ms(10), C.plusMillis(101), new PluginTaskOutcome.Failed("E", null, null));
 
     assertThat(AfterCancel.task(scope(C), cancelled))
         .isEqualTo("stopped +1500ms after cancel (slow)");
     assertThat(AfterCancel.task(scope(C), success))
         .isEqualTo("returned +2000ms after cancel (slow)");
-    assertThat(AfterCancel.task(scope(C), failed)).isEqualTo("threw +1001ms after cancel (slow)");
+    assertThat(AfterCancel.task(scope(C), failed)).isEqualTo("threw +101ms after cancel (slow)");
+  }
+
+  @Test
+  void theDefaultThresholdIsOneHundredMilliseconds() {
+    assertThat(AfterCancel.SLOW_THRESHOLD).isEqualTo(Duration.ofMillis(100));
+  }
+
+  private static String successAfter(Duration after) {
+    return AfterCancel.task(
+        scope(C), task(ms(10), C.plus(after), new PluginTaskOutcome.Success()));
   }
 
   @Test
   void aTaskAtExactlyTheThresholdOrBelowIsNotSlow() {
-    assertThat(
-            AfterCancel.task(
-                scope(C), task(ms(10), C.plusMillis(1000), new PluginTaskOutcome.Success())))
-        .isEqualTo("returned +1000ms after cancel");
-    assertThat(
-            AfterCancel.task(
-                scope(C), task(ms(10), C.plusMillis(999), new PluginTaskOutcome.Success())))
-        .isEqualTo("returned +999ms after cancel");
-    assertThat(AfterCancel.SLOW_THRESHOLD.toMillis()).isEqualTo(1000);
+    assertThat(successAfter(Duration.ofMillis(100))).isEqualTo("returned +100ms after cancel");
+    assertThat(successAfter(Duration.ofMillis(99))).isEqualTo("returned +99ms after cancel");
+  }
+
+  @Test
+  void aTaskOneNanosecondPastTheThresholdIsSlow() {
+    assertThat(successAfter(Duration.ofMillis(100).plusNanos(1)))
+        .isEqualTo("returned +100ms after cancel (slow)");
   }
 
   @Test
@@ -174,10 +184,12 @@ class AfterCancelTest {
 
     assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(4200)))
         .isEqualTo("still running at least +4200ms after cancel (slow)");
-    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(300)))
-        .isEqualTo("still running at least +300ms after cancel");
-    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(1000)))
-        .isEqualTo("still running at least +1000ms after cancel");
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(50)))
+        .isEqualTo("still running at least +50ms after cancel");
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(100)))
+        .isEqualTo("still running at least +100ms after cancel");
+    assertThat(AfterCancel.task(unclosed(C), stuck, C.plusMillis(100).plusNanos(1)))
+        .isEqualTo("still running at least +100ms after cancel (slow)");
   }
 
   @Test

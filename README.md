@@ -478,7 +478,7 @@ Usage: analyzer <input.jfr> <output> [--format=json] [--slow-cancel=<duration>] 
 
 Pass `--slow-cancel=<duration>` to change when a task is called out for having kept running
 after its scope was cancelled. The duration is in JFR's syntax (`500ms`, `2s`, `1m`; units
-`ns us ms s m h d`, required); the default is one second. A task that ran longer than that after
+`ns us ms s m h d`, required); the default is 100 ms. A task that ran longer than that after
 the cancellation gets a `slow` marker in the report, and the analyzer prints one more
 `analyzer: warning:` line on stderr naming the slowest. A task with no completion event in a
 cancelled scope that was never closed, as in a recording dumped from a stuck process, is shown as

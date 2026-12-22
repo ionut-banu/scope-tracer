@@ -74,8 +74,8 @@ public final class HtmlRenderer {
 
   /**
    * {@link #render(TraceModel)} with the threshold past which a task that kept running after its
-   * scope was cancelled is marked slow (#251); {@code render(model)} uses one second. The marker is
-   * the text {@code slow} in the task's Outcome cell and bar title. A task with no completion in a
+   * scope was cancelled is marked slow (#251); {@code render(model)} uses 100 ms. The marker is the
+   * text {@code slow} in the task's Outcome cell and bar title. A task with no completion in a
    * cancelled scope with no close is measured to {@link TraceModel#recordingEnd()}, and its text
    * says {@code still running at least}.
    *
