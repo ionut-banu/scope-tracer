@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **README: tracing a service in Kubernetes** (#360). How to add the agent to a pod through `JAVA_TOOL_OPTIONS`, capture windows of activity with `jcmd`, copy the recording out, and what to do without `jcmd` or `tar`, when Java is not pid 1, or with a read-only root filesystem.
 - **"Run with Scope Tracer" for TestNG run configurations** (#195). The plugin runs a `TestNGConfiguration` like a JUnit one, from the Tools menu and the test gutter and context menu. The plugin depends optionally on the bundled `TestNG-J` plugin, so it still loads without it.
 - **Overhead benchmarks** (#84). A new module `scope-tracer-benchmarks`, built only with `-Pbench`, measures what `TracedScope` and the agent add per scope, per fork and per join, and the allocation, against an untraced baseline, with JFR's events off and on and under the agent's `sample.rate` and an exclude-all filter. `docs/overhead.md` has the method and how to reproduce it; the measured figure is published there (measured on an Apple M2 Pro). JMH is a new dependency, used by that module only. No production code changes.
 - **The tree view draws a scope's deadline marker** (#351), as the detail view does.

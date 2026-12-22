@@ -82,6 +82,8 @@ Report written to /work/report.html
 
 The analyzer's options, warnings and exit codes are in [the analyzer reference](#the-analyzer).
 
+For a service running in a pod, see [Tracing a service in Kubernetes](#tracing-a-service-in-kubernetes).
+
 ### Requirements
 
 - **JDK 27 or newer** for every scope-tracer jar (`java -version`). On JDK 26 or older the jars fail with `UnsupportedClassVersionError: ... has been compiled by a more recent version of the Java Runtime (class file version 71.0)`. 0.2.0 is the last release for JDK 26.
@@ -227,6 +229,89 @@ Put your own classpath (including `scope-tracer-core-0.7.2.jar`, from Maven Cent
 `scope-tracer-plugin/` opens a recording inside IntelliJ IDEA: Tools → **Open .jfr Recording (Scope Tracer)…** loads a `.jfr` file into the **Scope Tracer** tool window. Its **Timeline** view, shown first, is the same HTML report the analyzer writes (per-scope timeline, nested scopes, the critical path, cancellations), in the IDE's embedded browser; clicking a task's bar or row there jumps to the `fork` call that created it. Its **Tasks** view is a table of every task, where double-clicking a task does the same; when the recording has scopes that occur more than once, a **Repeated scopes** block above that table shows the same numbers as the report's "Repeated scopes" section (instances, outcomes, duration percentiles and critical-path share, per scope key and per task). **Open in Browser** opens the report in your system browser. Without the IDE's embedded browser (JCEF, which is on by default) only the Tasks table is shown, and Open in Browser still works. Install it from Settings → Plugins → Marketplace by searching for "Scope Tracer", or from its [Marketplace page](https://plugins.jetbrains.com/plugin/36628-scope-tracer). To build it yourself, see [Building the plugin](#building-the-plugin).
 
 It needs IntelliJ IDEA 2026.3 or later, the first release that can open a JDK 27 project. The IDE itself runs on JBR 25, which cannot load the analyzer's Java 27 classes, so the plugin runs the bundled analyzer as a subprocess on a JDK 27 or newer that the IDE already knows: the JDK chosen on Settings → Tools → Scope Tracer if you chose one, otherwise the traced run's own JDK, the project SDK, or the newest JDK 27+ registered in Project Structure → SDKs. If there is none it says so and links to that settings page; it never asks for a path. To trace your own code from the IDE, select a Java application, JUnit, TestNG or Gradle run configuration and use Tools → **Run with Scope Tracer**: the plugin adds the agent, `--enable-preview` and a JFR recording to that run and opens the result when the run ends (the run configuration needs a JDK 27). For tests, the same item, `Run '<name>' with Scope Tracer`, is also in the run gutter icon's menu and the editor's context menu on a test class or method. Each JVM of the run writes its own recording, so tests that fork JVMs give one trace per JVM, each in its own tab of the tool window, and the next run of the same configuration replaces those tabs; recordings of different JVMs are never merged. A Gradle run configuration, including the one the test gutter makes in a project whose tests Gradle runs, runs through Gradle as usual: the plugin adds a temporary init script, deleted after the run, that gives every test JVM of its `Test` tasks the agent and its own recording. A `Test` task whose JDK is older than 27, or whose own JVM arguments already attach the agent or start a JFR recording, runs untraced, and a notice names it; nothing else in the build changes, except that a traced `Test` task always runs and is never taken from the build cache. Maven `mvn test` configurations are not traced yet. If IntelliJ hands an application run to Gradle or Maven (Settings → Build Tools → Gradle → "Build and run using", or Maven's "Delegate IDE build/run actions to Maven"), the program still runs but is not traced, and a notice names the setting to change. Do not run code that uses `TracedScope` this way: the plugin attaches the agent, and with both in one JVM every event is recorded twice. You can also open a `.jfr` you recorded yourself (see "A report from a recording you made elsewhere" in the quick start, and the agent and `TracedScope` sections).
+
+---
+
+## Tracing a service in Kubernetes
+
+Add the agent to the pod once, then capture windows of activity with `jcmd` whenever you need them. This works for any Java service on JDK 27; `<pod>` and `<container>` below are yours; in a pod with more than one container, add `-c <container>` to `kubectl exec`, `cp` and `logs`. Attaching to a pod that is already running, without restarting it, is not supported yet ([#37](https://github.com/ionut-banu/scope-tracer/issues/37)).
+
+### Add the agent
+
+Copy the released agent jar into the image (or mount it from a volume at the same path), leaving the `ENTRYPOINT` as it is:
+
+```dockerfile
+COPY scope-tracer-agent-0.7.2-agent.jar /agent/scope-tracer-agent-0.7.2-agent.jar
+```
+
+and pass it to the JVM in the pod spec:
+
+```yaml
+env:
+  - name: JAVA_TOOL_OPTIONS
+    value: "--enable-preview -javaagent:/agent/scope-tracer-agent-0.7.2-agent.jar"
+```
+
+This `env` entry replaces a `JAVA_TOOL_OPTIONS` that the image already sets, so repeat the image's value in it. A Spring Boot fat jar run with `java -jar` needed nothing else.
+
+### Capture a window
+
+```bash
+kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.start name=trace filename=/tmp/trace.jfr
+# ... let the requests you care about run ...
+kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=trace
+kubectl logs <pod> | grep 'HTML report written'
+```
+
+`jcmd` is a Java program and picks up `JAVA_TOOL_OPTIONS`, so it is unset: otherwise the agent attaches to `jcmd` too, and with `record=<file>` in the variable `jcmd` records to the same file and overwrites the service's recording.
+
+The report is written in the background after `JFR.stop` returns. Once the log shows a new `[scope-tracer] HTML report written to /tmp/trace.html`, copy both files and open the `.jfr` with the [analyzer](#a-report-from-a-recording-you-made-elsewhere) or the [IntelliJ plugin](#intellij-plugin):
+
+```bash
+kubectl cp <pod>:/tmp/trace.jfr trace.jfr
+kubectl cp <pod>:/tmp/trace.html trace.html
+java -jar scope-tracer-analyzer-0.7.2-executable.jar trace.jfr report.html
+```
+
+A window leaves out a scope opened before `JFR.start` (the analyzer warns about events with no `ScopeOpened`), and shows a scope still open at `JFR.stop` as incomplete. Start and stop can be repeated without restarting the pod. The agent is not free between captures: its instrumentation costs about the same with no recording as with one whose events are off ([figures](docs/overhead.md)).
+
+Code that uses [`TracedScope`](#tracedscope-tracing-by-wrapping-the-scope) needs no agent: put only `--enable-preview` in `JAVA_TOOL_OPTIONS` and use the same `jcmd` commands. There is no `.html` to copy; the analyzer makes the report.
+
+### Record from startup instead
+
+The agent can run its own recording from the start, here keeping at most the last hour or 100 MB:
+
+```yaml
+env:
+  - name: JAVA_TOOL_OPTIONS
+    value: "--enable-preview -javaagent:/agent/scope-tracer-agent-0.7.2-agent.jar=record=/recordings,maxsize=100MB,maxage=1h"
+volumeMounts:
+  - name: recordings
+    mountPath: /recordings
+```
+
+```yaml
+volumes:
+  - name: recordings
+    emptyDir: {}
+```
+
+The `.jfr` stays empty while the JVM runs: it is written only when the JVM exits normally or on `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=scope-tracer`, so `kubectl cp` from a running pod without either gets an empty file. Without `jcmd`, stop the JVM normally (`SIGTERM`, not `SIGKILL`); Kubernetes restarts the container, the volume keeps the files, and you copy them afterwards. `kill 1` stops the JVM only when Java is pid 1:
+
+```bash
+kubectl exec <pod> -- kill 1
+kubectl cp <pod>:/recordings recordings
+```
+
+Keep the path a directory: every run then gets its own file name, whereas `record=<file>` is emptied when the restarted JVM starts. The copy also holds the new run's still empty `.jfr`. An `emptyDir` survives a container restart, but a pod that is deleted or replaced (`kubectl delete pod`, a rollout) loses it; a `persistentVolumeClaim` in its place kept the files across `kubectl delete pod`.
+
+### When it does not go to plan
+
+- **No `jcmd` in the image** (slim JRE, or `jlink` without `jdk.jcmd`): use `record`, or run `kubectl debug -it <pod> --image=eclipse-temurin:27 --target=<container> --profile=general -- bash` and in that shell run `jcmd 1 JFR.start name=trace filename=/tmp/trace.jfr`, then `jcmd 1 JFR.stop name=trace` (the variable is not set there; the files are written in the service's container). With the default profile it could not attach when the service's container set a non-root `runAsUser`.
+- **No `tar` in the image**, which `kubectl cp` needs: `kubectl exec <pod> -- cat /tmp/trace.jfr > trace.jfr`, and the same for the `.html`. A distroless image has no `cat` (or `env`) either: run `kubectl debug <pod> --image=eclipse-temurin:27 --target=<container> --profile=general -c dbg -- sleep 600`, then use `kubectl exec <pod> -c dbg -- jcmd ...` and `kubectl exec <pod> -c dbg -- cat /proc/1/root/tmp/trace.jfr > trace.jfr`.
+- **Java is not pid 1** (a shell script started it): find its pid with `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd -l` and use it in place of `1`.
+- **Read-only root filesystem**: mount a writable `emptyDir` at `/tmp`. `jcmd` and JFR need it, not only the recording (Spring Boot's Tomcat does not start without it either).
+- **The pod restarts or is evicted before you copy the file**: the recording is lost unless it is on a volume that outlives it.
 
 ---
 
