@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * apply. Parsing never throws: {@code premain} must not.
  *
  * @param record whether the agent starts its own recording ({@code record}, {@code record=true} or
- *     {@code record=<path>}).
+ *     {@code record=<path>}). A JDK tool starts none whatever this says ({@link
+ *     AgentRecording#isJdkTool}).
  * @param recordPath where that recording goes as given, or {@code null} for the default file name
  *     in the working directory; resolved by {@link AgentRecording#resolveDestination}.
  * @param maxSizeBytes the size cap of that recording, in bytes ({@code maxsize}); {@link

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Agent: `record` no longer records inside a JDK tool** (#365), including `jshell --execution local`, where snippets run in the tool's own JVM. A tool is a JVM whose main module is `jdk.*` or `java.*` (`jcmd`, `jps`, `jfr`, `javac`, `keytool`, ...); it prints one line saying nothing is recorded. Before, a tool that inherited `JAVA_TOOL_OPTIONS` with `record=<file>` emptied or replaced the file a service was recording to. Applications, including the JVM in which `jshell` runs snippets by default, record as before.
 - **The slow-cancel default is 100 ms, down from one second** (#362). A task that keeps running more than 100 ms after its scope is cancelled is now marked slow in the HTML report (the agent's at-exit report included) and in the plugin's "Tasks" view, and the analyzer prints its slow-cancel warning line, so the same recording can show more slow tasks than before. Exit codes are unchanged, and `--slow-cancel=<duration>` still sets any other value.
 
 ### Added

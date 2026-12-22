@@ -73,6 +73,9 @@ import net.bytebuddy.utility.OpenedClassReader;
  *       created and an existing file replaced. {@code record=true} is {@code record}; {@code
  *       record=false} records nothing of the agent's own, silently. A location that cannot be
  *       written gives a warning and no recording; the program still runs and is still instrumented.
+ *       In a JDK tool (the main module, {@code jdk.module.main}, starts with {@code jdk.} or {@code
+ *       java.}) no recording is started and nothing is created: one line says nothing is recorded
+ *       and names the module. That includes {@code jshell --execution local}.
  *   <li>{@code maxsize=<size>} and {@code maxage=<duration>} — cap the agent's own recording, in
  *       JFR's syntax. {@code maxsize} takes a positive whole number with an optional unit ({@code
  *       250MB}, {@code 512k}, {@code 1g}; no unit means bytes), default 250 MB. {@code maxage}

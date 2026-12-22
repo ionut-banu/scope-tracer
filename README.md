@@ -263,7 +263,7 @@ kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=trace
 kubectl logs <pod> | grep 'HTML report written'
 ```
 
-`jcmd` is a Java program and picks up `JAVA_TOOL_OPTIONS`, so it is unset: otherwise the agent attaches to `jcmd` too, and with `record=<file>` in the variable `jcmd` records to the same file and overwrites the service's recording.
+`jcmd` is a Java program and picks up `JAVA_TOOL_OPTIONS`. From 0.8.0 a JDK tool does not start the agent's recording, so `jcmd` cannot replace a `record=<file>` recording this way. The commands above still unset the variable, because with a 0.7.x agent, or with `-XX:StartFlightRecording=filename=` in the variable, a tool can still replace the file. Any other JVM that shares a `record=<file>` path still replaces it ([#369](https://github.com/ionut-banu/scope-tracer/issues/369)).
 
 The report is written in the background after `JFR.stop` returns. Once the log shows a new `[scope-tracer] HTML report written to /tmp/trace.html`, copy both files and open the `.jfr` with the [analyzer](#a-report-from-a-recording-you-made-elsewhere) or the [IntelliJ plugin](#intellij-plugin):
 
@@ -296,7 +296,7 @@ volumes:
     emptyDir: {}
 ```
 
-The `.jfr` stays empty while the JVM runs: it is written only when the JVM exits normally or on `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=scope-tracer`, so `kubectl cp` from a running pod without either gets an empty file. Without `jcmd`, stop the JVM normally (`SIGTERM`, not `SIGKILL`); Kubernetes restarts the container, the volume keeps the files, and you copy them afterwards. `kill 1` stops the JVM only when Java is pid 1:
+The `.jfr` stays empty while the JVM runs: it is written only when the JVM exits normally or on `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=scope-tracer`, so `kubectl cp` from a running pod without either gets an empty file. From 0.8.0 `jcmd`, like every JDK tool, does not start the agent's recording; with a 0.7.x agent, or with `-XX:StartFlightRecording=filename=` in `JAVA_TOOL_OPTIONS`, a tool can still replace the file and the variable must be unset, as `env -u` does here. Any other JVM that shares a `record=<file>` path still replaces it ([#369](https://github.com/ionut-banu/scope-tracer/issues/369)). Without `jcmd`, stop the JVM normally (`SIGTERM`, not `SIGKILL`); Kubernetes restarts the container, the volume keeps the files, and you copy them afterwards. `kill 1` stops the JVM only when Java is pid 1:
 
 ```bash
 kubectl exec <pod> -- kill 1
