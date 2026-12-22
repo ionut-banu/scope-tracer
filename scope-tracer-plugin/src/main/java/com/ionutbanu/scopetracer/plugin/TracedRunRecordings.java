@@ -18,6 +18,7 @@ import com.ionutbanu.scopetracer.plugin.model.PluginTraceModel;
 import com.ionutbanu.scopetracer.plugin.model.RunRecordings;
 import com.ionutbanu.scopetracer.plugin.model.RunRecordings.Outcome;
 import com.ionutbanu.scopetracer.plugin.model.RunRecordings.Show;
+import com.ionutbanu.scopetracer.plugin.model.ScopeContent;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -48,8 +49,6 @@ final class TracedRunRecordings {
 
   static final String NOTHING_RECORDED =
       "The run finished but wrote no recording, so there is nothing to show.";
-
-  static final String NO_SCOPES = "The recording contains no StructuredTaskScope activity.";
 
   private TracedRunRecordings() {}
 
@@ -137,7 +136,7 @@ final class TracedRunRecordings {
       try {
         var model = AnalyzerProcessRunner.analyze(file, javaPath, indicator::isCanceled);
         models.put(file, model);
-        outcomes.add(new Outcome.Parsed(file, !model.scopes().isEmpty()));
+        outcomes.add(new Outcome.Parsed(file, ScopeContent.of(model)));
       } catch (CancellationException e) {
         throw e;
       } catch (IOException | RuntimeException e) {
@@ -157,7 +156,7 @@ final class TracedRunRecordings {
               project, "Scope Tracer", NOTHING_RECORDED, NotificationType.WARNING);
       case Show.NoScopes none ->
           ScopeTracerNotifier.notify(
-              project, "Scope Tracer", NO_SCOPES, NotificationType.INFORMATION);
+              project, "Scope Tracer", none.text(), NotificationType.INFORMATION);
       case Show.Nothing nothing -> {}
       case Show.Main main -> {
         var panels = onEdt(project, configurationKey, List.of(), configurationName);

@@ -1680,7 +1680,23 @@ is a failed analysis saying so, not an empty trace.
   task, each with the analyzer timeout and cancellation; a failed JSON
   run is one error and replaces nothing, a failed HTML run keeps
   "Tasks", says so in "Timeline" and is one error (`ReportAnalysis`
-  and `ReportViews` in `:model`). The temp HTML file is deleted when
+  and `ReportViews` in `:model`). A trace with no scopes also raises
+  one information notice (#246), chosen in `:model` (`ScopeContent`)
+  as the CLI chooses between its two warnings (§3 "Analyzer"): when
+  `missing.eventsWithoutOpen` is greater than 0, "The recording holds
+  scope-tracer events but no ScopeOpened event, so no scopes can be
+  shown. Their scopes were opened before the recording started, or JFR
+  dropped the events."; otherwise, a JSON without `missing` included,
+  "The recording contains no StructuredTaskScope activity." A trace
+  with a scope raises neither, unplaced events or not: the "Tasks"
+  notice (#68) covers those. Several recordings of one run with no
+  scope among them raise one notice for the run, from the parsed ones
+  only (a failed analysis is its own error): when at least one has
+  unplaced events, "No scopes can be shown from the analyzed
+  recordings of this run. At least one holds scope-tracer events but no
+  ScopeOpened event: their scopes were opened before the recording
+  started, or JFR dropped the events."; otherwise the "no activity"
+  one. The temp HTML file is deleted when
   the next recording replaces it and when the project closes
   (`ShownReport`), and a temp recording of "Run with Scope Tracer" only
   after both runs (a tab of its own is disposed with its file when
@@ -1834,8 +1850,8 @@ is a failed analysis saying so, not an empty trace.
   or each in a closable tab of its own named `<configuration name>
   (pid <pid>)` with the same two views, leaving the main content as it
   was. The next run of the same configuration closes those tabs.
-  Several recordings without scopes give the "no StructuredTaskScope
-  activity" notice once; no recording at all the "wrote no recording"
+  Several recordings without scopes give one notice (below) and replace
+  nothing; no recording at all the "wrote no recording"
   warning once. Recordings of different JVMs are never merged
   (`scopeId` restarts in each JVM, #197). The directory is deleted
   once its recordings are analyzed or failed, and when the project

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The plugin no longer says a recording has no `StructuredTaskScope` activity when its events just lack their `ScopeOpened`** (#246). It now says the scopes cannot be shown because they were opened before the recording started or JFR dropped the events, for one recording and for a run that left several.
+
 ### Changed
 
 - **The slow-cancel default is 100 ms, down from one second** (#362). A task that keeps running more than 100 ms after its scope is cancelled is now marked slow in the HTML report (the agent's at-exit report included) and in the plugin's "Tasks" view, and the analyzer prints its slow-cancel warning line, so the same recording can show more slow tasks than before. Exit codes are unchanged, and `--slow-cancel=<duration>` still sets any other value.
