@@ -47,19 +47,20 @@ first screen; the rest are one click away.
 
 ## Prototypes
 
-Throwaway spikes, outside the repository, built from real recordings
-of the demos and the gallery:
+Throwaway spikes, built from real recordings of the demos and the
+gallery, kept in `2026-12-21-readable-reports/` next to this file
+(its `README.md` says what each file is):
 
-- `~/.agents/diagrams/scope-tracer-report-variants/index.html` -
-  twelve small recordings and one large one (400 orders, 1,496 root
-  scopes, 2,292 scopes in all). Variant D is the run view this design
-  adopts. The large case opens on the overview.
-- The page's source (`template.html`, `overview.js`) and its build
-  script are in the same folder. They are a reference for layout and
-  wording, not code to port: the rules here are what counts.
-- The workload that made the large recording is
-  `Workload.java` in the session scratchpad; phase 4 adds an
-  equivalent to the demos (see "Phases").
+- `prototype/index.html` - one self-contained page to open in a
+  browser: twelve small recordings and one large one (400 orders,
+  1,496 root scopes, 2,292 scopes in all). Variant D is the run view
+  this design adopts. The large case opens on the overview.
+- `prototype/template.html` and `prototype/overview.js` - the page's
+  source. They are a reference for layout and wording, not code to
+  port: the rules here are what counts.
+- `Workload.java` - the workload that made the large recording, with
+  the command that records it in the README; phase 4 adds a
+  deterministic equivalent to the demos (see "Phases").
 
 ## Goals
 
