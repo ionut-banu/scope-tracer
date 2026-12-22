@@ -234,7 +234,7 @@ It needs IntelliJ IDEA 2026.3 or later, the first release that can open a JDK 27
 
 ## Tracing a service in Kubernetes
 
-Add the agent to the pod once, then capture windows of activity with `jcmd` whenever you need them. This works for any Java service on JDK 27; `<pod>` and `<container>` below are yours. Attaching to a pod that is already running, without restarting it, is not supported yet ([#37](https://github.com/ionut-banu/scope-tracer/issues/37)).
+Add the agent to the pod once, then capture windows of activity with `jcmd` whenever you need them. This works for any Java service on JDK 27; `<pod>` and `<container>` below are yours; in a pod with more than one container, add `-c <container>` to `kubectl exec`, `cp` and `logs`. Attaching to a pod that is already running, without restarting it, is not supported yet ([#37](https://github.com/ionut-banu/scope-tracer/issues/37)).
 
 ### Add the agent
 
@@ -296,7 +296,7 @@ volumes:
     emptyDir: {}
 ```
 
-The `.jfr` stays empty while the JVM runs: it is written only when the JVM exits normally or on `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=scope-tracer`, so `kubectl cp` from a running pod without either gets an empty file. Without `jcmd`, stop the JVM normally (`SIGTERM`, not `SIGKILL`); Kubernetes restarts the container, the volume keeps the files, and you copy them afterwards:
+The `.jfr` stays empty while the JVM runs: it is written only when the JVM exits normally or on `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd 1 JFR.stop name=scope-tracer`, so `kubectl cp` from a running pod without either gets an empty file. Without `jcmd`, stop the JVM normally (`SIGTERM`, not `SIGKILL`); Kubernetes restarts the container, the volume keeps the files, and you copy them afterwards. `kill 1` stops the JVM only when Java is pid 1:
 
 ```bash
 kubectl exec <pod> -- kill 1
@@ -308,7 +308,7 @@ Keep the path a directory: every run then gets its own file name, whereas `recor
 ### When it does not go to plan
 
 - **No `jcmd` in the image** (slim JRE, or `jlink` without `jdk.jcmd`): use `record`, or run `kubectl debug -it <pod> --image=eclipse-temurin:27 --target=<container> --profile=general -- bash` and in that shell run `jcmd 1 JFR.start name=trace filename=/tmp/trace.jfr`, then `jcmd 1 JFR.stop name=trace` (the variable is not set there; the files are written in the service's container). With the default profile it could not attach when the service's container set a non-root `runAsUser`.
-- **No `tar` in the image**, which `kubectl cp` needs: `kubectl exec <pod> -- cat /tmp/trace.jfr > trace.jfr`, and the same for the `.html`.
+- **No `tar` in the image**, which `kubectl cp` needs: `kubectl exec <pod> -- cat /tmp/trace.jfr > trace.jfr`, and the same for the `.html`. A distroless image has no `cat` (or `env`) either: run `kubectl debug <pod> --image=eclipse-temurin:27 --target=<container> --profile=general -c dbg -- sleep 600`, then use `kubectl exec <pod> -c dbg -- jcmd ...` and `kubectl exec <pod> -c dbg -- cat /proc/1/root/tmp/trace.jfr > trace.jfr`.
 - **Java is not pid 1** (a shell script started it): find its pid with `kubectl exec <pod> -- env -u JAVA_TOOL_OPTIONS jcmd -l` and use it in place of `1`.
 - **Read-only root filesystem**: mount a writable `emptyDir` at `/tmp`. `jcmd` and JFR need it, not only the recording (Spring Boot's Tomcat does not start without it either).
 - **The pod restarts or is evicted before you copy the file**: the recording is lost unless it is on a volume that outlives it.
