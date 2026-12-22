@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scope-tracer report prototypes</title>
+<style>
+:root {
+  --bg: #EDF0F3; --surface: #FFFFFF; --ink: #16202C; --muted: #566374; --faint: #8A95A3; --rule: #D2D8DF;
+  --ok: #2E9B57; --fail: #D2382E; --cancel: #E3861A; --inc: #9AA3AE; --scope: #2C68C9; --crit: #C27803;
+  --run: #7D8CA1; --cancel-line: #9346C4; --deadline: #2B7A8C;
+  --serif: Charter, "Bitstream Charter", "Iowan Old Style", "Sitka Text", Cambria, Georgia, serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--ink); }
+body { margin: 0; font: 14px/1.45 var(--sans); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus, #2C68C9); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+
+/* ---------- switcher bar ---------- */
+.switcher { position: sticky; top: 0; z-index: 10; background: #1D2733; color: #E8EDF2;
+  display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding: 10px 24px; }
+.switcher .name { font-weight: 650; letter-spacing: .01em; }
+.switcher .name small { font-weight: 400; color: #9FB0C2; margin-left: 6px; }
+.switcher label { display: flex; gap: 8px; align-items: center; color: #9FB0C2; }
+.switcher select { font: inherit; background: #2A3644; color: #fff; border: 1px solid #3C4A5B; border-radius: 6px; padding: 5px 8px; max-width: 46ch; }
+.seg { display: inline-flex; border: 1px solid #3C4A5B; border-radius: 7px; overflow: hidden; }
+.seg button { background: transparent; border: 0; padding: 5px 12px; cursor: pointer; color: #C9D4E0; }
+.seg button[aria-pressed="true"] { background: #E8EDF2; color: #1D2733; font-weight: 600; }
+.switcher a { color: #9FC3FF; margin-left: auto; }
+.hypo { max-width: 1240px; margin: 14px auto 0; padding: 0 24px; color: var(--muted); font-size: 13px; }
+.hypo b { color: var(--ink); font-weight: 600; }
+main { max-width: 1240px; margin: 0 auto; padding: 10px 24px 80px; }
+
+/* ---------- shared svg bits ---------- */
+svg text { font-family: var(--sans); }
+.future { opacity: .13; }
+.hidden { display: none; }
+
+/* ---------- run picker (A) ---------- */
+.runs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 18px 0 4px; font-size: 13px; color: var(--muted); }
+.runs button { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 3px 10px 3px 8px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.runs button[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.v-ok .dot, .dot.v-ok { background: var(--ok); } .dot.v-failed { background: var(--fail); }
+.dot.v-partial, .dot.v-timeout, .dot.v-cancelled, .dot.v-cancelled-unknown, .dot.v-incomplete { background: var(--cancel); }
+
+/* ---------- Variant A: the story ---------- */
+.a { font-family: var(--serif); }
+.a h1, .c h1 { font-size: 31px; line-height: 1.2; font-weight: 600; margin: 22px 0 8px; max-width: 30em; letter-spacing: -.005em; }
+.a .lede, .c .lede { font-size: 18px; color: var(--muted); margin: 0 0 22px; max-width: 46em; }
+.a-grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(300px, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 1050px) { .a-grid { grid-template-columns: 1fr; } }
+.frames { margin: 0; background: var(--surface); border-radius: 10px; padding: 14px 14px 10px; position: sticky; top: 62px; border: 1px solid var(--rule); }
+.frames svg { width: 100%; height: auto; display: block; }
+.frames figcaption { font: 13px/1.4 var(--sans); color: var(--muted); margin-top: 8px; }
+.player { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; font-family: var(--sans); font-size: 13px; }
+.player button { border: 1px solid var(--rule); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.player .clock { margin-left: auto; font-family: var(--mono); color: var(--muted); }
+ol.steps { list-style: none; padding: 0; margin: 0; counter-reset: none; }
+ol.steps li { display: grid; grid-template-columns: 30px 1fr; gap: 2px 10px; padding: 10px 10px 10px 6px; border-radius: 8px; cursor: pointer; font-size: 16.5px; line-height: 1.5; }
+ol.steps li:hover { background: rgba(255,255,255,.6); }
+ol.steps li.active { background: var(--surface); box-shadow: 0 0 0 1px var(--rule); }
+ol.steps li.later { opacity: .45; }
+ol.steps .when { grid-column: 2; font: 12px var(--mono); color: var(--faint); }
+ol.steps p { grid-column: 2; margin: 0; }
+.badge { grid-row: 1 / span 2; width: 24px; height: 24px; border-radius: 50%; border: 0; display: grid; place-items: center; font: 600 12px var(--sans); color: #fff; background: var(--ink); cursor: pointer; margin-top: 2px; }
+.tone-fail .badge { background: var(--fail); } .tone-cancel .badge { background: var(--cancel); }
+.tone-warn .badge { background: #8E2D7A; } .tone-ok .badge { background: var(--ok); } .tone-info .badge { background: var(--scope); }
+b.tk { font-family: var(--mono); font-size: .84em; font-weight: 600; background: #EEF1F5; padding: 0 4px; border-radius: 4px; }
+b.sc { font-weight: 650; }
+.checks { margin-top: 40px; max-width: 54em; }
+.checks h2, .numbers summary { font-size: 21px; font-weight: 600; margin: 0 0 10px; }
+.checks dl { display: grid; grid-template-columns: 15em 1fr; gap: 10px 22px; margin: 0; font-size: 16px; }
+.checks dt { color: var(--muted); }
+.checks dd { margin: 0; }
+.checks .warn { color: #8E2D7A; font-weight: 600; }
+.numbers { margin-top: 34px; font-family: var(--sans); }
+.numbers summary { font-family: var(--serif); cursor: pointer; }
+.numbers h3 { font-size: 14px; margin: 18px 0 6px; }
+table.num { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); }
+table.num th, table.num td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.num th { color: var(--muted); font-weight: 600; }
+table.num td.r, table.num th.r { text-align: right; font-family: var(--mono); }
+pre.stack { font: 12px/1.45 var(--mono); background: #F3F5F8; padding: 8px 10px; border-radius: 6px; overflow-x: auto; margin: 6px 0 0; white-space: pre; }
+
+/* ---------- Variant B: findings + one timeline ---------- */
+.b h2 { font-size: 15px; margin: 0 0 8px; font-weight: 650; }
+.findings { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; margin-top: 18px; }
+.findings ul { list-style: none; margin: 0; padding: 0; }
+.findings li { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: start; padding: 7px 0; border-top: 1px solid #EDF0F3; }
+.findings li:first-child { border-top: 0; }
+.sev-mark { width: 10px; height: 10px; border-radius: 2px; margin-top: 5px; }
+.sev3 .sev-mark { background: var(--fail); } .sev2 .sev-mark { background: var(--cancel); }
+.sev1 .sev-mark { background: var(--inc); } .sev0 .sev-mark { background: var(--ok); }
+.findings li button { border: 1px solid var(--rule); background: var(--bg); border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 12.5px; }
+.findings .src { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.strip { margin-top: 18px; }
+.strip svg { width: 100%; height: auto; display: block; }
+.strip rect.run { cursor: pointer; }
+.tl-head { display: flex; align-items: baseline; gap: 14px; margin: 22px 0 6px; flex-wrap: wrap; }
+.tl-head h2 { margin: 0; font-size: 18px; }
+.tl-head .sub { color: var(--muted); }
+.tl-head .zoom { margin-left: auto; display: flex; gap: 6px; }
+.tl-head .zoom button { border: 1px solid var(--rule); background: var(--surface); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 12.5px; }
+.tl { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 6px 4px; user-select: none; }
+.tl svg { width: 100%; height: auto; display: block; }
+.tl .row { cursor: pointer; }
+.tl .rowbg { fill: transparent; }
+.tl .row:hover .rowbg { fill: #F2F5F8; }
+.tl .row.sel .rowbg { fill: #E6EEFA; }
+.hint { color: var(--faint); font-size: 12.5px; margin: 6px 2px 0; }
+.c h1, .c .lede, .c ol.steps { font-family: var(--serif); }
+.c-grid { display: grid; grid-template-columns: minmax(0, 2.15fr) minmax(280px, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 1100px) { .c-grid { grid-template-columns: 1fr; } }
+.c-tl { position: sticky; top: 62px; }
+.c-tl .tl { padding: 6px 2px; }
+.tl .row.focus .rowbg { fill: #FFF1CC; }
+.tl .pin { cursor: pointer; }
+.d h1, .d .lede, .d ol.steps { font-family: var(--serif); }
+.d h1 { font-size: 31px; line-height: 1.2; font-weight: 600; margin: 22px 0 8px; max-width: 30em; }
+.d .lede { font-size: 18px; color: var(--muted); margin: 0 0 22px; max-width: 46em; }
+.d-grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: 26px; align-items: start; }
+@media (max-width: 1100px) { .d-grid { grid-template-columns: 1fr; } }
+.cause { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px; position: sticky; top: 62px; }
+.cause svg { width: 100%; height: auto; display: block; }
+.cause figcaption { font: 13px/1.4 var(--sans); color: var(--muted); margin-top: 8px; }
+.cause .step-el { transition: opacity .25s; }
+.cause .step-el.future { opacity: 0; }
+.cause .box.pending rect { stroke: var(--rule) !important; stroke-dasharray: none !important; fill: #F6F8FA !important; }
+.cause .box .running { display: none; }
+.cause .box.pending .st { display: none; }
+.cause .box.pending .running { display: inline; }
+.cause .box.cur rect { stroke-width: 3.2 !important; }
+.d h2.clock-h { font: 650 15px var(--sans); margin: 34px 0 8px; }
+.detail { margin-top: 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
+.detail h3 { margin: 0 0 8px; font-size: 15px; }
+.detail dl { display: grid; grid-template-columns: 9.5em 1fr; gap: 4px 16px; margin: 0; }
+.detail dt { color: var(--muted); }
+.detail dd { margin: 0; }
+.detail .empty { color: var(--faint); margin: 0; }
+
+/* ---------- Overview of a large recording ---------- */
+.ov h1 { font: 600 31px/1.2 var(--serif); margin: 22px 0 8px; max-width: 30em; }
+.ov .lede { font: 18px/1.5 var(--serif); color: var(--muted); margin: 0 0 20px; max-width: 46em; }
+.ov-index { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; font-size: 14px; }
+.ov-index th, .ov-index td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #EDF0F3; vertical-align: middle; }
+.ov-index th { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.ov-index td.r { text-align: right; font-family: var(--mono); font-size: 13px; }
+.ov-index a { color: var(--ink); font-weight: 650; text-decoration: none; }
+.ov-index a:hover { text-decoration: underline; }
+.flag { display: inline-block; margin-right: 12px; white-space: nowrap; }
+.flag.f-fail { color: #B32A21; } .flag.f-cancel { color: #A85C05; } .flag.f-warn { color: #8E2D7A; } .flag.f-ok { color: var(--muted); }
+.kind { margin-top: 44px; padding-top: 6px; border-top: 2px solid var(--ink); }
+.kind h2 { font: 700 23px var(--mono); margin: 12px 0 2px; letter-spacing: -.01em; }
+.kind .sub { font: 17px/1.45 var(--serif); color: var(--muted); margin: 0 0 12px; max-width: 52em; }
+.hist { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 8px 10px 4px; }
+.hist svg { width: 100%; height: auto; display: block; }
+.hist .bin { cursor: pointer; }
+.hist .bin:hover rect { opacity: .75; }
+.k-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 24px; align-items: start; margin-top: 14px; }
+@media (max-width: 1100px) { .k-grid { grid-template-columns: 1fr; } }
+.shape { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.shape svg { width: 100%; height: auto; display: block; min-width: 520px; }
+.shape figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.answers h3 { font: 650 15px var(--sans); margin: 4px 0 4px; }
+.answers p { font: 16px/1.5 var(--serif); margin: 0 0 18px; }
+.answers .warn { color: #8E2D7A; }
+.odd { margin-top: 18px; }
+.odd h3 { font: 650 15px var(--sans); margin: 0 0 6px; }
+.odd ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; }
+.odd li { display: grid; grid-template-columns: 12px 1fr; gap: 4px 12px; padding: 11px 14px; border-top: 1px solid #EDF0F3; }
+.odd li:first-child { border-top: 0; }
+.odd .m { width: 10px; height: 10px; border-radius: 2px; margin-top: 6px; }
+.odd .t-fail .m { background: var(--fail); } .odd .t-cancel .m { background: var(--cancel); } .odd .t-warn .m { background: #8E2D7A; } .odd .t-slow .m { background: var(--crit); } .odd .t-info .m { background: var(--inc); }
+.odd .txt { font-size: 14.5px; }
+.chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.chips button { border: 1px solid var(--rule); background: var(--bg); border-radius: 999px; padding: 1px 9px; cursor: pointer; font: 12px var(--mono); }
+.chips button:hover { border-color: var(--ink); }
+.chips .more { background: transparent; border-style: dashed; font-family: var(--sans); }
+.runbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 16px 0 0; padding: 9px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; font-size: 14px; }
+.runbar button { border: 1px solid var(--rule); background: var(--bg); border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.runbar .back { font-weight: 600; }
+.runbar button[disabled] { opacity: .4; cursor: default; }
+.runbar .where { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="switcher">
+  <span class="name">scope-tracer <small>report prototypes</small></span>
+  <label>Case <select id="case"></select></label>
+  <span class="seg" role="group" aria-label="Variant">
+    <button data-v="A">A: The story</button><button data-v="B">B: Findings and one timeline</button><button data-v="C">C: Story on one timeline</button><button data-v="D">D: Story on a cause diagram</button>
+  </span>
+  <a id="orig" target="_blank" rel="noopener">Open today's report for this case</a>
+</div>
+<p class="hypo" id="hypo"></p>
+<main id="app"></main>
+<script id="cases" type="application/json">__CASES__</script>
+<script>
+"use strict";
+const CASES = JSON.parse(document.getElementById('cases').textContent);
+const BIG = 12; // more runs than this: open on the overview
+const SLOW = 100e6; // prototype threshold: 100 ms after a cancel counts as slow
+const app = document.getElementById('app');
+
+/* ================= helpers ================= */
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function fmt(ns) {
+  if (ns == null || Number.isNaN(ns)) return '—';
+  const a = Math.abs(ns);
+  if (a < 1e3) return Math.round(ns) + ' ns';
+  if (a < 1e6) return (ns / 1e3).toFixed(a < 1e4 ? 2 : a < 1e5 ? 1 : 0) + ' µs';
+  if (a < 1e9) return (ns / 1e6).toFixed(a < 1e7 ? 2 : a < 1e8 ? 1 : 0) + ' ms';
+  return (ns / 1e9).toFixed(2) + ' s';
+}
+function list(items) {
+  if (items.length <= 1) return items.join('');
+  return items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+}
+function toNs(iso) {
+  const m = iso.match(/^(.*T\d\d:\d\d:\d\d)(?:\.(\d+))?Z$/);
+  return BigInt(Date.parse(m[1] + 'Z')) * 1000000n + BigInt(((m[2] || '') + '000000000').slice(0, 9));
+}
+const shortEx = t => (t || 'exception').split('.').pop();
+function shortJoiner(j) {
+  if (!j) return 'joiner';
+  if (j.startsWith('Joiner.')) return j;
+  const last = j.split('.').pop().replace(/^.*\$\d*/, '');
+  return last + ' (custom)';
+}
+function label(t) {
+  const m = t.name.match(/^(?:[\w$]*\.)*([\w$]+)#([\w$<>]+):(\d+)$/);
+  return m ? `${m[2]}:${m[3]}` : t.name;
+}
+function srcOf(t) {
+  if (!t.stack) return null;
+  const lines = t.stack.split('\n');
+  let start = 0;
+  lines.forEach((l, i) => { if (l.startsWith('Caused by:')) start = i; });
+  for (let i = start; i < lines.length; i++) {
+    const m = lines[i].match(/^\s+at (?!java\.|jdk\.|java\.base|com\.ionutbanu\.scopetracer\.core)\S+\((\w+\.java):(\d+)\)/);
+    if (m) return `${m[1]}:${m[2]}`;
+  }
+  return null;
+}
+
+/* ================= model ================= */
+function buildModel(data) {
+  let base = null;
+  const see = iso => { if (iso) { const v = toNs(iso); if (base === null || v < base) base = v; } };
+  for (const s of data.scopes) { see(s.openTime); for (const t of s.tasks) see(t.forkTime); }
+  const N = iso => iso ? Number(toNs(iso) - base) : null;
+  const byId = new Map();
+  const scopes = data.scopes.map(s => {
+    const sc = { id: s.scopeId, name: s.name || ('scope ' + s.scopeId), owner: s.ownerThreadName || ('thread ' + s.ownerThreadId),
+      joiner: s.joiner || '', open: N(s.openTime), close: N(s.closeTime), cancel: N(s.cancelTime),
+      cause: s.cancelCause ?? (s.cancelTime ? 'joiner' : null), timeout: s.timeoutNanos ?? null, ref: s.parent,
+      parentScope: null, parentTask: null };
+    sc.tasks = s.tasks.map(t => ({ id: t.taskId, name: t.taskName || ('task ' + t.taskId),
+      thread: t.threadName || ('vt-' + t.threadId), fork: N(t.forkTime), end: N(t.completionTime),
+      out: t.outcome ? t.outcome.type : 'incomplete', exType: t.outcome?.exceptionType, exMsg: t.outcome?.exceptionMessage,
+      stack: t.outcome?.stackTrace, site: t.callSite, scope: sc, children: [] }));
+    byId.set(sc.id, sc);
+    return sc;
+  });
+  for (const s of scopes) if (s.ref) {
+    const p = byId.get(s.ref.parentScopeId);
+    if (p) { s.parentScope = p; const t = p.tasks.find(x => x.id === s.ref.taskId); if (t) { s.parentTask = t; t.children.push(s); } }
+  }
+  for (const s of scopes) for (const t of s.tasks) t.children.sort((a, b) => a.open - b.open);
+  const roots = scopes.filter(s => !s.parentScope).sort((a, b) => a.open - b.open);
+  for (const r of roots) { const all = scopesOf(r); r.end = Math.max(...all.map(s => s.close ?? 0), ...all.flatMap(s => s.tasks.map(t => t.end ?? 0))); }
+  return { scopes, roots };
+}
+function scopesOf(root) {
+  const out = [];
+  (function walk(s, d) { s.depth = d; out.push(s); for (const t of s.tasks) for (const c of t.children) walk(c, d + 1); })(root, 0);
+  return out;
+}
+function trigger(s) {
+  if (s.cancel == null || s.cause !== 'joiner') return null;
+  let best = null;
+  for (const t of s.tasks) if (t.end != null && t.end <= s.cancel && (!best || t.end > best.end)) best = t;
+  return best;
+}
+const running = s => s.cancel == null ? [] : s.tasks.filter(t => t.fork <= s.cancel && (t.end == null || t.end > s.cancel));
+function after(t) { const s = t.scope; if (s.cancel == null || t.fork > s.cancel || t.end == null || t.end <= s.cancel) return null; return t.end - s.cancel; }
+const firstFailure = s => s.tasks.filter(t => t.out === 'failed').sort((a, b) => a.end - b.end)[0] || null;
+function failedChild(t) { for (const c of t.children) if (verdict(c) === 'failed') return c; return null; }
+function rootCause(t) { if (!t || t.out !== 'failed') return null; const c = failedChild(t); return c ? rootCause(firstFailure(c)) || t : t; }
+function verdict(s) {
+  const n = o => s.tasks.filter(t => t.out === o).length;
+  const f = n('failed'), ok = n('success'), c = n('cancelled'), inc = s.tasks.filter(t => t.end == null).length;
+  if (s.cause === 'timeout') return 'timeout';
+  if (s.cause === 'owner-interrupted' || s.cause === 'close') return 'cancelled';
+  if (f) {
+    if (/anySuccessful/.test(s.joiner) && ok) return 'ok';
+    if (/OrThrow/.test(s.joiner) || (trigger(s) && trigger(s).out === 'failed')) return 'failed';
+    return 'partial';
+  }
+  if (c && s.cancel == null) return 'cancelled-unknown';
+  if (inc) return 'incomplete';
+  return 'ok';
+}
+function critical(s) {
+  if (s.cancel != null || !s.tasks.length || s.tasks.some(t => t.out !== 'success' || t.end == null)) return null;
+  return s.tasks.reduce((a, b) => b.end > a.end ? b : a);
+}
+function cancelledBy(t) {
+  const s = t.scope;
+  if (t.out !== 'cancelled') return null;
+  if (s.cancel == null || (t.end != null && t.end < s.cancel)) return { kind: 'unknown' };
+  if (s.cause === 'joiner') { const tr = trigger(s); return tr ? { kind: 'task', task: tr } : { kind: 'joiner' }; }
+  if (s.cause === 'owner-interrupted') return { kind: 'owner', task: s.parentTask };
+  if (s.cause === 'timeout') return { kind: 'timeout' };
+  if (s.cause === 'close') return { kind: 'close' };
+  return { kind: 'unknown' };
+}
+const TONE = { fail: 'var(--fail)', cancel: 'var(--cancel)', warn: '#8E2D7A', ok: 'var(--ok)', info: 'var(--scope)' };
+const VERDICT_WORD = { ok: 'succeeded', failed: 'failed', partial: 'finished with a failed task', timeout: 'timed out',
+  cancelled: 'was cancelled', 'cancelled-unknown': 'had tasks cancelled', incomplete: 'did not finish' };
+
+/* ================= state ================= */
+const state = { c: CASES[0].key, v: 'D', run: null, step: 0, zoom: null, sel: null };
+let model = null, playTimer = null;
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get('case') && CASES.some(c => c.key === p.get('case'))) state.c = p.get('case');
+  if (['A', 'B', 'C', 'D'].includes(p.get('v'))) state.v = p.get('v');
+  state.run = p.get('run') != null ? +p.get('run') : null;
+  state.zoomCancel = p.get('zoom') === 'cancel';
+  if (p.get('step')) state.step = +p.get('step');
+}
+function writeHash() { history.replaceState(null, '', `#case=${state.c}&v=${state.v}${state.run != null ? '&run=' + state.run : ''}`); }
+function defaultRun(m) { const i = m.roots.findIndex(r => verdict(r) !== 'ok'); return i < 0 ? 0 : i; }
+
+const sel = document.getElementById('case');
+sel.innerHTML = CASES.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join('');
+sel.addEventListener('change', () => { state.c = sel.value; state.run = null; state.zoom = null; state.sel = null; state.step = 0; render(); });
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { state.v = b.dataset.v; state.zoom = null; state.step = 0; stopPlay(); render(); }));
+
+function render() {
+  const c = CASES.find(x => x.key === state.c);
+  model = c._model || (c._model = buildModel(c.data));
+  const big = model.roots.length > BIG;
+  if (big && (state.run == null || state.run >= model.roots.length)) state.run = null;
+  else if (state.run == null || state.run >= model.roots.length) state.run = defaultRun(model);
+  sel.value = state.c;
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state.v));
+  const o = document.getElementById('orig'); o.href = c.original;
+  document.getElementById('hypo').innerHTML = {
+    A: '<b>Variant A tests this idea:</b> readers want to be told what happened, in order, on a picture of how the scopes nest. Exact numbers come last.',
+    B: '<b>Variant B tests this idea:</b> readers want a list of problems first, then one timeline to check them against. The table becomes a detail panel.',
+    C: '<b>Variant C combines them:</b> the sentence and the steps from A, played out on the single timeline from B. Stepping into a burst of events zooms the timeline to it.',
+    D: '<b>Variant D tests this idea:</b> the first picture should show causes, not times: tasks as boxes, scopes as containers, arrows for opens, cancels and join() throws, numbered to match the steps. The timeline moves below for timing questions.' }[state.v];
+  stopPlay();
+  if (state.run == null) { document.getElementById('hypo').innerHTML = '<b>The overview tests this idea:</b> a large recording opens on one section per kind of run. Each shows the shape once, with how often each task sets the time, fails or ignores a cancel, then the runs that went differently. Any run opens as a story.'; renderOverview(model); writeHash(); return; }
+  ({ A: renderA, B: renderB, C: renderC, D: renderD })[state.v](model);
+  if (big) { app.insertAdjacentHTML('afterbegin', runBar(model)); wireRunBar(model); }
+  writeHash();
+}
+
+/* ================= Variant A ================= */
+function story(root) {
+  const beats = [], rv = verdict(root);
+  const B = (t, o) => { if (t != null) beats.push({ t, ...o }); };
+  const nm = t => `<b class="tk">${esc(label(t))}</b>`;
+  const sn = s => `<b class="sc">${esc(s.name)}</b>`;
+  B(root.open, { order: -1, mark: { scope: root, at: 'open' }, tone: 'info',
+    html: `${sn(root)} opens on thread <code>${esc(root.owner)}</code> and forks ${root.tasks.length} task${root.tasks.length === 1 ? '' : 's'}${root.joiner ? `; its joiner is <code>${esc(shortJoiner(root.joiner))}</code>` : ''}.` });
+  for (const s of scopesOf(root)) {
+    if (s !== root && rv === 'ok' && s.parentTask)
+      B(s.open, { order: 0, mark: { scope: s, at: 'open' }, tone: 'info',
+        html: `${nm(s.parentTask)} opens a scope of its own, ${sn(s)}, and forks ${s.tasks.length} task${s.tasks.length === 1 ? '' : 's'} in it.` });
+    for (const t of s.tasks) {
+      if (t.out === 'failed') {
+        const c = failedChild(t);
+        if (c) B(t.end, { order: 2, mark: { task: t }, tone: 'fail',
+          html: `<code>join()</code> inside ${nm(t)} throws, because ${sn(c)} failed. So ${nm(t)} fails too.` });
+        else { const src = srcOf(t);
+          B(t.end, { order: 0, mark: { task: t }, tone: 'fail', root: true,
+            html: `${nm(t)} throws <code>${esc(shortEx(t.exType))}</code>: “${esc(t.exMsg)}”${src ? ` at <code>${esc(src)}</code>` : ''}.` }); }
+      }
+      const a = after(t);
+      if (a != null && t.out !== 'cancelled' && a >= SLOW)
+        B(t.end, { order: 3, mark: { task: t }, tone: 'warn',
+          html: `${nm(t)} ignores the cancel and keeps working. It ${t.out === 'success' ? 'returns' : 'throws'} ${fmt(a)} after the cancel, and ${sn(s)} cannot close until it does.` });
+    }
+    if (s.cancel != null) {
+      const tr = trigger(s); let head;
+      if (s.cause === 'joiner') {
+        if (tr && tr.out === 'failed') head = `The joiner of ${sn(s)} sees the failure and cancels the scope.`;
+        else if (tr && /anySuccessful/.test(s.joiner)) head = `${nm(tr)} is the first to succeed. <code>anySuccessfulOrThrow</code> needs only one result, so it cancels ${sn(s)}.`;
+        else if (tr) head = `After ${nm(tr)} returns, the joiner of ${sn(s)} (<code>${esc(shortJoiner(s.joiner))}</code>) has what it needs and cancels the scope.`;
+        else head = `The joiner of ${sn(s)} cancels the scope.`;
+      } else if (s.cause === 'owner-interrupted') head = `${s.parentTask ? nm(s.parentTask) + ' is cancelled, so' : 'The owner is interrupted, so'} ${sn(s)}, the scope it opened, is cancelled too.`;
+      else if (s.cause === 'timeout') head = `${sn(s)} reaches its ${s.timeout ? fmt(s.timeout) + ' ' : ''}deadline and is cancelled.`;
+      else if (s.cause === 'close') head = `${sn(s)} is closed before <code>join()</code>, which cancels it.`;
+      else head = `${sn(s)} is cancelled.`;
+      const run = running(s), stopped = run.filter(t => t.out === 'cancelled');
+      let tail = '';
+      if (stopped.length) tail += ` Still running: ${list(stopped.map(t => `${nm(t)}, which stops ${fmt(after(t))} later`))}.`;
+      const done = s.tasks.filter(t => t.out === 'success' && t.end != null && t.end <= s.cancel);
+      if (done.length && verdict(s) !== 'ok' && !/anySuccessful/.test(s.joiner) && !(tr && tr.out === 'success'))
+        tail += ` ${list(done.map(nm))} had already finished; ${done.length > 1 ? 'their results are' : 'its result is'} thrown away.`;
+      if (!run.length) tail += ' Nothing else was still running.';
+      B(s.cancel, { order: 1, mark: { scope: s, at: 'cancel' }, tone: 'cancel', html: head + tail });
+    } else {
+      const cx = s.tasks.filter(t => t.out === 'cancelled');
+      if (cx.length) B(Math.min(...cx.map(t => t.end ?? s.close)), { order: 1, mark: { task: cx[0] }, tone: 'cancel',
+        html: `${list(cx.map(nm))} ${cx.length > 1 ? 'are' : 'is'} cancelled, but the recording has no cancel event for ${sn(s)}, so it cannot say why. A deadline on a <code>TracedScope</code> looks like this.` });
+    }
+    const cr = critical(s);
+    if (cr && s.tasks.length > 1) B(cr.end, { order: 4, mark: { task: cr }, tone: 'ok',
+      html: `${nm(cr)} finishes last, after ${fmt(cr.end - cr.fork)}. It sets how long ${sn(s)} takes.` });
+  }
+  const total = root.close != null ? fmt(root.close - root.open) : 'an unknown time';
+  const end = {
+    failed: `${sn(root)} fails after ${total}: <code>join()</code> throws on <code>${esc(root.owner)}</code>.`,
+    ok: `${sn(root)} succeeds after ${total}.`,
+    partial: `${sn(root)} closes after ${total} without throwing. <code>${esc(shortJoiner(root.joiner))}</code> does not fail on a failed task, so the code has to check each result.`,
+    timeout: `${sn(root)} closes after ${total}; <code>join()</code> throws a timeout.`,
+  }[rv] || `${sn(root)} closes after ${total}.`;
+  B(root.close, { order: 9, mark: { scope: root, at: 'close' }, tone: rv === 'failed' ? 'fail' : rv === 'ok' ? 'ok' : 'cancel', html: end });
+  beats.sort((a, b) => a.t - b.t || a.order - b.order);
+  beats.forEach((b, i) => b.n = i + 1);
+  return beats;
+}
+
+function headline(root) {
+  const v = verdict(root), total = fmt((root.close ?? root.end) - root.open), all = scopesOf(root);
+  const tasks = all.flatMap(s => s.tasks);
+  const slow = tasks.filter(t => t.out !== 'cancelled' && (after(t) ?? 0) >= SLOW);
+  const cancelled = tasks.filter(t => t.out === 'cancelled');
+  let h, lede = '';
+  if (v === 'failed') {
+    const rc = rootCause(firstFailure(root));
+    h = `${root.name} failed because ${label(rc)} threw ${shortEx(rc.exType)}: “${rc.exMsg}”`;
+    const scopesHit = new Set(cancelled.map(t => t.scope)).size;
+    lede = `${rc.scope !== root ? `It started in the nested scope ${rc.scope.name} and travelled up. ` : ''}${cancelled.length ? `The failure cancelled ${cancelled.length} task${cancelled.length > 1 ? 's' : ''}${scopesHit > 1 ? ` in ${scopesHit} scopes` : ''}.` : 'Nothing else had to be cancelled.'} The steps below follow it in order.`;
+  } else if (v === 'ok') {
+    const cr = critical(root);
+    h = `${root.name} succeeded in ${total}`;
+    const nested = all.length - 1;
+    lede = `All ${tasks.length} tasks${nested ? ` in ${all.length} scopes` : ''} returned a value.${cr ? ` The slowest, ${label(cr)}, set the time.` : ''}`;
+    if (/anySuccessful/.test(root.joiner) && tasks.some(t => t.out === 'failed')) lede = 'It needed only one result, so the failures and cancellations along the way are expected.';
+  } else if (v === 'partial') {
+    const f = root.tasks.filter(t => t.out === 'failed');
+    h = `${root.name} finished, but ${list(f.map(label))} failed and nothing threw`;
+    lede = `${shortJoiner(root.joiner)} waits for every task and does not throw on failure. The failed result is only visible if the code checks it.`;
+  } else if (v === 'cancelled-unknown' || v === 'timeout') {
+    h = `${root.name} ran out of time: ${list(cancelled.map(label))} ${cancelled.length > 1 ? 'were' : 'was'} cancelled after ${total}`;
+    lede = 'Tasks that were still running when time ran out were cancelled.';
+  } else h = `${root.name} ${VERDICT_WORD[v]} after ${total}`;
+  if (slow.length) lede += ` ${slow.length === 1 ? 'One task' : slow.length + ' tasks'} kept running long after the cancel: ${list(slow.map(t => `${label(t)} for ${fmt(after(t))}`))}.`;
+  return { h, lede, v };
+}
+
+function framesSVG(root, beats) {
+  const all = scopesOf(root), maxD = Math.max(...all.map(s => s.depth));
+  const t0 = root.open, t1 = root.end;
+  const PAD = d => 8 + (maxD - d) * 11;
+  const L = PAD(0) + 4, R = PAD(0) + 4, W = 740;
+  const x = t => L + (W - L - R) * (t - t0) / ((t1 - t0) || 1);
+  const HEAD = 30, ROW = 27, GAP = 10;
+  let y = 6;
+  const frames = [], rowY = new Map();
+  (function lay(s) {
+    const f = { s, x0: x(s.open) - PAD(s.depth), x1: x(s.close ?? t1) + PAD(s.depth), y0: y };
+    frames.push(f); y += HEAD;
+    for (const t of s.tasks) { rowY.set(t, y + ROW / 2); y += ROW; for (const c of t.children) { y += 4; lay(c); y += GAP; } }
+    y += 8; f.y1 = y;
+  })(root);
+  const H = y + 34;
+  const fill = { success: 'var(--ok)', failed: 'var(--fail)', cancelled: 'url(#hatch)', incomplete: 'var(--inc)' };
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scopes drawn as frames inside frames, with tasks as bars">
+  <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="7" height="7" fill="#E3861A"/><rect width="3" height="7" fill="#F2B565"/></pattern></defs>`;
+  frames.forEach(f => {
+    const s = f.s, tint = ['#F7F9FB', '#EFF3F8', '#E7EDF5', '#DFE7F2'][Math.min(s.depth, 3)];
+    const v = verdict(s), stroke = v === 'failed' ? 'var(--fail)' : v === 'ok' ? '#9DB0C8' : 'var(--cancel)';
+    svg += `<g data-t="${s.open}"><rect x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}" rx="9" fill="${tint}" stroke="${stroke}" stroke-width="${v === 'ok' ? 1 : 1.6}"/>
+      <text x="${f.x0 + 10}" y="${f.y0 + 19}" font-size="13.5" font-weight="650" fill="var(--ink)">${esc(s.name)}<tspan font-weight="400" fill="var(--muted)" font-size="12">  ${esc(shortJoiner(s.joiner))}${s.parentTask ? '  opened by ' + esc(label(s.parentTask)) : ''}</tspan></text></g>`;
+    if (s.cancel != null) svg += `<g data-t="${s.cancel}"><line x1="${x(s.cancel)}" x2="${x(s.cancel)}" y1="${f.y0 + 4}" y2="${f.y1 - 4}" stroke="var(--cancel-line)" stroke-width="1.6" stroke-dasharray="4 3"/></g>`;
+  });
+  for (const s of all) for (const t of s.tasks) {
+    const yy = rowY.get(t), x0 = x(t.fork), x1 = x(t.end ?? t1), w = Math.max(2, x1 - x0), lab = label(t), tw = lab.length * 6.9 + 12;
+    const crit = critical(s) === t && s.tasks.length > 1, slowA = t.out !== 'cancelled' && (after(t) ?? 0) >= SLOW;
+    const inside = w > tw;
+    svg += `<g data-t="${t.fork}"><rect class="bar" data-fork="${t.fork}" data-end="${t.end ?? ''}" data-fill="${fill[t.out] || fill.incomplete}" x="${x0}" y="${yy - 7}" width="${w}" height="14" rx="3" fill="${fill[t.out] || fill.incomplete}" ${crit ? 'stroke="var(--crit)" stroke-width="2.2"' : slowA ? 'stroke="#8E2D7A" stroke-width="2.4"' : ''}/>
+      <text x="${inside ? x0 + 6 : x1 + 6}" y="${yy + 4.3}" font-size="11.5" font-family="var(--mono)" fill="${inside ? '#fff' : 'var(--ink)'}" font-weight="600">${esc(lab)}</text><title>${esc(t.name)}: ${t.out}, ${fmt(t.end != null ? t.end - t.fork : null)}</title></g>`;
+  }
+  // axis
+  const ay = y + 8; svg += `<line x1="${L}" x2="${W - R}" y1="${ay}" y2="${ay}" stroke="var(--rule)"/>`;
+  for (const tk of ticks(0, t1 - t0, 6)) svg += `<line x1="${x(t0 + tk)}" x2="${x(t0 + tk)}" y1="${ay}" y2="${ay + 4}" stroke="var(--faint)"/><text x="${x(t0 + tk)}" y="${ay + 17}" font-size="11" fill="var(--muted)" text-anchor="middle">${tk ? '+' + fmt(tk) : '0'}</text>`;
+  svg += `<line id="cursor" x1="0" x2="0" y1="4" y2="${y}" stroke="var(--ink)" stroke-width="1" class="hidden"/>`;
+  // badges, with simple collision avoidance
+  const placed = [];
+  for (const b of beats) {
+    let bx, by;
+    const m = b.mark;
+    if (m.task) { bx = x(b.t); by = rowY.get(m.task) - 15; }
+    else { const f = frames.find(f => f.s === m.scope); by = f.y0 + 1; bx = m.at === 'open' ? f.x0 + 1 : m.at === 'close' ? f.x1 - 1 : x(b.t); }
+    let guard = 0;
+    while (placed.some(p => Math.hypot(p[0] - bx, p[1] - by) < 21) && guard++ < 12) bx += 21;
+    bx = Math.min(bx, W - 11); placed.push([bx, by]);
+    const col = { fail: 'var(--fail)', cancel: 'var(--cancel)', warn: '#8E2D7A', ok: 'var(--ok)', info: 'var(--scope)' }[b.tone];
+    svg += `<g class="pin" data-n="${b.n}" style="cursor:pointer"><circle cx="${bx}" cy="${by}" r="10" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${bx}" y="${by + 4}" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">${b.n}</text></g>`;
+  }
+  svg += '</svg>';
+  return { svg, x };
+}
+function ticks(a, b, n) {
+  const span = b - a; if (span <= 0) return [a];
+  const raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(k => k * p).find(s => s >= raw) || 10 * p;
+  const out = []; for (let v = Math.ceil(a / step) * step; v <= b + 1e-9; v += step) out.push(v);
+  return out;
+}
+
+function runPicker(runs, cls) {
+  return `<div class="runs ${cls}"><span>${runs.length} runs in this recording:</span>${runs.map((r, i) => `<button data-run="${i}" aria-pressed="${i === state.run}"><span class="dot v-${verdict(r)}"></span>${esc(r.name)}</button>`).join('')}</div>`;
+}
+
+function renderA(m) {
+  const root = m.roots[state.run], beats = story(root), hd = headline(root);
+  const { svg, x } = framesSVG(root, beats);
+  const all = scopesOf(root), tasks = all.flatMap(s => s.tasks);
+  const rc = verdict(root) === 'failed' ? rootCause(firstFailure(root)) : null;
+  const cancelScopes = all.filter(s => s.cancel != null || s.tasks.some(t => t.out === 'cancelled'));
+  const cancelAns = cancelScopes.length ? cancelScopes.map(s => {
+    const rs = s.tasks.map(after).filter(a => a != null); const mx = rs.length ? Math.max(...rs) : null;
+    const laggard = s.tasks.find(t => after(t) === mx);
+    if (s.cancel == null) return `${esc(s.name)}: the recording has no cancel time for it, so it cannot tell how fast tasks stopped.`;
+    return mx == null ? `${esc(s.name)}: nothing was still running.` :
+      mx >= SLOW ? `<span class="warn">${esc(s.name)}: ${esc(label(laggard))} took ${fmt(mx)} to stop.</span> A task that blocks without checking for interrupts holds the whole scope open.`
+      : `${esc(s.name)}: everything stopped within ${fmt(mx)}. That is fast.`;
+  }).join('<br>') : 'Nothing was cancelled.';
+  const lost = verdict(root) === 'failed' ? tasks.filter(t => t.out === 'success') : [];
+  const crits = all.map(s => [s, critical(s)]).filter(([s, c]) => c && s.tasks.length > 1);
+  app.innerHTML = `<section class="a">
+    ${m.roots.length > 1 && m.roots.length <= BIG ? runPicker(m.roots, 'a') : ''}
+    <h1>${esc(hd.h)}</h1>
+    <p class="lede">${esc(hd.lede)}</p>
+    <div class="a-grid">
+      <figure class="frames">
+        <div class="player"><button id="prev" aria-label="Previous step">‹ Back</button><button id="play">Play</button><button id="next" aria-label="Next step">Next ›</button><button id="all">Show all</button><span class="clock" id="clock"></span></div>
+        ${svg}
+        <figcaption>Each frame is a scope; a frame inside another was opened by the task just above it. Bars are tasks on one clock: green returned, red threw, striped orange was cancelled. The dashed line is the moment a scope was cancelled.</figcaption>
+      </figure>
+      <ol class="steps">${beats.map(b => `<li data-n="${b.n}" class="tone-${b.tone}"><button class="badge" tabindex="-1" aria-hidden="true">${b.n}</button><span class="when">${b.t === root.open ? "start" : "+" + fmt(b.t - root.open)}</span><p>${b.html}</p></li>`).join('')}</ol>
+    </div>
+    <section class="checks"><h2>Five questions for this run</h2><dl>
+      <dt>Did it fail?</dt><dd>${esc(root.name)} ${VERDICT_WORD[verdict(root)]} after ${fmt((root.close ?? root.end) - root.open)}.</dd>
+      <dt>Where did it start?</dt><dd>${rc ? `<b class="tk">${esc(label(rc))}</b> in ${esc(rc.scope.name)}: <code>${esc(shortEx(rc.exType))}: ${esc(rc.exMsg)}</code>${srcOf(rc) ? ` at <code>${esc(srcOf(rc))}</code>` : ''}` : 'Nothing failed that stopped the run.'}</dd>
+      <dt>Did cancelling work?</dt><dd>${cancelAns}</dd>
+      <dt>What work was lost?</dt><dd>${lost.length ? `${lost.length} task${lost.length > 1 ? 's' : ''} succeeded for nothing: ${fmt(lost.reduce((a, t) => a + (t.end - t.fork), 0))} of task time (${list(lost.map(t => esc(label(t))))}).` : 'None.'}</dd>
+      <dt>What set the time?</dt><dd>${crits.length ? crits.map(([s, c]) => `In ${esc(s.name)}, <b class="tk">${esc(label(c))}</b> (${fmt(c.end - c.fork)}).`).join(' ') : 'No single task: every scope here ended early because it was cancelled or failed.'}</dd>
+    </dl></section>
+    <details class="numbers"><summary>Exact numbers for every task</summary>${all.map(s => numbersTable(s)).join('')}</details>
+  </section>`;
+  wireRuns();
+  // player
+  const svgEl = app.querySelector('.frames svg'), items = [...app.querySelectorAll('ol.steps li')];
+  const setStep = k => {
+    state.step = k;
+    const T = k ? beats[k - 1].t : Infinity;
+    svgEl.querySelectorAll('[data-t]').forEach(g => g.classList.toggle('future', +g.dataset.t > T));
+    svgEl.querySelectorAll('rect.bar').forEach(r => {
+      const f = +r.dataset.fork, e = r.dataset.end === '' ? root.end : +r.dataset.end;
+      const vis = Math.min(e, T), done = e <= T;
+      r.setAttribute('width', Math.max(2, x(Math.max(vis, f)) - x(f)));
+      r.setAttribute('fill', done || !k ? r.dataset.fill : 'var(--run)');
+    });
+    svgEl.querySelectorAll('.pin').forEach(p => p.classList.toggle('hidden', k && +p.dataset.n > k));
+    const cur = svgEl.querySelector('#cursor');
+    cur.classList.toggle('hidden', !k);
+    if (k) { cur.setAttribute('x1', x(T)); cur.setAttribute('x2', x(T)); }
+    items.forEach(li => { li.classList.toggle('active', +li.dataset.n === k); li.classList.toggle('later', k && +li.dataset.n > k); });
+    document.getElementById('clock').textContent = k ? `step ${k} of ${beats.length}, +${fmt(T - root.open)}` : `${beats.length} steps`;
+  };
+  items.forEach(li => li.addEventListener('click', () => { stopPlay(); setStep(+li.dataset.n); }));
+  svgEl.querySelectorAll('.pin').forEach(p => p.addEventListener('click', () => { stopPlay(); setStep(+p.dataset.n); }));
+  document.getElementById('prev').onclick = () => { stopPlay(); setStep(Math.max(1, state.step - 1)); };
+  document.getElementById('next').onclick = () => { stopPlay(); setStep(Math.min(beats.length, state.step + 1)); };
+  document.getElementById('all').onclick = () => { stopPlay(); setStep(0); };
+  document.getElementById('play').onclick = () => {
+    if (playTimer) { stopPlay(); return; }
+    document.getElementById('play').textContent = 'Pause';
+    if (state.step >= beats.length) setStep(0);
+    setStep(state.step + 1);
+    playTimer = setInterval(() => { if (state.step >= beats.length) stopPlay(); else setStep(state.step + 1); }, 1700);
+  };
+  setStep(0);
+}
+function stopPlay() { if (playTimer) clearInterval(playTimer); playTimer = null; const p = document.getElementById('play'); if (p) p.textContent = 'Play'; }
+function numbersTable(s) {
+  return `<h3>${esc(s.name)} <span style="font-weight:400;color:var(--muted)">${esc(s.joiner)}</span></h3>
+  <table class="num"><thead><tr><th>#</th><th>Task</th><th>Thread</th><th class="r">Started</th><th class="r">Took</th><th>Outcome</th></tr></thead><tbody>
+  ${s.tasks.map(t => { const a = after(t), cb = cancelledBy(t);
+    return `<tr><td>${t.id}</td><td title="${esc(t.name)}">${esc(t.name)}</td><td>${esc(t.thread)}</td><td class="r">+${fmt(t.fork - s.open)}</td><td class="r">${fmt(t.end != null ? t.end - t.fork : null)}</td>
+    <td>${t.out}${cb && cb.task ? ` by #${cb.task.id}` : ''}${a != null ? `, ${fmt(a)} after cancel` : ''}${t.out === 'failed' ? `<div><code>${esc(t.exType)}: ${esc(t.exMsg)}</code></div>${t.stack ? `<details><summary>stack trace</summary><pre class="stack">${esc(t.stack)}</pre></details>` : ''}` : ''}</td></tr>`; }).join('')}
+  </tbody></table>`;
+}
+function wireRuns() {
+  app.querySelectorAll('[data-run]').forEach(b => b.addEventListener('click', () => { state.run = +b.dataset.run; state.zoom = null; state.sel = null; state.step = 0; render(); }));
+}
+
+/* ================= Variant B ================= */
+function findings(m) {
+  const out = [], okRuns = [];
+  m.roots.forEach((r, ri) => {
+    const v = verdict(r), all = scopesOf(r), tasks = all.flatMap(s => s.tasks);
+    if (v === 'failed') {
+      const rc = rootCause(firstFailure(r)), cx = tasks.filter(t => t.out === 'cancelled');
+      out.push({ sev: 3, run: ri, task: rc, html: `<b>${esc(r.name)}</b> failed: <b>${esc(label(rc))}</b> threw <code>${esc(shortEx(rc.exType))}</code> “${esc(rc.exMsg)}”${srcOf(rc) ? ` <span class="src">${esc(srcOf(rc))}</span>` : ''}${rc.scope !== r ? `, inside the nested scope ${esc(rc.scope.name)}` : ''}.${cx.length ? ` It cancelled ${cx.length} task${cx.length > 1 ? 's' : ''}.` : ''}` });
+      const lost = tasks.filter(t => t.out === 'success');
+      if (lost.length) out.push({ sev: 1, run: ri, task: lost[0], html: `In ${esc(r.name)}, ${lost.length} task${lost.length > 1 ? 's' : ''} succeeded but the results were thrown away: ${fmt(lost.reduce((a, t) => a + t.end - t.fork, 0))} of task time.` });
+    }
+    for (const t of tasks) { const a = after(t);
+      if (a != null && a >= SLOW) out.push({ sev: 2, run: ri, task: t, html: `<b>${esc(label(t))}</b> kept running ${fmt(a)} after ${esc(t.scope.name)} was cancelled${t.out === 'success' ? ', then returned normally' : ''}. It is probably blocking without checking for interrupts.` }); }
+    if (v === 'partial') { const f = r.tasks.find(t => t.out === 'failed');
+      out.push({ sev: 2, run: ri, task: f, html: `<b>${esc(label(f))}</b> failed in ${esc(r.name)}, but <code>${esc(shortJoiner(r.joiner))}</code> does not throw, so the scope closed normally. Check that the code reads each result.` }); }
+    if (v === 'cancelled-unknown' || v === 'timeout') { const cx = tasks.filter(t => t.out === 'cancelled');
+      out.push({ sev: 2, run: ri, task: cx[0], html: `In <b>${esc(r.name)}</b>, ${list(cx.map(t => esc(label(t))))} ${cx.length > 1 ? 'were' : 'was'} cancelled ${v === 'timeout' ? 'at the deadline' : 'with no recorded cause; this is how a timeout looks'}.` }); }
+    const inc = tasks.filter(t => t.end == null);
+    if (inc.length) out.push({ sev: 2, run: ri, task: inc[0], html: `${inc.length} task${inc.length > 1 ? 's have' : ' has'} no end in the recording (${list(inc.map(t => esc(label(t))))}).` });
+    if (v === 'ok') okRuns.push(ri);
+  });
+  if (okRuns.length) {
+    if (m.roots.length === 1) { const r = m.roots[0], cr = critical(r);
+      out.push({ sev: 0, run: 0, task: cr, html: `<b>${esc(r.name)}</b> succeeded in ${fmt(r.close - r.open)}.${cr ? ` <b>${esc(label(cr))}</b> was the slowest task and set the time.` : ''}` }); }
+    else out.push({ sev: 0, run: okRuns[0], html: `${okRuns.length} of ${m.roots.length} runs succeeded with nothing unusual.` });
+  }
+  return out.sort((a, b) => b.sev - a.sev);
+}
+
+function timelineSVG(root, opt = {}) {
+  const rows = [];
+  (function walk(s, d) { rows.push({ kind: 'scope', s, d }); for (const t of s.tasks) { rows.push({ kind: 'task', t, d: d + 1 }); for (const c of t.children) walk(c, d + 2); } })(root, 0);
+  const W = opt.W || 1200, LX = 10, PX0 = opt.PX0 || 280, PX1 = opt.PX1 || 790, NX = opt.NX || 806, NC = opt.nc || 50, RH = 25, TOP = 30, T = opt.T ?? Infinity;
+  const [a, b] = opt.zoom || state.zoom || [root.open, root.end];
+  const x = t => PX0 + (PX1 - PX0) * (t - a) / ((b - a) || 1);
+  const H = TOP + rows.length * RH + 8;
+  const yOf = new Map(); rows.forEach((r, i) => yOf.set(r.kind === 'scope' ? r.s : r.t, TOP + i * RH + RH / 2));
+  const lastRow = new Map();
+  rows.forEach((r, i) => { let s = r.kind === 'scope' ? r.s : r.t.scope; while (s) { lastRow.set(s, i); s = s.parentScope; } });
+  const trunc = (s, n) => s.length > n ? s.slice(0, n - 1) + '…' : s;
+  const fut = tt => tt > T ? ' class="future"' : '';
+  let svg = `<svg viewBox="0 0 ${W} ${H}" id="tlsvg"><defs>
+    <pattern id="hatchB" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#E3861A"/><rect width="3" height="7" fill="#F2B565"/></pattern>
+    <pattern id="over" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="6" height="6" fill="transparent"/><rect width="2" height="6" fill="rgba(255,255,255,.55)"/></pattern>
+    <marker id="ahO" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#C46A06"/></marker>
+    <marker id="ahR" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--fail)"/></marker>
+    <clipPath id="plot"><rect x="${PX0 - 1}" y="0" width="${PX1 - PX0 + 2}" height="${H}"/></clipPath></defs>`;
+  // axis
+  for (const tk of ticks(a - root.open, b - root.open, 7)) { const xx = x(root.open + tk);
+    svg += `<line x1="${xx}" x2="${xx}" y1="${TOP - 6}" y2="${H - 6}" stroke="#EEF1F4"/><text x="${xx}" y="${TOP - 12}" font-size="11" fill="var(--muted)" text-anchor="middle">${tk ? '+' + fmt(tk) : '0'}</text>`; }
+  svg += `<text x="${LX}" y="${TOP - 12}" font-size="11" fill="var(--muted)">Scopes and tasks</text><text x="${NX}" y="${TOP - 12}" font-size="11" fill="var(--muted)">Took, and what happened</text>`;
+  const fills = { success: 'var(--ok)', failed: 'var(--fail)', cancelled: 'url(#hatchB)', incomplete: 'var(--inc)' };
+  let plot = '', arrows = '';
+  rows.forEach((r, i) => {
+    const y = TOP + i * RH, cy = y + RH / 2, indent = LX + r.d * 13;
+    if (r.kind === 'scope') {
+      const s = r.s, v = verdict(s), col = v === 'failed' ? 'var(--fail)' : v === 'ok' ? 'var(--scope)' : 'var(--cancel)';
+      const note = s.cancel != null ? `cancelled at +${fmt(s.cancel - s.open)} ${{joiner: 'by its joiner', 'owner-interrupted': 'with its owner', timeout: 'at its deadline', close: 'by close()'}[s.cause] || ''}` : shortJoiner(s.joiner);
+      svg += `<g class="row${opt.focus === s ? ' focus' : ''}" data-scope="${s.id}"><rect class="rowbg" x="0" y="${y}" width="${W}" height="${RH}"/>
+        <text x="${indent}" y="${cy + 4}" font-size="12.5" font-weight="650" fill="var(--ink)">${esc(trunc(s.name, Math.floor((PX0 - indent - 8) / 7.2)))}<title>${esc(s.name)}</title></text>
+        <text x="${NX}" y="${cy + 4}" font-size="12" fill="var(--muted)"><tspan font-family="var(--mono)" fill="var(--ink)">${fmt((s.close ?? root.end) - s.open).padEnd(9, ' ')}</tspan> ${esc(trunc(note, NC + 2))}<title>${esc(s.joiner)}</title></text></g>`;
+      const x0 = x(s.open), x1 = x(Math.min(s.close ?? root.end, T));
+      plot += `<g${fut(s.open)}><line x1="${x0}" x2="${x1}" y1="${cy}" y2="${cy}" stroke="${col}" stroke-width="3" stroke-linecap="round"/><line x1="${x0}" x2="${x0}" y1="${cy - 5}" y2="${cy + 5}" stroke="${col}" stroke-width="2"/><line x1="${x1}" x2="${x1}" y1="${cy - 5}" y2="${cy + 5}" stroke="${col}" stroke-width="2"/></g>`;
+      if (s.cancel != null) { const lr = lastRow.get(s); const xc = x(s.cancel);
+        plot += `<line${fut(s.cancel)} x1="${xc}" x2="${xc}" y1="${y + 3}" y2="${TOP + (lr + 1) * RH - 3}" stroke="var(--cancel-line)" stroke-width="1.5" stroke-dasharray="4 3"><title>${esc(s.name)} cancelled +${fmt(s.cancel - s.open)}</title></line>`; }
+      if (s.timeout && s.timeout > 0 && s.close != null && s.timeout <= s.close - s.open) { const xd = x(s.open + s.timeout); const lr = lastRow.get(s);
+        plot += `<line x1="${xd}" x2="${xd}" y1="${y + 3}" y2="${TOP + (lr + 1) * RH - 3}" stroke="var(--deadline)" stroke-width="1.5"><title>deadline +${fmt(s.timeout)}</title></line>`; }
+    } else {
+      const t = r.t, s = t.scope, a2 = after(t), cb = cancelledBy(t), rc = t.out === 'failed' && !failedChild(t);
+      const crit = critical(s) === t && s.tasks.length > 1, slow = a2 != null && a2 >= SLOW;
+      let note, ncol = 'var(--ink)';
+      if (t.out === 'failed') { const c = failedChild(t); note = c ? `rethrown from ${c.name}` : `${shortEx(t.exType)}: ${t.exMsg}`; ncol = '#B32A21'; }
+      else if (t.out === 'cancelled') { ncol = '#A85C05';
+        note = cb.kind === 'task' ? `cancelled by #${cb.task.id} ${label(cb.task)}` : cb.kind === 'owner' ? `cancelled with its owner ${cb.task ? label(cb.task) : ''}` : cb.kind === 'timeout' ? 'cancelled at the deadline' : 'cancelled, cause not recorded';
+        if (a2 != null) note += `, stopped ${fmt(a2)} later`; }
+      else if (t.out === 'success') note = slow ? `ignored the cancel for ${fmt(a2)}` : a2 != null ? `returned ${fmt(a2)} after cancel` : crit ? 'slowest: set the scope\'s time' : 'returned';
+      else note = 'no end recorded';
+      if (slow) ncol = '#8E2D7A';
+      const isRoot = verdict(root) === 'failed' && rootCause(firstFailure(root)) === t;
+      const mark = isRoot ? '✕ root cause: ' : rc ? '✕ ' : crit ? '★ ' : slow ? '⚠ ' : '';
+      const sel = state.sel && state.sel.task === t;
+      svg += `<g class="row${sel ? ' sel' : ''}${opt.focus === t ? ' focus' : ''}" data-task="${s.id}:${t.id}"><rect class="rowbg" x="0" y="${y}" width="${W}" height="${RH}"/>
+        <text x="${indent}" y="${cy + 4}" font-size="12" font-family="var(--mono)" fill="var(--ink)"><tspan fill="var(--faint)">#${t.id} </tspan>${esc(trunc(label(t), Math.floor((PX0 - indent - 30) / 7.2)))}<title>${esc(t.name)}</title></text>
+        <text x="${NX}" y="${cy + 4}" font-size="12" fill="${ncol}"><tspan font-family="var(--mono)" fill="var(--ink)">${fmt(t.end != null ? t.end - t.fork : null).padEnd(9, ' ')}</tspan> ${esc(trunc(mark + note, NC))}${rc && t.scope !== root ? '' : ''}<title>${esc(note)}</title></text></g>`;
+      const ended = T === Infinity || (t.end != null && t.end <= T), x0 = x(t.fork), x1 = x(Math.min(t.end ?? root.end, T)), w = Math.max(2, x1 - x0);
+      plot += `<rect${fut(t.fork)} x="${x0}" y="${cy - 7}" width="${w}" height="14" rx="3" fill="${ended ? (fills[t.out] || fills.incomplete) : 'var(--run)'}" ${crit ? 'stroke="var(--crit)" stroke-width="2.2"' : rc ? 'stroke="#7E1A14" stroke-width="2"' : ''} ${t.end == null ? 'stroke-dasharray="3 2" stroke="var(--muted)"' : ''}/>`;
+      if (a2 != null && s.cancel <= T) { const xc = x(s.cancel);
+        plot += `<rect x="${xc}" y="${cy - 7}" width="${Math.max(1, x1 - xc)}" height="14" fill="url(#over)" ${slow ? 'stroke="#8E2D7A" stroke-width="2"' : ''}/>`; }
+    }
+  });
+  // cause arrows
+  const curve = (x1, y1, x2, y2, m, at = -Infinity) => { if (at > T) return ''; const k = Math.min(46, 14 + Math.abs(y2 - y1) * .18); return `<path d="M${x1},${y1} C${x1 - k},${y1} ${x2 - k},${y2} ${x2 - 2},${y2}" fill="none" stroke="${m === 'R' ? 'var(--fail)' : '#C46A06'}" stroke-width="1.5" marker-end="url(#ah${m})" opacity=".9"/>`; };
+  for (const s of scopesOf(root)) {
+    for (const t of s.tasks) {
+      const cb = cancelledBy(t);
+      if (cb && cb.kind === 'task' && s.cancel != null) arrows += curve(x(cb.task.end), yOf.get(cb.task), x(s.cancel), yOf.get(t), 'O', s.cancel);
+      if (t.out === 'failed') { const c = failedChild(t); if (c) { const f = firstFailure(c); arrows += curve(x(f.end), yOf.get(f), x(t.end), yOf.get(t), 'R', t.end); } }
+    }
+    if (s.cause === 'owner-interrupted' && s.parentTask && s.cancel != null) arrows += curve(x(s.cancel), yOf.get(s.parentTask), x(s.cancel), yOf.get(s), 'O', s.cancel);
+  }
+  let pins = '';
+  if (opt.beats) {
+    const placed = [];
+    for (const bt of opt.beats) {
+      if (opt.k && bt.n > opt.k) continue;
+      const px0 = x(bt.t); if (px0 < PX0 - 4 || px0 > PX1 + 4) continue;
+      let px = px0, py = bt.mark.task ? yOf.get(bt.mark.task) : yOf.get(bt.mark.scope), g = 0;
+      const dir = px0 > (PX0 + PX1) / 2 ? -1 : 1;
+      while (placed.some(q => Math.abs(q[0] - px) < 19 && Math.abs(q[1] - py) < 19) && g++ < 12) px += 19 * dir;
+      placed.push([px, py]);
+      const cur = bt.n === opt.k;
+      pins += `<g class="pin" data-n="${bt.n}" style="cursor:pointer"><circle cx="${px}" cy="${py}" r="${cur ? 11 : 9}" fill="${TONE[bt.tone]}" stroke="${cur ? 'var(--ink)' : '#fff'}" stroke-width="2"/><text x="${px}" y="${py + 3.8}" font-size="10.5" font-weight="700" fill="#fff" text-anchor="middle">${bt.n}</text></g>`;
+    }
+  }
+  const cursor = T !== Infinity ? `<line x1="${x(T)}" x2="${x(T)}" y1="${TOP - 4}" y2="${H - 4}" stroke="var(--ink)" stroke-width="1"/>` : '';
+  svg += `<g clip-path="url(#plot)">${plot}${arrows}${cursor}</g>${pins}<rect id="brush" class="hidden" y="${TOP - 4}" height="${H - TOP}" fill="rgba(44,104,201,.12)" stroke="var(--scope)"/></svg>`;
+  return { svg, x, a, b, PX0, PX1 };
+}
+
+function renderB(m) {
+  const fs = findings(m), root = m.roots[state.run];
+  if (!state.sel) { const f = fs.find(f => f.run === state.run && f.task); if (f) state.sel = { task: f.task }; }
+  const tl = timelineSVG(root), v = verdict(root);
+  const firstCancel = Math.min(...scopesOf(root).map(s => s.cancel ?? Infinity));
+  if (state.zoomCancel && isFinite(firstCancel) && !state.zoom) { state.zoomCancel = false; const span = root.end - firstCancel; state.zoom = [Math.max(root.open, firstCancel - Math.max(span * .8, (root.end - root.open) * .03)), root.end]; return renderB(m); }
+  app.innerHTML = `<section class="b">
+    <div class="findings"><h2>What to look at</h2><ul>${fs.map((f, i) => `<li class="sev${f.sev}"><span class="sev-mark"></span><div>${f.html}</div>${f.task ? `<button data-f="${i}">Show</button>` : '<span></span>'}</li>`).join('')}</ul></div>
+    ${m.roots.length > 1 && m.roots.length <= BIG ? stripSVG(m) : ''}
+    <div class="tl-head"><h2>${esc(root.name)}</h2><span class="sub">${VERDICT_WORD[v]}, ${fmt((root.close ?? root.end) - root.open)}</span>
+      <div class="zoom">${isFinite(firstCancel) ? '<button id="zc">Zoom to the cancel</button>' : ''}<button id="zf">Fit</button></div></div>
+    <div class="tl">${tl.svg}</div>
+    <p class="hint">Drag across the bars to zoom in. Click a row for its details. Arrows show which task cancelled or failed which. Pale stripes on a bar mark the time it kept running after its scope was cancelled.</p>
+    <div class="detail">${detailHTML(state.sel)}</div>
+  </section>`;
+  app.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { const f = fs[+b.dataset.f]; state.run = f.run; state.sel = { task: f.task }; state.zoom = null; render(); }));
+  app.querySelectorAll('.strip rect.run').forEach(r => r.addEventListener('click', () => { state.run = +r.dataset.run; state.sel = null; state.zoom = null; render(); }));
+  const svgEl = document.getElementById('tlsvg');
+  svgEl.querySelectorAll('.row').forEach(g => g.addEventListener('click', () => {
+    if (g.dataset.task) { const [sid, tid] = g.dataset.task.split(':').map(Number); const s = m.scopes.find(s => s.id === sid); state.sel = { task: s.tasks.find(t => t.id === tid) }; }
+    else state.sel = { scope: m.scopes.find(s => s.id === +g.dataset.scope) };
+    render();
+  }));
+  const zc = document.getElementById('zc');
+  if (zc) zc.onclick = () => { const span = root.end - firstCancel; state.zoom = [Math.max(root.open, firstCancel - Math.max(span * .8, (root.end - root.open) * .03)), root.end]; render(); };
+  document.getElementById('zf').onclick = () => { state.zoom = null; render(); };
+  // drag to zoom
+  const brush = document.getElementById('brush');
+  const toX = e => { const p = svgEl.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svgEl.getScreenCTM().inverse()).x; };
+  let start = null;
+  svgEl.addEventListener('mousedown', e => { const xx = toX(e); if (xx < tl.PX0 || xx > tl.PX1) return; start = xx; brush.setAttribute('x', xx); brush.setAttribute('width', 0); brush.classList.remove('hidden'); });
+  svgEl.addEventListener('mousemove', e => { if (start == null) return; const xx = Math.max(tl.PX0, Math.min(tl.PX1, toX(e))); brush.setAttribute('x', Math.min(start, xx)); brush.setAttribute('width', Math.abs(xx - start)); });
+  window.onmouseup = e => { if (start == null) return; const xx = Math.max(tl.PX0, Math.min(tl.PX1, toX(e))); const lo = Math.min(start, xx), hi = Math.max(start, xx); start = null; brush.classList.add('hidden');
+    if (hi - lo > 8) { const inv = px => tl.a + (px - tl.PX0) / (tl.PX1 - tl.PX0) * (tl.b - tl.a); state.zoom = [inv(lo), inv(hi)]; render(); } };
+}
+function clusters(beats, dur) {
+  const out = []; let cur = null;
+  for (const b of beats) { if (cur && b.t - cur.end <= dur * 0.04) { cur.items.push(b); cur.end = b.t; } else { cur = { start: b.t, end: b.t, items: [b] }; out.push(cur); } }
+  return out;
+}
+function autoZoom(root, beats, k) {
+  if (!k) return null;
+  const dur = root.end - root.open, b = beats[k - 1];
+  const c = clusters(beats, dur).find(c => c.items.includes(b));
+  if (!c || c.items.length < 2 || c.end - c.start > dur * 0.25 || !c.items.some(i => i.tone === 'fail' || i.tone === 'cancel' || i.tone === 'warn')) return null;
+  const span = Math.max(c.end - c.start, dur * 0.01), pad = Math.max(span * 0.7, dur * 0.012);
+  return [Math.max(root.open, c.start - pad), Math.min(root.end, c.end + pad)];
+}
+function renderC(m) {
+  const root = m.roots[state.run], beats = story(root), hd = headline(root);
+  if (!state.sel && verdict(root) === 'failed') state.sel = { task: rootCause(firstFailure(root)) };
+  app.innerHTML = `<section class="c">
+    ${m.roots.length > 1 && m.roots.length <= BIG ? stripSVG(m) : ''}
+    <h1>${esc(hd.h)}</h1>
+    <p class="lede">${esc(hd.lede)}</p>
+    <div class="c-grid">
+      <div class="c-tl">
+        <div class="player"><button id="prev" aria-label="Previous step">‹ Back</button><button id="play">Play</button><button id="next" aria-label="Next step">Next ›</button><button id="all">Show all</button><button id="whole">Whole run</button><span class="clock" id="clock"></span></div>
+        <div class="tl" id="tlbox"></div>
+        <p class="hint" id="znote"></p>
+      </div>
+      <ol class="steps">${beats.map(b => `<li data-n="${b.n}" class="tone-${b.tone}"><button class="badge" tabindex="-1" aria-hidden="true">${b.n}</button><span class="when">${b.t === root.open ? 'start' : '+' + fmt(b.t - root.open)}</span><p>${b.html}</p></li>`).join('')}</ol>
+    </div>
+    <div class="detail" id="detail">${detailHTML(state.sel)}</div>
+  </section>`;
+  app.querySelectorAll('.strip rect.run').forEach(r => r.addEventListener('click', () => { state.run = +r.dataset.run; state.sel = null; state.zoom = null; state.step = 0; render(); }));
+  const box = document.getElementById('tlbox'), items = [...app.querySelectorAll('ol.steps li')];
+  const draw = () => {
+    const k = state.step, T = k ? beats[k - 1].t : Infinity;
+    const z = state.zoom || autoZoom(root, beats, k);
+    const focus = k ? (beats[k - 1].mark.task || beats[k - 1].mark.scope) : null;
+    const tl = timelineSVG(root, { W: 960, PX0: 205, PX1: 655, NX: 668, nc: 37, zoom: z, T, k, beats, focus });
+    box.innerHTML = tl.svg;
+    const svgEl = box.querySelector('svg');
+    svgEl.querySelectorAll('.row').forEach(g => g.addEventListener('click', () => {
+      if (g.dataset.task) { const [sid, tid] = g.dataset.task.split(':').map(Number); const s = m.scopes.find(s => s.id === sid); state.sel = { task: s.tasks.find(t => t.id === tid) }; }
+      else state.sel = { scope: m.scopes.find(s => s.id === +g.dataset.scope) };
+      document.getElementById('detail').innerHTML = detailHTML(state.sel); draw();
+    }));
+    svgEl.querySelectorAll('.pin').forEach(p => p.addEventListener('click', e => { e.stopPropagation(); stopPlay(); state.zoom = null; setStep(+p.dataset.n); }));
+    const brush = svgEl.querySelector('#brush');
+    const toX = e => { const p = svgEl.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svgEl.getScreenCTM().inverse()).x; };
+    let start = null;
+    svgEl.addEventListener('mousedown', e => { const xx = toX(e); if (xx < tl.PX0 || xx > tl.PX1) return; start = xx; brush.setAttribute('x', xx); brush.setAttribute('width', 0); brush.classList.remove('hidden'); });
+    svgEl.addEventListener('mousemove', e => { if (start == null) return; const xx = Math.max(tl.PX0, Math.min(tl.PX1, toX(e))); brush.setAttribute('x', Math.min(start, xx)); brush.setAttribute('width', Math.abs(xx - start)); });
+    window.onmouseup = e => { if (start == null) return; const xx = Math.max(tl.PX0, Math.min(tl.PX1, toX(e))); const lo = Math.min(start, xx), hi = Math.max(start, xx); start = null; brush.classList.add('hidden');
+      if (hi - lo > 8) { const inv = px => tl.a + (px - tl.PX0) / (tl.PX1 - tl.PX0) * (tl.b - tl.a); state.zoom = [inv(lo), inv(hi)]; draw(); } };
+    items.forEach(li => { li.classList.toggle('active', +li.dataset.n === k); li.classList.toggle('later', k > 0 && +li.dataset.n > k); });
+    document.getElementById('clock').textContent = k ? `step ${k} of ${beats.length}, +${fmt(T - root.open)}` : `${beats.length} steps`;
+    const zz = z && (z[0] > root.open || z[1] < root.end);
+    document.getElementById('znote').textContent = zz ? `Zoomed in to +${fmt(z[0] - root.open)} to +${fmt(z[1] - root.open)}. "Whole run" zooms out; the next step zooms again.`
+      : 'Click a step or a numbered pin to replay the run up to that moment. Drag across the bars to zoom. Click a row for its details.';
+  };
+  const setStep = k => { state.step = k; draw(); };
+  items.forEach(li => li.addEventListener('click', () => { stopPlay(); state.zoom = null; setStep(+li.dataset.n); }));
+  document.getElementById('prev').onclick = () => { stopPlay(); state.zoom = null; setStep(Math.max(1, state.step - 1)); };
+  document.getElementById('next').onclick = () => { stopPlay(); state.zoom = null; setStep(Math.min(beats.length, state.step + 1)); };
+  document.getElementById('all').onclick = () => { stopPlay(); state.zoom = null; setStep(0); };
+  document.getElementById('whole').onclick = () => { state.zoom = [root.open, root.end]; draw(); };
+  document.getElementById('play').onclick = () => {
+    if (playTimer) { stopPlay(); return; }
+    document.getElementById('play').textContent = 'Pause';
+    state.zoom = null;
+    if (state.step >= beats.length) state.step = 0;
+    setStep(state.step + 1);
+    playTimer = setInterval(() => { if (state.step >= beats.length) stopPlay(); else setStep(state.step + 1); }, 1800);
+  };
+  draw();
+}
+/* ================= Variant D: cause diagram ================= */
+const DB = { BW: 178, BH: 50, PAD: 16, HEAD: 44, GH: 70, GV: 18, OPEN: 54, CH: 26, GUT: 36 };
+function layScope(s, horiz) {
+  const units = s.tasks.map(t => layUnit(t, horiz));
+  let w, h;
+  if (horiz) {
+    let x = DB.PAD; const top = DB.HEAD + DB.CH;
+    units.forEach(u => { u.x = x; u.y = top; x += u.w + DB.GH; });
+    w = Math.max(x - DB.GH + DB.PAD, 240); h = top + Math.max(0, ...units.map(u => u.h)) + DB.PAD + 4;
+  } else {
+    let y = DB.HEAD + 8; const left = DB.PAD + DB.GUT;
+    units.forEach(u => { u.x = left; u.y = y; y += u.h + DB.GV; });
+    w = Math.max(left + Math.max(0, ...units.map(u => u.w)) + DB.PAD, 240); h = y - DB.GV + DB.PAD + 4;
+  }
+  return { s, horiz, units, w, h };
+}
+function layUnit(t, horizScope) {
+  const kids = t.children.map(c => layScope(c, !horizScope));
+  if (horizScope) {
+    const w = Math.max(DB.BW, ...kids.map(k => k.w));
+    let y = DB.BH + (kids.length ? DB.OPEN : 0);
+    kids.forEach(k => { k.x = (w - k.w) / 2; k.y = y; y += k.h + DB.GV; });
+    return { t, w, h: kids.length ? y - DB.GV : DB.BH, bx: (w - DB.BW) / 2, kids, below: true };
+  }
+  let y = 0; const x = DB.BW + DB.OPEN;
+  kids.forEach(k => { k.x = x; k.y = y; y += k.h + DB.GV; });
+  return { t, w: kids.length ? x + Math.max(...kids.map(k => k.w)) : DB.BW, h: Math.max(DB.BH, kids.length ? y - DB.GV : 0), bx: 0, kids, below: false };
+}
+function causeSVG(root, beats) {
+  const L = layScope(root, true), M = 26;
+  const boxes = new Map(), scopes = [], opens = [];
+  (function place(sc, ox, oy) {
+    sc.ax = ox; sc.ay = oy; scopes.push(sc);
+    for (const u of sc.units) {
+      const ux = ox + u.x, uy = oy + u.y, box = { t: u.t, x: ux + u.bx, y: uy, sc, horiz: sc.horiz, idx: sc.units.indexOf(u) };
+      boxes.set(u.t, box);
+      for (const k of u.kids) { place(k, ux + k.x, uy + k.y); opens.push({ box, k, below: u.below }); }
+    }
+  })(L, M, M);
+  const W = L.w + 2 * M + 40, H = L.h + 2 * M;
+  const rc = verdict(root) === 'failed' ? rootCause(firstFailure(root)) : null;
+  const beatOf = pred => { const b = beats.find(pred); return b ? b.n : 0; };
+  const endStep = t => { if (t.end == null) return Infinity; const b = beats.find(b => b.t >= t.end); return b ? b.n : beats.length; };
+  const anchors = new Map(); // beat n -> [x, y]
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tasks as boxes inside their scopes, with arrows for what opened, cancelled or failed what">
+  <defs>
+    <marker id="dG" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/></marker>
+    <marker id="dO" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#C46A06"/></marker>
+    <marker id="dR" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--fail)"/></marker>
+  </defs>`;
+  // scopes
+  for (const sc of scopes) {
+    const s = sc.s, v = verdict(s), col = v === 'failed' ? 'var(--fail)' : v === 'ok' ? '#8CA0B8' : 'var(--cancel)';
+    svg += `<rect x="${sc.ax}" y="${sc.ay}" width="${sc.w}" height="${sc.h}" rx="8" fill="${['#FAFBFC', '#F3F6FA', '#ECF1F7', '#E5ECF5'][Math.min(s.depth, 3)]}" stroke="${col}" stroke-width="1.4" stroke-dasharray="6 4"/>
+      <text x="${sc.ax + 12}" y="${sc.ay + 19}" font-size="13.5" font-weight="700" fill="var(--ink)">${esc(s.name)}</text><text x="${sc.ax + 12}" y="${sc.ay + 34}" font-size="11.5" fill="var(--muted)">${esc(shortJoiner(s.joiner).replace(/^Joiner\./, ''))}${s.depth === 0 ? ', on thread ' + esc(s.owner) : ''}</text>`;
+  }
+  // opens edges (+ owner cancel, + join() throws)
+  for (const o of opens) {
+    const b = o.box, k = o.k, s = k.s, ownerCancel = s.cause === 'owner-interrupted' && s.cancel != null;
+    const cn = ownerCancel ? beatOf(x => x.mark.scope === s && x.mark.at === 'cancel') : 0;
+    const failsUp = b.t.out === 'failed' && failedChild(b.t) === s;
+    const jn = failsUp ? beatOf(x => x.mark.task === b.t && x.tone === 'fail') : 0;
+    if (o.below) {
+      const x0 = b.x + DB.BW / 2 - (failsUp ? 14 : 0), y0 = b.y + DB.BH, y1 = k.ay;
+      svg += `<line x1="${x0}" x2="${x0}" y1="${y0 + 2}" y2="${y1 - 2}" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#dG)"/><text x="${x0 - 8}" y="${(y0 + y1) / 2 + 4}" font-size="12" fill="var(--muted)" text-anchor="end">opens</text>`;
+      if (ownerCancel) { svg += `<g class="step-el" data-n="${cn}"><line x1="${x0 - 4}" x2="${x0 - 4}" y1="${y0 + 2}" y2="${y1 - 2}" stroke="#C46A06" stroke-width="2.4" marker-end="url(#dO)"/><text x="${x0 - 8}" y="${(y0 + y1) / 2 + 18}" font-size="12" fill="#A85C05" text-anchor="end">and cancels</text></g>`; anchors.set(cn, [x0 - 58, (y0 + y1) / 2 - 10]); }
+      if (failsUp) { const xj = x0 + 28; svg += `<g class="step-el" data-n="${jn}"><line x1="${xj}" x2="${xj}" y1="${y1 - 2}" y2="${y0 + 3}" stroke="var(--fail)" stroke-width="2.4" marker-end="url(#dR)"/><text x="${xj + 8}" y="${(y0 + y1) / 2 + 4}" font-size="12" fill="#B32A21">join() throws</text></g>`; anchors.set(jn, [xj + 104, (y0 + y1) / 2]); }
+    } else {
+      const y0 = b.y + DB.BH / 2 - (failsUp ? 8 : 0), x0 = b.x + DB.BW, x1 = k.ax;
+      svg += `<line x1="${x0 + 2}" x2="${x1 - 2}" y1="${y0}" y2="${y0}" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#dG)"/><text x="${(x0 + x1) / 2}" y="${y0 - 6}" font-size="12" fill="var(--muted)" text-anchor="middle">opens</text>`;
+      if (ownerCancel) { svg += `<g class="step-el" data-n="${cn}"><line x1="${x0 + 2}" x2="${x1 - 2}" y1="${y0 + 4}" y2="${y0 + 4}" stroke="#C46A06" stroke-width="2.4" marker-end="url(#dO)"/></g>`; anchors.set(cn, [(x0 + x1) / 2, y0 + 20]); }
+      if (failsUp) { const yj = y0 + 16; svg += `<g class="step-el" data-n="${jn}"><line x1="${x1 - 2}" x2="${x0 + 3}" y1="${yj}" y2="${yj}" stroke="var(--fail)" stroke-width="2.4" marker-end="url(#dR)"/><text x="${(x0 + x1) / 2}" y="${yj + 15}" font-size="11.5" fill="#B32A21" text-anchor="middle">join() throws</text></g>`; anchors.set(jn, [(x0 + x1) / 2, yj + 30]); }
+    }
+  }
+  // cancels edges inside a scope
+  for (const sc of scopes) {
+    const s = sc.s, tr = trigger(s);
+    if (!tr || s.cancel == null) continue;
+    const n = beatOf(x => x.mark.scope === s && x.mark.at === 'cancel');
+    const targets = s.tasks.filter(t => { const cb = cancelledBy(t); return cb && cb.task === tr; });
+    const tb = boxes.get(tr);
+    targets.forEach((t, i) => {
+      const gb = boxes.get(t); let d, lx, ly;
+      if (sc.horiz) {
+        if (Math.abs(gb.idx - tb.idx) === 1 && !tr.children.length && !t.children.length) {
+          const right = gb.idx > tb.idx, xa = right ? tb.x + DB.BW : tb.x, xb = right ? gb.x : gb.x + DB.BW, yy = tb.y + DB.BH / 2;
+          d = `M${xa + (right ? 2 : -2)},${yy} L${xb + (right ? -3 : 3)},${yy}`; lx = (xa + xb) / 2; ly = yy - 8; anchors.set(n, [lx, yy + 18]);
+        } else {
+          const yc = tb.y - 10 - i * 6, xa = tb.x + DB.BW / 2 + 16, xb = gb.x + DB.BW / 2 - 16;
+          d = `M${xa},${tb.y - 2} L${xa},${yc} L${xb},${yc} L${xb},${gb.y - 3}`; lx = (xa + xb) / 2; ly = yc - 5;
+        }
+      } else {
+        const xg = sc.ax + DB.PAD + DB.GUT / 2 - i * 7, ya = tb.y + DB.BH / 2, yb = gb.y + DB.BH / 2;
+        d = `M${tb.x - 2},${ya} L${xg},${ya} L${xg},${yb} L${gb.x - 3},${yb}`; lx = xg - 4; ly = (ya + yb) / 2;
+      }
+      svg += `<g class="step-el" data-n="${n}"><path d="${d}" fill="none" stroke="#C46A06" stroke-width="2.2" marker-end="url(#dO)"/>${i === 0 ? `<text x="${lx}" y="${ly}" font-size="12" fill="#A85C05" text-anchor="${sc.horiz ? 'middle' : 'end'}" ${sc.horiz ? '' : `transform="rotate(-90 ${lx} ${ly})"`}>cancels</text>` : ''}</g>`;
+      if (i === 0 && !anchors.has(n)) anchors.set(n, sc.horiz ? [lx + 40, ly - 2] : [lx - 12, ly + 26]);
+    });
+  }
+  // boxes
+  for (const [t, b] of boxes) {
+    const s = t.scope, cb = cancelledBy(t), a = after(t), slow = t.out !== 'cancelled' && a != null && a >= SLOW;
+    const crit = critical(s) === t && s.tasks.length > 1;
+    let st, sc2 = 'var(--muted)', stroke = '#9AA8B8', dash = '', sw = 1.4;
+    if (t.out === 'failed') { st = failedChild(t) ? 'failed (wrapped)' : t === rc ? 'failed (root cause)' : 'failed'; sc2 = '#B32A21'; stroke = 'var(--fail)'; sw = 2.2; }
+    else if (t.out === 'cancelled') { st = cb.kind === 'task' ? `cancelled ← #${cb.task.id}` : cb.kind === 'owner' ? 'cancelled with its owner' : cb.kind === 'timeout' ? 'cancelled at deadline' : 'cancelled'; sc2 = '#A85C05'; stroke = 'var(--cancel)'; dash = '5 3'; sw = 2; }
+    else if (t.out === 'success') { st = slow ? `ignored cancel ${fmt(a)}` : crit ? 'success, slowest' : 'success'; if (slow) { sc2 = '#8E2D7A'; stroke = '#8E2D7A'; sw = 2.4; } else if (crit) { stroke = 'var(--crit)'; sw = 2.2; } }
+    else st = 'no end recorded';
+    svg += `<g class="box" data-end="${endStep(t)}" data-task="${s.id}:${t.id}"><rect x="${b.x}" y="${b.y}" width="${DB.BW}" height="${DB.BH}" rx="5" fill="#fff" stroke="${stroke}" stroke-width="${sw}" ${dash ? `stroke-dasharray="${dash}"` : ''}/>
+      <text x="${b.x + DB.BW / 2}" y="${b.y + 21}" font-size="14" font-weight="700" font-family="var(--mono)" fill="var(--ink)" text-anchor="middle"><tspan fill="var(--faint)" font-weight="400">#${t.id} </tspan>${esc(label(t).length > 17 ? label(t).slice(0, 16) + '…' : label(t))}</text>
+      <text x="${b.x + DB.BW / 2}" y="${b.y + 39}" font-size="12.5" text-anchor="middle"><tspan class="st" fill="${sc2}">${esc(st)}</tspan><tspan class="running" fill="var(--muted)">running</tspan></text>
+      <title>${esc(t.name)}: ${t.out}, took ${fmt(t.end != null ? t.end - t.fork : null)}</title></g>`;
+  }
+  // step pins
+  const placed = [];
+  for (const bt of beats) {
+    let p = anchors.get(bt.n);
+    if (!p) {
+      if (bt.mark.task) { const b = boxes.get(bt.mark.task); p = bt.tone === 'fail' ? [b.x - 15, b.y + DB.BH / 2] : [b.x + DB.BW, b.y]; }
+      else { const sc = scopes.find(x => x.s === bt.mark.scope); p = bt.mark.at === 'close' ? [sc.ax + sc.w, sc.ay] : bt.mark.at === 'open' ? (bt.mark.scope === root ? [sc.ax, sc.ay] : (() => { const o = opens.find(o => o.k === sc); return o.below ? [o.box.x + DB.BW / 2 + 22, (o.box.y + DB.BH + sc.ay) / 2] : [(o.box.x + DB.BW + sc.ax) / 2, o.box.y + DB.BH / 2 + 16]; })()) : [sc.ax + sc.w - 20, sc.ay]; }
+    }
+    let [px, py] = p, g = 0;
+    while (placed.some(q => Math.hypot(q[0] - px, q[1] - py) < 24) && g++ < 12) px += 24;
+    placed.push([px, py]);
+    svg += `<g class="pin step-el" data-n="${bt.n}" style="cursor:pointer"><circle cx="${px}" cy="${py}" r="11.5" fill="${TONE[bt.tone]}" stroke="#fff" stroke-width="2"/><text x="${px}" y="${py + 4.2}" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">${bt.n}</text></g>`;
+  }
+  return svg + '</svg>';
+}
+function renderD(m) {
+  const root = m.roots[state.run], beats = story(root), hd = headline(root);
+  if (!state.sel && verdict(root) === 'failed') state.sel = { task: rootCause(firstFailure(root)) };
+  const tl = timelineSVG(root, { beats });
+  app.innerHTML = `<section class="d">
+    ${m.roots.length > 1 && m.roots.length <= BIG ? stripSVG(m) : ''}
+    <h1>${esc(hd.h)}</h1>
+    <p class="lede">${esc(hd.lede)}</p>
+    <div class="d-grid">
+      <figure class="cause">
+        <div class="player"><button id="prev" aria-label="Previous step">‹ Back</button><button id="play">Play</button><button id="next" aria-label="Next step">Next ›</button><button id="all">Show all</button><span class="clock" id="clock"></span></div>
+        ${causeSVG(root, beats)}
+        <figcaption>Boxes are tasks inside their scope. Grey arrows show which task opened which scope; orange arrows show cancels; red arrows show a failure travelling up through <code>join()</code>. Numbers match the steps. Click a box for its details.</figcaption>
+      </figure>
+      <ol class="steps">${beats.map(b => `<li data-n="${b.n}" class="tone-${b.tone}"><button class="badge" tabindex="-1" aria-hidden="true">${b.n}</button><span class="when">${b.t === root.open ? 'start' : '+' + fmt(b.t - root.open)}</span><p>${b.html}</p></li>`).join('')}</ol>
+    </div>
+    <h2 class="clock-h">The same run on a clock</h2>
+    <div class="tl">${tl.svg}</div>
+    <p class="hint">Drag across the bars to zoom in; double-click to zoom out. Click a row for its details.</p>
+    <div class="detail" id="detail">${detailHTML(state.sel)}</div>
+  </section>`;
+  app.querySelectorAll('.strip rect.run').forEach(r => r.addEventListener('click', () => { state.run = +r.dataset.run; state.sel = null; state.zoom = null; state.step = 0; render(); }));
+  const fig = app.querySelector('.cause svg'), items = [...app.querySelectorAll('ol.steps li')];
+  const showTask = key => { const [sid, tid] = key.split(':').map(Number); const s = m.scopes.find(s => s.id === sid); state.sel = { task: s.tasks.find(t => t.id === tid) }; document.getElementById('detail').innerHTML = detailHTML(state.sel); };
+  fig.querySelectorAll('.box').forEach(g => { g.style.cursor = 'pointer'; g.addEventListener('click', () => showTask(g.dataset.task)); });
+  app.querySelectorAll('#tlsvg .row').forEach(g => g.addEventListener('click', () => {
+    if (g.dataset.task) showTask(g.dataset.task); else { state.sel = { scope: m.scopes.find(s => s.id === +g.dataset.scope) }; document.getElementById('detail').innerHTML = detailHTML(state.sel); }
+  }));
+  const tlsvg = document.getElementById('tlsvg');
+  tlsvg.addEventListener('dblclick', () => { state.zoom = null; render(); });
+  const brush = tlsvg.querySelector('#brush');
+  const toX = e => { const p = tlsvg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(tlsvg.getScreenCTM().inverse()).x; };
+  let start = null;
+  tlsvg.addEventListener('mousedown', e => { const xx = toX(e); if (xx < tl.PX0 || xx > tl.PX1) return; start = xx; brush.setAttribute('x', xx); brush.setAttribute('width', 0); brush.classList.remove('hidden'); });
+  tlsvg.addEventListener('mousemove', e => { if (start == null) return; const xx = Math.max(tl.PX0, Math.min(tl.PX1, toX(e))); brush.setAttribute('x', Math.min(start, xx)); brush.setAttribute('width', Math.abs(xx - start)); });
+  window.onmouseup = e => { if (start == null) return; const xx = Math.max(tl.PX0, Math.min(tl.PX1, toX(e))); const lo = Math.min(start, xx), hi = Math.max(start, xx); start = null; brush.classList.add('hidden');
+    if (hi - lo > 8) { const inv = px => tl.a + (px - tl.PX0) / (tl.PX1 - tl.PX0) * (tl.b - tl.a); state.zoom = [inv(lo), inv(hi)]; const k = state.step; render(); setTimeout(() => app._setStep && app._setStep(k)); } };
+  const setStep = k => {
+    state.step = k;
+    fig.querySelectorAll('.step-el').forEach(el => el.classList.toggle('future', k > 0 && +el.dataset.n > k));
+    fig.querySelectorAll('.box').forEach(g => g.classList.toggle('pending', k > 0 && +g.dataset.end > k));
+    const cur = k ? beats[k - 1].mark.task : null;
+    fig.querySelectorAll('.box').forEach(g => g.classList.toggle('cur', !!cur && g.dataset.task === `${cur.scope.id}:${cur.id}`));
+    items.forEach(li => { li.classList.toggle('active', +li.dataset.n === k); li.classList.toggle('later', k > 0 && +li.dataset.n > k); });
+    document.getElementById('clock').textContent = k ? `step ${k} of ${beats.length}, +${fmt(beats[k - 1].t - root.open)}` : `${beats.length} steps`;
+  };
+  app._setStep = setStep;
+  items.forEach(li => li.addEventListener('click', () => { stopPlay(); setStep(+li.dataset.n); }));
+  fig.querySelectorAll('.pin').forEach(p => p.addEventListener('click', () => { stopPlay(); setStep(+p.dataset.n); }));
+  document.getElementById('prev').onclick = () => { stopPlay(); setStep(Math.max(1, state.step - 1)); };
+  document.getElementById('next').onclick = () => { stopPlay(); setStep(Math.min(beats.length, state.step + 1)); };
+  document.getElementById('all').onclick = () => { stopPlay(); setStep(0); };
+  document.getElementById('play').onclick = () => {
+    if (playTimer) { stopPlay(); return; }
+    document.getElementById('play').textContent = 'Pause';
+    if (state.step >= beats.length) setStep(0);
+    setStep(state.step + 1);
+    playTimer = setInterval(() => { if (state.step >= beats.length) stopPlay(); else setStep(state.step + 1); }, 1800);
+  };
+  setStep(state.step);
+}
+function stripSVG(m) {
+  const t0 = m.roots[0].open, t1 = Math.max(...m.roots.map(r => r.end)), W = 1200;
+  const x = t => 2 + (W - 4) * (t - t0) / (t1 - t0);
+  return `<div class="strip"><h2>${m.roots.length} runs in this recording</h2><svg viewBox="0 0 ${W} 40">${m.roots.map((r, i) => {
+    const v = verdict(r), col = v === 'ok' ? 'var(--ok)' : v === 'failed' ? 'var(--fail)' : 'var(--cancel)', x0 = x(r.open), w = Math.max(3, x(r.end) - x0 - 2);
+    return `<g><rect class="run" data-run="${i}" x="${x0}" y="${i === state.run ? 2 : 6}" width="${w}" height="${i === state.run ? 30 : 22}" rx="3" fill="${col}" ${i === state.run ? 'stroke="var(--ink)" stroke-width="2"' : ''}><title>${esc(r.name)}: ${VERDICT_WORD[v]}</title></rect>${w > r.name.length * 6.4 + 8 ? `<text x="${x0 + 5}" y="21" font-size="11" fill="#fff" pointer-events="none">${esc(r.name)}</text>` : ''}</g>`; }).join('')}</svg></div>`;
+}
+function detailHTML(sel) {
+  if (!sel || (!sel.task && !sel.scope)) return '<p class="empty">Click a row in the timeline to see its details.</p>';
+  if (sel.scope) { const s = sel.scope;
+    return `<h3>${esc(s.name)}</h3><dl><dt>Joiner</dt><dd><code>${esc(s.joiner)}</code></dd><dt>Owner thread</dt><dd>${esc(s.owner)}</dd>
+      <dt>Opened by</dt><dd>${s.parentTask ? `task #${s.parentTask.id} ${esc(label(s.parentTask))} of ${esc(s.parentScope.name)}` : 'the owner thread (a root scope)'}</dd>
+      <dt>Took</dt><dd>${fmt(s.close != null ? s.close - s.open : null)}</dd><dt>Tasks</dt><dd>${s.tasks.length}</dd>
+      ${s.cancel != null ? `<dt>Cancelled</dt><dd>+${fmt(s.cancel - s.open)} (${esc(s.cause)}), closed ${fmt(s.close != null ? s.close - s.cancel : null)} later</dd>` : ''}
+      ${s.timeout ? `<dt>Timeout</dt><dd>${fmt(s.timeout)}</dd>` : ''}</dl>`; }
+  const t = sel.task, s = t.scope, a = after(t), cb = cancelledBy(t);
+  return `<h3>#${t.id} ${esc(t.name)}</h3><dl>
+    <dt>Scope</dt><dd>${esc(s.name)}</dd>
+    ${t.site ? `<dt>Forked at</dt><dd><code>${esc(t.site.className.split('.').pop())}.${esc(t.site.methodName)}</code> line ${t.site.line}</dd>` : ''}
+    <dt>Thread</dt><dd>${esc(t.thread)}</dd>
+    <dt>Started</dt><dd>+${fmt(t.fork - s.open)} after the scope opened</dd>
+    <dt>Took</dt><dd>${fmt(t.end != null ? t.end - t.fork : null)}</dd>
+    <dt>Outcome</dt><dd>${t.out}${t.out === 'failed' ? `: <code>${esc(t.exType)}: ${esc(t.exMsg)}</code>` : ''}</dd>
+    ${cb ? `<dt>Cancelled by</dt><dd>${cb.kind === 'task' ? `task #${cb.task.id} ${esc(label(cb.task))}` : cb.kind === 'owner' ? 'its owner task being cancelled' : cb.kind === 'timeout' ? 'the deadline' : 'not recorded'}</dd>` : ''}
+    ${a != null ? `<dt>After the cancel</dt><dd>${t.out === 'cancelled' ? 'stopped' : t.out === 'success' ? 'returned' : 'threw'} ${fmt(a)} later${a >= SLOW ? ': slow' : ''}</dd>` : ''}
+    ${t.children.length ? `<dt>Opened</dt><dd>${t.children.map(c => esc(c.name)).join(', ')}</dd>` : ''}
+  </dl>${t.stack ? `<pre class="stack">${esc(t.stack)}</pre>` : ''}`;
+}
+
+/* ================= Overview of a large recording ================= */
+const kindOf = name => String(name).replace(/-\d+$/, '');
+const durOf = r => (r.close ?? r.end) - r.open;
+const pct = (a, n) => n ? Math.round(100 * a / n) + '%' : '—';
+const plural = (n, one, many) => `${n.toLocaleString('en')} ${n === 1 ? one : (many || one + 's')}`;
+function quant(xs, q) { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; }
+const normMsg = m => String(m ?? '').replace(/\d+/g, '…');
+const runNo = r => { const m = r.name.match(/-(\d+)$/); return m ? m[1] : r.name; };
+// a task named by where it was forked, plus the scope it opens, when it opens one
+function nick(name, childKinds) { const l = label({ name }); return childKinds && childKinds.length ? `${l}, which opens ${childKinds.join(' and ')}` : l; }
+// the task that set a scope's time: the last to finish, or the one whose result ended it early
+function setter(s) { return critical(s) || (verdict(s) === 'ok' && s.cause === 'joiner' ? trigger(s) : null); }
+// follow the time-setter down through nested scopes to the deepest task that set the time
+function setterChain(s) { const out = []; let t = setter(s); while (t) { out.push(t); const c = t.children[t.children.length - 1]; t = c ? setter(c) : null; } return out; }
+// tasks that did not stop promptly, attributed to the deepest one (a parent waiting on a stuck child is not the culprit)
+function stuck(root) {
+  const out = [];
+  for (const s of scopesOf(root)) for (const t of s.tasks) {
+    const a = after(t); if (a == null || a < SLOW) continue;
+    if (t.children.some(c => c.tasks.some(x => (after(x) ?? 0) >= SLOW))) continue;
+    out.push({ t, a });
+  }
+  return out;
+}
+
+function groupsOf(m) {
+  if (m._groups) return m._groups;
+  const by = new Map();
+  m.roots.forEach((r, i) => { const k = kindOf(r.name); if (!by.has(k)) by.set(k, { kind: k, runs: [] }); by.get(k).runs.push(i); });
+  const groups = [...by.values()].map(g => analyse(m, g));
+  groups.forEach(g => { g.score = g.odd.reduce((a, o) => a + ({ fail: 1000, warn: 900, cancel: 500, slow: 1, info: 0 }[o.tone]) + o.runs.length, 0); });
+  groups.sort((a, b) => b.score - a.score || b.runs.length - a.runs.length);
+  return (m._groups = groups);
+}
+
+function analyse(m, g) {
+  const runs = g.runs.map(i => m.roots[i]);
+  const ix = new Map(g.runs.map(i => [m.roots[i], i]));
+  const d = runs.map(durOf);
+  g.p50 = quant(d, .5); g.p95 = quant(d, .95); g.max = Math.max(...d); g.min = Math.min(...d);
+  g.joiner = runs[0].joiner;
+  g.v = {}; for (const r of runs) { const v = verdict(r); g.v[v] = (g.v[v] || 0) + 1; }
+  g.shape = shapeOf(runs);
+  // what sets the time
+  const ok = runs.filter(r => verdict(r) === 'ok');
+  const top = new Map(), leaf = new Map();
+  for (const r of ok) { const ch = setterChain(r); if (!ch.length) continue; const a = ch[0].name, z = ch[ch.length - 1].name;
+    top.set(a, (top.get(a) || 0) + 1); leaf.set(z, (leaf.get(z) || 0) + 1); }
+  g.ok = ok.length; g.top = [...top].sort((a, b) => b[1] - a[1]); g.leaf = [...leaf].sort((a, b) => b[1] - a[1]);
+  const slowCut = runs.length >= 20 ? g.p95 : Infinity;
+  g.slowest = runs.filter(r => durOf(r) > slowCut).sort((a, b) => durOf(b) - durOf(a));
+  const sl = new Map();
+  for (const r of g.slowest) { const ch = setterChain(r); const z = ch.length ? ch[ch.length - 1].name : null; if (z) sl.set(z, (sl.get(z) || 0) + 1); }
+  g.slowLeaf = [...sl].sort((a, b) => b[1] - a[1]);
+  // cancelling
+  g.cancelled = runs.filter(r => scopesOf(r).some(s => s.cancel != null));
+  g.stuck = runs.flatMap(r => stuck(r).map(x => ({ ...x, r })));
+  const stops = runs.flatMap(r => scopesOf(r).flatMap(s => s.tasks.filter(t => t.out === 'cancelled').map(after).filter(a => a != null)));
+  g.stopP95 = quant(stops, .95); g.stopMax = stops.length ? Math.max(...stops) : null;
+  g.byDesign = g.cancelled.length && g.cancelled.every(r => r.cause === 'joiner' && /anySuccessful/.test(r.joiner) && verdict(r) === 'ok');
+  // runs that went differently
+  const odd = [];
+  const fails = new Map();
+  for (const r of runs) if (verdict(r) === 'failed') {
+    const rc = rootCause(firstFailure(r)); const key = rc ? `${rc.name}|${rc.exType}|${normMsg(rc.exMsg)}` : '?';
+    if (!fails.has(key)) fails.set(key, { rc, runs: [] }); fails.get(key).runs.push(r);
+  }
+  for (const f of [...fails.values()].sort((a, b) => b.runs.length - a.runs.length)) {
+    const rc = f.rc, where = rc && rc.scope.depth ? ` inside ${kindOf(rc.scope.name)}` : '';
+    odd.push({ tone: 'fail', runs: f.runs, html: `<b>${plural(f.runs.length, 'run')} failed</b> the same way: <b class="tk">${esc(label(rc))}</b>${esc(where)} threw <code>${esc(shortEx(rc.exType))}</code> “${esc(normMsg(rc.exMsg))}”.` });
+  }
+  const st = new Map(); for (const x of g.stuck) { if (!st.has(x.t.name)) st.set(x.t.name, []); st.get(x.t.name).push(x); }
+  for (const [name, xs] of st) odd.push({ tone: 'warn', runs: [...new Set(xs.map(x => x.r))],
+    html: `<b>${esc(label({ name }))} kept running after a cancel</b> in ${plural(new Set(xs.map(x => x.r)).size, 'run')}, for ${list(xs.slice(0, 4).map(x => fmt(x.a)))}${xs.length > 4 ? ' and more' : ''}. Its scope could not close until it returned. It is probably blocking without checking for interrupts.` });
+  const to = runs.filter(r => scopesOf(r).some(s => s.cause === 'timeout'));
+  if (to.length) {
+    const still = new Map(); for (const r of to) for (const s of scopesOf(r)) if (s.cause === 'timeout') for (const t of running(s)) still.set(t.name, (still.get(t.name) || 0) + 1);
+    const [nm, c] = [...still].sort((a, b) => b[1] - a[1])[0] || [];
+    const dl = scopesOf(to[0]).find(s => s.cause === 'timeout').timeout;
+    odd.push({ tone: 'cancel', runs: to, html: `<b>${plural(to.length, 'run')} hit the ${dl ? fmt(dl) + ' ' : ''}deadline</b>, ${pct(to.length, runs.length)} of them.${nm ? ` <b class="tk">${esc(label({ name: nm }))}</b> was still running in ${c} of those.` : ''}` });
+  }
+  const partial = runs.filter(r => verdict(r) === 'partial');
+  if (partial.length) odd.push({ tone: 'cancel', runs: partial, html: `<b>${plural(partial.length, 'run')} finished with a failed task and nothing threw.</b> <code>${esc(shortJoiner(g.joiner))}</code> does not fail on a failed task, so the code has to check each result.` });
+  const inc = runs.filter(r => verdict(r) === 'incomplete');
+  if (inc.length) odd.push({ tone: 'cancel', runs: inc, html: `<b>${plural(inc.length, 'run')} did not finish</b> before the recording ended.` });
+  if (g.slowest.length) { const [nm, c] = g.slowLeaf[0] || [], w = /anySuccessful/.test(g.joiner);
+    const dl = g.slowest.filter(r => scopesOf(r).some(s => s.cause === 'timeout')).length, fl = g.slowest.filter(r => verdict(r) === 'failed').length;
+    odd.push({ tone: 'slow', runs: g.slowest, html: `<b>The slowest ${plural(g.slowest.length, 'run')}</b> took over ${fmt(slowCut)}.${dl ? ` ${dl === g.slowest.length ? 'All of them' : dl} hit the deadline.` : ''}${fl ? ` ${fl} failed.` : ''}${nm ? ` In ${c} of them, <b class="tk">${esc(label({ name: nm }))}</b> was the task ${w ? 'that answered' : 'that finished last'}.` : ''}` }); }
+  if (/anySuccessful/.test(g.joiner)) { const hf = runs.filter(r => verdict(r) === 'ok' && r.tasks.some(t => t.out === 'failed'));
+    if (hf.length) odd.push({ tone: 'info', runs: hf, html: `${plural(hf.length, 'run')} had a task fail first. Another one answered, so the run still succeeded. This is what <code>anySuccessfulOrThrow</code> is for.` }); }
+  g.odd = odd; g.ix = ix;
+  return g;
+}
+
+// merge every run of a kind into one tree: scopes by kind, tasks by where they were forked
+function shapeOf(scopes) {
+  const sh = { name: kindOf(scopes[0].name), joiner: scopes[0].joiner, n: scopes.length, depth: scopes[0].depth || 0, items: scopes, tasks: [] };
+  sh.p50 = quant(scopes.map(s => (s.close ?? s.end ?? s.open) - s.open), .5);
+  const tk = new Map();
+  for (const s of scopes) for (const t of s.tasks) { if (!tk.has(t.name)) tk.set(t.name, []); tk.get(t.name).push(t); }
+  for (const [name, ts] of tk) {
+    const kids = new Map(); for (const t of ts) for (const c of t.children) { const k = kindOf(c.name); if (!kids.has(k)) kids.set(k, []); kids.get(k).push(c); }
+    const done = ts.filter(t => t.end != null);
+    const node = { name, items: ts, n: ts.length, children: [...kids.values()].map(cs => { cs.forEach(c => c.depth = (scopes[0].depth || 0) + 1); return shapeOf(cs); }),
+      p50: quant(done.map(t => t.end - t.fork), .5),
+      root: ts.filter(t => t.out === 'failed' && !failedChild(t)).length, wrapped: ts.filter(t => t.out === 'failed' && failedChild(t)).length,
+      cancelled: ts.filter(t => t.out === 'cancelled').length,
+      sets: ts.filter(t => setter(t.scope) === t).length, okScopes: ts.filter(t => setter(t.scope)).length,
+      stuck: ts.filter(t => { const a = after(t); return a != null && a >= SLOW && !t.children.some(c => c.tasks.some(x => (after(x) ?? 0) >= SLOW)); }).length };
+    node.childKinds = node.children.map(c => c.name);
+    sh.tasks.push(node);
+  }
+  sh.tasks.sort((a, b) => quant(a.items.map(t => t.fork - t.scope.open), .5) - quant(b.items.map(t => t.fork - t.scope.open), .5));
+  sh.ownerCancel = scopes.filter(s => s.cause === 'owner-interrupted').length;
+  sh.failedUp = scopes.filter(s => verdict(s) === 'failed').length;
+  return sh;
+}
+
+function shapeSVG(sh) {
+  const saved = { ...DB }; Object.assign(DB, { BW: 200, BH: 82, OPEN: 64, GH: 40, HEAD: 58 });
+  const L = layScope(sh, true), M = 18;
+  const boxes = [], scopes = [], opens = [];
+  (function place(sc, ox, oy) {
+    sc.ax = ox; sc.ay = oy; scopes.push(sc);
+    for (const u of sc.units) {
+      const ux = ox + u.x, uy = oy + u.y, box = { t: u.t, x: ux + u.bx, y: uy };
+      boxes.push(box);
+      for (const k of u.kids) { place(k, ux + k.x, uy + k.y); opens.push({ box, k, below: u.below }); }
+    }
+  })(L, M, M);
+  const W = L.w + 2 * M, H = L.h + 2 * M;
+  const win = /anySuccessful/.test(sh.joiner);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" style="max-width:${W * 1.05}px" role="img" aria-label="The shape every run of ${esc(sh.name)} shares, with how often each task sets the time, fails or ignores a cancel">
+  <defs><marker id="sG" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/></marker>
+  <marker id="sO" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="#C46A06"/></marker>
+  <marker id="sR" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L8,4 L0,8 z" fill="var(--fail)"/></marker></defs>`;
+  for (const sc of scopes) {
+    const s = sc.s, bad = s.failedUp;
+    svg += `<rect x="${sc.ax}" y="${sc.ay}" width="${sc.w}" height="${sc.h}" rx="8" fill="${['#FAFBFC', '#F3F6FA', '#ECF1F7', '#E5ECF5'][Math.min(s.depth, 3)]}" stroke="${bad / s.n >= .05 ? 'var(--fail)' : '#8CA0B8'}" stroke-width="1.4" stroke-dasharray="6 4"/>
+      <text x="${sc.ax + 12}" y="${sc.ay + 19}" font-size="13.5" font-weight="700" fill="var(--ink)">${esc(s.name)}</text>
+      <text x="${sc.ax + 12}" y="${sc.ay + 34}" font-size="11.5" fill="var(--muted)">${esc(shortJoiner(s.joiner).replace(/^Joiner\./, ''))}</text>
+      <text x="${sc.ax + 12}" y="${sc.ay + 49}" font-size="11.5" fill="var(--muted)">usually ${fmt(s.p50)}${bad ? `<tspan fill="#B32A21">, failed in ${pct(bad, s.n)}</tspan>` : ''}</text>`;
+  }
+  for (const o of opens) {
+    const b = o.box, k = o.k.s, x0 = b.x + DB.BW / 2, y0 = b.y + DB.BH, y1 = o.k.ay;
+    if (o.below) {
+      svg += `<line x1="${x0}" x2="${x0}" y1="${y0 + 2}" y2="${y1 - 2}" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#sG)"/><text x="${x0 - 8}" y="${(y0 + y1) / 2 + 4}" font-size="12" fill="var(--muted)" text-anchor="end">opens</text>`;
+      if (k.failedUp) svg += `<line x1="${x0 + 24}" x2="${x0 + 24}" y1="${y1 - 2}" y2="${y0 + 3}" stroke="var(--fail)" stroke-width="2.2" marker-end="url(#sR)"/><text x="${x0 + 32}" y="${(y0 + y1) / 2 + 4}" font-size="12" fill="#B32A21">join() throws, ${pct(k.failedUp, k.n)}</text>`;
+      if (k.ownerCancel) svg += `<text x="${x0 - 8}" y="${(y0 + y1) / 2 + 19}" font-size="12" fill="#A85C05" text-anchor="end">cancelled with it, ${pct(k.ownerCancel, k.n)}</text>`;
+    } else {
+      const yy = b.y + DB.BH / 2, xa = b.x + DB.BW, xb = o.k.ax;
+      svg += `<line x1="${xa + 2}" x2="${xb - 2}" y1="${yy}" y2="${yy}" stroke="var(--muted)" stroke-width="1.4" marker-end="url(#sG)"/><text x="${(xa + xb) / 2}" y="${yy - 6}" font-size="12" fill="var(--muted)" text-anchor="middle">opens</text>`;
+    }
+  }
+  for (const b of boxes) {
+    const t = b.t, lines = [];
+    if (t.root) lines.push([`throws in ${pct(t.root, t.n)}${win ? ', another answers' : ''}`, win ? 'var(--muted)' : '#B32A21']);
+    if (t.stuck) lines.push([`ignored a cancel ${t.stuck}×`, '#8E2D7A']);
+    if (t.okScopes && t.sets / t.okScopes >= .2) lines.push([`${win ? 'answers first' : 'finishes last'} in ${pct(t.sets, t.okScopes)}`, '#9A5F02']);
+    if (t.cancelled && lines.length < 2) lines.push([`cancelled in ${pct(t.cancelled, t.n)}`, '#A85C05']);
+    if (!lines.length) lines.push(['always returns', 'var(--muted)']);
+    const stroke = t.root && !win ? 'var(--fail)' : t.stuck ? '#8E2D7A' : (t.okScopes && t.sets / t.okScopes >= .5) ? 'var(--crit)' : '#9AA8B8';
+    const lab = label({ name: t.name });
+    svg += `<g><rect x="${b.x}" y="${b.y}" width="${DB.BW}" height="${DB.BH}" rx="5" fill="#fff" stroke="${stroke}" stroke-width="${stroke === '#9AA8B8' ? 1.4 : 2.3}"/>
+      <text x="${b.x + 10}" y="${b.y + 20}" font-size="13.5" font-weight="700" font-family="var(--mono)" fill="var(--ink)">${esc(lab.length > 22 ? lab.slice(0, 21) + '…' : lab)}</text>
+      <text x="${b.x + 10}" y="${b.y + 38}" font-size="12" fill="var(--muted)">usually ${fmt(t.p50)}</text>
+      ${lines.slice(0, 2).map((l, i) => `<text x="${b.x + 10}" y="${b.y + 56 + i * 17}" font-size="12.5" fill="${l[1]}">${esc(l[0])}</text>`).join('')}
+      <title>${esc(t.name)}: ran ${t.n}×, usually ${fmt(t.p50)}</title></g>`;
+  }
+  Object.assign(DB, saved);
+  return svg + '</svg>';
+}
+
+function histSVG(m, g) {
+  const runs = g.runs.map(i => m.roots[i]), W = 1180, H = 92, L = 6, R = 6, NB = 60, TOP = 16, BOT = 22;
+  const hi = g.max * 1.02, bw = (W - L - R) / NB;
+  const bins = Array.from({ length: NB }, () => []);
+  for (const r of runs) bins[Math.min(NB - 1, Math.floor(durOf(r) / hi * NB))].push(r);
+  const ymax = Math.max(...bins.map(b => b.length));
+  const x = v => L + (W - L - R) * v / hi, hgt = n => (H - TOP - BOT) * Math.sqrt(n / ymax);
+  const col = r => { const v = verdict(r); return v === 'ok' ? (stuck(r).length ? '#8E2D7A' : 'var(--ok)') : v === 'failed' ? 'var(--fail)' : 'var(--cancel)'; };
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="How long each run of ${esc(g.kind)} took">`;
+  for (const tk of ticks(0, hi, 8)) svg += `<line x1="${x(tk)}" x2="${x(tk)}" y1="${TOP}" y2="${H - BOT}" stroke="#EEF1F4"/><text x="${x(tk)}" y="${H - 6}" font-size="11" fill="var(--muted)" text-anchor="middle">${tk ? fmt(tk) : '0'}</text>`;
+  bins.forEach((b, i) => {
+    if (!b.length) return;
+    const rank = r => { const v = verdict(r); return v === 'failed' ? 0 : v !== 'ok' ? 1 : stuck(r).length ? 2 : 3; };
+    b.sort((p, q) => rank(p) - rank(q));
+    let y = H - BOT; const per = hgt(b.length) / b.length;
+    let seg = '';
+    for (const r of b) { y -= per; seg += `<rect x="${L + i * bw + .5}" y="${y}" width="${bw - 1}" height="${per + .2}" fill="${col(r)}"/>`; }
+    svg += `<g class="bin" data-runs="${b.map(r => g.ix.get(r)).join(',')}">${seg}<title>${plural(b.length, 'run')}, ${fmt(i * hi / NB)} to ${fmt((i + 1) * hi / NB)}. Click to open the slowest.</title></g>`;
+  });
+  for (const [v, lab] of [[g.p50, 'usual'], [g.p95, '95% under']]) { const right = x(v) > W - 130; svg += `<line x1="${x(v)}" x2="${x(v)}" y1="${TOP - 4}" y2="${H - BOT}" stroke="var(--ink)" stroke-dasharray="3 3"/><text x="${x(v) + (right ? -4 : 4)}" y="${TOP + 2}" font-size="11" fill="var(--ink)" text-anchor="${right ? 'end' : 'start'}">${lab} ${fmt(v)}</text>`; }
+  return svg + '</svg>';
+}
+
+function chips(m, g, runs, id, max = 14) {
+  const shown = runs.slice(0, max);
+  return `<div class="chips" data-list="${id}">${shown.map(r => `<button data-open="${g.ix.get(r)}" title="${esc(r.name)}, ${VERDICT_WORD[verdict(r)]}">#${esc(runNo(r))}, ${fmt(durOf(r))}</button>`).join('')}${runs.length > max ? `<button class="more" data-more="${id}">${(runs.length - max).toLocaleString('en')} more</button>` : ''}</div>`;
+}
+
+function renderOverview(m) {
+  const gs = groupsOf(m), t0 = m.roots[0].open, t1 = Math.max(...m.roots.map(r => r.end));
+  const flags = g => {
+    const f = [];
+    const fail = g.odd.filter(o => o.tone === 'fail').reduce((a, o) => a + o.runs.length, 0);
+    if (fail) f.push(['fail', `${fail} failed`]);
+    if (g.stuck.length) f.push(['warn', `${new Set(g.stuck.map(x => x.r)).size} ignored a cancel`]);
+    for (const o of g.odd) if (o.tone === 'cancel') f.push(['cancel', o.html.match(/deadline/) ? `${o.runs.length} hit the deadline` : o.html.match(/did not finish/) ? `${o.runs.length} unfinished` : `${o.runs.length} hid a failure`]);
+    if (!f.length) f.push(['ok', 'nothing unusual']);
+    return f.map(([t, s]) => `<span class="flag f-${t}">${esc(s)}</span>`).join('');
+  };
+  const things = [];
+  for (const g of gs) for (const o of g.odd) if (o.tone === 'fail' || o.tone === 'warn' || o.tone === 'cancel') things.push([o, g]);
+  const lede = things.length ? `Worth a look: ${list(things.slice(0, 4).map(([o, g]) => {
+    if (o.tone === 'fail') return `${o.runs.length} ${g.kind} runs failed at ${label(rootCause(firstFailure(o.runs[0])))}`;
+    if (o.tone === 'warn') return `a task in ${g.kind} kept running after a cancel in ${o.runs.length} run${o.runs.length > 1 ? 's' : ''}`;
+    return `${o.runs.length} ${g.kind} runs ${o.html.match(/deadline/) ? 'hit their deadline' : 'went wrong without throwing'}`; }))}.` : 'Every run of every kind finished normally.';
+  app.innerHTML = `<section class="ov">
+    <h1>${plural(m.roots.length, 'run')} of ${plural(gs.length, 'kind')}, recorded over ${fmt(t1 - t0)}</h1>
+    <p class="lede">${esc(lede)}</p>
+    <table class="ov-index"><thead><tr><th>Kind of run</th><th class="r">Runs</th><th class="r">Usually</th><th class="r">95% under</th><th>What stands out</th></tr></thead><tbody>
+    ${gs.map((g, i) => `<tr><td><a href="#k${i}" data-jump="k${i}">${esc(g.kind)}</a></td><td class="r">${g.runs.length.toLocaleString('en')}</td><td class="r">${fmt(g.p50)}</td><td class="r">${fmt(g.p95)}</td><td>${flags(g)}</td></tr>`).join('')}
+    </tbody></table>
+    ${gs.map((g, i) => kindHTML(m, g, i)).join('')}
+  </section>`;
+  app.querySelectorAll('[data-jump]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); document.getElementById(a.dataset.jump).scrollIntoView({ behavior: 'smooth' }); }));
+  const open = (i, ctx) => { state.run = i; state.ctx = ctx; state.sel = null; state.zoom = null; state.step = 0; window.scrollTo(0, 0); render(); };
+  app.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => {
+    const [gi, oi] = b.closest('[data-list]').dataset.list.split(':').map(Number); const g = gs[gi], o = g.odd[oi];
+    open(+b.dataset.open, { g: gi, runs: o.runs.map(r => g.ix.get(r)), what: o.html.replace(/<[^>]+>/g, '').split(/[.:] /)[0] });
+  }));
+  app.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', () => {
+    const [gi, oi] = b.dataset.more.split(':').map(Number), g = gs[gi], o = g.odd[oi];
+    const box = b.closest('.chips'); box.outerHTML = chips(m, g, o.runs, b.dataset.more, Infinity);
+    renderOverviewWire(m, gs, open);
+  }));
+  app.querySelectorAll('.hist .bin').forEach(b => b.addEventListener('click', () => {
+    const gi = +b.closest('[data-g]').dataset.g, g = gs[gi], ids = b.dataset.runs.split(',').map(Number).sort((p, q) => durOf(m.roots[q]) - durOf(m.roots[p]));
+    open(ids[0], { g: gi, runs: ids, what: `Runs that took ${fmt(durOf(m.roots[ids[ids.length - 1]]))} to ${fmt(durOf(m.roots[ids[0]]))}` });
+  }));
+  if (state.scrollTo != null) { const el = document.getElementById('k' + state.scrollTo); state.scrollTo = null; if (el) el.scrollIntoView(); }
+}
+function renderOverviewWire(m, gs, open) {
+  app.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => {
+    const [gi, oi] = b.closest('[data-list]').dataset.list.split(':').map(Number); const g = gs[gi], o = g.odd[oi];
+    open(+b.dataset.open, { g: gi, runs: o.runs.map(r => g.ix.get(r)), what: o.html.replace(/<[^>]+>/g, '').split(/[.:] /)[0] }); }; });
+}
+
+function kindHTML(m, g, i) {
+  const n = g.runs.length, nm = name => `<b class="tk">${esc(label({ name }))}</b>`;
+  const kidsOf = name => { const t = g.shape.tasks.find(t => t.name === name); return t ? t.childKinds : []; };
+  const opener = name => { const k = kidsOf(name); return k.length ? ` (it opens ${esc(k.join(' and '))})` : ''; };
+  // 1. what sets the time
+  let time;
+  if (!g.top.length) time = `No run finished normally, so no task can be said to set the time.`;
+  else {
+    const [a, ac] = g.top[0], b = g.top[1];
+    const win = /anySuccessful/.test(g.joiner);
+    time = win ? `The first task to answer ends the run. ${nm(a)} answered first in ${pct(ac, g.ok)} of the runs that succeeded${b ? `, ${nm(b[0])} in ${pct(b[1], g.ok)}` : ''}.`
+      : `${nm(a)}${opener(a)} finished last in ${pct(ac, g.ok)} of the runs that succeeded${b ? `, ${nm(b[0])}${opener(b[0])} in ${pct(b[1], g.ok)}` : ''}.`;
+    const [z, zc] = g.leaf[0];
+    if (z !== a && g.leaf.length) time += ` Inside the nested scopes, the task that held things up most often was ${nm(z)}, in ${pct(zc, g.ok)}.`;
+    if (g.slowLeaf.length && g.slowest.length) { const [sz, sc] = g.slowLeaf[0]; time += ` In the slowest ${g.slowest.length} that succeeded, it was ${nm(sz)} in ${sc}.`; }
+  }
+  // 2. did cancelling work
+  let canc;
+  if (!g.cancelled.length) canc = 'Nothing was cancelled in any run.';
+  else if (g.stuck.length) { const rs = new Set(g.stuck.map(x => x.r)).size;
+    canc = `<span class="warn">Not always.</span> In ${plural(rs, 'run')}, ${list([...new Set(g.stuck.map(x => x.t.name))].map(nm))} kept running for up to ${fmt(Math.max(...g.stuck.map(x => x.a)))} after its scope was cancelled. Everything else stopped within ${fmt(g.stopP95)} in 95% of cases.`; }
+  else if (g.cancelled.every(r => scopesOf(r).some(s => s.cause === 'timeout'))) canc = `Every cancel came from the deadline, in ${plural(g.cancelled.length, 'run')}. The tasks still running stopped within ${fmt(g.stopP95)} in 95% of cases, ${fmt(g.stopMax)} at worst.`;
+  else canc = `${g.byDesign ? `Every run cancels the tasks still running once one answers; that is what <code>anySuccessfulOrThrow</code> does. ` : `${plural(g.cancelled.length, 'run')} had a cancel. `}Cancelled tasks stopped within ${fmt(g.stopP95)} in 95% of cases, ${fmt(g.stopMax)} at worst.`;
+  const vs = Object.entries(g.v).sort((a, b) => b[1] - a[1]).map(([v, c]) => `${c === n ? 'all' : c.toLocaleString('en')} ${VERDICT_WORD[v]}`);
+  return `<section class="kind" id="k${i}" data-g="${i}">
+    <h2>${esc(g.kind)}</h2>
+    <p class="sub">${plural(n, 'run')}: ${esc(list(vs))}. Usually ${fmt(g.p50)}; 95% took under ${fmt(g.p95)}, the slowest ${fmt(g.max)}.</p>
+    <div class="hist">${histSVG(m, g)}</div>
+    <div class="k-grid">
+      <figure class="shape">${shapeSVG(g.shape)}<figcaption>Every run of ${esc(g.kind)} has this shape. Each box is one fork in the code, with its usual time and how often it fails, finishes last or ignores a cancel.</figcaption></figure>
+      <div class="answers">
+        <h3>What sets the time?</h3><p>${time}</p>
+        <h3>Did cancelling work?</h3><p>${canc}</p>
+      </div>
+    </div>
+    ${g.odd.length ? `<div class="odd"><h3>Runs that went differently</h3><ul>${g.odd.map((o, oi) => `<li class="t-${o.tone}"><span class="m"></span><div class="txt">${o.html}</div>${chips(m, g, o.runs, `${i}:${oi}`)}</li>`).join('')}</ul></div>` : ''}
+  </section>`;
+}
+
+function runBar(m) {
+  const r = m.roots[state.run], ctx = state.ctx, k = ctx ? ctx.runs.indexOf(state.run) : -1;
+  return `<div class="runbar"><button class="back" id="rb-back">‹ All ${m.roots.length.toLocaleString('en')} runs</button>
+    ${ctx && k >= 0 ? `<span class="where">${esc(r.name)}: ${k + 1} of ${ctx.runs.length}. ${esc(ctx.what)}.</span><button id="rb-prev" ${k <= 0 ? 'disabled' : ''}>‹ Previous</button><button id="rb-next" ${k >= ctx.runs.length - 1 ? 'disabled' : ''}>Next ›</button>` : `<span class="where">${esc(r.name)}</span>`}</div>`;
+}
+function wireRunBar(m) {
+  const ctx = state.ctx;
+  document.getElementById('rb-back').onclick = () => { state.scrollTo = ctx ? ctx.g : null; state.run = null; state.ctx = null; render(); };
+  const go = d => { const k = ctx.runs.indexOf(state.run) + d; state.run = ctx.runs[k]; state.sel = null; state.zoom = null; state.step = 0; render(); };
+  const p = document.getElementById('rb-prev'), nx = document.getElementById('rb-next');
+  if (p) p.onclick = () => go(-1); if (nx) nx.onclick = () => go(1);
+}
+
+readHash();
+render();
+window.addEventListener('hashchange', () => { readHash(); render(); });
+</script>
+</body>
+</html>
