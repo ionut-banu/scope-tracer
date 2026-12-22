@@ -162,8 +162,7 @@ class AfterCancelTest {
   }
 
   private static String successAfter(Duration after) {
-    return AfterCancel.task(
-        scope(C), task(ms(10), C.plus(after), new PluginTaskOutcome.Success()));
+    return AfterCancel.task(scope(C), task(ms(10), C.plus(after), new PluginTaskOutcome.Success()));
   }
 
   @Test
