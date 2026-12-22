@@ -628,7 +628,7 @@ after cancel` (succeeded) or `threw +X after cancel` (failed), `X`
 from `C` to its completion. A task forked after `C`, one that
 completed at or before it, and one with no completion in a scope with
 a `closeTime` get no text. **Slow cancel (#251):** a task whose time
-after cancel is greater than the threshold (one second, or the CLI's
+after cancel is greater than the threshold (100 ms, or the CLI's
 `--slow-cancel`) also gets `<span class="slow-cancel">slow</span>`
 after its `after-cancel` span, and ` · slow` at the end of its bar's
 `<title>`; its colour is the palette's `--failed-text`, and the rule
@@ -640,8 +640,8 @@ least +X after cancel`, `X` from `C` to the recording's end
 (`TraceModel.recordingEnd`, the latest `startTime` of any event in the
 file, of any type), a lower bound; it is slow by the same rule. No
 text when the end is unknown or not after `C`. `HtmlRenderer.render
-(model, threshold)` takes the threshold, `render(model)` uses one
-second; the rule is `SlowCancel`'s, used by the detail view, the tree
+(model, threshold)` takes the threshold, `render(model)` uses
+100 ms; the rule is `SlowCancel`'s, used by the detail view, the tree
 view and the CLI alike.
 The marker colour is the palette's `--cancel-line`; its rules are in
 the stylesheet only when some scope has a `cancelTime`, so a report
@@ -876,7 +876,7 @@ and `--help` with other arguments is usage and exit 1.
 that kept running after its scope was cancelled is called out: a
 duration in JFR's syntax, `<digits><unit>` with the unit `ns`, `us`,
 `ms`, `s`, `m`, `h` or `d` required and in lower case, positive and
-short enough for nanoseconds; one second when the option is absent.
+short enough for nanoseconds; 100 ms when the option is absent.
 Without a value, with a malformed, zero or too long one, or given
 twice, it is usage and exit 1. `--max-scopes=<n>|unlimited` (#117) is
 the limit above: ASCII digits with no leading zero, 1 to 2,147,483,647, or `unlimited`;
@@ -1625,7 +1625,7 @@ is a failed analysis saying so, not an empty trace.
   `joiner` for a scope with a `cancelTime` and no `cancelCause`, JSON
   from an analyzer older than the key; milliseconds as
   `Duration.toMillis()`, #65). A task running longer than
-  `AfterCancel.SLOW_THRESHOLD` (one second) after the cancellation has
+  `AfterCancel.SLOW_THRESHOLD` (100 ms) after the cancellation has
   ` (slow)` at the end of that text (#251), and a task with no
   completion in a scope with no `closeTime` has `still running at
   least +<ms>ms after cancel`, the time to the JSON's top-level

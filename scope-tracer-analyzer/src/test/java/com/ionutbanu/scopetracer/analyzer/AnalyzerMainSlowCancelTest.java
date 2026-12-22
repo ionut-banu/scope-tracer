@@ -6,6 +6,7 @@ import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import com.ionutbanu.scopetracer.core.TracedScope;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +15,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.StructuredTaskScope.Joiner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -99,11 +102,11 @@ class AnalyzerMainSlowCancelTest {
   }
 
   @Test
-  void withoutTheOptionTheThresholdIsOneSecond() {
+  void withoutTheOptionTheThresholdIsOneHundredMilliseconds() {
     var args = (AnalyzerMain.Arguments.Analyze) AnalyzerMain.parse(new String[] {"IN", "OUT"});
 
     assertThat(args.slowCancel()).isNull();
-    assertThat(args.slowCancelOrDefault()).isEqualTo(Duration.ofSeconds(1));
+    assertThat(args.slowCancelOrDefault()).isEqualTo(Duration.ofMillis(100));
   }
 
   @Test
@@ -184,6 +187,78 @@ class AnalyzerMainSlowCancelTest {
     // the scope with no close event and its task have their own warning as well, before this line
     assertThat(result.err()).contains("without a close event");
     assertThat(Files.readString(tempDir.resolve("d.html"))).contains("still running at least +");
+  }
+
+  /**
+   * A loser of {@code anySuccessfulOrThrow} that ignores its interrupt and returns 300 ms after the
+   * winner cancelled the scope.
+   */
+  private Path loserKeepsRunningFor300ms() throws Exception {
+    return TestRecordings.record(
+        tempDir.resolve("loser.jfr"),
+        (recording, jfr) -> {
+          var loserRunning = new CountDownLatch(1);
+          var cancelled = new CountDownLatch(1);
+          try (var scope = TracedScope.open("race", Joiner.<String>anySuccessfulOrThrow())) {
+            scope.fork(
+                "loser",
+                () -> {
+                  loserRunning.countDown();
+                  while (cancelled.getCount() > 0) {
+                    try {
+                      cancelled.await();
+                    } catch (InterruptedException e) {
+                      cancelled.countDown(); // the scope is cancelled: keep running regardless
+                    }
+                  }
+                  long until = System.nanoTime() + Duration.ofMillis(300).toNanos();
+                  while (System.nanoTime() - until < 0) Thread.onSpinWait();
+                  return "late";
+                });
+            scope.fork(
+                "winner",
+                () -> {
+                  loserRunning.await();
+                  return "first";
+                });
+            scope.join();
+          }
+        });
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"--format=json", ""})
+  void withoutTheOptionATaskMoreThan100msPastItsCancelIsWarnedAbout(String format)
+      throws Exception {
+    var jfr = loserKeepsRunningFor300ms().toString();
+    var out = tempDir.resolve("default.out").toString();
+
+    var result = format.isEmpty() ? run(jfr, out) : run(jfr, out, format);
+    var oneSecond =
+        format.isEmpty()
+            ? run(jfr, out, "--slow-cancel=1s")
+            : run(jfr, out, format, "--slow-cancel=1s");
+
+    assertThat(result.code()).isZero();
+    assertThat(result.err())
+        .contains("analyzer: warning: ")
+        .contains("kept running more than 100.00ms after their scope was cancelled")
+        .contains(" of scope \"race\", returned +");
+    assertThat(oneSecond.code()).isZero();
+    assertThat(oneSecond.err()).doesNotContain("after their scope was cancelled");
+  }
+
+  @Test
+  void theReportMarksThatTaskByDefaultAndNotAtOneSecond() throws Exception {
+    var jfr = loserKeepsRunningFor300ms().toString();
+    var byDefault = tempDir.resolve("default.html");
+    var oneSecond = tempDir.resolve("one.html");
+
+    assertThat(run(jfr, byDefault.toString()).code()).isZero();
+    assertThat(run(jfr, oneSecond.toString(), "--slow-cancel=1s").code()).isZero();
+
+    assertThat(Files.readString(byDefault)).contains("<span class=\"slow-cancel\">slow</span>");
+    assertThat(Files.readString(oneSecond)).doesNotContain("slow-cancel");
   }
 
   @Test

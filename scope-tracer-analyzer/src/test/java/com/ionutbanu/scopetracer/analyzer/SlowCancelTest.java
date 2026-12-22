@@ -81,6 +81,30 @@ class SlowCancelTest {
     assertThat(SlowCancel.parseDuration(text)).isNull();
   }
 
+  // --- the default threshold ---
+
+  @Test
+  void defaultThresholdIsOneHundredMilliseconds() {
+    assertThat(SlowCancel.DEFAULT_THRESHOLD).isEqualTo(Duration.ofMillis(100));
+  }
+
+  private static SlowCancel.Note noteUnderTheDefault(Duration after) {
+    var t = task(T0, CANCEL.plus(after), new TaskOutcome.Success());
+    var s = scope(T0.plusSeconds(5), t);
+    return SlowCancel.note(s, t, SlowCancel.Context.of(new TraceModel(List.of(s))));
+  }
+
+  @Test
+  void taskReturning101msAfterCancelIsSlowByDefault() {
+    assertThat(noteUnderTheDefault(Duration.ofMillis(101)).slow()).isTrue();
+    assertThat(noteUnderTheDefault(Duration.ofMillis(100).plusNanos(1)).slow()).isTrue();
+  }
+
+  @Test
+  void taskReturning100msAfterCancelIsNotSlow() {
+    assertThat(noteUnderTheDefault(Duration.ofMillis(100)).slow()).isFalse();
+  }
+
   // --- the rule ---
 
   @Test
