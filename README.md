@@ -504,7 +504,7 @@ Errors and warnings go to stderr, one line each, with control characters and bac
 paths and messages escaped (a line feed shows as `\n`, a backslash as `\\`) and messages cut at
 1,000 characters. A warning is one line starting `analyzer: warning:`,
 printed after the report is written, and the exit code stays 0. A recording with scopes gets
-up to two. The first says events are missing: tasks with no completion event in a scope that
+up to two warnings about missing or unfinished events. The first says events are missing: tasks with no completion event in a scope that
 closed (drawn as incomplete), completion events with no `TaskForked`, and scopes with no
 `ScopeOpened` (both left out of the report; a scope opened before the recording started has no
 `ScopeOpened` either). The second says scopes had not finished: scopes with no close event and

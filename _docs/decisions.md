@@ -2936,4 +2936,3 @@ Decided by the maintainer (option A), on the measurement below.
   dropped" although the data proves loss, and said nothing about events
   the report left out. A recording with events left out, such as a
   `jcmd` window that starts while scopes are open, now warns.
-

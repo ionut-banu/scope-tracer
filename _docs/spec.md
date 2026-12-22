@@ -935,7 +935,8 @@ line.
   (a zero count is left out). Scopes are counted by instance, nested
   ones included, and a task the JDK never started (`neverStarted`,
   #248 and #260) is in neither line.
-  When the model has no scopes, the only line is one of two from a count of the
+  When the model has no scopes, the only line is one of two from a
+  count of the
   seven event types made while the file is read for the model (no second
   read, so nothing is read after "Report written"): with zero events,
   "contains no scope-tracer events" (no agent or `TracedScope`, or
@@ -955,7 +956,7 @@ line.
   are escaped and cut at 100 characters. A failure computing it is
   `analyzer: warning: could not check <input> for slow cancellations:
   <reason>`. Exit codes do not change.
-- A fourth warning, `analyzer: warning: could not check <input> for
+- A warning, `analyzer: warning: could not check <input> for
   problems: <reason>` (the input path, then the exception's reason,
   below), is printed when computing the warnings above throws after
   the report is written. It replaces them, and the exit code stays 0.
