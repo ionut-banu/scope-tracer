@@ -236,6 +236,8 @@ class RunVerdictTest {
     assertThat(nestedUnder(CUSTOM, cancelledTask(1, 60))).isEqualTo(JoinThrow.UNKNOWN);
     // The parent task is not recorded
     assertThat(nestedUnder(CUSTOM, ok(7, 60))).isEqualTo(JoinThrow.UNKNOWN);
+    // The parent failed before the nested scope closed, so its failure is not the rethrow
+    assertThat(nestedUnder(CUSTOM, failed(1, 40))).isEqualTo(JoinThrow.UNKNOWN);
     // No closeTime
     var open = scope(2, under(1), CUSTOM, null, null, null, failed(1, 20));
     assertThat(JoinThrow.of(run(scope(null, ok(1, 60)), open), open)).isEqualTo(JoinThrow.UNKNOWN);
