@@ -2925,3 +2925,15 @@ Decided by the maintainer (option A), on the measurement below.
   its cancel was not flagged at all (see
   `_docs/designs/2026-12-21-readable-reports-design.md`).
 - `--slow-cancel=<duration>` still sets any other value.
+
+## 2026-12-22 - The CLI warns of missing events separately from unfinished scopes (#245)
+
+- **Decision.** A model with scopes gets up to two stderr warnings, from
+  `TraceModel.missingEvents()`: one for events missing from the
+  recording, one for scopes that had not finished, the two tiers of the
+  report's recording notice (#68).
+- **Why.** The single line called a dropped completion "still running or
+  dropped" although the data proves loss, and said nothing about events
+  the report left out. A recording with events left out, such as a
+  `jcmd` window that starts while scopes are open, now warns.
+

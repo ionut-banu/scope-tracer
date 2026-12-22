@@ -914,23 +914,36 @@ line.
 - stderr holds the existing one-line errors and, after the report is
   written, warnings a user can act on, printed by `AnalyzerMain` from
   the `TraceModel`, never by reformatting log output. Each is one line
-  starting `analyzer: warning: ` and names the input file: one for
-  scopes with no `closeTime` and tasks with no completion (counted by
-  scope instance, nested ones included, leaving out a task the JDK
-  never started because its closed scope was cancelled, by the same
-  `neverStarted` rule as `missingEvents()`, #248 and #260; with both
-  causes - still
-  running when the recording was written, or dropped by JFR - and a
-  link to the buffer-tuning section of `docs/jfr-events.md`), and,
-  when the model has no scopes, one of two lines from a count of the
+  starting `analyzer: warning: ` and names the input file. A model
+  with scopes gets up to two lines from `model.missingEvents()`,
+  missing first, keeping the two tiers of §2 "Event loss" apart as the
+  report's recording notice does (#245), and both with a link to the
+  buffer-tuning section of `docs/jfr-events.md`. When `anyMissing()`:
+  `<input> is missing events: <items>. JFR drops events when a
+  thread's buffer fills (see <url>)`, one item per non-zero count,
+  joined by `; `, in this order: `N tasks without a completion event
+  in a closed scope, drawn as incomplete`; `N completion events
+  without a TaskForked event, left out of the report`; `N scopes
+  without a ScopeOpened event, holding M events, left out of the
+  report (a scope opened before the recording started has none
+  either)`. A count of 1 takes the singular noun. When
+  `anyUnfinished()`: `<input> has N scopes without a close event and M
+  tasks without a completion event; the report draws them as
+  incomplete. Either they were still running when the recording was
+  written, or JFR dropped their events (see <url>)`, counting only the
+  scopes with no `closeTime` and the tasks with no completion in them
+  (a zero count is left out). Scopes are counted by instance, nested
+  ones included, and a task the JDK never started (`neverStarted`,
+  #248 and #260) is in neither line.
+  When the model has no scopes, the only line is one of two from a count of the
   seven event types made while the file is read for the model (no second
   read, so nothing is read after "Report written"): with zero events,
   "contains no scope-tracer events" (no agent or `TracedScope`, or
   the events were not enabled); otherwise "holds N scope-tracer
   events but no ScopeOpened event" (scopes opened before the
   recording started, or events dropped). A model with scopes gets
-  neither, orphan events or not. Warnings do not change the exit
-  code.
+  neither of these two, and one without scopes gets no missing line.
+  Warnings do not change the exit code.
 - When the model has a task slower than the threshold (#251: a task
   running at the cancellation of its scope, as the report's "Slow
   cancel" rule says, `SlowCancel.slowTasks`), one more line, after
