@@ -1850,7 +1850,7 @@ is a failed analysis saying so, not an empty trace.
   or each in a closable tab of its own named `<configuration name>
   (pid <pid>)` with the same two views, leaving the main content as it
   was. The next run of the same configuration closes those tabs.
-  Several recordings without scopes give one notice (below) and replace
+  Several recordings without scopes give one notice (above) and replace
   nothing; no recording at all the "wrote no recording"
   warning once. Recordings of different JVMs are never merged
   (`scopeId` restarts in each JVM, #197). The directory is deleted
