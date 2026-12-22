@@ -2916,7 +2916,6 @@ Decided by the maintainer (option A), on the measurement below.
 - **Method.** One benchmark class runs under three ways of tracing, chosen by the JVM it is forked into (`-Dbench.api`, `-javaagent`): untraced, `TracedScope`, agent. Time per open, join and close is the 0-task scope; per fork is the slope between 0 and 1000 tasks. Before any traced timing, a check run in the same JVM counts the recorded `ScopeOpened` and `TaskForked` events and fails the run when they are not what the workload opened and forked, so a benchmark that traced nothing cannot produce a number.
 - **No CI gate.** Shared runners are too noisy for a threshold; the figure is refreshed by hand before a release. A gate is a separate decision.
 
-
 ## 2026-12-21 - Slow-cancel default lowered to 100 ms
 
 - **Decision.** The maintainer decided that the default slow-cancel
