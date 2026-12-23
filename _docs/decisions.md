@@ -2979,3 +2979,36 @@ readable-reports design and its phase 1 plan. Checked against JDK
   matters for `jshell --execution local`. `-XX:StartFlightRecording`
   still works there.
 - **Not covered.** A second ordinary JVM on the same path (#369).
+
+## 2026-12-23 - Setters, stuck tasks and the root cause (#374)
+
+Where `RunFacts` differs from the readable-reports design's phase 1
+plan.
+
+- **Chains and causes name the scope with the task.** Task ids are
+  only unique within one scope.
+- **A stuck task says when its time is a lower bound**
+  (`stillRunning`), so it is never written as exact.
+- **A setter is a success.** A cancelling task that did not succeed,
+  the never-started fork of #267 included, sets no time.
+- **A slow task below, at any depth, explains the one above** only if
+  it was still running after the upper scope's cancel. An earlier
+  overrun does not hide a later one.
+- **A failure after its scope's cancel is not blamed, whatever the
+  cause.** The JDK ignores it after a timeout or an owner's `close()`
+  too. `JoinThrow.counts` is unchanged.
+- **A mirror that failed while another answered**
+  (`anySuccessfulOrThrow`) is no root cause.
+- **No root cause rather than a wrapper.** The descent also enters a
+  scope that timed out, or that may have thrown and holds a failure;
+  if it shows no failure to blame, or the recording cannot say it
+  threw, the run has no root cause. The same holds for a scope whose
+  `join()` threw with no failure from before its cancel.
+- **Known limits.** The descent rests on `JoinThrow`'s inference: a
+  parent that catches a nested scope's exception and then fails for
+  its own reason is taken to have rethrown. A dropped completion, fork
+  or cancel event can hide a stuck task, a setter or a failure. A
+  recording made before `ScopeCancelled` (0.7.0) has no stuck tasks
+  and cannot show that a failure came after a cancel. `TracedScope`
+  records no timeout, so a traced timeout is never `DEADLINE`, and a
+  parent that rethrew it is named as the root cause.
