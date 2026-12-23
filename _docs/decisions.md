@@ -2952,3 +2952,14 @@ readable-reports design and its phase 1 plan. Checked against JDK
 - **Known limit: old recordings.** One made before `ScopeCancelled`
   (0.7.0) or before `cause` (#250) cannot show an interrupted or
   missing `join()`.
+
+## 2026-12-22 - The CLI warns of missing events separately from unfinished scopes (#245)
+
+- **Decision.** A model with scopes gets up to two stderr warnings, from
+  `TraceModel.missingEvents()`: one for events missing from the
+  recording, one for scopes that had not finished, the two tiers of the
+  report's recording notice (#68).
+- **Why.** The single line called a dropped completion "still running or
+  dropped" although the data proves loss, and said nothing about events
+  the report left out. A recording with events left out, such as a
+  `jcmd` window that starts while scopes are open, now warns.
