@@ -19,7 +19,8 @@ import java.util.List;
  * </ul>
  *
  * <pre>{@code
- * switch (ReportViews.decide(JBCefApp.isSupported(), new Json.Parsed(empty), html)) {
+ * var json = new Json.Parsed(ScopeContent.of(model));
+ * switch (ReportViews.decide(JBCefApp.isSupported(), json, html)) {
  *   case Display.Keep k -> showError(k.error());
  *   case Display.Replace r -> { tasks(model); timeline(r.timeline()); ... }
  * }
@@ -33,10 +34,24 @@ public final class ReportViews {
   /** The "Timeline" view's text when there was no HTML run. */
   public static final String TIMELINE_NOT_RUN = "No timeline was generated for this recording.";
 
+  /** The notice for a recording with no scope-tracer activity. */
+  public static final String NO_ACTIVITY_TEXT =
+      "The recording contains no StructuredTaskScope activity.";
+
+  /** The notice for a recording whose events all lack their ScopeOpened (#246). */
+  public static final String NO_SCOPE_OPENED_TEXT =
+      "The recording holds scope-tracer events but no ScopeOpened event, so no scopes can be shown."
+          + " Their scopes were opened before the recording started, or JFR dropped the events.";
+
+  private static final String JCEF_NEEDED_TEXT =
+      "The timeline needs the IDE's embedded browser (JCEF), which is not available here, so only"
+          + " the task table is shown. Use Open in Browser to see the report's timeline in the"
+          + " system browser.";
+
   /** How the JSON run ended. */
   public sealed interface Json {
-    /** The trace was parsed; {@code empty} when it holds no scopes. */
-    record Parsed(boolean empty) implements Json {}
+    /** The trace was parsed; {@code content} says what it holds in the way of scopes. */
+    record Parsed(ScopeContent content) implements Json {}
 
     /** The run failed; {@code message} says why. */
     record Failed(String message) implements Json {}
@@ -60,9 +75,22 @@ public final class ReportViews {
   /** An information notification beside the views. */
   public enum Notice {
     /** The recording holds no scope-tracer events. */
-    NO_SCOPES,
+    NO_SCOPES(NO_ACTIVITY_TEXT),
+    /** The recording holds events, but no ScopeOpened, so no scope can be shown (#246). */
+    NO_SCOPE_OPENED(NO_SCOPE_OPENED_TEXT),
     /** The timeline needs JCEF; the report can be opened in the browser. Shown once a session. */
-    JCEF_NEEDED
+    JCEF_NEEDED(JCEF_NEEDED_TEXT);
+
+    private final String text;
+
+    Notice(String text) {
+      this.text = text;
+    }
+
+    /** What the notification says. */
+    public String text() {
+      return text;
+    }
   }
 
   /** What to do with the tool window. */
@@ -93,10 +121,11 @@ public final class ReportViews {
       return new Display.Keep(
           failed.message(), html instanceof HtmlReport.Written w ? w.file() : null);
     }
-    boolean empty = ((Json.Parsed) json).empty();
     var notices = new ArrayList<Notice>();
-    if (empty) {
-      notices.add(Notice.NO_SCOPES);
+    switch (((Json.Parsed) json).content()) {
+      case SCOPES -> {}
+      case NO_ACTIVITY -> notices.add(Notice.NO_SCOPES);
+      case UNPLACED_EVENTS -> notices.add(Notice.NO_SCOPE_OPENED);
     }
     return switch (html) {
       case HtmlReport.Written w -> {

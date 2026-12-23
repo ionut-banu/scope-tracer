@@ -35,6 +35,12 @@ public final class RunRecordings {
   /** The most recordings of one run that are analyzed and opened; the rest stay on disk. */
   public static final int MAX_OPENED = 10;
 
+  /** The notice when several recordings hold no scope and at least one has unplaced events. */
+  public static final String NO_SCOPE_OPENED_TEXT =
+      "No scopes can be shown from the analyzed recordings of this run. At least one holds"
+          + " scope-tracer events but no ScopeOpened event: their scopes were opened before the"
+          + " recording started, or JFR dropped the events.";
+
   private static final Pattern PID = Pattern.compile("scope-tracer-(\\d+)\\.jfr");
 
   private RunRecordings() {}
@@ -93,8 +99,8 @@ public final class RunRecordings {
   public sealed interface Outcome {
     Path file();
 
-    /** The analyzer read it; {@code hasScopes} when its trace holds at least one scope. */
-    record Parsed(Path file, boolean hasScopes) implements Outcome {}
+    /** The analyzer read it; {@code content} says what its trace holds in the way of scopes. */
+    record Parsed(Path file, ScopeContent content) implements Outcome {}
 
     /** The analyzer failed on it (already reported, once, naming the file). */
     record Failed(Path file) implements Outcome {}
@@ -106,10 +112,10 @@ public final class RunRecordings {
     record NothingRecorded() implements Show {}
 
     /**
-     * Several recordings were read and none holds a scope: the existing "no StructuredTaskScope
-     * activity" notice, once, and nothing replaced.
+     * Several recordings were read and none holds a scope: the notice {@code text}, once, and
+     * nothing replaced.
      */
-    record NoScopes() implements Show {}
+    record NoScopes(String text) implements Show {}
 
     /** Show {@code file} in the main content, replacing what it showed, as before #64. */
     record Main(Path file) implements Show {}
@@ -142,9 +148,14 @@ public final class RunRecordings {
     if (selection.analyze().size() == 1) {
       return new Show.Main(parsed.getFirst().file());
     }
-    var withScopes = parsed.stream().filter(Outcome.Parsed::hasScopes).map(Outcome::file).toList();
+    var withScopes =
+        parsed.stream().filter(p -> p.content() == ScopeContent.SCOPES).map(Outcome::file).toList();
     return switch (withScopes.size()) {
-      case 0 -> new Show.NoScopes();
+      case 0 ->
+          new Show.NoScopes(
+              parsed.stream().anyMatch(p -> p.content() == ScopeContent.UNPLACED_EVENTS)
+                  ? NO_SCOPE_OPENED_TEXT
+                  : ReportViews.NO_ACTIVITY_TEXT);
       case 1 -> new Show.Main(withScopes.getFirst());
       default -> new Show.Tabs(withScopes);
     };

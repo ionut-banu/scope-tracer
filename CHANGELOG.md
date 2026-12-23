@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The plugin no longer says a recording has no `StructuredTaskScope` activity when its events just lack their `ScopeOpened`** (#246). It now says the scopes cannot be shown because they were opened before the recording started or JFR dropped the events, for one recording and for a run that left several.
+
 ### Changed
 
 - **Agent: `record` no longer records inside a JDK tool** (#365), including `jshell --execution local`, where snippets run in the tool's own JVM. A tool is a JVM whose main module is `jdk.*` or `java.*` (`jcmd`, `jps`, `jfr`, `javac`, `keytool`, ...); it prints one line saying nothing is recorded. Before, a tool that inherited `JAVA_TOOL_OPTIONS` with `record=<file>` emptied or replaced the file a service was recording to. Applications, including the JVM in which `jshell` runs snippets by default, record as before.

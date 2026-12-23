@@ -19,8 +19,8 @@ class ReportViewsTest {
   private static final HtmlReport WRITTEN = new HtmlReport.Written(HTML);
   private static final HtmlReport FAILED = new HtmlReport.Failed("exit 3: cannot render");
   private static final HtmlReport NOT_RUN = HtmlReport.NOT_RUN;
-  private static final Json PARSED = new Json.Parsed(false);
-  private static final Json EMPTY = new Json.Parsed(true);
+  private static final Json PARSED = new Json.Parsed(ScopeContent.SCOPES);
+  private static final Json EMPTY = new Json.Parsed(ScopeContent.NO_ACTIVITY);
   private static final Json JSON_FAILED = new Json.Failed("exit 2: not a recording");
 
   private static Display.Replace replace(boolean jcef, Json json, HtmlReport html) {
@@ -120,5 +120,77 @@ class ReportViewsTest {
         assertThat(keep.discard()).isEqualTo(html == WRITTEN ? HTML : null);
       }
     }
+  }
+
+  private static final Json UNPLACED = new Json.Parsed(ScopeContent.UNPLACED_EVENTS);
+
+  private static Json fromAnalyzerJson(String json) {
+    return new Json.Parsed(ScopeContent.of(TraceModelJsonParser.parse(json)));
+  }
+
+  private static String noScopesWith(int eventsWithoutOpen) {
+    return "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
+        + "\"tasksWithoutCompletionInOpenScopes\":0,"
+        + "\"tasksWithoutCompletionInClosedScopes\":0,\"completionsWithoutFork\":0,"
+        + "\"scopesWithoutOpen\":1,\"eventsWithoutOpen\":"
+        + eventsWithoutOpen
+        + "}}";
+  }
+
+  @Test
+  void unplacedEventsAreOneNoticeSayingSoAndNotThatThereWasNoActivity() {
+    var r = replace(true, fromAnalyzerJson(noScopesWith(3)), WRITTEN);
+
+    assertThat(r.timeline()).isEqualTo(new Timeline.Page(HTML));
+    assertThat(r.htmlFile()).isEqualTo(HTML);
+    assertThat(r.notices()).containsExactly(Notice.NO_SCOPE_OPENED);
+    assertThat(r.notices().getFirst().text())
+        .isEqualTo(
+            "The recording holds scope-tracer events but no ScopeOpened event, so no scopes can be"
+                + " shown. Their scopes were opened before the recording started, or JFR dropped"
+                + " the events.");
+  }
+
+  @Test
+  void noScopesAndNoUnplacedEventsIsNoActivity() {
+    var r = replace(true, fromAnalyzerJson(noScopesWith(0)), WRITTEN);
+
+    assertThat(r.notices()).containsExactly(Notice.NO_SCOPES);
+    assertThat(r.notices().getFirst().text())
+        .isEqualTo("The recording contains no StructuredTaskScope activity.");
+  }
+
+  @Test
+  void noScopesAndNoMissingObjectIsNoActivity() {
+    var r = replace(true, fromAnalyzerJson("{\"scopes\":[]}"), WRITTEN);
+
+    assertThat(r.notices()).containsExactly(Notice.NO_SCOPES);
+  }
+
+  @Test
+  void aScopeBesideUnplacedEventsRaisesNeitherNotice() {
+    var json =
+        noScopesWith(3)
+            .replace(
+                "\"scopes\":[]", "\"scopes\":[{\"scopeId\":1,\"scopeName\":\"s\",\"tasks\":[]}]");
+
+    var r = replace(true, fromAnalyzerJson(json), WRITTEN);
+
+    assertThat(r.notices()).isEmpty();
+  }
+
+  @Test
+  void withoutJcefUnplacedEventsShowBothNotices() {
+    var r = replace(false, UNPLACED, WRITTEN);
+
+    assertThat(r.notices()).containsExactlyInAnyOrder(Notice.NO_SCOPE_OPENED, Notice.JCEF_NEEDED);
+  }
+
+  @Test
+  void unplacedEventsWhoseHtmlFailedAreOneErrorAndTheirNotice() {
+    var r = replace(true, UNPLACED, FAILED);
+
+    assertThat(r.error()).isEqualTo("exit 3: cannot render");
+    assertThat(r.notices()).containsExactly(Notice.NO_SCOPE_OPENED);
   }
 }
