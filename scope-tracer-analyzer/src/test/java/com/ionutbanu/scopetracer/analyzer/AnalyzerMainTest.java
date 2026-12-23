@@ -2,6 +2,8 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.core.TracedScope;
 import java.io.ByteArrayOutputStream;
@@ -11,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -915,9 +918,10 @@ class AnalyzerMainTest {
         .startsWith(
             "analyzer: warning: "
                 + jfr
-                + " has "
+                + " is missing events: "
                 + (tasks == 1 ? "1 task" : tasks + " tasks")
-                + " without a completion event; the report draws them as incomplete.")
+                + " without a completion event in a closed scope, drawn as incomplete.")
+        .doesNotContain("still running")
         .doesNotContain("scope without")
         .hasLineCount(1);
   }
@@ -975,12 +979,171 @@ class AnalyzerMainTest {
   }
 
   @Test
-  void completeScopesPlusOrphanEventsGetNoOrphanLine() throws Exception {
+  void completeScopesPlusOrphanEventsGetAMissingLine() throws Exception {
     var jfr = TestRecordings.orphans(tempDir.resolve("mixed.jfr"), 2, true, 2);
     var run = run(jfr.toString(), tempDir.resolve("mixed.html").toString());
     assertThat(run.code()).isZero();
     assertThat(run.out()).hasLineCount(1);
-    assertThat(run.err()).isEmpty();
+    assertThat(run.err())
+        .isEqualTo(
+            missingLine(
+                    jfr.toString(),
+                    "1 scope without a ScopeOpened event, holding 3 events, left out of the report"
+                        + " (a scope opened before the recording started has none either)")
+                + "\n");
+  }
+
+  // --- #245: missing events and scopes that had not finished are separate lines ---
+
+  private static String missingLine(String input, String items) {
+    return "analyzer: warning: "
+        + input
+        + " is missing events: "
+        + items
+        + ". JFR drops events when a thread's buffer fills (see "
+        + URL
+        + ")";
+  }
+
+  private static String unfinishedLine(String input, String counts) {
+    return "analyzer: warning: "
+        + input
+        + " has "
+        + counts
+        + "; the report draws them as incomplete. Either they were still running when the recording"
+        + " was written, or JFR dropped their events (see "
+        + URL
+        + ")";
+  }
+
+  /** A scope with {@code unfinished} tasks that have no completion, closed or not. */
+  private static ScopeRecord scope(long id, boolean closed, int unfinished) {
+    var tasks = new ArrayList<TaskRecord>();
+    for (int t = 1; t <= unfinished; t++) {
+      tasks.add(new TaskRecord(t, null, null, -1, null, null, null));
+    }
+    return new ScopeRecord(
+        id,
+        "s" + id,
+        "main",
+        1,
+        Instant.EPOCH,
+        closed ? Instant.EPOCH.plusSeconds(1) : null,
+        tasks,
+        null);
+  }
+
+  @Test
+  void allSixCountsGiveTheMissingLineThenTheUnfinishedLine() {
+    // 2 scopes without close, 3 tasks in them, 4 in a closed scope, then 5, 6 and 7 left out
+    var model =
+        new TraceModel(
+            List.of(scope(1, false, 3), scope(2, false, 0), scope(3, true, 4)),
+            new TraceModel.LeftOut(5, 6, 7));
+
+    assertThat(AnalyzerMain.warnings(Path.of("in.jfr"), model, -1))
+        .containsExactly(
+            missingLine(
+                "in.jfr",
+                "4 tasks without a completion event in a closed scope, drawn as incomplete;"
+                    + " 5 completion events without a TaskForked event, left out of the report;"
+                    + " 6 scopes without a ScopeOpened event, holding 7 events, left out of the"
+                    + " report (a scope opened before the recording started has none either)"),
+            unfinishedLine(
+                "in.jfr", "2 scopes without a close event and 3 tasks without a completion event"));
+  }
+
+  private static Stream<Arguments> oneMissingItem() {
+    return Stream.of(
+        Arguments.of(
+            "task",
+            1,
+            TraceModel.LeftOut.NONE,
+            "1 task without a completion event in a closed scope, drawn as incomplete"),
+        Arguments.of(
+            "completion",
+            0,
+            new TraceModel.LeftOut(1, 0, 0),
+            "1 completion event without a TaskForked event, left out of the report"),
+        Arguments.of(
+            "scope",
+            0,
+            new TraceModel.LeftOut(0, 1, 1),
+            "1 scope without a ScopeOpened event, holding 1 event, left out of the report (a scope"
+                + " opened before the recording started has none either)"));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("oneMissingItem")
+  void eachMissingItemAloneIsTheOnlyLine(
+      String name, int tasks, TraceModel.LeftOut leftOut, String item) {
+    var model = new TraceModel(List.of(scope(1, true, tasks)), leftOut);
+
+    assertThat(AnalyzerMain.warnings(Path.of("in.jfr"), model, -1))
+        .containsExactly(missingLine("in.jfr", item));
+  }
+
+  @Test
+  void aTaskIsCountedInOnlyOneOfTheTwoLines() {
+    var model = new TraceModel(List.of(scope(1, true, 1), scope(2, false, 1)));
+
+    assertThat(AnalyzerMain.warnings(Path.of("in.jfr"), model, -1))
+        .containsExactly(
+            missingLine(
+                "in.jfr",
+                "1 task without a completion event in a closed scope, drawn as incomplete"),
+            unfinishedLine(
+                "in.jfr", "1 scope without a close event and 1 task without a completion event"));
+  }
+
+  @Test
+  void bothLinesStayOneLineEachWithALineFeedInTheInputName() {
+    var model = new TraceModel(List.of(scope(1, true, 1), scope(2, false, 0)));
+
+    var lines = AnalyzerMain.warnings(Path.of("/r/a\nb.jfr"), model, -1);
+
+    assertThat(lines).hasSize(2).allSatisfy(line -> assertSafeLines(line + "\n", 1));
+    assertThat(lines.get(0)).startsWith("analyzer: warning: /r/a\\nb.jfr is missing events: ");
+    assertThat(lines.get(1)).startsWith("analyzer: warning: /r/a\\nb.jfr has 1 scope without ");
+  }
+
+  @Test
+  void everyKeptRecordingPrintsTheLinesItsCountsAskFor() throws Exception {
+    var dir = TestRecordings.resource("recordings/v0.6.0-contract.jfr").getParent();
+    List<Path> recordings;
+    try (var files = Files.list(dir)) {
+      recordings = files.filter(f -> f.toString().endsWith(".jfr")).sorted().toList();
+    }
+    assertThat(recordings).hasSizeGreaterThanOrEqualTo(7);
+
+    for (var jfr : recordings) {
+      var run = run(jfr.toString(), tempDir.resolve("kept.html").toString());
+      assertThat(run.code()).as(run.err()).isZero();
+
+      var parsed = JfrParser.parseCounting(jfr);
+      assertThat(parsed.model().scopes()).isNotEmpty();
+      var missing = parsed.model().missingEvents();
+      var lines = AnalyzerMain.warnings(jfr, parsed.model(), parsed.scopeTracerEvents());
+      assertThat(lines.stream().filter(l -> l.contains(" is missing events: ")).count())
+          .as(jfr.toString())
+          .isEqualTo(missing.anyMissing() ? 1 : 0);
+      assertThat(
+              lines.stream()
+                  .filter(
+                      l ->
+                          l.contains(" without a close event")
+                              || l.contains(" without a completion event; the report"))
+                  .count())
+          .as(jfr.toString())
+          .isEqualTo(missing.anyUnfinished() ? 1 : 0);
+    }
+
+    var contract = dir.resolve("v0.6.0-contract.jfr");
+    assertThat(AnalyzerMain.warnings(contract, JfrParser.parse(contract), -1))
+        .containsExactly(
+            unfinishedLine(
+                contract.toString(),
+                "1 scope without a close event and 1 task without a completion event"));
   }
 
   /**

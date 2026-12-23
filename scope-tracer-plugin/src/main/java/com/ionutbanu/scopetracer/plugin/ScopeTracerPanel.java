@@ -30,6 +30,7 @@ import com.ionutbanu.scopetracer.plugin.model.RepeatedScopesTable;
 import com.ionutbanu.scopetracer.plugin.model.ReportAnalysis;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews.Display;
+import com.ionutbanu.scopetracer.plugin.model.ScopeContent;
 import com.ionutbanu.scopetracer.plugin.model.ShownReport;
 import com.ionutbanu.scopetracer.plugin.model.TaskCallSites;
 import com.ionutbanu.scopetracer.plugin.model.TaskCallSites.Lookup;
@@ -429,7 +430,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     var model = result.trace();
     var display =
         ReportViews.decide(
-            jcefSupported, new ReportViews.Json.Parsed(model.scopes().isEmpty()), result.html());
+            jcefSupported, new ReportViews.Json.Parsed(ScopeContent.of(model)), result.html());
     SwingUtilities.invokeLater(() -> apply(model, display));
   }
 
@@ -455,24 +456,10 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
           showError("Scope Tracer timeline could not be generated", replace.error());
         }
         for (var notice : replace.notices()) {
-          switch (notice) {
-            case NO_SCOPES ->
-                ScopeTracerNotifier.notify(
-                    project,
-                    "Scope Tracer",
-                    TracedRunRecordings.NO_SCOPES,
-                    NotificationType.INFORMATION);
-            case JCEF_NEEDED -> {
-              if (JCEF_NOTICE_SHOWN.compareAndSet(false, true)) {
-                ScopeTracerNotifier.notify(
-                    project,
-                    "Scope Tracer",
-                    "The timeline needs the IDE's embedded browser (JCEF), which is not available"
-                        + " here, so only the task table is shown. Use Open in Browser to see the"
-                        + " report's timeline in the system browser.",
-                    NotificationType.INFORMATION);
-              }
-            }
+          if (notice != ReportViews.Notice.JCEF_NEEDED
+              || JCEF_NOTICE_SHOWN.compareAndSet(false, true)) {
+            ScopeTracerNotifier.notify(
+                project, "Scope Tracer", notice.text(), NotificationType.INFORMATION);
           }
         }
       }

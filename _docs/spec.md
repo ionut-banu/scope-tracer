@@ -914,23 +914,37 @@ line.
 - stderr holds the existing one-line errors and, after the report is
   written, warnings a user can act on, printed by `AnalyzerMain` from
   the `TraceModel`, never by reformatting log output. Each is one line
-  starting `analyzer: warning: ` and names the input file: one for
-  scopes with no `closeTime` and tasks with no completion (counted by
-  scope instance, nested ones included, leaving out a task the JDK
-  never started because its closed scope was cancelled, by the same
-  `neverStarted` rule as `missingEvents()`, #248 and #260; with both
-  causes - still
-  running when the recording was written, or dropped by JFR - and a
-  link to the buffer-tuning section of `docs/jfr-events.md`), and,
-  when the model has no scopes, one of two lines from a count of the
+  starting `analyzer: warning: ` and names the input file. A model
+  with scopes gets up to two lines from `model.missingEvents()`,
+  missing first, keeping the two tiers of §2 "Event loss" apart as the
+  report's recording notice does (#245), and both with a link to the
+  buffer-tuning section of `docs/jfr-events.md`. When `anyMissing()`:
+  `<input> is missing events: <items>. JFR drops events when a
+  thread's buffer fills (see <url>)`, one item per non-zero count,
+  joined by `; `, in this order: `N tasks without a completion event
+  in a closed scope, drawn as incomplete`; `N completion events
+  without a TaskForked event, left out of the report`; `N scopes
+  without a ScopeOpened event, holding M events, left out of the
+  report (a scope opened before the recording started has none
+  either)`. A count of 1 takes the singular noun. When
+  `anyUnfinished()`: `<input> has N scopes without a close event and M
+  tasks without a completion event; the report draws them as
+  incomplete. Either they were still running when the recording was
+  written, or JFR dropped their events (see <url>)`, counting only the
+  scopes with no `closeTime` and the tasks with no completion in them
+  (a zero count is left out). Scopes are counted by instance, nested
+  ones included, and a task the JDK never started (`neverStarted`,
+  #248 and #260) is in neither line.
+  When the model has no scopes, the only line is one of two from a
+  count of the
   seven event types made while the file is read for the model (no second
   read, so nothing is read after "Report written"): with zero events,
   "contains no scope-tracer events" (no agent or `TracedScope`, or
   the events were not enabled); otherwise "holds N scope-tracer
   events but no ScopeOpened event" (scopes opened before the
   recording started, or events dropped). A model with scopes gets
-  neither, orphan events or not. Warnings do not change the exit
-  code.
+  neither of these two, and one without scopes gets no missing line.
+  Warnings do not change the exit code.
 - When the model has a task slower than the threshold (#251: a task
   running at the cancellation of its scope, as the report's "Slow
   cancel" rule says, `SlowCancel.slowTasks`), one more line, after
@@ -942,7 +956,7 @@ line.
   are escaped and cut at 100 characters. A failure computing it is
   `analyzer: warning: could not check <input> for slow cancellations:
   <reason>`. Exit codes do not change.
-- A fourth warning, `analyzer: warning: could not check <input> for
+- A warning, `analyzer: warning: could not check <input> for
   problems: <reason>` (the input path, then the exception's reason,
   below), is printed when computing the warnings above throws after
   the report is written. It replaces them, and the exit code stays 0.
@@ -1404,7 +1418,7 @@ Agent arguments, parsed by `AgentConfig`:
 
 | Argument | Effect |
 | --- | --- |
-| `record` / `record=<path>` | start the agent's own recording (below); `record=true` is `record`, `record=false` is as if absent |
+| `record` / `record=<path>` | start the agent's own recording (below); `record=true` is `record`, `record=false` is as if absent; no effect in a JDK tool (below) |
 | `maxsize=<size>` | cap of the agent's own recording, JFR's syntax (`250MB`, `512k`, `1g`, bare number = bytes); default 250 MB; zero or invalid warns and keeps the default |
 | `maxage=<duration>` | age cap of the agent's own recording, JFR's syntax with a required unit (`ns us ms s m h d`); default none; zero or invalid warns and keeps the default |
 | `html` / `html=false` | `html=false`: no auto-HTML on `JFR.stop` or at exit |
@@ -1507,6 +1521,21 @@ recording; instrumentation is unaffected. The agent cannot tell at
 `premain` whether `-XX:StartFlightRecording` was also given (no
 recording exists yet), so both together give two recordings, which
 share JFR's buffers: each file holds the other's events too.
+
+A JDK tool that inherits `JAVA_TOOL_OPTIONS` starts no recording of
+the agent's (#365): when the system property `jdk.module.main` is set
+and starts with `jdk.` or `java.` (`jcmd`, `jps`, `jfr`, `javac`,
+`keytool`, `jshell` itself and the others), `premain` creates no file
+or directory and prints one `[scope-tracer]` line saying that nothing
+is recorded and naming the module. A tool would otherwise empty the
+`record=<file>` of a service at its startup. No other signal is used,
+and nothing else changes in that JVM: instrumentation, filters,
+auto-HTML and a recording of the user's own are as before. The
+property is unset for `java -cp`, `java -jar`, a source file and the
+JVM in which `jshell` runs snippets, and a user's own module has its
+own name, so those record. `jshell --execution local` runs snippets in
+the tool's JVM, so `record` does not record them. Another ordinary JVM
+using the same `record=<file>` still replaces it (#369).
 
 **Known JDK limitation (reported to OpenJDK; no bug ID yet).** On JDK 26 and later, a JVM
 that gets SIGTERM during the first ~200 ms of the
@@ -1680,7 +1709,23 @@ is a failed analysis saying so, not an empty trace.
   task, each with the analyzer timeout and cancellation; a failed JSON
   run is one error and replaces nothing, a failed HTML run keeps
   "Tasks", says so in "Timeline" and is one error (`ReportAnalysis`
-  and `ReportViews` in `:model`). The temp HTML file is deleted when
+  and `ReportViews` in `:model`). A trace with no scopes also raises
+  one information notice (#246), chosen in `:model` (`ScopeContent`)
+  as the CLI chooses between its two warnings (§3 "Analyzer"): when
+  `missing.eventsWithoutOpen` is greater than 0, "The recording holds
+  scope-tracer events but no ScopeOpened event, so no scopes can be
+  shown. Their scopes were opened before the recording started, or JFR
+  dropped the events."; otherwise, a JSON without `missing` included,
+  "The recording contains no StructuredTaskScope activity." A trace
+  with a scope raises neither, unplaced events or not: the "Tasks"
+  notice (#68) covers those. Several recordings of one run with no
+  scope among them raise one notice for the run, from the parsed ones
+  only (a failed analysis is its own error): when at least one has
+  unplaced events, "No scopes can be shown from the analyzed
+  recordings of this run. At least one holds scope-tracer events but no
+  ScopeOpened event: their scopes were opened before the recording
+  started, or JFR dropped the events."; otherwise the "no activity"
+  one. The temp HTML file is deleted when
   the next recording replaces it and when the project closes
   (`ShownReport`), and a temp recording of "Run with Scope Tracer" only
   after both runs (a tab of its own is disposed with its file when
@@ -1834,8 +1879,8 @@ is a failed analysis saying so, not an empty trace.
   or each in a closable tab of its own named `<configuration name>
   (pid <pid>)` with the same two views, leaving the main content as it
   was. The next run of the same configuration closes those tabs.
-  Several recordings without scopes give the "no StructuredTaskScope
-  activity" notice once; no recording at all the "wrote no recording"
+  Several recordings without scopes give one notice (above) and replace
+  nothing; no recording at all the "wrote no recording"
   warning once. Recordings of different JVMs are never merged
   (`scopeId` restarts in each JVM, #197). The directory is deleted
   once its recordings are analyzed or failed, and when the project

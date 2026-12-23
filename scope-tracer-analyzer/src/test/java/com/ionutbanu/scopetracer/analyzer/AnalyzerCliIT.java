@@ -340,6 +340,26 @@ class AnalyzerCliIT {
     }
   }
 
+  @ParameterizedTest(name = "json={0}")
+  @ValueSource(booleans = {false, true})
+  void completeScopesPlusOrphanEventsPrintTheMissingLine(boolean json) throws Exception {
+    var mixed = TestRecordings.orphans(dir.resolve("mixed.jfr"), 2, true, 2);
+    var output = dir.resolve(json ? "mixed.json" : "mixed.html");
+    var run = analyze(mixed, output, json ? List.of("--format=json") : List.of());
+
+    assertThat(run.code()).as(run.err()).isZero();
+    assertThat(run.out()).isEqualTo(reportLine(output));
+    assertThat(run.err().lines().toList())
+        .singleElement()
+        .asString()
+        .startsWith(
+            "analyzer: warning: "
+                + mixed
+                + " is missing events: 1 scope without a ScopeOpened event, holding 3 events, left"
+                + " out of the report");
+    assertNoLogFormat(run);
+  }
+
   @Test
   void recordingWithOnlyOrphanEventsSaysWhatItHolds() throws Exception {
     var orphans = TestRecordings.orphans(dir.resolve("orphans.jfr"), 0, true, 2);

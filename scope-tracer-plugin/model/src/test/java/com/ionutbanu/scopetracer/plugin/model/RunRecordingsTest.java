@@ -141,7 +141,8 @@ class RunRecordingsTest {
   void oneRecordingIsShownInTheMainContentAsBefore() {
     var selection = RunRecordings.select(List.of(found(5, 10, 1)));
 
-    assertThat(RunRecordings.show(selection, List.of(new Outcome.Parsed(rec(5), true))))
+    assertThat(
+            RunRecordings.show(selection, List.of(new Outcome.Parsed(rec(5), ScopeContent.SCOPES))))
         .isEqualTo(new Show.Main(rec(5)));
   }
 
@@ -150,7 +151,9 @@ class RunRecordingsTest {
   void oneRecordingWithoutScopesIsStillShownInTheMainContent() {
     var selection = RunRecordings.select(List.of(found(5, 10, 1)));
 
-    assertThat(RunRecordings.show(selection, List.of(new Outcome.Parsed(rec(5), false))))
+    assertThat(
+            RunRecordings.show(
+                selection, List.of(new Outcome.Parsed(rec(5), ScopeContent.NO_ACTIVITY))))
         .isEqualTo(new Show.Main(rec(5)));
   }
 
@@ -162,7 +165,9 @@ class RunRecordingsTest {
     var show =
         RunRecordings.show(
             selection,
-            List.of(new Outcome.Parsed(rec(1), false), new Outcome.Parsed(rec(2), true)));
+            List.of(
+                new Outcome.Parsed(rec(1), ScopeContent.NO_ACTIVITY),
+                new Outcome.Parsed(rec(2), ScopeContent.SCOPES)));
 
     assertThat(show).isEqualTo(new Show.Main(rec(2)));
   }
@@ -176,9 +181,9 @@ class RunRecordingsTest {
         RunRecordings.show(
             selection,
             List.of(
-                new Outcome.Parsed(rec(1), false),
-                new Outcome.Parsed(rec(2), true),
-                new Outcome.Parsed(rec(3), true)));
+                new Outcome.Parsed(rec(1), ScopeContent.NO_ACTIVITY),
+                new Outcome.Parsed(rec(2), ScopeContent.SCOPES),
+                new Outcome.Parsed(rec(3), ScopeContent.SCOPES)));
 
     assertThat(show).isEqualTo(new Show.Tabs(List.of(rec(2), rec(3))));
   }
@@ -190,9 +195,54 @@ class RunRecordingsTest {
     var show =
         RunRecordings.show(
             selection,
-            List.of(new Outcome.Parsed(rec(1), false), new Outcome.Parsed(rec(2), false)));
+            List.of(
+                new Outcome.Parsed(rec(1), ScopeContent.NO_ACTIVITY),
+                new Outcome.Parsed(rec(2), ScopeContent.NO_ACTIVITY)));
 
-    assertThat(show).isEqualTo(new Show.NoScopes());
+    assertThat(show).isEqualTo(new Show.NoScopes(ReportViews.NO_ACTIVITY_TEXT));
+  }
+
+  private static Show showOf(ScopeContent... contents) {
+    var found = new ArrayList<Found>();
+    var outcomes = new ArrayList<Outcome>();
+    for (int i = 0; i < contents.length; i++) {
+      found.add(found(i + 1, 10, i));
+      outcomes.add(
+          contents[i] == null
+              ? new Outcome.Failed(rec(i + 1))
+              : new Outcome.Parsed(rec(i + 1), contents[i]));
+    }
+    return RunRecordings.show(RunRecordings.select(found), outcomes);
+  }
+
+  @Test
+  void severalRecordingsNoneWithScopesAndOneWithUnplacedEventsSaySoWhateverTheOrder() {
+    var expected =
+        new Show.NoScopes(
+            "No scopes can be shown from the analyzed recordings of this run. At least one holds"
+                + " scope-tracer events but no ScopeOpened event: their scopes were opened before"
+                + " the recording started, or JFR dropped the events.");
+
+    assertThat(showOf(ScopeContent.NO_ACTIVITY, ScopeContent.UNPLACED_EVENTS)).isEqualTo(expected);
+    assertThat(showOf(ScopeContent.UNPLACED_EVENTS, ScopeContent.NO_ACTIVITY)).isEqualTo(expected);
+    assertThat(showOf(ScopeContent.UNPLACED_EVENTS, ScopeContent.UNPLACED_EVENTS))
+        .isEqualTo(expected);
+  }
+
+  @Test
+  void theNoticeIsChosenFromTheParsedRecordingsWhenSomeAnalysesFailed() {
+    assertThat(showOf(null, ScopeContent.UNPLACED_EVENTS))
+        .isEqualTo(new Show.NoScopes(RunRecordings.NO_SCOPE_OPENED_TEXT));
+    assertThat(showOf(null, ScopeContent.NO_ACTIVITY))
+        .isEqualTo(new Show.NoScopes(ReportViews.NO_ACTIVITY_TEXT));
+  }
+
+  @Test
+  void recordingsWithScopesAreShownWithoutANoticeWhateverElseHasUnplacedEvents() {
+    assertThat(showOf(ScopeContent.UNPLACED_EVENTS, ScopeContent.SCOPES))
+        .isEqualTo(new Show.Main(rec(2)));
+    assertThat(showOf(ScopeContent.SCOPES, ScopeContent.UNPLACED_EVENTS, ScopeContent.SCOPES))
+        .isEqualTo(new Show.Tabs(List.of(rec(1), rec(3))));
   }
 
   @Test
@@ -205,8 +255,8 @@ class RunRecordingsTest {
             selection,
             List.of(
                 new Outcome.Failed(rec(1)),
-                new Outcome.Parsed(rec(2), true),
-                new Outcome.Parsed(rec(3), true)));
+                new Outcome.Parsed(rec(2), ScopeContent.SCOPES),
+                new Outcome.Parsed(rec(3), ScopeContent.SCOPES)));
 
     assertThat(show).isEqualTo(new Show.Tabs(List.of(rec(2), rec(3))));
   }
