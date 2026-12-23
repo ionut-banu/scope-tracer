@@ -3030,4 +3030,3 @@ plan.
 - **A rethrow names the failure the root cause would step to**, the
   earliest from before that scope's cancel, not the first failed task;
   none when there is no such failure.
-
