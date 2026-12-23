@@ -503,14 +503,18 @@ Report written to /home/me/myapp/report.html
 Errors and warnings go to stderr, one line each, with control characters and backslashes in
 paths and messages escaped (a line feed shows as `\n`, a backslash as `\\`) and messages cut at
 1,000 characters. A warning is one line starting `analyzer: warning:`,
-printed after the report is written, and the exit code stays 0. There are three: a recording
-with scopes that have no close event or tasks that have no completion event (they were still
-running when the recording was written, or JFR dropped their events — see
-[JFR buffer tuning](docs/jfr-events.md#high-volume-recordings-jfr-buffer-tuning)), which the
-report draws as incomplete; and a recording with no scope-tracer events at all, which usually
+printed after the report is written, and the exit code stays 0. A recording with scopes gets
+up to two warnings about missing or unfinished events. The first says events are missing: tasks with no completion event in a scope that
+closed (drawn as incomplete), completion events with no `TaskForked`, and scopes with no
+`ScopeOpened` (both left out of the report; a scope opened before the recording started has no
+`ScopeOpened` either). The second says scopes had not finished: scopes with no close event and
+their tasks with no completion event, drawn as incomplete (they were still running when the
+recording was written, or JFR dropped their events — see
+[JFR buffer tuning](docs/jfr-events.md#high-volume-recordings-jfr-buffer-tuning)). A recording
+without scopes gets one of two others: it holds no scope-tracer events at all, which usually
 means the program ran without the agent or `TracedScope`, or the recording did not enable
-`com.ionutbanu.scopetracer.*`; and a recording whose scope-tracer events have no
-`ScopeOpened` to belong to, usually because it started after those scopes were opened.
+`com.ionutbanu.scopetracer.*`; or its scope-tracer events have no `ScopeOpened` to belong to,
+usually because it started after those scopes were opened.
 
 The HTML report says the same at the top, with counts, and keeps two things apart: events
 missing from the recording although their scope finished (a task with no completion in a closed

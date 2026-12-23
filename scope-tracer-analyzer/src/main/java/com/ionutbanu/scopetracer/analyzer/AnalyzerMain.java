@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -36,12 +37,13 @@ import java.util.List;
  *       then it is escaped like the stderr lines.
  *   <li>{@code stderr} holds errors (one {@code analyzer: ...} line, or the usage on exit 1) and
  *       warnings a user can act on, printed after the report is written, one line each starting
- *       {@code analyzer: warning: }: scopes or tasks with no end event, a recording with no
- *       scope-tracer events, one whose scope-tracer events all lack their {@code ScopeOpened}, and
- *       one for a recording that opens a {@code scopeId} more than once (recordings of several JVMs
- *       concatenated). A warning does not change the exit code. Every line is one line: paths and
- *       messages in it are escaped ({@code \n} for a line feed, {@code \\} for a backslash), and
- *       messages are cut at 1,000 characters.
+ *       {@code analyzer: warning: }: events missing from the recording, scopes and tasks that had
+ *       not finished when it was written (a line each), a recording with no scope-tracer events,
+ *       one whose scope-tracer events all lack their {@code ScopeOpened}, and one for a recording
+ *       that opens a {@code scopeId} more than once (recordings of several JVMs concatenated). A
+ *       warning does not change the exit code. Every line is one line: paths and messages in it are
+ *       escaped ({@code \n} for a line feed, {@code \\} for a backslash), and messages are cut at
+ *       1,000 characters.
  *   <li>The library's SLF4J output is hidden. {@code --verbose} prints it on {@code stderr} at
  *       DEBUG and above, with its level and logger name, and adds the stack trace after the error
  *       line of a run that exits 3 or 4. {@code --verbose} is the only switch: no system property
@@ -331,13 +333,16 @@ public final class AnalyzerMain {
   }
 
   /**
-   * The {@code analyzer: warning:} lines for {@code model}, read from {@code jfr}: none for a
-   * complete recording, one for scopes and tasks with no end event, one for a recording with no
-   * scope-tracer events, and one for a recording whose scope-tracer events all lack their {@code
-   * ScopeOpened}. {@code eventsWhenEmpty} is the number of scope-tracer events in the file, counted
-   * by the read that built the model and used only when the model has no scopes. Computed from the
-   * model, not from log output, so a recording made by the agent and one made with {@code
-   * TracedScope} get the same line.
+   * The {@code analyzer: warning:} lines for {@code model}, read from {@code jfr}. A model with no
+   * scopes gives one line: for a recording with no scope-tracer events, or for one whose
+   * scope-tracer events all lack their {@code ScopeOpened}. A model with scopes gives none for a
+   * complete recording and up to two otherwise, from {@link TraceModel#missingEvents()}: first the
+   * events missing from the recording, then the scopes and tasks that had not finished when it was
+   * written, the same two things the report's recording notice keeps apart (#245). {@code
+   * eventsWhenEmpty} is the number of scope-tracer events in the file, counted by the read that
+   * built the model and used only when the model has no scopes. Computed from the model, not from
+   * log output, so a recording made by the agent and one made with {@code TracedScope} get the same
+   * lines.
    */
   static List<String> warnings(Path jfr, TraceModel model, long eventsWhenEmpty) {
     String input = CliText.escape(jfr.toString());
@@ -359,21 +364,61 @@ public final class AnalyzerMain {
               + " opened before the recording started, or JFR dropped the events; see "
               + BUFFER_TUNING_URL);
     }
-    long scopes = JfrParser.incompleteScopes(model);
-    long tasks = JfrParser.incompleteTasks(model);
-    if (scopes == 0 && tasks == 0) return List.of();
+    var missing = model.missingEvents();
+    var lines = new ArrayList<String>();
+    if (missing.anyMissing()) lines.add(missingLine(input, missing));
+    if (missing.anyUnfinished()) lines.add(unfinishedLine(input, missing));
+    return List.copyOf(lines);
+  }
+
+  /** The events missing from the recording, one item per non-zero count. */
+  private static String missingLine(String input, MissingEvents missing) {
+    var items = new ArrayList<String>();
+    long tasks = missing.tasksWithoutCompletionInClosedScopes();
+    if (tasks > 0) {
+      items.add(
+          count(tasks, "task")
+              + " without a completion event in a closed scope, drawn as incomplete");
+    }
+    long completions = missing.completionsWithoutFork();
+    if (completions > 0) {
+      items.add(
+          count(completions, "completion event")
+              + " without a TaskForked event, left out of the report");
+    }
+    long scopes = missing.scopesWithoutOpen();
+    if (scopes > 0) {
+      items.add(
+          count(scopes, "scope")
+              + " without a ScopeOpened event, holding "
+              + count(missing.eventsWithoutOpen(), "event")
+              + ", left out of the report (a scope opened before the recording started has none"
+              + " either)");
+    }
+    return WARNING
+        + input
+        + " is missing events: "
+        + String.join("; ", items)
+        + ". JFR drops events when a thread's buffer fills (see "
+        + BUFFER_TUNING_URL
+        + ")";
+  }
+
+  /** The scopes and tasks that had not finished when the recording was written. */
+  private static String unfinishedLine(String input, MissingEvents missing) {
     var counts = new ArrayList<String>();
+    long scopes = missing.scopesWithoutClose();
+    long tasks = missing.tasksWithoutCompletionInOpenScopes();
     if (scopes > 0) counts.add(count(scopes, "scope") + " without a close event");
     if (tasks > 0) counts.add(count(tasks, "task") + " without a completion event");
-    return List.of(
-        WARNING
-            + input
-            + " has "
-            + String.join(" and ", counts)
-            + "; the report draws them as incomplete. Either they were still running when the"
-            + " recording was written, or JFR dropped their events (see "
-            + BUFFER_TUNING_URL
-            + ")");
+    return WARNING
+        + input
+        + " has "
+        + String.join(" and ", counts)
+        + "; the report draws them as incomplete. Either they were still running when the"
+        + " recording was written, or JFR dropped their events (see "
+        + BUFFER_TUNING_URL
+        + ")";
   }
 
   /**
