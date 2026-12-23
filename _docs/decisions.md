@@ -2926,6 +2926,33 @@ Decided by the maintainer (option A), on the measurement below.
   `_docs/designs/2026-12-21-readable-reports-design.md`).
 - `--slow-cancel=<duration>` still sets any other value.
 
+## 2026-12-22 - The `join()` throw rule and the scope verdicts (#368)
+
+Where `JoinThrow` and `RunVerdict` differ from, or add to, the
+readable-reports design and its phase 1 plan. Checked against JDK
+27.0.1 with the agent.
+
+- **A failure after the joiner's cancel does not count.** The JDK
+  leaves that subtask `UNAVAILABLE`: the joiner never sees it and
+  `join()` does not throw for it, although `TaskFailed` is recorded.
+- **`owner-interrupted` and `close` mean `join()` did not throw** the
+  joiner's exception, whatever the joiner.
+- **`anySuccessfulOrThrow`** threw after a `timeout`, even with a task
+  recorded as succeeded (it returned after the deadline). The joiner's
+  cancel alone shows a success, its event dropped or not; a task with
+  no completion that did start makes the answer unknown.
+- **No `Joiner.awaitAll`.** JDK 27 has no such factory (JEP 533) and
+  no supported producer records it, so there are four JDK names.
+- **A cancelled task under a cause this version does not know** reads
+  "cancelled, cause unknown", as one with no `cancelTime` does.
+- **Known limit: the parent task is an inference.** For a joiner the
+  name does not decide, a parent task that catches the exception and
+  returns reads "did not throw", and one that fails for an unrelated
+  reason after a `join()` that returned reads "threw".
+- **Known limit: old recordings.** One made before `ScopeCancelled`
+  (0.7.0) or before `cause` (#250) cannot show an interrupted or
+  missing `join()`.
+
 ## 2026-12-22 - The CLI warns of missing events separately from unfinished scopes (#245)
 
 - **Decision.** A model with scopes gets up to two stderr warnings, from
