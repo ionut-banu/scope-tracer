@@ -2925,3 +2925,57 @@ Decided by the maintainer (option A), on the measurement below.
   its cancel was not flagged at all (see
   `_docs/designs/2026-12-21-readable-reports-design.md`).
 - `--slow-cancel=<duration>` still sets any other value.
+
+## 2026-12-22 - The `join()` throw rule and the scope verdicts (#368)
+
+Where `JoinThrow` and `RunVerdict` differ from, or add to, the
+readable-reports design and its phase 1 plan. Checked against JDK
+27.0.1 with the agent.
+
+- **A failure after the joiner's cancel does not count.** The JDK
+  leaves that subtask `UNAVAILABLE`: the joiner never sees it and
+  `join()` does not throw for it, although `TaskFailed` is recorded.
+- **`owner-interrupted` and `close` mean `join()` did not throw** the
+  joiner's exception, whatever the joiner.
+- **`anySuccessfulOrThrow`** threw after a `timeout`, even with a task
+  recorded as succeeded (it returned after the deadline). The joiner's
+  cancel alone shows a success, its event dropped or not; a task with
+  no completion that did start makes the answer unknown.
+- **No `Joiner.awaitAll`.** JDK 27 has no such factory (JEP 533) and
+  no supported producer records it, so there are four JDK names.
+- **A cancelled task under a cause this version does not know** reads
+  "cancelled, cause unknown", as one with no `cancelTime` does.
+- **Known limit: the parent task is an inference.** For a joiner the
+  name does not decide, a parent task that catches the exception and
+  returns reads "did not throw", and one that fails for an unrelated
+  reason after a `join()` that returned reads "threw".
+- **Known limit: old recordings.** One made before `ScopeCancelled`
+  (0.7.0) or before `cause` (#250) cannot show an interrupted or
+  missing `join()`.
+
+## 2026-12-22 - The CLI warns of missing events separately from unfinished scopes (#245)
+
+- **Decision.** A model with scopes gets up to two stderr warnings, from
+  `TraceModel.missingEvents()`: one for events missing from the
+  recording, one for scopes that had not finished, the two tiers of the
+  report's recording notice (#68).
+- **Why.** The single line called a dropped completion "still running or
+  dropped" although the data proves loss, and said nothing about events
+  the report left out. A recording with events left out, such as a
+  `jcmd` window that starts while scopes are open, now warns.
+
+## 2026-12-22 - A JDK tool starts no recording of the agent's own (#365)
+
+- **What happened.** With `record=<file>` in `JAVA_TOOL_OPTIONS`,
+  `jcmd`, `jps`, `jfr` and the other JDK tools attached the agent and
+  opened the same file, emptying a service's recording. `jfr summary
+  <file>` emptied the file it was asked to read.
+- **Decision.** When `jdk.module.main` starts with `jdk.` or `java.`,
+  the agent does not start its own recording and prints one line saying
+  so. `sun.java.command` is not used (it names `jdk.compiler` for `java
+  Source.java`), nor is the executable's name. Instrumentation, filters
+  and auto-HTML are unchanged, and there is no new argument.
+- **Given up.** `record` no longer records inside a JDK tool, which
+  matters for `jshell --execution local`. `-XX:StartFlightRecording`
+  still works there.
+- **Not covered.** A second ordinary JVM on the same path (#369).

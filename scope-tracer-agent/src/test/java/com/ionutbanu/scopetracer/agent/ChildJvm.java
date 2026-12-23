@@ -125,6 +125,14 @@ final class ChildJvm implements AutoCloseable {
     return new ChildJvm(new ProcessBuilder(command).directory(workDir.toFile()).start());
   }
 
+  /** {@link #startCommand(Path, List)} with {@code environment} added to the child's. */
+  static ChildJvm startCommand(Path workDir, Map<String, String> environment, List<String> command)
+      throws IOException {
+    var builder = new ProcessBuilder(command).directory(workDir.toFile());
+    builder.environment().putAll(environment);
+    return new ChildJvm(builder.start());
+  }
+
   /** Runs to the end and returns what it did. */
   static Result run(Path workDir, List<String> jvmArgs, String... subjectArgs) throws Exception {
     try (var child = start(workDir, jvmArgs, subjectArgs)) {
@@ -172,6 +180,11 @@ final class ChildJvm implements AutoCloseable {
     OutputStream in = process.getOutputStream();
     in.write((line + System.lineSeparator()).getBytes(StandardCharsets.UTF_8));
     in.flush();
+  }
+
+  /** Ends the child's stdin, for a program that reads it to the end. */
+  void closeStdin() throws IOException {
+    process.getOutputStream().close();
   }
 
   /**
