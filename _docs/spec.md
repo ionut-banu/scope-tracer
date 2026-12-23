@@ -1418,7 +1418,7 @@ Agent arguments, parsed by `AgentConfig`:
 
 | Argument | Effect |
 | --- | --- |
-| `record` / `record=<path>` | start the agent's own recording (below); `record=true` is `record`, `record=false` is as if absent |
+| `record` / `record=<path>` | start the agent's own recording (below); `record=true` is `record`, `record=false` is as if absent; no effect in a JDK tool (below) |
 | `maxsize=<size>` | cap of the agent's own recording, JFR's syntax (`250MB`, `512k`, `1g`, bare number = bytes); default 250 MB; zero or invalid warns and keeps the default |
 | `maxage=<duration>` | age cap of the agent's own recording, JFR's syntax with a required unit (`ns us ms s m h d`); default none; zero or invalid warns and keeps the default |
 | `html` / `html=false` | `html=false`: no auto-HTML on `JFR.stop` or at exit |
@@ -1521,6 +1521,21 @@ recording; instrumentation is unaffected. The agent cannot tell at
 `premain` whether `-XX:StartFlightRecording` was also given (no
 recording exists yet), so both together give two recordings, which
 share JFR's buffers: each file holds the other's events too.
+
+A JDK tool that inherits `JAVA_TOOL_OPTIONS` starts no recording of
+the agent's (#365): when the system property `jdk.module.main` is set
+and starts with `jdk.` or `java.` (`jcmd`, `jps`, `jfr`, `javac`,
+`keytool`, `jshell` itself and the others), `premain` creates no file
+or directory and prints one `[scope-tracer]` line saying that nothing
+is recorded and naming the module. A tool would otherwise empty the
+`record=<file>` of a service at its startup. No other signal is used,
+and nothing else changes in that JVM: instrumentation, filters,
+auto-HTML and a recording of the user's own are as before. The
+property is unset for `java -cp`, `java -jar`, a source file and the
+JVM in which `jshell` runs snippets, and a user's own module has its
+own name, so those record. `jshell --execution local` runs snippets in
+the tool's JVM, so `record` does not record them. Another ordinary JVM
+using the same `record=<file>` still replaces it (#369).
 
 **Known JDK limitation (reported to OpenJDK; no bug ID yet).** On JDK 26 and later, a JVM
 that gets SIGTERM during the first ~200 ms of the

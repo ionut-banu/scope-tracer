@@ -2963,3 +2963,19 @@ readable-reports design and its phase 1 plan. Checked against JDK
   dropped" although the data proves loss, and said nothing about events
   the report left out. A recording with events left out, such as a
   `jcmd` window that starts while scopes are open, now warns.
+
+## 2026-12-22 - A JDK tool starts no recording of the agent's own (#365)
+
+- **What happened.** With `record=<file>` in `JAVA_TOOL_OPTIONS`,
+  `jcmd`, `jps`, `jfr` and the other JDK tools attached the agent and
+  opened the same file, emptying a service's recording. `jfr summary
+  <file>` emptied the file it was asked to read.
+- **Decision.** When `jdk.module.main` starts with `jdk.` or `java.`,
+  the agent does not start its own recording and prints one line saying
+  so. `sun.java.command` is not used (it names `jdk.compiler` for `java
+  Source.java`), nor is the executable's name. Instrumentation, filters
+  and auto-HTML are unchanged, and there is no new argument.
+- **Given up.** `record` no longer records inside a JDK tool, which
+  matters for `jshell --execution local`. `-XX:StartFlightRecording`
+  still works there.
+- **Not covered.** A second ordinary JVM on the same path (#369).

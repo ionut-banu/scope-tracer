@@ -21,6 +21,9 @@ import jdk.jfr.Recording;
  * -XX:StartFlightRecording} when no limit is given) and, when {@code maxage} is given, at that age.
  * Past either cap JFR drops the oldest data. The report is written by the same listener that writes
  * one for any other recording with a destination.
+ *
+ * <p>A JDK tool ({@code jcmd}, {@code jps}, {@code jfr}, {@code javac}, ...) that inherits {@code
+ * JAVA_TOOL_OPTIONS} gets no recording: it would empty or replace the file a service records to.
  */
 final class AgentRecording {
 
@@ -39,14 +42,30 @@ final class AgentRecording {
   private AgentRecording() {}
 
   /**
-   * Starts the agent's recording if the configuration asks for one. Never throws: a location that
-   * cannot be written gives one warning and no recording, and the program runs as it would without
-   * the argument.
+   * Whether {@code mainModule}, the value of the {@code jdk.module.main} system property, names a
+   * JDK module, which makes this JVM a JDK tool. {@code null} (the class path, {@code -jar}, a
+   * source file) and a user's own module do not.
+   */
+  static boolean isJdkTool(String mainModule) {
+    return mainModule != null && (mainModule.startsWith("jdk.") || mainModule.startsWith("java."));
+  }
+
+  /**
+   * Starts the agent's recording if the configuration asks for one and this JVM is not a JDK tool
+   * ({@link #isJdkTool}); a tool gets one line saying so and nothing is created. Never throws: a
+   * location that cannot be written gives one warning and no recording, and the program runs as it
+   * would without the argument.
    *
    * @return the recording's absolute destination, or {@code null} if none was started.
    */
   static Path startIfRequested(AgentConfig config) {
     if (!config.record()) return null;
+    String mainModule = System.getProperty("jdk.module.main");
+    if (isJdkTool(mainModule)) {
+      AgentLog.info(
+          "nothing is recorded: this is a JDK tool (module " + AgentLog.path(mainModule) + ")");
+      return null;
+    }
     Path configured = config.recordPath();
     Path where = configured;
     Path dest = null;
