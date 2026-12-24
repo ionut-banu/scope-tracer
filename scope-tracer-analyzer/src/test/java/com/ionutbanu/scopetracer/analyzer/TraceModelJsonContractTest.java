@@ -183,9 +183,11 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       quote-1} to {@code quote-30} ({@code anySuccessfulOrThrow}, three mirrors; the first fails
  *       in quotes 3, 6 and 9), {@code ship-1} to {@code ship-30} (a 50 ms timeout, which ships 7,
  *       14 and 21 miss) and {@code audit-1} to {@code audit-5} ({@code allUntil}, one task of two
- *       fails). {@code FindingsFixtureTest} pins what the recording holds. Recorded on a JDK 27
- *       from the repository root, after {@code mvn -q -DskipTests package}, with {@code
- *       JAVA_TOOL_OPTIONS} and {@code _JAVA_OPTIONS} unset:
+ *       fails). {@code FindingsFixtureTest} pins what the recording holds. Record it with at least
+ *       2 processors: with a single virtual-thread carrier the spinning warehouse-B task never
+ *       yields and the program hangs. Recorded on a JDK 27 from the repository root, after {@code
+ *       mvn -q -DskipTests package}, with {@code JAVA_TOOL_OPTIONS} and {@code _JAVA_OPTIONS}
+ *       unset:
  *       <pre>{@code
  * mkdir -p /tmp/v080f/classes
  * cp scope-tracer-analyzer/src/test/resources/recordings/v0.8.0-findings.java.txt \
