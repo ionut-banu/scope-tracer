@@ -173,6 +173,36 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       {@code 43b3d8bb0e5017ccd517b052c2a949254738acef}). Regenerating the goldens (above) then
  *       added {@code contract/v0.7.0-cancel-cause.json}; the {@code "cancelCause"} key in the other
  *       six was added by regenerating them in the same change.
+ *   <li>{@code recordings/v0.8.0-findings.jfr} (#381): made with this branch's agent fat-jar, the
+ *       first with many runs of several kinds. The program is {@code
+ *       recordings/v0.8.0-findings.java.txt} (class {@code com.acme.findings.FindingsFixture},
+ *       plain scopes, 95 runs one after another on {@code main}): {@code order-1} to {@code
+ *       order-30} (default joiner, three tasks, two of which open {@code payment} and {@code
+ *       inventory}; every fifth is declined in {@code payment}, and in {@code order-10} and {@code
+ *       order-20} a task of {@code inventory} spins for 300 ms after its interrupt), {@code
+ *       quote-1} to {@code quote-30} ({@code anySuccessfulOrThrow}, three mirrors; the first fails
+ *       in quotes 3, 6 and 9), {@code ship-1} to {@code ship-30} (a 50 ms timeout, which ships 7,
+ *       14 and 21 miss) and {@code audit-1} to {@code audit-5} ({@code allUntil}, one task of two
+ *       fails). {@code FindingsFixtureTest} pins what the recording holds. Record it with at least
+ *       2 processors: with a single virtual-thread carrier the spinning warehouse-B task never
+ *       yields and the program hangs. Recorded on a JDK 27 from the repository root, after {@code
+ *       mvn -q -DskipTests package}, with {@code JAVA_TOOL_OPTIONS} and {@code _JAVA_OPTIONS}
+ *       unset:
+ *       <pre>{@code
+ * mkdir -p /tmp/v080f/classes
+ * cp scope-tracer-analyzer/src/test/resources/recordings/v0.8.0-findings.java.txt \
+ *     /tmp/v080f/FindingsFixture.java
+ * javac --release 27 --enable-preview -d /tmp/v080f/classes /tmp/v080f/FindingsFixture.java
+ * java -javaagent:scope-tracer-agent/target/scope-tracer-agent-0.8.0-SNAPSHOT-agent.jar=html=false \
+ *     --enable-preview -XX:StartFlightRecording=filename=/tmp/v080f/full.jfr,dumponexit=true \
+ *     -cp /tmp/v080f/classes com.acme.findings.FindingsFixture
+ * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v080f/full.jfr \
+ *     scope-tracer-analyzer/src/test/resources/recordings/v0.8.0-findings.jfr
+ * }</pre>
+ *       It was recorded on Temurin 27.0.1.1+4 with {@code
+ *       scope-tracer-agent-0.8.0-SNAPSHOT-agent.jar} built from commit {@code 9465401} (SHA-1
+ *       {@code 7b75a086edae1194831a4760e374f75a050dce3a}). Regenerating the goldens (above) then
+ *       added {@code contract/v0.8.0-findings.json}.
  * </ul>
  */
 class TraceModelJsonContractTest {
@@ -201,7 +231,8 @@ class TraceModelJsonContractTest {
         "v0.7.0-cancelled",
         "v0.7.0-repeated",
         "v0.7.0-joiners",
-        "v0.7.0-cancel-cause"
+        "v0.7.0-cancel-cause",
+        "v0.8.0-findings"
       })
   void analyzerJsonIsTheGoldenFile(String fixture) throws Exception {
     String json =
