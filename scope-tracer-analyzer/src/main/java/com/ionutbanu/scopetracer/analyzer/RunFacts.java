@@ -167,7 +167,7 @@ final class RunFacts {
   }
 
   /** The scope {@code failed} opened that explains its failure: of several, the last to close. */
-  private static Optional<ScopeRecord> explaining(Run run, ScopeTask failed) {
+  static Optional<ScopeRecord> explaining(Run run, ScopeTask failed) {
     ScopeRecord last = null;
     for (var scope : run.children(failed.scope(), failed.task())) {
       var thrown = JoinThrow.of(run, scope);
@@ -197,18 +197,24 @@ final class RunFacts {
   }
 
   /**
-   * The first of the scope's failures to complete (ties: first forked), leaving out those after its
-   * cancel, whatever the cause: the JDK ignores a subtask that completes in a cancelled scope,
-   * although its {@code TaskFailed} is recorded.
+   * Whether {@code task} completed strictly after its scope's cancel, whatever the cause: the JDK
+   * ignores a subtask that completes in a cancelled scope, although its {@code TaskFailed} is
+   * recorded.
    */
-  private static Optional<TaskRecord> earliestBlamable(ScopeRecord scope) {
+  static boolean afterCancel(ScopeRecord scope, TaskRecord task) {
+    return scope.cancelTime() != null
+        && task.completionTime() != null
+        && task.completionTime().isAfter(scope.cancelTime());
+  }
+
+  /**
+   * The first of the scope's failures to complete (ties: first forked), leaving out those {@link
+   * #afterCancel}.
+   */
+  static Optional<TaskRecord> earliestBlamable(ScopeRecord scope) {
     return scope.tasks().stream()
         .filter(t -> t.outcome() instanceof TaskOutcome.Failed)
-        .filter(
-            t ->
-                scope.cancelTime() == null
-                    || t.completionTime() == null
-                    || !t.completionTime().isAfter(scope.cancelTime()))
+        .filter(t -> !afterCancel(scope, t))
         .min(
             Comparator.comparing(
                 TaskRecord::completionTime, Comparator.nullsLast(Comparator.naturalOrder())));

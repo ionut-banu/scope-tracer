@@ -3012,3 +3012,21 @@ plan.
   and cannot show that a failure came after a cancel. `TracedScope`
   records no timeout, so a traced timeout is never `DEADLINE`, and a
   parent that rethrew it is named as the root cause.
+
+## 2026-12-23 - The steps of one run (#377)
+
+Where `RunStory` differs from the readable-reports design's phase 1
+plan.
+
+- **A cause names the scope with the task** (`causeScopeId`), because
+  task ids are only unique within one scope. A nested scope's opening
+  has the task that opened it as its cause, not as its `taskId`.
+- **A failure after its own scope's cancel is kept and marked**
+  (`afterCancel`), under any cause: the JDK ignored it, and the report
+  can say so. `RunFacts` uses the same test to blame a failure.
+- **Rethrown only where `join()` is known to have thrown, or the
+  scope timed out**, by the rule the root cause steps down with. A
+  scope that may only have thrown leaves the step a failure.
+- **A rethrow names the failure the root cause would step to**, the
+  earliest from before that scope's cancel, not the first failed task;
+  none when there is no such failure.
