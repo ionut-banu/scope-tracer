@@ -744,7 +744,10 @@ summary line's median and p95 and each group `<summary>`'s median
 come from the same code. `scopeOutcome`, the one outcome of a scope for the filter bar, the
 overview bar, the summary counts and the groups (#268): incomplete
 when the scope has no `closeTime` (whatever its tasks did) or no
-task; else failed if any task failed, else cancelled if any task was
+task; else success when it is an answered `anySuccessfulOrThrow` scope
+(#383: that joiner by its exact name, a task that succeeded, and a
+`RunVerdict` of `SUCCEEDED`), although its other tasks failed or were
+cancelled; else failed if any task failed, else cancelled if any task was
 cancelled, else success if every task succeeded; else, when it has a
 `cancelTime` and every task that did not succeed never started
 (`neverStarted`), cancelled; else incomplete. A group whose instances were opened with

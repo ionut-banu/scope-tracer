@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An `anySuccessfulOrThrow` scope that got its answer counts as a success** (#383). It counted as failed when a mirror had failed first, and as cancelled when the joiner had stopped the others, so 30 answered requests could read "0 success, 3 failed, 27 cancelled". The "Repeated scopes" section, the same numbers in the JSON and the plugin, the summary line, the scope groups, the timeline's colours, the filter bar and the condensed report all follow; the filter's "Failed" and "Cancelled" no longer list such a scope. Its tasks are shown and counted as before. A scope that timed out, that its owner's `close()` cancelled, or that has a started task with no completion event is unchanged, as is every other joiner.
 - **The plugin no longer says a recording has no `StructuredTaskScope` activity when its events just lack their `ScopeOpened`** (#246). It now says the scopes cannot be shown because they were opened before the recording started or JFR dropped the events, for one recording and for a run that left several.
 
 ### Changed
