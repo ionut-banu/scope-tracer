@@ -3030,3 +3030,24 @@ plan.
 - **A rethrow names the failure the root cause would step to**, the
   earliest from before that scope's cancel, not the first failed task;
   none when there is no such failure.
+
+## 2026-12-25 - An answered `anySuccessfulOrThrow` scope is a success (#383)
+
+- **Decision.** The maintainer chose to change `scopeOutcome`, the one
+  outcome of a scope (#268), not only the repeated-scopes counts. The
+  summary line, the groups, the filter bar, the overview's colours and
+  the condensed report's choice of scopes follow with it.
+- **Why.** Losing mirrors are cancelled on purpose, and one that fails
+  before another answers is what the joiner is for. Changing the
+  repeated-scopes table alone would have made one report disagree with
+  itself.
+- **Given up.** The filter's "Failed" and "Cancelled" no longer list
+  these scopes. A failed mirror still shows in its scope's section and
+  in the `failed` column of the repeated-scopes task rows.
+- **One rule.** `RunVerdict.answered` is the verdict itself, asked of a
+  scope alone, so the counts and the verdicts cannot drift apart. Where
+  the verdict is not `SUCCEEDED` (a timeout, the owner's `close()`, a
+  missing completion), the outcome stays the worst task's.
+- **Not covered.** Other joiners that stop their tasks on purpose, such
+  as a quorum through `allUntil`: the name does not say the scope was
+  answered.
