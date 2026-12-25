@@ -3042,8 +3042,10 @@ plan.
   repeated-scopes table alone would have made one report disagree with
   itself.
 - **Given up.** The filter's "Failed" and "Cancelled" no longer list
-  these scopes. A failed mirror still shows in its scope's section and
-  in the `failed` column of the repeated-scopes task rows.
+  these scopes, and a condensed report draws one only when it is among
+  the slowest. A failed mirror still shows in its scope's section, where
+  one is drawn, and in the `failed` column of the repeated-scopes task
+  rows.
 - **One rule.** `RunVerdict.answered` is the verdict itself, asked of a
   scope alone, so the counts and the verdicts cannot drift apart. Where
   the verdict is not `SUCCEEDED` (a timeout, the owner's `close()`, a
