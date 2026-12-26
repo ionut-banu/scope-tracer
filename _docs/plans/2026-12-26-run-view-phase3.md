@@ -30,13 +30,13 @@ guesses attribution and `join()` from timestamps and names.
 - **Tasks 1 and 6 touch `HtmlRenderer`, as phase 2 does** (the
   embedded JSON). Whichever is second merges the other's change. Nothing here reads `kinds` or
   `Finding`.
-- **Issue #375 is undecided.** When a nested `anySuccessfulOrThrow`
-  scope reaches its deadline after a mirror failed,
-  `RunFacts.rootCause` names the mirror. The headline takes its cause
-  from `rootCause` and has a sentence for "a nested deadline did it",
-  so either answer needs no change to the templates. Only the test
-  `nestedDeadlineAfterAFailedMirror` depends on it. Decide #375
-  before task 2 is groomed.
+- **Issue #375 is decided, not yet built.** When a nested
+  `anySuccessfulOrThrow` scope reaches its deadline after a mirror
+  failed, `RunFacts.rootCause` still names the mirror. The maintainer
+  decided on 2026-12-26 that the deadline is to blame: there is no
+  root cause then, and the headline says the scope reached its
+  deadline. The mirror's failure stays a step. Task 2 needs that fix
+  merged first.
 
 ## Global Constraints
 
@@ -235,7 +235,8 @@ sentence, plus those "Review Focus" gives this task, and:
 - `answeredScopeIsToldAsASuccess`: one mirror failed, one answered,
   one was cancelled; neither "failed" nor "cancelled" is in the
   headline or the lede
-- `nestedDeadlineAfterAFailedMirror`: the headline #375 decides on
+- `nestedDeadlineAfterAFailedMirror`: the headline blames the
+  deadline and does not name the mirror (#375)
 - `sharedStringsAreEscaped`: names, exception types, messages, the
   joiner and an unknown cause, each holding `<b>&"`
 - `everyRecordingHasWordsForEveryStep`: every fixture `.jfr`, every
