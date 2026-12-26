@@ -30,13 +30,12 @@ guesses attribution and `join()` from timestamps and names.
 - **Tasks 1 and 6 touch `HtmlRenderer`, as phase 2 does** (the
   embedded JSON). Whichever is second merges the other's change. Nothing here reads `kinds` or
   `Finding`.
-- **Issue #375 is decided, not yet built.** When a nested
-  `anySuccessfulOrThrow` scope reaches its deadline after a mirror
-  failed, `RunFacts.rootCause` still names the mirror. The maintainer
-  decided on 2026-12-26 that the deadline is to blame: there is no
-  root cause then, and the headline says the scope reached its
-  deadline. The mirror's failure stays a step. Task 2 needs that fix
-  merged first.
+- **A deadline is blamed, not an earlier failure** (#375 and #387,
+  merged on 2026-12-26). `RunFacts.rootCause` is empty when a deadline
+  ended the run, at the root or below it, and a `RETHROWN` step into a
+  scope that timed out names no task. The exception is a root
+  `Joiner.allUntil`, whose `join()` returns on timeout: it keeps its
+  root cause, but its headline is still the `TIMED_OUT` one.
 
 ## Global Constraints
 
