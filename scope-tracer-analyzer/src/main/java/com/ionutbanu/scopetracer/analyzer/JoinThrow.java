@@ -70,7 +70,8 @@ enum JoinThrow {
         || ScopeCancelledEvent.CAUSE_CLOSE.equals(scope.cancelCause());
   }
 
-  private static JoinThrow anySuccessful(ScopeRecord scope) {
+  /** {@link #of} for {@link #ANY_SUCCESSFUL}, with a counted failure and not ended by its owner. */
+  static JoinThrow anySuccessful(ScopeRecord scope) {
     // A task that returned after the deadline is recorded as succeeded, and the JDK ignored it
     if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return YES;
     // This joiner cancels only on a success, even one whose event was dropped

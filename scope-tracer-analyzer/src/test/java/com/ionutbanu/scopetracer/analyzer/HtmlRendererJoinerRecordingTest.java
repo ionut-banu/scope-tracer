@@ -218,9 +218,11 @@ class HtmlRendererJoinerRecordingTest {
   }
 
   /**
-   * The report of {@code model} with every scope's joiner set to {@code null} is {@code html} with
-   * the joiner parts taken out: the metadata lines' {@code joiner:} parts, and the {@code "joiner"}
-   * values of the embedded trace data, which is the JSON.
+   * The report of {@code model} with its scopes' joiners set to {@code null} is {@code html} with
+   * the joiner parts taken out (an answered {@code anySuccessfulOrThrow} scope keeps its joiner,
+   * which makes it a success, #383, and its parts are taken out of both): the metadata lines'
+   * {@code joiner:} parts, and the {@code "joiner"} values of the embedded trace data, which is the
+   * JSON.
    */
   private static void assertOnlyTheJoinerPartsDiffer(TraceModel model, String html) {
     var stripped =
@@ -238,12 +240,12 @@ class HtmlRendererJoinerRecordingTest {
                         s.parent(),
                         s.cancelTime(),
                         s.cancelThreadId(),
-                        null,
+                        RunVerdict.answered(s) ? s.joiner() : null,
                         s.cancelCause()))
             .toList();
     String without =
         HtmlRenderer.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));
     String taken = JoinerText.strip(html, model.scopes());
-    assertThat(taken).isEqualTo(without);
+    assertThat(taken).isEqualTo(JoinerText.strip(without, stripped));
   }
 }

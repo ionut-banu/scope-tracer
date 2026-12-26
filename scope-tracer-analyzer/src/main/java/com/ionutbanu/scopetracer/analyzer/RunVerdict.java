@@ -4,6 +4,7 @@ import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
+import java.util.function.Supplier;
 
 /**
  * How one scope ended, from its own tasks and cancel; nested scopes have verdicts of their own. A
@@ -28,6 +29,21 @@ enum RunVerdict {
   UNFINISHED;
 
   static RunVerdict of(Run run, ScopeRecord scope) {
+    return of(scope, () -> JoinThrow.of(run, scope));
+  }
+
+  /**
+   * Whether {@code scope} is an {@code anySuccessfulOrThrow} scope that got its answer: a task
+   * succeeded and its verdict is {@link #SUCCEEDED}, whatever its other tasks did. Unlike a verdict
+   * in general, this one needs nothing from the scopes around it.
+   */
+  static boolean answered(ScopeRecord scope) {
+    return JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())
+        && JoinThrow.hasSuccess(scope)
+        && of(scope, () -> JoinThrow.anySuccessful(scope)) == SUCCEEDED;
+  }
+
+  private static RunVerdict of(ScopeRecord scope, Supplier<JoinThrow> joinThrow) {
     if (scope.closeTime() == null
         || scope.tasks().stream()
             .anyMatch(t -> t.completionTime() == null && !scope.neverStarted(t))) {
@@ -36,7 +52,7 @@ enum RunVerdict {
     if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return TIMED_OUT;
     if (JoinThrow.ownerEnded(scope)) return CANCELLED;
     if (JoinThrow.hasCountedFailure(scope)) {
-      return switch (JoinThrow.of(run, scope)) {
+      return switch (joinThrow.get()) {
         case YES -> FAILED;
         case UNKNOWN -> FAILED_THROW_UNKNOWN;
         case NO ->
