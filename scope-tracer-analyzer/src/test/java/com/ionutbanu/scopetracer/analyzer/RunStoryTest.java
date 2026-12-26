@@ -263,6 +263,46 @@ class RunStoryTest {
   }
 
   @Test
+  void aNestedDeadlineAfterAFailedMirrorKeepsItsStepsAndNamesNoTask() {
+    for (var joiner : Arrays.asList(ANY, CUSTOM, null, AWAIT_ALL)) {
+      assertThat(
+              only(
+                  List.of(StepKind.FAILED, StepKind.CANCELLED, StepKind.RETHROWN),
+                  s(1).of(failed(1, 60)),
+                  s(2).under(1, 1)
+                      .joiner(joiner)
+                      .cancel(20, TIMEOUT)
+                      .close(50)
+                      .of(failed(1, 10), cancelledTask(2, 30))))
+          .as("%s", joiner)
+          .containsExactly("FAILED 2:1 -:- @10", "CANCELLED 2:- -:- @20", "RETHROWN 1:1 2:- @60");
+    }
+  }
+
+  @Test
+  void aRethrowAboveATimedOutScopeStillNamesTheMiddleTask() {
+    assertThat(
+            failures(
+                s(1).of(failed(1, 90)),
+                s(2).under(1, 1).joiner(AWAIT_ALL).close(80).of(failed(1, 70)),
+                s(3).under(2, 1).joiner(ANY).cancel(20, TIMEOUT).close(50).of(failed(1, 10))))
+        .containsExactly("FAILED 3:1 -:- @10", "RETHROWN 2:1 3:- @70", "RETHROWN 1:1 2:1 @90");
+  }
+
+  @Test
+  void aRethrowNamesTheFailureOfALaterScopeThatDidNotTimeOut() {
+    var parent = s(1).of(failed(1, 90));
+    var timedOut = s(2).under(1, 1).joiner(ANY).cancel(20, TIMEOUT).open(1);
+    var threw = s(3).under(1, 1).joiner(AWAIT_ALL).open(2);
+    var f = failed(1, 10);
+    var kinds = List.of(StepKind.RETHROWN);
+    assertThat(only(kinds, parent, timedOut.close(50).of(f), threw.close(40).of(f)))
+        .containsExactly("RETHROWN 1:1 2:- @90");
+    assertThat(only(kinds, parent, timedOut.close(40).of(f), threw.close(50).of(f)))
+        .containsExactly("RETHROWN 1:1 3:1 @90");
+  }
+
+  @Test
   void aChildThatSucceededOrSwallowedDoesNotMakeARethrow() {
     var parent = s(1).of(failed(1, 90));
     var child = s(2).under(1, 1).close(50);
@@ -337,6 +377,8 @@ class RunStoryTest {
     assertThat(only(kinds, parent, child.of(failed(1, 20), failed(2, 20))))
         .containsExactly("RETHROWN 1:1 2:1 @90");
     // A cancel the joiner did not ask for: the later failure counts, but is not blamed
+    assertThat(only(kinds, parent, child.cancel(10, "later").of(failed(1, 30))))
+        .containsExactly("RETHROWN 1:1 2:- @90");
     assertThat(only(kinds, parent, child.cancel(10, TIMEOUT).of(failed(1, 30))))
         .containsExactly("RETHROWN 1:1 2:- @90");
   }

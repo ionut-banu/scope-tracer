@@ -24,8 +24,9 @@ import java.util.function.BinaryOperator;
  * so the root cause is looked for in the child. A dropped completion, fork or cancel event can hide
  * a stuck task, a setter or a failure. A recording made before {@code ScopeCancelled} (0.7.0) has
  * no stuck tasks and cannot show that a failure came after a cancel. {@code TracedScope} records no
- * timeout, so a traced scope that timed out is never {@link EndedBy#DEADLINE}, and a parent that
- * rethrew its timeout is named as the root cause.
+ * timeout, so a traced scope that timed out is never {@link EndedBy#DEADLINE}, a parent that
+ * rethrew its timeout is named as the root cause, and a traced nested scope that timed out after
+ * one of its tasks failed can still have that task named.
  */
 final class RunFacts {
 
@@ -144,6 +145,10 @@ final class RunFacts {
    * nested scopes whose failure its task rethrew. Empty when the root has no failure that can be
    * blamed, when a mirror failed while another answered, and when the recording cannot tell the
    * cause from a task that only rethrew.
+   *
+   * <p>Also empty when a nested scope on the way down ({@link #explaining}) was cancelled by its
+   * deadline ({@code timeout}), whatever failures it holds and whenever they completed: the
+   * deadline is what its opener rethrew. The root's own deadline is not covered by this rule.
    */
   static Optional<ScopeTask> rootCause(Run run) {
     var root = run.root();
@@ -159,11 +164,20 @@ final class RunFacts {
       if (explaining.isEmpty()) return Optional.of(cause);
       var scope = explaining.get();
       // The task only rethrew what this scope threw, so it is not the cause; nor can one be named
-      // if the recording cannot say that it threw, or holds no failure of it (a deadline)
-      var next = earliestBlamable(scope);
+      // if the recording cannot say that it threw, or holds no failure it threw for
+      var next = rethrownFailure(scope);
       if (next.isEmpty() || JoinThrow.of(run, scope) == JoinThrow.UNKNOWN) return Optional.empty();
       cause = new ScopeTask(scope, next.get());
     }
+  }
+
+  /**
+   * The failure in {@code scope} that the task which rethrew its {@code join()} passed on: its
+   * {@link #earliestBlamable}, but none where the scope's deadline cancelled it.
+   */
+  static Optional<TaskRecord> rethrownFailure(ScopeRecord scope) {
+    if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return Optional.empty();
+    return earliestBlamable(scope);
   }
 
   /** The scope {@code failed} opened that explains its failure: of several, the last to close. */
