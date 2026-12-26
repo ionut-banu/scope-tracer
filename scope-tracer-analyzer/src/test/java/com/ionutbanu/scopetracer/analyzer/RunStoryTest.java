@@ -280,6 +280,27 @@ class RunStoryTest {
   }
 
   @Test
+  void aTimedOutRootKeepsTheMirrorsFailureAndTheCancel() {
+    assertThat(
+            only(
+                List.of(StepKind.FAILED, StepKind.CANCELLED),
+                s(1).joiner(ANY).cancel(20, TIMEOUT).of(failed(1, 10), cancelledTask(2, 30))))
+        .containsExactly("FAILED 1:1 -:- @10", "CANCELLED 1:- -:- @20");
+    assertThat(steps(s(1).joiner(ANY).cancel(20, TIMEOUT).of(failed(1, 10), cancelledTask(2, 30))))
+        .filteredOn(step -> step.kind() == StepKind.FAILED)
+        .noneMatch(Step::afterCancel);
+  }
+
+  @Test
+  void aTimedOutRootDoesNotChangeARethrowFromBelow() {
+    assertThat(
+            failures(
+                s(1).joiner(AWAIT_ALL).cancel(90, TIMEOUT).of(failed(1, 60)),
+                s(2).under(1, 1).joiner(AWAIT_ALL).close(50).of(failed(1, 30))))
+        .containsExactly("FAILED 2:1 -:- @30", "RETHROWN 1:1 2:1 @60");
+  }
+
+  @Test
   void aRethrowAboveATimedOutScopeStillNamesTheMiddleTask() {
     assertThat(
             failures(

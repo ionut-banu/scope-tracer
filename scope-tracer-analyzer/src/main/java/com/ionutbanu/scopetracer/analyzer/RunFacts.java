@@ -25,8 +25,8 @@ import java.util.function.BinaryOperator;
  * a stuck task, a setter or a failure. A recording made before {@code ScopeCancelled} (0.7.0) has
  * no stuck tasks and cannot show that a failure came after a cancel. {@code TracedScope} records no
  * timeout, so a traced scope that timed out is never {@link EndedBy#DEADLINE}, a parent that
- * rethrew its timeout is named as the root cause, and a traced nested scope that timed out after
- * one of its tasks failed can still have that task named.
+ * rethrew its timeout is named as the root cause, and a traced scope, root or nested, that timed
+ * out after one of its tasks failed can still have that task named.
  */
 final class RunFacts {
 
@@ -148,12 +148,20 @@ final class RunFacts {
    *
    * <p>Also empty when a nested scope on the way down ({@link #explaining}) was cancelled by its
    * deadline ({@code timeout}), whatever failures it holds and whenever they completed: the
-   * deadline is what its opener rethrew. The root's own deadline is not covered by this rule.
+   * deadline is what its opener rethrew.
+   *
+   * <p>Also empty when the root's own deadline cancelled it, whatever failures it or any scope
+   * below it holds and whenever they completed, whether or not the root closed and whether or not a
+   * task rethrew. The exception is a root {@code Joiner.allUntil}: its {@code join()} returns on
+   * timeout, so the deadline is not a failure of the run and its earliest failure is still named. A
+   * custom joiner counts as having hit its deadline whether its {@code timeout()} threw or
+   * returned, because the recording cannot tell the two apart.
    */
   static Optional<ScopeTask> rootCause(Run run) {
     var root = run.root();
     var failure = earliestBlamable(root);
     if (failure.isEmpty()
+        || deadlinePassed(root) && !ALL_UNTIL.equals(root.joiner())
         || JoinThrow.ANY_SUCCESSFUL.equals(root.joiner())
             && JoinThrow.of(run, root) == JoinThrow.NO) {
       return Optional.empty();
@@ -176,7 +184,7 @@ final class RunFacts {
    * {@link #earliestBlamable}, but none where the scope's deadline cancelled it.
    */
   static Optional<TaskRecord> rethrownFailure(ScopeRecord scope) {
-    if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return Optional.empty();
+    if (deadlinePassed(scope)) return Optional.empty();
     return earliestBlamable(scope);
   }
 
@@ -194,6 +202,11 @@ final class RunFacts {
     return Optional.ofNullable(last);
   }
 
+  /** Whether the scope's own deadline cancelled it. */
+  private static boolean deadlinePassed(ScopeRecord scope) {
+    return ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause());
+  }
+
   private static Instant closedAt(ScopeRecord scope) {
     return scope.closeTime() == null ? Instant.MAX : scope.closeTime();
   }
@@ -203,7 +216,7 @@ final class RunFacts {
    * {@code Joiner.allUntil} returns on timeout instead.
    */
   private static boolean timedOut(ScopeRecord scope, TaskRecord parent) {
-    return ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())
+    return deadlinePassed(scope)
         && !ALL_UNTIL.equals(scope.joiner())
         && scope.closeTime() != null
         && parent.completionTime() != null
