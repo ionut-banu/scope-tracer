@@ -733,13 +733,16 @@ public final class HtmlRenderer {
    * Returns the outcome of a scope as a lowercase string for {@code data-outcome}, the overview
    * colour, the summary counts and the repeated-scopes section. A scope with no {@code closeTime}
    * is {@code incomplete} (it had not finished, or its {@code ScopeClosed} was dropped), whatever
-   * its tasks did. Otherwise the worst task: {@code failed}, then {@code cancelled}, then {@code
+   * its tasks did. An {@code anySuccessfulOrThrow} scope that got its answer ({@link
+   * RunVerdict#answered(ScopeRecord)}) is {@code success}, although its other tasks failed or were
+   * cancelled (#383). Otherwise the worst task: {@code failed}, then {@code cancelled}, then {@code
    * success} when every task succeeded. A closed scope with a {@code cancelTime} whose every
    * non-success task never started ({@link ScopeRecord#neverStarted(TaskRecord)}) is {@code
    * cancelled}; any other task without an outcome leaves it {@code incomplete}.
    */
   static String scopeOutcome(ScopeRecord scope) {
     if (scope.closeTime() == null || scope.tasks().isEmpty()) return "incomplete";
+    if (RunVerdict.answered(scope)) return "success";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed))
       return "failed";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Cancelled))
