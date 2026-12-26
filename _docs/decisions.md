@@ -3081,3 +3081,26 @@ plan.
   naming the mirror. The same holds for a root scope whose custom
   joiner returns from `timeout()`: the recording cannot tell that from
   a throw.
+
+## 2026-12-26 - Kinds of run and their merged shape (#386)
+
+- **Label.** A shape task or setter share is labelled as the
+  repeated-scopes rows are: first non-blank name, else call site, else
+  `(unnamed)`. The phase 1 plan had call site before name. A share's
+  label comes from the setter tasks it counts.
+- **Never-started tasks** are counted in no field, and a fork point
+  with no other task is left out. That includes the fork whose `onFork`
+  cancelled its scope, which the repeated-scopes table still counts.
+- **Missing opener.** A scope whose opening task is not recorded, and
+  everything under it, is in no shape node. Its run still counts.
+- **Durations.** A task's p50 is over its succeeded tasks only, as in
+  the repeated-scopes table. A kind's duration leaves out a run whose
+  root never closed, whatever its verdict.
+- **Share denominator.** Both setter shares are of the runs whose root
+  has a setter.
+- **Additions.** `Share` has a call site, `ShapeScope` counts
+  `ownerCancelled`, and child scopes are ordered by median open offset
+  from the opening task's fork, then key.
+- **No recursion** in merging or building, so a chain of 10,000 scopes
+  works. The records themselves still recurse in `equals`, `hashCode`
+  and `toString`.
