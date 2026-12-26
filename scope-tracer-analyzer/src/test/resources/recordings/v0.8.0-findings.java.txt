@@ -1,0 +1,186 @@
+package com.acme.findings;
+
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.CancelledByTimeoutException;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * 95 runs in four kinds, one after another on main: order, quote, ship and audit. Every task has one
+ * fork call, on its own line, so a kind has the same call sites in all its runs; what differs from
+ * run to run is decided inside the task.
+ */
+public class FindingsFixture {
+
+  public static void main(String[] args) throws Exception {
+    for (int n = 1; n <= 30; n++) {
+      order(n);
+    }
+    for (int n = 1; n <= 30; n++) {
+      quote(n);
+    }
+    for (int n = 1; n <= 30; n++) {
+      ship(n);
+    }
+    for (int n = 1; n <= 5; n++) {
+      audit(n);
+    }
+  }
+
+  // Every fifth order is declined; in orders 10 and 20 warehouse B also ignores the cancel.
+
+  static void order(int n) throws Exception {
+    boolean declined = n % 5 == 0;
+    var warehousesStarted = new CountDownLatch(2);
+    var never = new CountDownLatch(1);
+    try (var scope = StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName("order-" + n))) {
+      scope.fork(() -> "valid");
+      scope.fork(() -> pay(n, declined, warehousesStarted));
+      scope.fork(() -> stock(n, declined, warehousesStarted, never));
+      scope.join();
+    } catch (ExecutionException e) {
+      if (!declined) {
+        throw e;
+      }
+    }
+  }
+
+  static String pay(int n, boolean declined, CountDownLatch warehousesStarted) throws Exception {
+    var authThread = new CompletableFuture<Thread>();
+    try (var scope = StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName("payment"))) {
+      scope.fork(() -> fraud(n, declined, authThread, warehousesStarted));
+      scope.fork(() -> auth(authThread));
+      scope.join();
+    }
+    return "paid";
+  }
+
+  static String fraud(int n, boolean declined, CompletableFuture<Thread> authThread, CountDownLatch warehousesStarted) throws Exception {
+    if (declined) {
+      authThread.get().join();
+      warehousesStarted.await();
+      throw new RuntimeException("declined for ORD-" + n);
+    }
+    return "clean";
+  }
+
+  static String auth(CompletableFuture<Thread> authThread) {
+    authThread.complete(Thread.currentThread());
+    return "authorised";
+  }
+
+  static String stock(int n, boolean declined, CountDownLatch warehousesStarted, CountDownLatch never) throws Exception {
+    try (var scope = StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName("inventory"))) {
+      scope.fork(() -> warehouseA(declined, warehousesStarted, never));
+      scope.fork(() -> warehouseB(n, declined, warehousesStarted, never));
+      scope.join();
+    }
+    return "reserved";
+  }
+
+  static String warehouseA(boolean declined, CountDownLatch warehousesStarted, CountDownLatch never) throws InterruptedException {
+    warehousesStarted.countDown();
+    if (declined) {
+      never.await();
+    }
+    return "in stock";
+  }
+
+  static String warehouseB(int n, boolean declined, CountDownLatch warehousesStarted, CountDownLatch never) throws InterruptedException {
+    warehousesStarted.countDown();
+    if (n == 10 || n == 20) {
+      while (!Thread.currentThread().isInterrupted()) {
+        Thread.onSpinWait();
+      }
+      long interrupted = System.nanoTime();
+      while (System.nanoTime() - interrupted < TimeUnit.MILLISECONDS.toNanos(300)) {
+        Thread.onSpinWait();
+      }
+    } else if (declined) {
+      never.await();
+    }
+    return "in stock";
+  }
+
+  // The first mirror to answer wins; in quotes 3, 6 and 9 the first mirror fails.
+
+  static void quote(int n) throws Exception {
+    boolean firstFails = n == 3 || n == 6 || n == 9;
+    var started = new CountDownLatch(3);
+    var firstThread = new CompletableFuture<Thread>();
+    var never = new CountDownLatch(1);
+    try (var scope = StructuredTaskScope.open(Joiner.<String>anySuccessfulOrThrow(), c -> c.withName("quote-" + n))) {
+      scope.fork(() -> mirrorOne(firstFails, started, firstThread));
+      scope.fork(() -> mirrorTwo(firstFails, started, firstThread, never));
+      scope.fork(() -> mirrorThree(started, never));
+      scope.join();
+    }
+  }
+
+  static String mirrorOne(boolean fails, CountDownLatch started, CompletableFuture<Thread> firstThread) throws InterruptedException {
+    firstThread.complete(Thread.currentThread());
+    started.countDown();
+    started.await();
+    if (fails) {
+      throw new IllegalStateException("503");
+    }
+    return "one";
+  }
+
+  static String mirrorTwo(boolean firstFails, CountDownLatch started, CompletableFuture<Thread> firstThread, CountDownLatch never) throws Exception {
+    started.countDown();
+    if (firstFails) {
+      firstThread.get().join();
+    } else {
+      never.await();
+    }
+    return "two";
+  }
+
+  static String mirrorThree(CountDownLatch started, CountDownLatch never) throws InterruptedException {
+    started.countDown();
+    never.await();
+    return "three";
+  }
+
+  // Ships 7, 14 and 21 miss the 50 ms deadline.
+
+  static void ship(int n) throws Exception {
+    boolean late = n == 7 || n == 14 || n == 21;
+    var never = new CountDownLatch(1);
+    try (var scope = StructuredTaskScope.open(Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName("ship-" + n).withTimeout(Duration.ofMillis(50)))) {
+      scope.fork(() -> "label");
+      scope.fork(() -> book(late, never));
+      scope.join();
+    } catch (ExecutionException e) {
+      if (!late || !(e.getCause() instanceof CancelledByTimeoutException)) {
+        throw e;
+      }
+    }
+  }
+
+  static String book(boolean late, CountDownLatch never) throws InterruptedException {
+    if (late) {
+      never.await();
+    }
+    return "booked";
+  }
+
+  // join() returns normally although one row is bad.
+
+  static void audit(int n) throws Exception {
+    try (var scope = StructuredTaskScope.open(Joiner.allUntil(t -> false), c -> c.withName("audit-" + n))) {
+      scope.fork(() -> "row ok");
+      scope.fork(() -> badRow());
+      scope.join();
+    }
+  }
+
+  static String badRow() {
+    throw new IllegalArgumentException("bad row");
+  }
+}

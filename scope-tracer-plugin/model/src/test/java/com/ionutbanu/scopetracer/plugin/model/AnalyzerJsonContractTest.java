@@ -3,7 +3,9 @@ package com.ionutbanu.scopetracer.plugin.model;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import org.assertj.core.api.recursive.comparison.RecursiveComparisonConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -226,8 +229,8 @@ class AnalyzerJsonContractTest {
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
    * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}, {@code v0.7.0-joiners}, {@code
-   * v0.7.0-cancel-cause}. A golden in the directory that is not listed fails {@link
-   * #everyGoldenHasAValueTest}.
+   * v0.7.0-cancel-cause}, {@code v0.8.0-findings}. A golden in the directory that is not listed
+   * fails {@link #everyGoldenHasAValueTest}.
    */
   private static final Set<String> GOLDENS_WITH_A_VALUE_TEST =
       Set.of(
@@ -237,7 +240,8 @@ class AnalyzerJsonContractTest {
           "v0.7.0-cancelled",
           "v0.7.0-repeated",
           "v0.7.0-joiners",
-          "v0.7.0-cancel-cause");
+          "v0.7.0-cancel-cause",
+          "v0.8.0-findings");
 
   @Test
   void v010GoldenParsesToItsValues() throws IOException {
@@ -727,47 +731,7 @@ class AnalyzerJsonContractTest {
     var raw =
         JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("repeatedScopes");
 
-    // Every value the parser mapped is the one the golden holds.
-    assertThat(model.repeatedScopes()).hasSize(raw.size());
-    for (int g = 0; g < raw.size(); g++) {
-      var rawGroup = raw.get(g).getAsJsonObject();
-      var rawTasks = rawGroup.getAsJsonArray("tasks");
-      var tasks = new ArrayList<PluginRepeatedTask>();
-      for (var t : rawTasks) {
-        var rawTask = t.getAsJsonObject();
-        tasks.add(
-            new PluginRepeatedTask(
-                rawTask.get("label").getAsString(),
-                rawTask.get("runs").getAsInt(),
-                rawTask.get("failed").getAsInt(),
-                rawTask.get("cancelled").getAsInt(),
-                rawTask.get("unfinished").getAsInt(),
-                percentiles(rawTask.getAsJsonObject("durationNanos")),
-                rawTask.get("critical").getAsInt(),
-                rawTask.get("callSite").isJsonNull()
-                    ? null
-                    : CallSite.exact(
-                        rawTask.getAsJsonObject("callSite").get("className").getAsString(),
-                        rawTask.getAsJsonObject("callSite").get("methodName").getAsString(),
-                        rawTask.getAsJsonObject("callSite").get("line").getAsInt())));
-      }
-      var expected =
-          new PluginRepeatedScope(
-              rawGroup.get("key").getAsString(),
-              rawGroup.get("instances").getAsInt(),
-              rawGroup.get("success").getAsInt(),
-              rawGroup.get("failed").getAsInt(),
-              rawGroup.get("cancelled").getAsInt(),
-              rawGroup.get("incomplete").getAsInt(),
-              percentiles(rawGroup.getAsJsonObject("durationNanos")),
-              rawGroup.get("withCriticalPath").getAsInt(),
-              tasks);
-      assertThat(model.repeatedScopes().get(g))
-          .usingRecursiveComparison()
-          .withStrictTypeChecking()
-          .isEqualTo(expected);
-      assertThat(model.repeatedScopes().get(g)).isEqualTo(expected);
-    }
+    assertRepeatedScopesAreTheGoldens(model, raw);
 
     // What the program makes: two groups, none for "once".
     assertThat(model.repeatedScopes())
@@ -810,6 +774,167 @@ class AnalyzerJsonContractTest {
     assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
     // The "Tasks" block shows one row per group and per task row.
     assertThat(RepeatedScopesTable.rows(model.repeatedScopes())).hasSize(2 + 3 + 1);
+  }
+
+  /**
+   * The first fixture with many runs, {@code recordings/v0.8.0-findings.java.txt} in the analyzer's
+   * test resources: 30 {@code order} runs (nested {@code payment} and {@code inventory}; six fail
+   * in {@code payment}), 30 {@code quote} races, 30 {@code ship} runs with a 50 ms timeout that
+   * three of them miss, and 5 {@code audit} runs with a failure {@code join()} does not throw.
+   * Every scope, task and group is asserted against what the golden holds, and the counts that
+   * follow from the program are asserted as numbers.
+   */
+  @Test
+  void v080FindingsGoldenParsesToItsValues() throws IOException {
+    var golden = "v0.8.0-findings";
+    var model = parse(golden);
+    var json = JsonParser.parseString(read(golden)).getAsJsonObject();
+
+    var expected = new ArrayList<PluginScopeRecord>();
+    json.getAsJsonArray("scopes").forEach(s -> expected.add(scopeRecord(s.getAsJsonObject())));
+    assertThat(model.scopes())
+        .usingRecursiveFieldByFieldElementComparator(
+            RecursiveComparisonConfiguration.builder().withStrictTypeChecking(true).build())
+        .containsExactlyElementsOf(expected);
+    assertThat(model.recordingEnd())
+        .isEqualTo(Instant.parse(json.get("recordingEnd").getAsString()));
+    assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+    assertRepeatedScopesAreTheGoldens(model, json.getAsJsonArray("repeatedScopes"));
+
+    assertThat(model.scopes()).hasSize(155);
+    var tasks = model.scopes().stream().flatMap(s -> s.tasks().stream()).toList();
+    assertThat(tasks).hasSize(370);
+    assertThat(tasks)
+        .extracting(t -> t.outcome().getClass().getSimpleName())
+        .containsOnly("Success", "Failed", "Cancelled")
+        .filteredOn("Failed"::equals)
+        .hasSize(20);
+    assertThat(model.scopes())
+        .filteredOn(s -> s.cancelCause() != null)
+        .extracting(PluginScopeRecord::cancelCause)
+        .containsOnly("joiner", "owner-interrupted", "timeout")
+        .hasSize(51);
+    assertThat(model.scopes())
+        .filteredOn(s -> "timeout".equals(s.cancelCause()))
+        .extracting(PluginScopeRecord::name, PluginScopeRecord::timeoutNanos)
+        .containsExactly(
+            tuple("ship-7", 50_000_000L),
+            tuple("ship-14", 50_000_000L),
+            tuple("ship-21", 50_000_000L));
+    assertThat(model.repeatedScopes())
+        .extracting(PluginRepeatedScope::key, PluginRepeatedScope::instances)
+        .containsExactlyInAnyOrder(
+            tuple("order", 30),
+            tuple("order › payment", 30),
+            tuple("order › inventory", 30),
+            tuple("quote", 30),
+            tuple("ship", 30),
+            tuple("audit", 5));
+  }
+
+  private static PluginScopeRecord scopeRecord(JsonObject raw) {
+    PluginParentRef parent = null;
+    if (!raw.get("parent").isJsonNull()) {
+      var p = raw.getAsJsonObject("parent");
+      parent =
+          new PluginParentRef(
+              p.get("parentScopeId").getAsLong(),
+              p.get("scopeName").getAsString(),
+              p.get("taskId").getAsLong());
+    }
+    var tasks = new ArrayList<PluginTaskRecord>();
+    raw.getAsJsonArray("tasks").forEach(t -> tasks.add(taskRecord(t.getAsJsonObject())));
+    return new PluginScopeRecord(
+        raw.get("scopeId").getAsLong(),
+        raw.get("name").getAsString(),
+        raw.get("ownerThreadName").getAsString(),
+        raw.get("ownerThreadId").getAsLong(),
+        instantOrNull(raw.get("openTime")),
+        instantOrNull(raw.get("closeTime")),
+        parent,
+        tasks,
+        instantOrNull(raw.get("cancelTime")),
+        stringOrNull(raw.get("joiner")),
+        stringOrNull(raw.get("cancelCause")),
+        longOrNull(raw.get("timeoutNanos")));
+  }
+
+  private static PluginTaskRecord taskRecord(JsonObject raw) {
+    var outcome = raw.getAsJsonObject("outcome");
+    var site = raw.getAsJsonObject("callSite");
+    return new PluginTaskRecord(
+        raw.get("taskId").getAsLong(),
+        raw.get("taskName").getAsString(),
+        raw.get("threadName").getAsString(),
+        raw.get("threadId").getAsLong(),
+        instantOrNull(raw.get("forkTime")),
+        instantOrNull(raw.get("completionTime")),
+        switch (outcome.get("type").getAsString()) {
+          case "success" -> new PluginTaskOutcome.Success();
+          case "cancelled" -> new PluginTaskOutcome.Cancelled();
+          case "failed" ->
+              new PluginTaskOutcome.Failed(
+                  outcome.get("exceptionType").getAsString(),
+                  stringOrNull(outcome.get("exceptionMessage")),
+                  stringOrNull(outcome.get("stackTrace")));
+          default -> throw new AssertionError("unknown outcome " + outcome);
+        },
+        CallSite.exact(
+            site.get("className").getAsString(),
+            site.get("methodName").getAsString(),
+            site.get("line").getAsInt()));
+  }
+
+  private static String stringOrNull(JsonElement element) {
+    return element.isJsonNull() ? null : element.getAsString();
+  }
+
+  private static Instant instantOrNull(JsonElement element) {
+    return element.isJsonNull() ? null : Instant.parse(element.getAsString());
+  }
+
+  /** Every value the parser mapped under {@code repeatedScopes} is the one the golden holds. */
+  private static void assertRepeatedScopesAreTheGoldens(PluginTraceModel model, JsonArray raw) {
+    assertThat(model.repeatedScopes()).hasSize(raw.size());
+    for (int g = 0; g < raw.size(); g++) {
+      var rawGroup = raw.get(g).getAsJsonObject();
+      var rawTasks = rawGroup.getAsJsonArray("tasks");
+      var tasks = new ArrayList<PluginRepeatedTask>();
+      for (var t : rawTasks) {
+        var rawTask = t.getAsJsonObject();
+        tasks.add(
+            new PluginRepeatedTask(
+                rawTask.get("label").getAsString(),
+                rawTask.get("runs").getAsInt(),
+                rawTask.get("failed").getAsInt(),
+                rawTask.get("cancelled").getAsInt(),
+                rawTask.get("unfinished").getAsInt(),
+                percentiles(rawTask.getAsJsonObject("durationNanos")),
+                rawTask.get("critical").getAsInt(),
+                rawTask.get("callSite").isJsonNull()
+                    ? null
+                    : CallSite.exact(
+                        rawTask.getAsJsonObject("callSite").get("className").getAsString(),
+                        rawTask.getAsJsonObject("callSite").get("methodName").getAsString(),
+                        rawTask.getAsJsonObject("callSite").get("line").getAsInt())));
+      }
+      var expected =
+          new PluginRepeatedScope(
+              rawGroup.get("key").getAsString(),
+              rawGroup.get("instances").getAsInt(),
+              rawGroup.get("success").getAsInt(),
+              rawGroup.get("failed").getAsInt(),
+              rawGroup.get("cancelled").getAsInt(),
+              rawGroup.get("incomplete").getAsInt(),
+              percentiles(rawGroup.getAsJsonObject("durationNanos")),
+              rawGroup.get("withCriticalPath").getAsInt(),
+              tasks);
+      assertThat(model.repeatedScopes().get(g))
+          .usingRecursiveComparison()
+          .withStrictTypeChecking()
+          .isEqualTo(expected);
+      assertThat(model.repeatedScopes().get(g)).isEqualTo(expected);
+    }
   }
 
   private static PluginPercentiles percentiles(com.google.gson.JsonObject raw) {
