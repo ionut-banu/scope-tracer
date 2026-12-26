@@ -72,7 +72,7 @@ class HtmlRendererRecordedEscapingTest {
             });
 
     var model = JfrParser.parse(jfr);
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     var outer = scope(model, "hostile-outer");
     var inner = scope(model, "hostile-inner");
 
@@ -191,7 +191,7 @@ class HtmlRendererRecordedEscapingTest {
     assertThat(stuck.outcome()).isNull();
     assertThat(stuck.completionTime()).isNull();
 
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     var boomTitle = detailTitle(html, open.scopeId(), boom.taskId());
     assertThat(boomTitle).contains("failed: " + ISE + ": " + E);
     for (var part : RAW_PARTS) {

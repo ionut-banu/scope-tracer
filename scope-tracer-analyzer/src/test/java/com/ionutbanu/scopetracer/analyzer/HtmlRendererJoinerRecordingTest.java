@@ -53,7 +53,7 @@ class HtmlRendererJoinerRecordingTest {
                 scope.join();
               }
             });
-    String html = HtmlRenderer.render(model);
+    String html = ClassicReport.render(model);
     var meta = metaLines(html);
 
     assertThat(meta.get("fail-default"))
@@ -124,7 +124,7 @@ class HtmlRendererJoinerRecordingTest {
         .extracting(ScopeRecord::joiner)
         .containsExactly("Joiner.allSuccessfulOrThrow", custom);
 
-    String html = HtmlRenderer.render(model);
+    String html = ClassicReport.render(model);
     var lines = sections(html);
     assertThat(lines)
         .anySatisfy(
@@ -244,7 +244,7 @@ class HtmlRendererJoinerRecordingTest {
                         s.cancelCause()))
             .toList();
     String without =
-        HtmlRenderer.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));
+        ClassicReport.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));
     String taken = JoinerText.strip(html, model.scopes());
     assertThat(taken).isEqualTo(JoinerText.strip(without, stripped));
   }

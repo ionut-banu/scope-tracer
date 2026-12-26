@@ -43,7 +43,7 @@ mvn -pl scope-tracer-core -am -Dtest=TracedScopeTest#myMethod -Dsurefire.failIfN
 ### The gallery
 
 `docs/gallery/` and `docs/example/order-processing-report.html` are generated reports, not
-hand-written ones. **If you change `HtmlRenderer`, a gallery scenario
+hand-written ones. **If you change `HtmlRenderer` or `ClassicReport`, a gallery scenario
 (`GalleryScenarios`, `OrderProcessingDemo`) or the page text in `GalleryCatalog`, regenerate the
 gallery and commit the result:**
 

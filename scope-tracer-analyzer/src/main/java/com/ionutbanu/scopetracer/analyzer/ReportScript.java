@@ -75,11 +75,12 @@ final class ReportScript {
               })();
               """;
 
-  /** {@code <meta>} carrying the policy: only the filter script above may run. */
-  static final String CSP_META =
-      "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'sha256-"
-          + sha256Base64(FILTER_SCRIPT)
-          + "'\"/>\n";
+  /** {@code <meta>} carrying the policy: only {@code script} may run. */
+  static String cspMeta(String script) {
+    return "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'sha256-"
+        + sha256Base64(script)
+        + "'\"/>\n";
+  }
 
   private static String sha256Base64(String text) {
     try {

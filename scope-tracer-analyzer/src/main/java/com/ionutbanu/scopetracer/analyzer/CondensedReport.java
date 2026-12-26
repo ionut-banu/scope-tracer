@@ -21,7 +21,7 @@ import java.util.Map;
  * shown root scope brings its nested scopes with it. Everything else is counted in the summary and
  * not drawn; the notice says how many.
  *
- * <p>Nothing here changes a report at or below the limit: {@link HtmlRenderer} calls this class
+ * <p>Nothing here changes a report at or below the limit: {@link ClassicReport} calls this class
  * only when the model has more scopes than the limit.
  */
 final class CondensedReport {

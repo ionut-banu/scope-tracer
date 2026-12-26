@@ -53,7 +53,7 @@ class HtmlRendererThemeTest {
   }
 
   private static String html() {
-    return HtmlRenderer.render(mixedModel());
+    return ClassicReport.render(mixedModel());
   }
 
   private static String block(String css, String opener) {
@@ -112,7 +112,7 @@ class HtmlRendererThemeTest {
   /** The recording notice (#68), both parts and the link, is styled from the palette only. */
   @Test
   void noLiteralColourOutsideThePalettesWithTheRecordingNotice() {
-    var h = HtmlRenderer.render(HtmlRendererTest.modelWithEveryCountNonZero());
+    var h = ClassicReport.render(HtmlRendererTest.modelWithEveryCountNonZero());
     assertThat(h).contains("data-kind=\"missing\"").contains("data-kind=\"unfinished\"");
     assertNoLiteralColourOutsideThePalettes(h);
   }
@@ -120,7 +120,7 @@ class HtmlRendererThemeTest {
   /** The cancel marker and the after-cancel texts (#65) take their colours from the palette. */
   @Test
   void noLiteralColourOutsideThePalettesWithACancelledScope() {
-    var h = HtmlRenderer.render(HtmlRendererTest.modelWithACancelledScope());
+    var h = ClassicReport.render(HtmlRendererTest.modelWithACancelledScope());
     assertThat(h).contains("<line class=\"cancel-marker\"").contains("class=\"after-cancel\"");
     assertNoLiteralColourOutsideThePalettes(h);
     assertThat(style(h)).contains("svg .cancel-marker { stroke: var(--cancel-line);");
@@ -129,7 +129,7 @@ class HtmlRendererThemeTest {
   /** The slow-cancel marker (#251) takes its colour from the palette. */
   @Test
   void noLiteralColourOutsideThePalettesWithASlowCancelledTask() {
-    var h = HtmlRenderer.render(HtmlRendererSlowCancelTest.slowModel());
+    var h = ClassicReport.render(HtmlRendererSlowCancelTest.slowModel());
     assertThat(h).contains("<span class=\"slow-cancel\">slow</span>");
     assertNoLiteralColourOutsideThePalettes(h);
     assertThat(style(h)).contains(".slow-cancel { color: var(--failed-text);");
@@ -149,7 +149,7 @@ class HtmlRendererThemeTest {
             T0.plusMillis(90),
             first.tasks(),
             null));
-    var h = HtmlRenderer.render(new TraceModel(twice));
+    var h = ClassicReport.render(new TraceModel(twice));
     assertThat(h).contains("<section id=\"repeated-scopes\">");
     assertNoLiteralColourOutsideThePalettes(h);
     assertThat(style(h)).contains(RepeatedScopesSection.STYLESHEET);
@@ -251,7 +251,7 @@ class HtmlRendererThemeTest {
             task(1, 1, 10, new TaskOutcome.Success()),
             task(2, 1, 20, new TaskOutcome.Failed("java.lang.RuntimeException", null, null)));
     var h =
-        HtmlRenderer.render(
+        ClassicReport.render(
             new TraceModel(
                 List.of(
                     new ScopeRecord(1L, "f", "main", -1L, T0, T0.plusMillis(30), tasks, null))));

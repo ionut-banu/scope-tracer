@@ -408,7 +408,7 @@ class JfrParserCancelThreadTest {
       recording.dump(jfr);
     }
     var model = JfrParser.parse(jfr);
-    return new Recorded(model, RecordingFile.readAllEvents(jfr), HtmlRenderer.render(model));
+    return new Recorded(model, RecordingFile.readAllEvents(jfr), ClassicReport.render(model));
   }
 
   private static TaskRecord task(ScopeRecord scope, long taskId) {

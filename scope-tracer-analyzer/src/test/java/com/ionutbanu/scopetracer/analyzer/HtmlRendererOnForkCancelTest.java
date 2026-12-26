@@ -36,7 +36,7 @@ class HtmlRendererOnForkCancelTest {
             incomplete(3, T0.plusMillis(5)));
 
     assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(3);
-    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    var html = ClassicReport.render(new TraceModel(List.of(scope)));
     assertThat(row(html, 1, 1)).contains("cancelled ← #3</span>");
     assertThat(row(html, 1, 2)).contains("cancelled ← #3</span>");
     assertThat(html).contains("task 1 | w | cancelled ← #3");
@@ -61,7 +61,7 @@ class HtmlRendererOnForkCancelTest {
             cancelled(1, T0.plusMillis(1), T0.plusMillis(15)),
             incomplete(2, T0.plusMillis(5)));
 
-    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    var html = ClassicReport.render(new TraceModel(List.of(scope)));
     assertThat(row(html, 1, 2))
         .contains("<span class=\"outcome-unknown\">" + NEVER + "</span>")
         .doesNotContain("outcome-cancelled")
@@ -80,7 +80,7 @@ class HtmlRendererOnForkCancelTest {
             cancelled(1, T0.plusMillis(1), T0.plusMillis(4)),
             incomplete(2, T0.plusMillis(5)));
 
-    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    var html = ClassicReport.render(new TraceModel(List.of(scope)));
     assertThat(row(html, 1, 1)).contains("<span class=\"outcome-cancelled\">cancelled</span>");
     assertThat(html).doesNotContain("cancelled ← #");
   }
@@ -124,7 +124,7 @@ class HtmlRendererOnForkCancelTest {
     for (var scope : List.of(open, completed, unknownOwner, noCancelThread)) {
       assertThat(HtmlRenderer.cancellingTaskId(scope)).as(scope.name()).isEqualTo(-1);
     }
-    var html = HtmlRenderer.render(new TraceModel(List.of(open, completed, unknownOwner)));
+    var html = ClassicReport.render(new TraceModel(List.of(open, completed, unknownOwner)));
     assertThat(html).doesNotContain("cancelled ← #").doesNotContain(NEVER);
   }
 
@@ -151,7 +151,7 @@ class HtmlRendererOnForkCancelTest {
             incomplete(3, T0.plusMillis(12)));
 
     assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(1);
-    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    var html = ClassicReport.render(new TraceModel(List.of(scope)));
     assertThat(row(html, 1, 2)).contains("cancelled ← #1</span>");
     assertThat(html).doesNotContain(NEVER);
   }
@@ -194,7 +194,7 @@ class HtmlRendererOnForkCancelTest {
     assertThat(HtmlRenderer.cancellingTaskId(parent)).isEqualTo(1);
     assertThat(HtmlRenderer.cancellingTaskId(child)).isEqualTo(-1);
     assertThat(HtmlRenderer.cancellingTaskId(sibling)).isEqualTo(1);
-    var html = HtmlRenderer.render(new TraceModel(List.of(parent, child, sibling)));
+    var html = ClassicReport.render(new TraceModel(List.of(parent, child, sibling)));
     assertThat(row(html, 1, 2)).contains("cancelled ← #1</span>");
     assertThat(row(html, 2, 1)).contains("<span class=\"outcome-cancelled\">cancelled</span>");
     assertThat(row(html, 3, 1)).contains(NEVER);

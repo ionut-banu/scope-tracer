@@ -165,7 +165,7 @@ class HtmlRendererEscapingTest {
 
   @Test
   void aFailedTasksBarTitleHasItsMessageEscapedAndTheMessageIsNowhereRaw() {
-    var html = HtmlRenderer.render(single(failed(ISE, H)));
+    var html = ClassicReport.render(single(failed(ISE, H)));
 
     assertThat(detailTitle(html, 1, 1))
         .isEqualTo("task 1 | worker-1 | failed: java.lang.IllegalStateException: " + E);
@@ -183,13 +183,13 @@ class HtmlRendererEscapingTest {
   /** Only a crafted recording has such a type; it is escaped with the message, as one label. */
   @Test
   void theExceptionTypeIsEscapedInTheTitleAndTheCellWithAndWithoutAMessage() {
-    var withMessage = HtmlRenderer.render(single(failed("<i>T", "m")));
+    var withMessage = ClassicReport.render(single(failed("<i>T", "m")));
     assertThat(detailTitle(withMessage, 1, 1)).endsWith(" | failed: &lt;i&gt;T: m");
     assertThat(tableRow(withMessage, 1, 1))
         .contains("<span class=\"outcome-failed\">failed: &lt;i&gt;T: m</span>");
 
     for (var none : new String[] {null, "", "   "}) {
-      var html = HtmlRenderer.render(single(failed("<i>T", none)));
+      var html = ClassicReport.render(single(failed("<i>T", none)));
       assertThat(detailTitle(html, 1, 1))
           .as("message %s", none == null ? "null" : "'" + none + "'")
           .isEqualTo("task 1 | worker-1 | failed: &lt;i&gt;T");
@@ -203,7 +203,7 @@ class HtmlRendererEscapingTest {
 
   @Test
   void theTreeBarTitleIsTheDetailBarTitleAndBothAreEscaped() {
-    var html = HtmlRenderer.render(nested(H));
+    var html = ClassicReport.render(nested(H));
 
     var detail = detailTitle(html, 2, 1);
     var tree = treeTitle(html, 2, 1);
@@ -216,8 +216,8 @@ class HtmlRendererEscapingTest {
 
   @Test
   void theMessageChangesNoCountOfTheReportsElements() {
-    var hostile = HtmlRenderer.render(nested(H));
-    var plain = HtmlRenderer.render(nested("boom"));
+    var hostile = ClassicReport.render(nested(H));
+    var plain = ClassicReport.render(nested("boom"));
 
     for (var token :
         List.of(
@@ -240,7 +240,7 @@ class HtmlRendererEscapingTest {
   @Test
   void theEmbeddedJsonHasNoLessThanSignAndDecodesToTheModelsJson() {
     var model = nested(H);
-    var data = traceData(HtmlRenderer.render(model));
+    var data = traceData(ClassicReport.render(model));
 
     assertThat(data).doesNotContain("<").contains("\\u003cb>");
     assertThat(decoded(data)).isEqualTo(TraceModelJson.toJson(model));
@@ -252,7 +252,7 @@ class HtmlRendererEscapingTest {
     var json = TraceModelJson.toJson(model);
 
     assertThat(json).doesNotContain("<");
-    assertThat(traceData(HtmlRenderer.render(model))).isEqualTo(json);
+    assertThat(traceData(ClassicReport.render(model))).isEqualTo(json);
   }
 
   /** {@code <!--<script>} anywhere would keep the element open past its own end tag. */
@@ -281,7 +281,7 @@ class HtmlRendererEscapingTest {
                     ms(30),
                     List.of(task),
                     null)));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
 
     assertThat(count(html, "<script")).isEqualTo(2);
     assertThat(traceData(html)).doesNotContain("<").contains("x\\u003c!--\\u003cscript>y");
@@ -302,7 +302,7 @@ class HtmlRendererEscapingTest {
       })
   void everyReleasedRecordingEmbedsItsJsonWithNoLessThanSign(String fixture) throws Exception {
     var model = JfrParser.parse(TestRecordings.resource(fixture));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     var data = traceData(html);
 
     assertThat(data).doesNotContain("<");

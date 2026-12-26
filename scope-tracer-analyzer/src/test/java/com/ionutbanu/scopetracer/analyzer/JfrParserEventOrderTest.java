@@ -451,7 +451,7 @@ class JfrParserEventOrderTest {
     assertThat(scope.cancelThreadId()).isEqualTo(winner.threadId());
     assertThat(scope.cancelThreadId()).isNotEqualTo(failedTask.threadId());
     assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(2L);
-    assertThat(HtmlRenderer.render(rec.model()))
+    assertThat(ClassicReport.render(rec.model()))
         .contains("<span class=\"outcome-cancelled\">cancelled ← #2</span>")
         .doesNotContain("cancelled ← #1");
   }
@@ -479,7 +479,7 @@ class JfrParserEventOrderTest {
     assertThat(scope.tasks().get(0).threadId()).isEqualTo(-1L);
     assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(-1L);
     assertThat(rec.model().missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
-    assertThat(HtmlRenderer.render(rec.model()))
+    assertThat(ClassicReport.render(rec.model()))
         .contains("<span class=\"outcome-cancelled\">cancelled</span>")
         .doesNotContain("cancelled ← #");
   }

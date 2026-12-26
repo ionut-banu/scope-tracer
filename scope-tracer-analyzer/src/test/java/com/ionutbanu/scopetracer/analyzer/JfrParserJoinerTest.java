@@ -172,7 +172,7 @@ class JfrParserJoinerTest {
     assertThat(model.scopes())
         .isNotEmpty()
         .allSatisfy(s -> assertThat(s.joiner()).as("joiner of %s", s.name()).isNull());
-    assertThat(HtmlRenderer.render(model)).doesNotContain("joiner:");
+    assertThat(ClassicReport.render(model)).doesNotContain("joiner:");
   }
 
   // --- harness ---
