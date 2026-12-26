@@ -32,7 +32,8 @@ final class RunStory {
     CANCELLED,
     /**
      * A task failed because a scope it opened did; the cause is that scope and its earliest failure
-     * from before its cancel.
+     * from before its cancel. No task is named where the scope's deadline cancelled it ({@code
+     * timeout}), even if one of its tasks had already failed.
      */
     RETHROWN,
     /** A task kept running after its scope was cancelled ({@link RunFacts#stuck}). */
@@ -133,7 +134,7 @@ final class RunStory {
           scope.scopeId(),
           task.taskId(),
           threw.map(ScopeRecord::scopeId).orElse(NONE),
-          threw.flatMap(RunFacts::earliestBlamable).map(TaskRecord::taskId).orElse(NONE),
+          threw.flatMap(RunFacts::rethrownFailure).map(TaskRecord::taskId).orElse(NONE),
           RunFacts.afterCancel(scope, task));
     }
   }

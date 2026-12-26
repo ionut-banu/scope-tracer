@@ -3053,3 +3053,31 @@ plan.
 - **Not covered.** Other joiners that stop their tasks on purpose, such
   as a quorum through `allUntil`: the name does not say the scope was
   answered.
+
+## 2026-12-26 - A deadline is blamed, not an earlier failure (#375)
+
+- **Decision, nested.** The maintainer chose "Blame the deadline". Where
+  the root cause would step down into a nested scope that its deadline
+  cancelled, the run has no root cause, and the `RETHROWN` step names
+  that scope and no task. The earlier failure stays a step.
+- **Decision, root.** For the root scope's own deadline (#387) the
+  maintainer chose "Same rule at the root: A deadline clears the root
+  cause at any level". The run has no root cause, whatever failed in or
+  below the root.
+- Both key on the scope's `cancelCause`, not its joiner or verdict,
+  with one exception: a root `Joiner.allUntil` scope still names its
+  earliest failure. Its `join()` returns on timeout, so the deadline is
+  not a failure of the run, just as an `allUntil` deadline never clears
+  a parent's cause.
+- **Refines** "No root cause rather than a wrapper" (#374): a timed-out
+  scope now gives no cause even when it holds a failure from before its
+  cancel. And "A rethrow names the failure the root cause would step
+  to" (#377): both ask `RunFacts.rethrownFailure`.
+- **Not covered.** `TracedScope` records no `timeout` cause, so a traced
+  scope, root or nested, can still name the mirror.
+- **Known limit.** A custom joiner whose `timeout()` returns, with a
+  parent that then fails for its own reason, is still read as a
+  rethrow (#374's inference). The run now has no root cause instead of
+  naming the mirror. The same holds for a root scope whose custom
+  joiner returns from `timeout()`: the recording cannot tell that from
+  a throw.

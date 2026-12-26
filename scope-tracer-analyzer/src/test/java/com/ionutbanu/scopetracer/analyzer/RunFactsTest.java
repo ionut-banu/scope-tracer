@@ -68,6 +68,7 @@ class RunFactsTest {
     Integer cancelMs;
     Long cancelThread;
     String cause;
+    Duration timeout;
     int openMs;
     ScopeRecord.ParentRef parent;
     List<TaskRecord> tasks = List.of();
@@ -97,6 +98,12 @@ class RunFactsTest {
       return this;
     }
 
+    /** A timeout was set, whether or not it fired. */
+    Scope withTimeout() {
+      this.timeout = Duration.ofMillis(20);
+      return this;
+    }
+
     /** The thread of task {@code taskId} asked for the cancel. */
     Scope by(long taskId) {
       this.cancelThread = 100 + taskId;
@@ -121,7 +128,8 @@ class RunFactsTest {
           cancelMs == null ? null : T0.plusMillis(cancelMs),
           cancelThread,
           joiner,
-          cause);
+          cause,
+          timeout);
     }
   }
 
@@ -444,7 +452,10 @@ class RunFactsTest {
   void aFailureAfterTheCancelIsNotBlamedWhateverTheCause() {
     for (var c : Arrays.asList(JOINER, null, TIMEOUT, INTERRUPTED, CLOSE, "later")) {
       assertThat(cause(s(1).cancel(10, c).of(failed(1, 11)))).as("%s", c).isEqualTo("none");
-      assertThat(cause(s(1).cancel(10, c).of(failed(1, 10)))).as("%s", c).isEqualTo("1:1");
+      // The root's own deadline clears the cause even for a failure from before it
+      assertThat(cause(s(1).cancel(10, c).of(failed(1, 10))))
+          .as("%s", c)
+          .isEqualTo(TIMEOUT.equals(c) ? "none" : "1:1");
     }
   }
 
@@ -509,7 +520,7 @@ class RunFactsTest {
         var parent = s(1).of(failed(1, end));
         assertThat(cause(parent, child.of(failed(1, 30)))).isEqualTo("none");
         assertThat(cause(parent, child.of(cancelledTask(1, 30)))).isEqualTo("none");
-        assertThat(cause(parent, child.of(failed(1, 10)))).isEqualTo("2:1");
+        assertThat(cause(parent, child.of(failed(1, 10)))).isEqualTo("none");
       }
     }
   }
@@ -544,6 +555,157 @@ class RunFactsTest {
     assertThat(cause(parent, first.close(50).of(f), second.close(40).of(f))).isEqualTo("2:1");
     assertThat(cause(parent, first.close(40).of(f), second.close(50).of(f))).isEqualTo("3:1");
     assertThat(cause(parent, first.close(null).of(f), second.close(50).of(f))).isEqualTo("2:1");
+  }
+
+  @Test
+  void aNestedDeadlineAfterAFailedMirrorGivesNoCause() {
+    var parent = s(1).of(failed(1, 60));
+    for (var joiner : Arrays.asList(ANY, CUSTOM, null, AWAIT_ALL)) {
+      var child = s(2).under(1, 1).joiner(joiner).cancel(20, TIMEOUT).close(50);
+      // the other mirror: cancelled, failed after the cancel, or succeeded after it
+      for (var other : List.of(cancelledTask(2, 30), failed(2, 30), ok(2, 30))) {
+        assertThat(cause(parent, child.of(failed(1, 10), other)))
+            .as("%s %s", joiner, other.outcome())
+            .isEqualTo("none");
+      }
+    }
+  }
+
+  @Test
+  void aNestedDeadlineTwoLevelsDownGivesNoCause() {
+    assertThat(
+            cause(
+                s(1).of(failed(1, 90)),
+                s(2).under(1, 1).joiner(AWAIT_ALL).close(80).of(failed(1, 70)),
+                s(3).under(2, 1).joiner(ANY).cancel(20, TIMEOUT).close(50).of(failed(1, 10))))
+        .isEqualTo("none");
+  }
+
+  @Test
+  void aFailureBelowTheTimedOutScopeIsNotNamedEither() {
+    assertThat(
+            cause(
+                s(1).of(failed(1, 90)),
+                s(2).under(1, 1).joiner(ANY).cancel(60, TIMEOUT).close(80).of(failed(1, 50)),
+                s(3).under(2, 1).joiner(AWAIT_ALL).close(40).of(failed(1, 30))))
+        .isEqualTo("none");
+  }
+
+  @Test
+  void ofTwoScopesOnlyTheLastToCloseDecidesWhetherADeadlineHidesTheCause() {
+    var parent = s(1).of(failed(1, 90));
+    var timedOut = s(2).under(1, 1).joiner(ANY).cancel(20, TIMEOUT).open(1);
+    var threw = s(3).under(1, 1).joiner(AWAIT_ALL).open(2);
+    var f = failed(1, 10);
+    assertThat(cause(parent, timedOut.close(50).of(f), threw.close(40).of(f))).isEqualTo("none");
+    assertThat(cause(parent, timedOut.close(40).of(f), threw.close(50).of(f))).isEqualTo("3:1");
+  }
+
+  @Test
+  void aNestedScopeCancelledByItsJoinerStillNamesItsFailureWithATimeoutSet() {
+    for (var joiner : List.of(AWAIT_ALL, "Joiner.allSuccessfulOrThrow", CUSTOM)) {
+      assertThat(
+              cause(
+                  s(1).of(failed(1, 60)),
+                  s(2).under(1, 1)
+                      .joiner(joiner)
+                      .withTimeout()
+                      .cancel(10, JOINER)
+                      .close(50)
+                      .of(failed(1, 10), cancelledTask(2, 30))))
+          .as(joiner)
+          .isEqualTo("2:1");
+    }
+  }
+
+  @Test
+  void aNestedAnySuccessfulThatFailedBeforeItsDeadlineNamesItsEarliestFailure() {
+    assertThat(
+            cause(
+                s(1).of(failed(1, 60)),
+                s(2).under(1, 1)
+                    .joiner(ANY)
+                    .withTimeout()
+                    .close(50)
+                    .of(failed(1, 15), failed(2, 10))))
+        .isEqualTo("2:2");
+  }
+
+  @Test
+  void aNestedAllUntilDeadlineDoesNotExplainEvenWithAFailure() {
+    assertThat(
+            cause(
+                s(1).of(failed(1, 60)),
+                s(2).under(1, 1).joiner(ALL_UNTIL).cancel(20, TIMEOUT).close(50).of(failed(1, 10))))
+        .isEqualTo("1:1");
+  }
+
+  @Test
+  void theRootsOwnDeadlineAfterAFailedMirrorGivesNoCause() {
+    for (var joiner : Arrays.asList(ANY, CUSTOM, null)) {
+      var root = s(1).joiner(joiner).cancel(20, TIMEOUT);
+      // the other mirror: cancelled, failed after the cancel, or succeeded after it
+      for (var other : List.of(cancelledTask(2, 30), failed(2, 30), ok(2, 30))) {
+        assertThat(cause(root.of(failed(1, 10), other)))
+            .as("%s %s", joiner, other.outcome())
+            .isEqualTo("none");
+      }
+    }
+  }
+
+  @Test
+  void theRootsOwnDeadlineGivesNoCauseForAJoinerThatCancelsOnFailure() {
+    // Possible only if the timer fires between the task's failure and the joiner's cancel
+    for (var joiner : List.of("Joiner.allSuccessfulOrThrow", AWAIT_ALL)) {
+      var root = s(1).joiner(joiner).cancel(20, TIMEOUT);
+      assertThat(cause(root.of(failed(1, 10), cancelledTask(2, 30)))).as(joiner).isEqualTo("none");
+    }
+  }
+
+  @Test
+  void theRootsOwnDeadlineHidesAFailureRethrownFromBelow() {
+    assertThat(
+            cause(
+                s(1).joiner(AWAIT_ALL).cancel(90, TIMEOUT).of(failed(1, 60)),
+                s(2).under(1, 1).joiner(AWAIT_ALL).close(50).of(failed(1, 30))))
+        .isEqualTo("none");
+  }
+
+  @Test
+  void aRootAllUntilDeadlineStillNamesItsEarliestFailure() {
+    // join() of allUntil returns on timeout, so the deadline is not a failure of the run
+    var root = s(1).joiner(ALL_UNTIL).cancel(20, TIMEOUT);
+    assertThat(cause(root.of(failed(1, 15), failed(2, 10), cancelledTask(3, 30)))).isEqualTo("1:2");
+  }
+
+  @Test
+  void aRootNotCancelledByItsDeadlineStillNamesItsFailureWithATimeoutSet() {
+    for (var joiner : List.of(AWAIT_ALL, "Joiner.allSuccessfulOrThrow", CUSTOM)) {
+      var root = s(1).joiner(joiner).withTimeout().cancel(10, JOINER);
+      assertThat(cause(root.of(failed(1, 10), cancelledTask(2, 30)))).as(joiner).isEqualTo("1:1");
+    }
+    var any = s(1).joiner(ANY).withTimeout();
+    assertThat(cause(any.of(failed(1, 15), failed(2, 10)))).isEqualTo("1:2");
+  }
+
+  @Test
+  void theRootsOwnDeadlineWithEventsMissing() {
+    var mirrors = new TaskRecord[] {failed(1, 10), cancelledTask(2, 30)};
+    // No ScopeCancelled: nothing says there was a deadline
+    assertThat(cause(s(1).joiner(ANY).of(mirrors))).isEqualTo("1:1");
+    assertThat(cause(s(1).joiner(ANY).cancel(20, TIMEOUT).close(null).of(mirrors)))
+        .isEqualTo("none");
+  }
+
+  @Test
+  void aNestedDeadlineWithEventsMissing() {
+    var parent = s(1).of(failed(1, 60));
+    var mirrors = new TaskRecord[] {failed(1, 10), cancelledTask(2, 30)};
+    // No ScopeCancelled: nothing says there was a deadline
+    var noCancel = s(2).under(1, 1).joiner(ANY).close(50);
+    assertThat(cause(parent, noCancel.of(mirrors))).isEqualTo("2:1");
+    var noClose = s(2).under(1, 1).joiner(ANY).cancel(20, TIMEOUT).close(null);
+    assertThat(cause(parent, noClose.of(mirrors))).isEqualTo("none");
   }
 
   // ── size ───────────────────────────────────────────────────────────────────
