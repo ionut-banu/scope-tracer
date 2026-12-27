@@ -3104,3 +3104,43 @@ plan.
 - **No recursion** in merging or building, so a chain of 10,000 scopes
   works. The records themselves still recurse in `equals`, `hashCode`
   and `toString`.
+
+## 2026-12-27 - The recording starts beside the instrumentation (#169)
+
+- **Decision.** With `record`, `premain` starts the recording on a
+  thread of its own, installs ByteBuddy itself, and joins the thread
+  before it returns. JFR's initialisation (about 115 ms) and the
+  install (about 200 ms) need nothing from each other. Medians went
+  from 395 to 310 ms (plain `main`) and from 554 to 465 ms (one
+  scope); without `record` nothing changed.
+- **The thread only starts the recording.** The JDK-tool check (#365)
+  is made before the thread is created, and again where the recording
+  is started. The listener for the auto-HTML report is registered
+  first. The thread's one line is printed by `premain` after the join,
+  so the order on stderr does not depend on which was faster. It
+  inherits everything from the `premain` thread, because JFR's own
+  threads inherit from it. An interrupt does not end the join.
+- **Why it cannot deadlock.** The two threads share no lock and only
+  `premain` waits. Class initialisation was measured, not reasoned:
+  for each class either thread initialises, a fresh JVM listed what
+  its initialiser initialises in turn, with and without CDS. The only
+  cycle in the JDK's classes is `ZoneRulesProvider` and its subclass,
+  which only the recording thread uses; ByteBuddy's are an enum and
+  its constants, and `JavaDispatcher` with a nested class only it
+  uses. The recording thread's classes also pass through ByteBuddy's
+  transformer once it is registered. On a quiet machine JFR is done by
+  then, so an agent that delayed class loading at random forced it:
+  500 runs (100 with a renamed jar), 488 of which had such loads, all
+  recorded the same events.
+- **SIGTERM in `premain` (#167)** hangs as before; the window is
+  shorter. 100 runs each, signalled 30 to 450 ms after launch: 81
+  hangs before, 56 after.
+- **Rejected**, all for the agent without `record`: skipping
+  retransformation when `StructuredTaskScope` is not loaded (about 19
+  ms, and nothing for a program that opens a scope); narrowing
+  ByteBuddy's `ignore` (no change); an uncompressed fat-jar (about 17
+  ms for 15.8 MB instead of 5.3 MB); ByteBuddy built lazily or in the
+  background (#167); `java.lang.classfile` instead of ByteBuddy (a
+  redesign, not measured).
+- **Given up.** The program's thread ids may be shifted by one more
+  short-lived thread, as they already are by JFR's.
