@@ -3118,6 +3118,15 @@ settles what they leave open. The issue's tables are the rule.
   `T` "answered", not "answered first". A success before a failed
   scope's cancel is not said to be unused: a `catch` block can still
   read it, so `join()` only "throws instead of returning" it.
+- **A joiner's cancel is told as recorded.** "Its joiner cancelled `R`
+  after `T` returned", not "had what it needed", which is a guess at
+  its reason; an answered scope's joiner "cancels `S`", not "the
+  rest", since there may be no rest.
+- **An unknown cause says what is missing.** With no cancel event the
+  lede says so, and that a recording made before 0.7.0 looks the same
+  as a deadline on a `TracedScope`.
+- **`R`'s `join()`.** Where the root finished over a failure the
+  headline says whose `join()` did not throw: a nested one may have.
 - **`join()` could not return before the last task.** The approved
   prototype said it "set the time", and that it "sets how long `S`
   takes". Both can be untrue, since the owner may work on after
@@ -3150,4 +3159,9 @@ settles what they leave open. The issue's tables are the rule.
   plan's `StepKind.java` is not added.
 - **Text.** An exception is named by its class name after the last
   `.`; a message is one line of at most 200 characters.
+- **Nothing to name.** A scope without tasks "forks no tasks", a
+  rethrow whose task is not known starts "A task failed in `S`", and a
+  timeout that is not positive is "zero or less".
+- **Verdict words** for the strip: succeeded, failed, failure ignored,
+  task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
