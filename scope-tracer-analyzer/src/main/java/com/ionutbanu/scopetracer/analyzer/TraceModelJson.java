@@ -6,7 +6,13 @@ import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Serialises a {@link TraceModel} to a JSON string. Hand-rolled to avoid pulling in a JSON library;
@@ -65,16 +71,85 @@ import java.time.Instant;
  *       ]
  *     }
  *   ],
- *   "recordingEnd": "2026-01-01T00:00:09Z" | null
+ *   "recordingEnd": "2026-01-01T00:00:09Z" | null,
+ *   "kinds": [
+ *     {
+ *       "key": "order", "runs": 30,
+ *       "verdicts": {
+ *         "succeeded": 24, "failed": 6, "failedWithoutThrowing": 0, "failedThrowUnknown": 0,
+ *         "timedOut": 0, "cancelled": 0, "cancelledCauseUnknown": 0, "unfinished": 0
+ *       },
+ *       "durationNanos": { "n": 30, "p50": 1234567, "p95": 2345678, "p99": null, "max": 2345678 },
+ *       "endedBy": {
+ *         "setter": 24, "deadline": 0, "failure": 6, "owner": 0, "unattributed": 0, "unfinished": 0
+ *       },
+ *       "setters": [ { "label": "...", "callSite": {...} | null, "count": 16, "of": 24 } ],
+ *       "deepestSetters": [ as setters ],
+ *       "shape": [
+ *         {
+ *           "parentScope": 0 | null, "parentTask": 1 | null, "key": "payment",
+ *           "joiner": "..." | null, "instances": 30, "p50Nanos": 1000 | null, "threw": 6,
+ *           "ownerCancelled": 0,
+ *           "tasks": [
+ *             {
+ *               "label": "...", "callSite": {...} | null, "runs": 30, "p50Nanos": 1000 | null,
+ *               "rootCauses": 0, "cancelled": 0, "setter": 4, "setterEligible": 24, "stuck": 0
+ *             }
+ *           ]
+ *         }
+ *       ],
+ *       "findings": [
+ *         { "type": "failedSameWay", "runs": [5, 10], "label": "..." | null,
+ *           "callSite": {...} | null, "exceptionType": "..." | null, "message": "..." | null }
+ *         | { "type": "ignoredCancel", "runs": [10], "label": "...", "callSite": {...} | null,
+ *             "after": [ { "nanos": 300000000, "stillRunning": false } ] }
+ *         | { "type": "hitDeadline", "runs": [7], "timeoutNanos": 50000000 | 0 | null,
+ *             "label": "..." | null, "callSite": {...} | null, "count": 1 }
+ *         | { "type": "hiddenFailure", "runs": [1], "label": "...", "callSite": {...} | null }
+ *         | { "type": "unfinished", "runs": [1] }
+ *         | { "type": "slowest", "runs": [10], "overNanos": 2345678, "label": "..." | null,
+ *             "callSite": {...} | null, "count": 1 }
+ *         | { "type": "failedButAnswered", "runs": [3] }
+ *       ]
+ *     }
+ *   ],
+ *   "slowCancelNanos": 100000000
  * }
  * }</pre>
  *
  * <p>{@code recordingEnd} is {@link TraceModel#recordingEnd()} (#251): the latest start time of any
- * event in the recording, an ISO instant, always written, last, {@code null} when the recording
- * held no event. A reader measures a task with no completion in a cancelled scope with no {@code
- * closeTime} to it: the task was running at least until then. A JSON from an analyzer before #251
- * has no such key, which reads as {@code null}. No "slow" flag is written: the threshold is the
- * reader's.
+ * event in the recording, an ISO instant, always written, after {@code repeatedScopes}, {@code
+ * null} when the recording held no event. A reader measures a task with no completion in a
+ * cancelled scope with no {@code closeTime} to it: the task was running at least until then. A JSON
+ * from an analyzer before #251 has no such key, which reads as {@code null}. No task has a "slow"
+ * flag: a reader applies its own threshold, or {@code slowCancelNanos}.
+ *
+ * <p>{@code kinds} (#393) says which kinds of run the recording holds, the shape each kind shares
+ * and what went differently: always written, after {@code recordingEnd}, {@code []} for a model
+ * with no scopes. The kinds and their findings are {@code RecordingSummary}'s, in its order; this
+ * writer sorts nothing and derives nothing. {@code runs} of a kind is how many runs it has. {@code
+ * key} is {@code ""} for an unnamed scope. {@code verdicts} and {@code endedBy} have every value,
+ * zeros included. {@code durationNanos} is as in {@code repeatedScopes}, over the runs whose root
+ * closed. The internal matching keys of tasks are not written; {@code callSite} is {@code null}
+ * where that key is not made from a call site.
+ *
+ * <p>{@code shape} is a flat list, so the JSON nests no deeper for a deeper recording. The root
+ * scope is first, and a scope is followed by everything under it. {@code parentScope} is an index
+ * into {@code shape} and {@code parentTask} an index into that scope's {@code tasks}: the task that
+ * opened this scope. Both are {@code null} for the root only. {@code p50Nanos} is {@code null} for
+ * a scope that never closed and for a task that never succeeded.
+ *
+ * <p>Each of the {@code findings} has a {@code type}, {@code runs} (the {@code scopeId}s of the
+ * runs' root scopes) and the keys of its type. In {@code failedSameWay} the four other keys are all
+ * {@code null} for the runs whose cause the recording cannot name. {@code after} has one entry per
+ * occurrence, so it can be longer than {@code runs}; its {@code nanos} is a lower bound when {@code
+ * stillRunning}. {@code timeoutNanos} is {@code null} when the deadlines differ or one is unknown.
+ * {@code label} and {@code callSite} are the task most often still running at the deadline in
+ * {@code hitDeadline}, and the most common deepest setter in {@code slowest}; {@code count} is how
+ * often, {@code 0} with both {@code null} when there is none.
+ *
+ * <p>{@code slowCancelNanos} (#393) is the threshold {@code kinds} was computed with, always
+ * written, last: a task is stuck when it ran longer than this after its scope was cancelled.
  *
  * <p>{@code missing} is {@link TraceModel#missingEvents()}: always written, after {@code scopes},
  * six numbers in the order above, every one {@code 0} for a recording with nothing missing. Counts
@@ -135,10 +210,23 @@ public final class TraceModelJson {
 
   private TraceModelJson() {}
 
+  /** {@link #toJson(TraceModel, Duration)} with the default threshold, 100 ms. */
+  public static String toJson(TraceModel model) {
+    return toJson(model, SlowCancel.DEFAULT_THRESHOLD);
+  }
+
   /**
    * Serialises {@code model} to a JSON string. The result is safe to embed in a {@code <script>}.
+   *
+   * <pre>{@code
+   * String json = TraceModelJson.toJson(JfrParser.parse(jfr), Duration.ofSeconds(1));
+   * }</pre>
+   *
+   * @param slowCancel a task is stuck, in {@code kinds}, when it ran longer than this after its
+   *     scope was cancelled; must not be {@code null}.
    */
-  public static String toJson(TraceModel model) {
+  public static String toJson(TraceModel model, Duration slowCancel) {
+    Objects.requireNonNull(slowCancel, "slowCancel");
     var sb = new StringBuilder();
     sb.append("{\"scopes\":[");
     boolean firstScope = true;
@@ -158,8 +246,154 @@ public final class TraceModelJson {
     }
     sb.append("],");
     fieldInstant(sb, "recordingEnd", model.recordingEnd());
+    sb.append(",\"kinds\":[");
+    var context = new SlowCancel.Context(model.recordingEnd(), slowCancel);
+    boolean firstKind = true;
+    for (var kind : KindSummary.of(Run.of(model), context)) {
+      if (!firstKind) sb.append(',');
+      firstKind = false;
+      writeKind(sb, kind);
+    }
+    sb.append("],");
+    field(sb, "slowCancelNanos", slowCancel.toNanos());
     sb.append('}');
     return sb.toString();
+  }
+
+  private static void writeKind(StringBuilder sb, KindSummary kind) {
+    sb.append('{');
+    field(sb, "key", kind.key());
+    sb.append(',');
+    field(sb, "runs", kind.runs().size());
+    sb.append(',');
+    writeCounts(sb, "verdicts", RunVerdict.values(), kind.verdicts());
+    sb.append(',');
+    writePercentiles(sb, kind.duration());
+    sb.append(',');
+    writeCounts(sb, "endedBy", RunFacts.EndedBy.values(), kind.endedBy());
+    sb.append(',');
+    writeShares(sb, "setters", kind.setterShares());
+    sb.append(',');
+    writeShares(sb, "deepestSetters", kind.deepestSetterShares());
+    sb.append(',');
+    writeShape(sb, kind.shape());
+    sb.append(",\"findings\":[]}");
+  }
+
+  /** One key per value of {@code values}, {@code 0} for one that {@code counts} does not have. */
+  private static <E extends Enum<E>> void writeCounts(
+      StringBuilder sb, String key, E[] values, Map<E, Integer> counts) {
+    sb.append('"').append(key).append("\":{");
+    boolean first = true;
+    for (var value : values) {
+      if (!first) sb.append(',');
+      first = false;
+      field(sb, camelCase(value), counts.getOrDefault(value, 0));
+    }
+    sb.append('}');
+  }
+
+  /** {@code TIMED_OUT} as {@code timedOut}. */
+  private static String camelCase(Enum<?> value) {
+    var out = new StringBuilder();
+    for (var word : value.name().split("_")) {
+      out.append(word.charAt(0)).append(word.substring(1).toLowerCase(Locale.ROOT));
+    }
+    out.setCharAt(0, Character.toLowerCase(out.charAt(0)));
+    return out.toString();
+  }
+
+  // Share.taskKey and ShapeTask.taskKey are matching keys: like TaskRow.key, they are not written.
+  private static void writeShares(StringBuilder sb, String key, List<KindSummary.Share> shares) {
+    sb.append('"').append(key).append("\":[");
+    boolean first = true;
+    for (var share : shares) {
+      if (!first) sb.append(',');
+      first = false;
+      sb.append('{');
+      field(sb, "label", share.label());
+      sb.append(",\"callSite\":");
+      writeCallSite(sb, share.callSite());
+      sb.append(',');
+      field(sb, "count", share.count());
+      sb.append(',');
+      field(sb, "of", share.of());
+      sb.append('}');
+    }
+    sb.append(']');
+  }
+
+  /** Depth-first with a stack of its own: a shape can be as deep as the recording's scopes nest. */
+  private static void writeShape(StringBuilder sb, KindSummary.ShapeScope root) {
+    record Pending(KindSummary.ShapeScope scope, Long parentScope, Long parentTask) {}
+    var pending = new ArrayDeque<Pending>();
+    pending.push(new Pending(root, null, null));
+    sb.append("\"shape\":[");
+    long index = 0;
+    while (!pending.isEmpty()) {
+      var next = pending.pop();
+      if (index > 0) sb.append(',');
+      writeShapeScope(sb, next.scope(), next.parentScope(), next.parentTask());
+      // Last first, so that the first child is popped next
+      var tasks = next.scope().tasks();
+      for (int t = tasks.size() - 1; t >= 0; t--) {
+        for (var child : tasks.get(t).children().reversed()) {
+          pending.push(new Pending(child, index, (long) t));
+        }
+      }
+      index++;
+    }
+    sb.append(']');
+  }
+
+  private static void writeShapeScope(
+      StringBuilder sb, KindSummary.ShapeScope scope, Long parentScope, Long parentTask) {
+    sb.append('{');
+    fieldNullable(sb, "parentScope", parentScope);
+    sb.append(',');
+    fieldNullable(sb, "parentTask", parentTask);
+    sb.append(',');
+    field(sb, "key", scope.key());
+    sb.append(',');
+    field(sb, "joiner", scope.joiner());
+    sb.append(',');
+    field(sb, "instances", scope.instances());
+    sb.append(',');
+    fieldNullable(sb, "p50Nanos", scope.p50Nanos());
+    sb.append(',');
+    field(sb, "threw", scope.threw());
+    sb.append(',');
+    field(sb, "ownerCancelled", scope.ownerCancelled());
+    sb.append(",\"tasks\":[");
+    boolean firstTask = true;
+    for (var task : scope.tasks()) {
+      if (!firstTask) sb.append(',');
+      firstTask = false;
+      writeShapeTask(sb, task);
+    }
+    sb.append("]}");
+  }
+
+  private static void writeShapeTask(StringBuilder sb, KindSummary.ShapeTask task) {
+    sb.append('{');
+    field(sb, "label", task.label());
+    sb.append(",\"callSite\":");
+    writeCallSite(sb, task.callSite());
+    sb.append(',');
+    field(sb, "runs", task.runs());
+    sb.append(',');
+    fieldNullable(sb, "p50Nanos", task.p50Nanos());
+    sb.append(',');
+    field(sb, "rootCauses", task.rootCauses());
+    sb.append(',');
+    field(sb, "cancelled", task.cancelled());
+    sb.append(',');
+    field(sb, "setter", task.setterCount());
+    sb.append(',');
+    field(sb, "setterEligible", task.setterEligible());
+    sb.append(',');
+    field(sb, "stuck", task.stuck());
+    sb.append('}');
   }
 
   private static void writeGroup(StringBuilder sb, RepeatedScopeStats.Group group) {
