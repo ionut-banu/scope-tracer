@@ -63,15 +63,18 @@ final class TracedRunRecordings {
       public void run(@NotNull ProgressIndicator indicator) {
         showUntracedTasks(project, directory);
         var selection = RunRecordings.select(list(directory));
+        boolean delete = selection.deleteAfterAnalysis();
         try {
-          analyzeAndShow(
-              project,
-              directory,
-              selection,
-              tracedRunJdk,
-              configurationName,
-              configurationKey,
-              indicator);
+          boolean hadJdk =
+              analyzeAndShow(
+                  project,
+                  directory,
+                  selection,
+                  tracedRunJdk,
+                  configurationName,
+                  configurationKey,
+                  indicator);
+          delete &= hadJdk;
         } catch (ProcessCanceledException e) {
           throw e;
         } catch (CancellationException e) {
@@ -84,7 +87,7 @@ final class TracedRunRecordings {
               String.valueOf(e.getMessage()),
               NotificationType.ERROR);
         } finally {
-          if (selection.deleteAfterAnalysis()) {
+          if (delete) {
             TracedRunDirectories.delete(project, directory);
           } else {
             TracedRunDirectories.keep(project, directory);
@@ -94,7 +97,11 @@ final class TracedRunRecordings {
     }.queue();
   }
 
-  private static void analyzeAndShow(
+  /**
+   * Returns {@code false} when there are recordings but no JDK to analyze them with: the error then
+   * names {@code directory}, which the caller keeps, so they can be opened once there is one.
+   */
+  private static boolean analyzeAndShow(
       Project project,
       Path directory,
       RunRecordings.Selection selection,
@@ -105,7 +112,7 @@ final class TracedRunRecordings {
     if (selection.nothingRecorded()) {
       ScopeTracerNotifier.notify(
           project, "Scope Tracer", NOTHING_RECORDED, NotificationType.WARNING);
-      return;
+      return true;
     }
     if (selection.keepDirectory()) {
       ScopeTracerNotifier.notify(
@@ -115,9 +122,16 @@ final class TracedRunRecordings {
           NotificationType.INFORMATION);
     }
     indicator.setText("Choosing a JDK for the analyzer");
-    var javaPath = AnalyzerJdkSettings.resolve(project, tracedRunJdk);
+    var javaPath =
+        AnalyzerJdkSettings.resolve(
+            project,
+            tracedRunJdk,
+            "This run's recordings are kept in "
+                + directory
+                + ". Open them with Tools → Open .jfr Recording (Scope Tracer)… once there is such"
+                + " a JDK.");
     if (javaPath == null) {
-      return; // the error notification, with "Configure…", is shown
+      return false; // the error notification is shown
     }
 
     var outcomes = new ArrayList<Outcome>();
@@ -180,6 +194,7 @@ final class TracedRunRecordings {
         }
       }
     }
+    return true;
   }
 
   private static void render(

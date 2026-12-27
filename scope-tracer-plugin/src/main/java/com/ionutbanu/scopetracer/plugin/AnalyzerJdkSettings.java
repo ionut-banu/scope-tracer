@@ -82,16 +82,25 @@ final class AnalyzerJdkSettings {
 
   /**
    * Chooses the analyzer's JDK, tells the user what it skipped, and returns its {@code java}, or
-   * {@code null} when nothing is usable (an error notification with "Configure…" has then been
-   * shown). Probes: call it off the EDT.
+   * {@code null} when nothing is usable (an error notification with "Download JDK…" and
+   * "Configure…" has then been shown). Probes: call it off the EDT.
    */
   static @Nullable Path resolve(Project project, @Nullable Candidate tracedRun) {
+    return resolve(project, tracedRun, null);
+  }
+
+  /**
+   * {@link #resolve(Project, Candidate)} with one more line for the error shown when nothing is
+   * usable, or {@code null}.
+   */
+  static @Nullable Path resolve(
+      Project project, @Nullable Candidate tracedRun, @Nullable String whenNone) {
     var choice = choose(project, tracedRun);
     if (choice.chosen().isEmpty()) {
-      ScopeTracerNotifier.notifyWithConfigure(
+      ScopeTracerNotifier.notifyWithJdkActions(
           project,
           "Scope Tracer: no JDK for the analyzer",
-          String.join("\n", choice.failureLines()),
+          String.join("\n", choice.failureLines()) + (whenNone == null ? "" : "\n" + whenNone),
           NotificationType.ERROR);
       return null;
     }

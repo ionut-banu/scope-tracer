@@ -1609,12 +1609,31 @@ usable falls back to the automatic order with a warning naming it,
 why it was skipped, and a "Configure…" link to the settings page; when
 nothing is usable the analysis does not start, and an error says the
 analyzer needs JDK 27 or newer, lists each candidate tried with its
-reason, and links to the settings page. The page offers "Automatic",
+reason, links to the settings page and offers "Download JDK…" (below).
+The page offers "Automatic",
 showing which JDK it would use and what it skipped, a registered JDK
 27+, or a JDK home or `java` from disk; Apply checks the choice with
 `java -version` under a modal progress and refuses one older than 27,
 or a path with no `java`, keeping the previous setting. The plugin does
-not download a JDK (#186) or scan the disk for unregistered ones.
+not scan the disk for unregistered JDKs.
+
+"Download JDK…" (#186, `AnalyzerJdkDownload`) is in that error, and on
+the settings page when "Automatic" finds no usable JDK; neither is
+shown when the IDE has no `SdkDownload` extension for Java SDKs (the
+registry key `jdk.downloader` off). Only a click on it fetches or
+downloads anything. It opens the IDE's own dialog (vendor, version,
+location), which cannot be limited to 27+; a version below 27 is
+refused after the dialog's OK, before any download, with a notification
+that offers the dialog again. The download is a cancellable background
+task, one at a time in the whole IDE; then the JDK is added to the IDE's
+SDK table, where the automatic choice finds it. The project SDK, the run
+configurations and the saved setting are not changed, and nothing is
+rerun: the notification says to run the action again. A failed download
+registers nothing and gives one error with the platform's message and
+"Download JDK…"; a cancel, or closing the project, registers nothing and
+shows nothing. A list that cannot be fetched is the platform's own error
+dialog.
+
 Every subprocess the plugin starts (the analyzer, `java -version`)
 goes through `BoundedProcess` in `:model`: stdout and stderr go to
 files or are discarded, so the child never blocks on a pipe, and the
@@ -1888,7 +1907,8 @@ is a failed analysis saying so, not an empty trace.
   (`scopeId` restarts in each JVM, #197). The directory is deleted
   once its recordings are analyzed or failed, and when the project
   closes; a run that left more than 10 keeps them all, and a
-  notification names the directory. The agent jar is bundled like the
+  notification names the directory, and so does a run whose recordings
+  no JDK can analyze (#186), named by that error. The agent jar is bundled like the
   analyzer's and extracted under its own file name, because its
   manifest's `Boot-Class-Path` names that file. Only the launch
   started by the action is traced (Run executor, once); an ordinary
