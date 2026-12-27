@@ -3118,6 +3118,10 @@ settles what they leave open. The issue's tables are the rule.
   `T` "answered", not "answered first". A success before a failed
   scope's cancel is not said to be unused: a `catch` block can still
   read it, so `join()` only "throws instead of returning" it.
+- **`join()` could not return before the last task.** The approved
+  prototype said it "set the time", and that it "sets how long `S`
+  takes". Both can be untrue, since the owner may work on after
+  `join()`.
 - **No wrapper is named.** With no root cause the headline names no
   task, the root's failed one included. With several counted failures
   that `join()` did not throw for, it counts them.
@@ -3137,7 +3141,13 @@ settles what they leave open. The issue's tables are the rule.
   the cancelled and nested-failure counts.
 - **Names.** Only `Class#method:line` is shortened, so `order #12`
   stays whole. Tasks of one scope with one label get ` #N`, scopes of
-  one run with one name get ` (K)`.
+  one run with one name get ` (K)`. A joiner is its recorded name
+  without `Joiner.`.
+- **Several.** Nested failures in more than one scope are counted "in
+  K nested scopes". Of several stuck tasks the longest is named (ties:
+  first step), and "So did K other tasks."
+- **`StepKind` and `Step` stay nested in `RunStory`**, as merged; the
+  plan's `StepKind.java` is not added.
 - **Text.** An exception is named by its class name after the last
   `.`; a message is one line of at most 200 characters.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.

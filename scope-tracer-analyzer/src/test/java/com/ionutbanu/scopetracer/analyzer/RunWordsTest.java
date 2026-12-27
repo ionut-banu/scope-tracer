@@ -256,11 +256,12 @@ class RunWordsTest {
   }
 
   @Test
-  void whenAllReturnedTheLastOneSetTheTime() {
+  void whenAllReturnedTheLastOneHeldJoinBack() {
     var told = told(s(1).joiner(AWAIT_ALL).of(ok(1, 5), ok(2, 9)));
 
     assertThat(told.headline()).isEqualTo("s1 succeeded in 1.000s");
-    assertThat(told.lede()).isEqualTo("Both tasks returned. t2 finished last and set the time.");
+    assertThat(told.lede())
+        .isEqualTo("Both tasks returned. t2 finished last, so join() could not return before it.");
   }
 
   @Test
@@ -401,6 +402,17 @@ class RunWordsTest {
 
     assertThat(told.headline()).isEqualTo("s1 failed");
     assertThat(told.lede()).isEqualTo("The recording does not say which failure caused it.");
+  }
+
+  @Test
+  void noDeadlineIsBlamedBelowAScopeThatMayNotHaveThrown() {
+    var told =
+        told(
+            s(1).joiner(AWAIT_ALL).of(failed(1, 5)),
+            s(2).joiner(CUSTOM).under(1, 1).open(2).close(15).of(failed(1, 4), running(2)),
+            s(3).under(2, 1).open(2).close(3).cancel(3, TIMEOUT).of(cancelledTask(1, 3)));
+
+    assertThat(told.headline()).isEqualTo("s1 failed");
   }
 
   // ── headline and lede: the other failed verdicts ───────────────────────────
@@ -555,6 +567,13 @@ class RunWordsTest {
   }
 
   @Test
+  void anUnknownCauseIsEscapedInTheLede() {
+    var told = told(s(1).cancel(3, "<b>&\"").of(cancelledTask(1, 5)));
+
+    assertThat(told.words().lede()).contains("does not know (&lt;b&gt;&amp;&quot;).");
+  }
+
+  @Test
   void aBlankCause() {
     assertThat(told(s(1).cancel(3, " ").of(cancelledTask(1, 5))).lede())
         .isEqualTo("The recording does not say why. 1 task was cancelled.");
@@ -578,6 +597,14 @@ class RunWordsTest {
     assertThat(one.headline())
         .isEqualTo("s1 closed, but the recording is missing the end of 1 task");
     assertThat(one.words().lede()).isEmpty();
+  }
+
+  @Test
+  void aForkThatNeverStartedIsNotMissingItsEnd() {
+    var told = told(s(1).joiner(ALL_UNTIL).cancel(5, JOINER).byOwner().of(running(1), running(2)));
+
+    assertThat(told.headline())
+        .isEqualTo("s1 closed, but the recording is missing the end of 1 task");
   }
 
   // ── the sentences after the lede ───────────────────────────────────────────
@@ -612,7 +639,8 @@ class RunWordsTest {
             s(3).under(2, 1).open(3).close(13).of(failed(1, 5), cancelledTask(2, 12)),
             s(4).under(3, 1).open(3).close(5).of(failed(1, 4), cancelledTask(2, 4)));
 
-    assertThat(told.lede()).isEqualTo("Both tasks returned. t1 finished last and set the time.");
+    assertThat(told.lede())
+        .isEqualTo("Both tasks returned. t1 finished last, so join() could not return before it.");
   }
 
   @Test
@@ -637,8 +665,61 @@ class RunWordsTest {
 
     assertThat(told.lede())
         .isEqualTo(
-            "Both tasks returned. t2 finished last and set the time. 3 tasks failed on the way,"
-                + " in 2 nested scopes, and the run went on.");
+            "Both tasks returned. t2 finished last, so join() could not return before it. 3 tasks"
+                + " failed on the way, in 2 nested scopes, and the run went on.");
+  }
+
+  @Test
+  void aFailureAfterItsScopesCancelIsNotCounted() {
+    var told =
+        told(
+            s(1).joiner(AWAIT_ALL).of(ok(1, 50)),
+            s(2).joiner(ALL_UNTIL)
+                .under(1, 1)
+                .open(2)
+                .close(30)
+                .cancel(5, JOINER)
+                .of(failed(1, 8)));
+
+    assertThat(told.lede()).isEqualTo("Its one task, t1, returned.");
+  }
+
+  @Test
+  void theFailedMirrorOfAnAnsweredNestedScopeIsNotCounted() {
+    var told =
+        told(
+            s(1).joiner(AWAIT_ALL).of(ok(1, 50)),
+            s(2).joiner(ANY).under(1, 1).open(2).close(30).of(failed(1, 3), ok(2, 5)));
+
+    assertThat(told.lede()).isEqualTo("Its one task, t1, returned.");
+  }
+
+  @Test
+  void anAnsweredRootReportsNoCancelledTasksUnderItsWinner() {
+    var told =
+        told(
+            s(1).joiner(ANY).cancel(40, JOINER).by(1).of(ok(1, 30), cancelledTask(2, 41)),
+            s(2).joiner(ALL_UNTIL)
+                .under(1, 1)
+                .open(2)
+                .close(25)
+                .cancel(10, JOINER)
+                .of(cancelledTask(1, 11)));
+
+    assertThat(told.lede()).isEqualTo("t1 answered first, so the other task was not needed.");
+  }
+
+  @Test
+  void whatTheWinnerOfAnAnsweredScopeOpenedIsNotDiscarded() {
+    var told =
+        told(
+            s(1).joiner(AWAIT_ALL).of(ok(1, 50)),
+            s(2).joiner(ANY).under(1, 1).open(2).close(30).of(ok(1, 20)),
+            s(3).joiner(ALL_UNTIL).under(2, 1).open(3).close(13).of(failed(1, 5)));
+
+    assertThat(told.lede())
+        .isEqualTo(
+            "Its one task, t1, returned. 1 task failed on the way, in s3, and the run went on.");
   }
 
   @Test
@@ -943,6 +1024,13 @@ class RunWordsTest {
   }
 
   @Test
+  void aTaskThatReturnedAfterTheCancelHadNotAlreadyReturned() {
+    assertThat(cancelled(s(1).joiner(AWAIT_ALL).cancel(5, JOINER).by(1), failed(1, 5), ok(2, 8)))
+        .isEqualTo(
+            "t1 failed, so the joiner of s1 cancels it. Still running then: t2, for 3.00ms more.");
+  }
+
+  @Test
   void whoReturnedComesAfterWhoWasRunning() {
     assertThat(
             cancelled(
@@ -970,9 +1058,14 @@ class RunWordsTest {
   }
 
   @Test
-  void theLastTaskSetsTheTime() {
-    assertThat(told(s(1).joiner(AWAIT_ALL).of(ok(1, 5), ok(2, 9))).step(StepKind.SET_TIME, 1))
-        .isEqualTo("t2 finishes last, 8.00ms after its fork. It sets how long s1 takes.");
+  void joinCannotReturnBeforeTheLastTask() {
+    var told = told(s(1).joiner(AWAIT_ALL).of(ok(1, 5), ok(2, 9)));
+    var step = told.steps().stream().filter(s -> s.kind() == StepKind.SET_TIME).findFirst();
+
+    assertThat(told.words().step(step.orElseThrow()))
+        .isEqualTo(
+            "<b class=\"task\">t2</b> finishes last, 8.00ms after its fork. <b"
+                + " class=\"scope\">s1</b>'s join() cannot return before that.");
   }
 
   @Test

@@ -331,7 +331,7 @@ final class RunWords {
               : (count == 2 ? "Both tasks" : "All " + tasks(count))
                   + " returned. "
                   + t
-                  + " finished last and set the time.");
+                  + " finished last, so join() could not return before it.");
     } else if (winner.isPresent()) {
       out.add(
           "Its joiner cancelled "
@@ -675,7 +675,12 @@ final class RunWords {
                 + " after its fork";
     if (HtmlRenderer.criticalTaskId(scope) == task.taskId()
         && !JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())) {
-      return t + " finishes last" + after + ". It sets how long " + scope(scope) + " takes.";
+      return t
+          + " finishes last"
+          + after
+          + ". "
+          + scope(scope)
+          + "'s join() cannot return before that.";
     }
     return t + " returns" + after + ".";
   }
