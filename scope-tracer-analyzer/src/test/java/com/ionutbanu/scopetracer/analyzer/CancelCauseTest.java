@@ -207,13 +207,14 @@ class CancelCauseTest {
 
     assertThat(html).contains(SEP + "cancelled: +12.00ms, closed 3.00ms later</div>");
     assertThat(html).contains("<title>scope cancelled +12.00ms</title>");
-    assertThat(CAUSE_KEY.matcher(html).replaceAll(""))
-        .isEqualTo(CAUSE_KEY.matcher(none).replaceAll(""));
+    assertThat(TestJson.withoutKinds(CAUSE_KEY.matcher(html).replaceAll("")))
+        .isEqualTo(TestJson.withoutKinds(CAUSE_KEY.matcher(none).replaceAll("")));
   }
 
   /**
    * The cancel marker, the times and the after-cancel texts are drawn for every cause exactly as
-   * for the joiner's: the reports differ only by the cause text and the JSON key.
+   * for the joiner's: the reports differ only by the cause text, the JSON key and the JSON's {@code
+   * kinds}, whose verdicts depend on the cause.
    */
   @ParameterizedTest
   @ValueSource(strings = {"owner-interrupted", "close"})
@@ -224,7 +225,8 @@ class CancelCauseTest {
     assertThat(html).contains("class=\"cancel-marker\"", "stopped +", "returned +");
     String stripped =
         CAUSE_KEY.matcher(html).replaceAll("").replace(" (" + CancelCause.text(cause) + ")", "");
-    assertThat(stripped).isEqualTo(CAUSE_KEY.matcher(joiner).replaceAll(""));
+    assertThat(TestJson.withoutKinds(stripped))
+        .isEqualTo(TestJson.withoutKinds(CAUSE_KEY.matcher(joiner).replaceAll("")));
   }
 
   /** An unknown cause holding markup is escaped in the embedded JSON as a joiner name is (#265). */

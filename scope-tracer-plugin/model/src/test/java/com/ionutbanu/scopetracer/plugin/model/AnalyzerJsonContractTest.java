@@ -14,10 +14,12 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.assertj.core.api.recursive.comparison.RecursiveComparisonConfiguration;
 import org.junit.jupiter.api.Test;
@@ -116,7 +118,87 @@ class AnalyzerJsonContractTest {
           "repeatedScopes[].tasks[].callSite",
           "repeatedScopes[].tasks[].callSite.className",
           "repeatedScopes[].tasks[].callSite.methodName",
-          "repeatedScopes[].tasks[].callSite.line");
+          "repeatedScopes[].tasks[].callSite.line",
+          "kinds",
+          "kinds[].key",
+          "kinds[].runs",
+          "kinds[].verdicts",
+          "kinds[].verdicts.succeeded",
+          "kinds[].verdicts.failed",
+          "kinds[].verdicts.failedWithoutThrowing",
+          "kinds[].verdicts.failedThrowUnknown",
+          "kinds[].verdicts.timedOut",
+          "kinds[].verdicts.cancelled",
+          "kinds[].verdicts.cancelledCauseUnknown",
+          "kinds[].verdicts.unfinished",
+          "kinds[].durationNanos",
+          "kinds[].durationNanos.n",
+          "kinds[].durationNanos.p50",
+          "kinds[].durationNanos.p95",
+          "kinds[].durationNanos.p99",
+          "kinds[].durationNanos.max",
+          "kinds[].endedBy",
+          "kinds[].endedBy.setter",
+          "kinds[].endedBy.deadline",
+          "kinds[].endedBy.failure",
+          "kinds[].endedBy.owner",
+          "kinds[].endedBy.unattributed",
+          "kinds[].endedBy.unfinished",
+          "kinds[].setters",
+          "kinds[].setters[].label",
+          "kinds[].setters[].callSite",
+          "kinds[].setters[].callSite.className",
+          "kinds[].setters[].callSite.methodName",
+          "kinds[].setters[].callSite.line",
+          "kinds[].setters[].count",
+          "kinds[].setters[].of",
+          "kinds[].deepestSetters",
+          "kinds[].deepestSetters[].label",
+          "kinds[].deepestSetters[].callSite",
+          "kinds[].deepestSetters[].callSite.className",
+          "kinds[].deepestSetters[].callSite.methodName",
+          "kinds[].deepestSetters[].callSite.line",
+          "kinds[].deepestSetters[].count",
+          "kinds[].deepestSetters[].of",
+          "kinds[].shape",
+          "kinds[].shape[].parentScope",
+          "kinds[].shape[].parentTask",
+          "kinds[].shape[].key",
+          "kinds[].shape[].joiner",
+          "kinds[].shape[].instances",
+          "kinds[].shape[].p50Nanos",
+          "kinds[].shape[].threw",
+          "kinds[].shape[].ownerCancelled",
+          "kinds[].shape[].tasks",
+          "kinds[].shape[].tasks[].label",
+          "kinds[].shape[].tasks[].callSite",
+          "kinds[].shape[].tasks[].callSite.className",
+          "kinds[].shape[].tasks[].callSite.methodName",
+          "kinds[].shape[].tasks[].callSite.line",
+          "kinds[].shape[].tasks[].runs",
+          "kinds[].shape[].tasks[].p50Nanos",
+          "kinds[].shape[].tasks[].rootCauses",
+          "kinds[].shape[].tasks[].cancelled",
+          "kinds[].shape[].tasks[].setter",
+          "kinds[].shape[].tasks[].setterEligible",
+          "kinds[].shape[].tasks[].stuck",
+          "kinds[].findings",
+          "kinds[].findings[].type",
+          "kinds[].findings[].runs",
+          "kinds[].findings[].label",
+          "kinds[].findings[].callSite",
+          "kinds[].findings[].callSite.className",
+          "kinds[].findings[].callSite.methodName",
+          "kinds[].findings[].callSite.line",
+          "kinds[].findings[].exceptionType",
+          "kinds[].findings[].message",
+          "kinds[].findings[].after",
+          "kinds[].findings[].after[].nanos",
+          "kinds[].findings[].after[].stillRunning",
+          "kinds[].findings[].timeoutNanos",
+          "kinds[].findings[].count",
+          "kinds[].findings[].overNanos",
+          "slowCancelNanos");
 
   /**
    * Key paths the plugin deliberately does not read, each with the reason. A new analyzer key goes
@@ -217,7 +299,87 @@ class AnalyzerJsonContractTest {
           Map.entry("repeatedScopes[].tasks[].callSite", OBJECT_OR_NULL),
           Map.entry("repeatedScopes[].tasks[].callSite.className", STRING),
           Map.entry("repeatedScopes[].tasks[].callSite.methodName", STRING_OR_NULL),
-          Map.entry("repeatedScopes[].tasks[].callSite.line", NUMBER_OR_NULL));
+          Map.entry("repeatedScopes[].tasks[].callSite.line", NUMBER_OR_NULL),
+          Map.entry("kinds", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].key", STRING),
+          Map.entry("kinds[].runs", NUMBER),
+          Map.entry("kinds[].verdicts", EnumSet.of(Json.OBJECT)),
+          Map.entry("kinds[].verdicts.succeeded", NUMBER),
+          Map.entry("kinds[].verdicts.failed", NUMBER),
+          Map.entry("kinds[].verdicts.failedWithoutThrowing", NUMBER),
+          Map.entry("kinds[].verdicts.failedThrowUnknown", NUMBER),
+          Map.entry("kinds[].verdicts.timedOut", NUMBER),
+          Map.entry("kinds[].verdicts.cancelled", NUMBER),
+          Map.entry("kinds[].verdicts.cancelledCauseUnknown", NUMBER),
+          Map.entry("kinds[].verdicts.unfinished", NUMBER),
+          Map.entry("kinds[].durationNanos", EnumSet.of(Json.OBJECT)),
+          Map.entry("kinds[].durationNanos.n", NUMBER),
+          Map.entry("kinds[].durationNanos.p50", NUMBER_OR_NULL),
+          Map.entry("kinds[].durationNanos.p95", NUMBER_OR_NULL),
+          Map.entry("kinds[].durationNanos.p99", NUMBER_OR_NULL),
+          Map.entry("kinds[].durationNanos.max", NUMBER_OR_NULL),
+          Map.entry("kinds[].endedBy", EnumSet.of(Json.OBJECT)),
+          Map.entry("kinds[].endedBy.setter", NUMBER),
+          Map.entry("kinds[].endedBy.deadline", NUMBER),
+          Map.entry("kinds[].endedBy.failure", NUMBER),
+          Map.entry("kinds[].endedBy.owner", NUMBER),
+          Map.entry("kinds[].endedBy.unattributed", NUMBER),
+          Map.entry("kinds[].endedBy.unfinished", NUMBER),
+          Map.entry("kinds[].setters", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].setters[].label", STRING),
+          Map.entry("kinds[].setters[].callSite", OBJECT_OR_NULL),
+          Map.entry("kinds[].setters[].callSite.className", STRING),
+          Map.entry("kinds[].setters[].callSite.methodName", STRING_OR_NULL),
+          Map.entry("kinds[].setters[].callSite.line", NUMBER_OR_NULL),
+          Map.entry("kinds[].setters[].count", NUMBER),
+          Map.entry("kinds[].setters[].of", NUMBER),
+          Map.entry("kinds[].deepestSetters", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].deepestSetters[].label", STRING),
+          Map.entry("kinds[].deepestSetters[].callSite", OBJECT_OR_NULL),
+          Map.entry("kinds[].deepestSetters[].callSite.className", STRING),
+          Map.entry("kinds[].deepestSetters[].callSite.methodName", STRING_OR_NULL),
+          Map.entry("kinds[].deepestSetters[].callSite.line", NUMBER_OR_NULL),
+          Map.entry("kinds[].deepestSetters[].count", NUMBER),
+          Map.entry("kinds[].deepestSetters[].of", NUMBER),
+          Map.entry("kinds[].shape", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].shape[].parentScope", NUMBER_OR_NULL),
+          Map.entry("kinds[].shape[].parentTask", NUMBER_OR_NULL),
+          Map.entry("kinds[].shape[].key", STRING),
+          Map.entry("kinds[].shape[].joiner", STRING_OR_NULL),
+          Map.entry("kinds[].shape[].instances", NUMBER),
+          Map.entry("kinds[].shape[].p50Nanos", NUMBER_OR_NULL),
+          Map.entry("kinds[].shape[].threw", NUMBER),
+          Map.entry("kinds[].shape[].ownerCancelled", NUMBER),
+          Map.entry("kinds[].shape[].tasks", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].shape[].tasks[].label", STRING),
+          Map.entry("kinds[].shape[].tasks[].callSite", OBJECT_OR_NULL),
+          Map.entry("kinds[].shape[].tasks[].callSite.className", STRING),
+          Map.entry("kinds[].shape[].tasks[].callSite.methodName", STRING_OR_NULL),
+          Map.entry("kinds[].shape[].tasks[].callSite.line", NUMBER_OR_NULL),
+          Map.entry("kinds[].shape[].tasks[].runs", NUMBER),
+          Map.entry("kinds[].shape[].tasks[].p50Nanos", NUMBER_OR_NULL),
+          Map.entry("kinds[].shape[].tasks[].rootCauses", NUMBER),
+          Map.entry("kinds[].shape[].tasks[].cancelled", NUMBER),
+          Map.entry("kinds[].shape[].tasks[].setter", NUMBER),
+          Map.entry("kinds[].shape[].tasks[].setterEligible", NUMBER),
+          Map.entry("kinds[].shape[].tasks[].stuck", NUMBER),
+          Map.entry("kinds[].findings", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].findings[].type", STRING),
+          Map.entry("kinds[].findings[].runs", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].findings[].label", STRING_OR_NULL),
+          Map.entry("kinds[].findings[].callSite", OBJECT_OR_NULL),
+          Map.entry("kinds[].findings[].callSite.className", STRING),
+          Map.entry("kinds[].findings[].callSite.methodName", STRING_OR_NULL),
+          Map.entry("kinds[].findings[].callSite.line", NUMBER_OR_NULL),
+          Map.entry("kinds[].findings[].exceptionType", STRING_OR_NULL),
+          Map.entry("kinds[].findings[].message", STRING_OR_NULL),
+          Map.entry("kinds[].findings[].after", EnumSet.of(Json.ARRAY)),
+          Map.entry("kinds[].findings[].after[].nanos", NUMBER),
+          Map.entry("kinds[].findings[].after[].stillRunning", EnumSet.of(Json.BOOLEAN)),
+          Map.entry("kinds[].findings[].timeoutNanos", NUMBER_OR_NULL),
+          Map.entry("kinds[].findings[].count", NUMBER),
+          Map.entry("kinds[].findings[].overNanos", NUMBER),
+          Map.entry("slowCancelNanos", NUMBER));
 
   /** The {@code missing} object of a recording with nothing missing: six zeros. */
   private static final PluginMissingEvents NOTHING_MISSING =
@@ -225,6 +387,9 @@ class AnalyzerJsonContractTest {
 
   /** The {@code repeatedScopes} of a recording with no scope key twice: an empty list (#263). */
   private static final List<PluginRepeatedScope> NO_GROUPS = List.of();
+
+  /** The {@code slowCancelNanos} of every golden: the analyzer's default, 100 ms (#393). */
+  private static final Long DEFAULT_SLOW_CANCEL = 100_000_000L;
 
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
@@ -323,7 +488,70 @@ class AnalyzerJsonContractTest {
                                     + "\tat java.base/java.lang.Thread.run(Thread.java:1516)\n"),
                             null)))),
             NOTHING_MISSING,
-            NO_GROUPS);
+            NO_GROUPS,
+            null,
+            List.of(
+                new PluginKind(
+                    "v010-failing",
+                    1,
+                    verdicts(Map.of("failedThrowUnknown", 1)),
+                    new PluginPercentiles(1, 3443375L, null, null, 3443375L),
+                    endedBy(Map.of("failure", 1)),
+                    List.of(),
+                    List.of(),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "v010-failing",
+                            null,
+                            1,
+                            3443375L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask("slow", null, 1, null, 0, 1, 0, 0, 0),
+                                new PluginShapeTask("boom", null, 1, null, 1, 0, 0, 0, 0)))),
+                    List.of(
+                        new PluginFinding.FailedSameWay(
+                            List.of(3L),
+                            "boom",
+                            null,
+                            "java.lang.IllegalStateException",
+                            "v….….… failure"))),
+                new PluginKind(
+                    "v010-outer",
+                    1,
+                    verdicts(Map.of("succeeded", 1)),
+                    new PluginPercentiles(1, 4299750L, null, null, 4299750L),
+                    endedBy(Map.of("setter", 1)),
+                    List.of(new PluginShare("inner-runner", null, 1, 1)),
+                    List.of(new PluginShare("ok", null, 1, 1)),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "v010-outer",
+                            null,
+                            1,
+                            4299750L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "inner-runner", null, 1, 3116792L, 0, 0, 1, 1, 0))),
+                        new PluginShapeScope(
+                            0,
+                            0,
+                            "v010-inner",
+                            null,
+                            1,
+                            2188250L,
+                            0,
+                            0,
+                            List.of(new PluginShapeTask("ok", null, 1, 1067708L, 0, 0, 1, 1, 0)))),
+                    List.of())),
+            DEFAULT_SLOW_CANCEL);
 
     assertSameModel(model, expected, Instant.parse("2026-11-13T06:22:08.069614083Z"));
   }
@@ -399,7 +627,64 @@ class AnalyzerJsonContractTest {
                                     + "\tat java.base/java.lang.Thread.run(Thread.java:1516)\n"),
                             null)))),
             NOTHING_MISSING,
-            NO_GROUPS);
+            NO_GROUPS,
+            null,
+            List.of(
+                new PluginKind(
+                    "legacy-failing",
+                    1,
+                    verdicts(Map.of("failedThrowUnknown", 1)),
+                    new PluginPercentiles(1, 2630833L, null, null, 2630833L),
+                    endedBy(Map.of("failure", 1)),
+                    List.of(),
+                    List.of(),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "legacy-failing",
+                            null,
+                            1,
+                            2630833L,
+                            0,
+                            0,
+                            List.of(new PluginShapeTask("boom", null, 1, null, 1, 0, 0, 0, 0)))),
+                    List.of(
+                        new PluginFinding.FailedSameWay(
+                            List.of(3L), "boom", null, "java.lang.IllegalStateException", "boom"))),
+                new PluginKind(
+                    "legacy-outer",
+                    1,
+                    verdicts(Map.of("succeeded", 1)),
+                    new PluginPercentiles(1, 4429708L, null, null, 4429708L),
+                    endedBy(Map.of("setter", 1)),
+                    List.of(new PluginShare("inner-runner", null, 1, 1)),
+                    List.of(new PluginShare("ok", null, 1, 1)),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "legacy-outer",
+                            null,
+                            1,
+                            4429708L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "inner-runner", null, 1, 3147167L, 0, 0, 1, 1, 0))),
+                        new PluginShapeScope(
+                            0,
+                            0,
+                            "legacy-inner",
+                            null,
+                            1,
+                            2284209L,
+                            0,
+                            0,
+                            List.of(new PluginShapeTask("ok", null, 1, 1077125L, 0, 0, 1, 1, 0)))),
+                    List.of())),
+            DEFAULT_SLOW_CANCEL);
 
     assertSameModel(model, expected, Instant.parse("2026-11-08T10:15:20.524468375Z"));
   }
@@ -569,7 +854,214 @@ class AnalyzerJsonContractTest {
             // contract-open had not finished: one scope with no close, one task with no
             // completion; nothing is missing.
             new PluginMissingEvents(1, 1, 0, 0, 0, 0),
-            NO_GROUPS);
+            NO_GROUPS,
+            null,
+            List.of(
+                new PluginKind(
+                    "contract-failing",
+                    1,
+                    verdicts(Map.of("failedThrowUnknown", 1)),
+                    new PluginPercentiles(1, 5257375L, null, null, 5257375L),
+                    endedBy(Map.of("failure", 1)),
+                    List.of(),
+                    List.of(),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "contract-failing",
+                            null,
+                            1,
+                            5257375L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "ContractFixture#main:51",
+                                    CallSite.exact(fixture, "main", 51),
+                                    1,
+                                    null,
+                                    0,
+                                    1,
+                                    0,
+                                    0,
+                                    0),
+                                new PluginShapeTask(
+                                    "ContractFixture#main:56",
+                                    CallSite.exact(fixture, "main", 56),
+                                    1,
+                                    null,
+                                    1,
+                                    0,
+                                    0,
+                                    0,
+                                    0)))),
+                    List.of(
+                        new PluginFinding.FailedSameWay(
+                            List.of(4L),
+                            "ContractFixture#main:56",
+                            CallSite.exact(fixture, "main", 56),
+                            "java.lang.IllegalStateException",
+                            "contract failure"))),
+                new PluginKind(
+                    "contract-open",
+                    1,
+                    verdicts(Map.of("unfinished", 1)),
+                    new PluginPercentiles(0, null, null, null, null),
+                    endedBy(Map.of("unfinished", 1)),
+                    List.of(),
+                    List.of(),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "contract-open",
+                            null,
+                            1,
+                            null,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "ContractFixture#main:76",
+                                    CallSite.exact(fixture, "main", 76),
+                                    1,
+                                    null,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    0)))),
+                    List.of(new PluginFinding.Unfinished(List.of(6L)))),
+                new PluginKind(
+                    "contract-root",
+                    1,
+                    verdicts(Map.of("succeeded", 1)),
+                    new PluginPercentiles(1, 14084000L, null, null, 14084000L),
+                    endedBy(Map.of("setter", 1)),
+                    List.of(
+                        new PluginShare(
+                            "ContractFixture#main:29", CallSite.exact(fixture, "main", 29), 1, 1)),
+                    List.of(
+                        new PluginShare(
+                            "ContractFixture#main:36", CallSite.exact(fixture, "main", 36), 1, 1)),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "contract-root",
+                            null,
+                            1,
+                            14084000L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "ContractFixture#forkProfile:12",
+                                    CallSite.exact(fixture + "$Forks", "forkProfile", 12),
+                                    1,
+                                    4406750L,
+                                    0,
+                                    0,
+                                    0,
+                                    1,
+                                    0),
+                                new PluginShapeTask(
+                                    "Inventory",
+                                    CallSite.exact(fixture + "$Inventory", null, null),
+                                    1,
+                                    267584L,
+                                    0,
+                                    0,
+                                    0,
+                                    1,
+                                    0),
+                                new PluginShapeTask(
+                                    "ContractFixture#main:29",
+                                    CallSite.exact(fixture, "main", 29),
+                                    1,
+                                    3555083L,
+                                    0,
+                                    0,
+                                    1,
+                                    1,
+                                    0))),
+                        new PluginShapeScope(
+                            0,
+                            2,
+                            "contract-child",
+                            null,
+                            1,
+                            3027750L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "ContractFixture#main:32",
+                                    CallSite.exact(fixture, "main", 32),
+                                    1,
+                                    2565625L,
+                                    0,
+                                    0,
+                                    1,
+                                    1,
+                                    0))),
+                        new PluginShapeScope(
+                            1,
+                            0,
+                            "contract-grandchild",
+                            null,
+                            1,
+                            2169417L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "ContractFixture#main:36",
+                                    CallSite.exact(fixture, "main", 36),
+                                    1,
+                                    76541L,
+                                    0,
+                                    0,
+                                    1,
+                                    1,
+                                    0)))),
+                    List.of()),
+                new PluginKind(
+                    "quote\" back\\slash /path\nnext-line ünïcødé €",
+                    1,
+                    verdicts(Map.of("succeeded", 1)),
+                    new PluginPercentiles(1, 675916L, null, null, 675916L),
+                    endedBy(Map.of("setter", 1)),
+                    List.of(
+                        new PluginShare(
+                            "ContractFixture#main:68", CallSite.exact(fixture, "main", 68), 1, 1)),
+                    List.of(
+                        new PluginShare(
+                            "ContractFixture#main:68", CallSite.exact(fixture, "main", 68), 1, 1)),
+                    List.of(
+                        new PluginShapeScope(
+                            null,
+                            null,
+                            "quote\" back\\slash /path\nnext-line ünïcødé €",
+                            null,
+                            1,
+                            675916L,
+                            0,
+                            0,
+                            List.of(
+                                new PluginShapeTask(
+                                    "ContractFixture#main:68",
+                                    CallSite.exact(fixture, "main", 68),
+                                    1,
+                                    141292L,
+                                    0,
+                                    0,
+                                    1,
+                                    1,
+                                    0)))),
+                    List.of())),
+            DEFAULT_SLOW_CANCEL);
 
     assertSameModel(model, expected, Instant.parse("2026-11-24T08:56:02.890995584Z"));
   }
@@ -661,6 +1153,27 @@ class AnalyzerJsonContractTest {
     assertThat(AfterCancel.task(race, task(race, "Loser")))
         .matches("stopped \\+\\d+ms after cancel");
     assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+
+    assertKindsAreTheGoldens(model, golden);
+    assertThat(model.kinds())
+        .extracting(PluginKind::key)
+        .containsExactly("fail-fast", "calm", "race");
+    // Recorded before the joiner: whether join() threw is not known
+    assertThat(model.kinds().get(0).verdicts())
+        .isEqualTo(verdicts(Map.of("failedThrowUnknown", 1)));
+    assertThat(model.kinds().get(0).findings())
+        .containsExactly(
+            new PluginFinding.FailedSameWay(
+                List.of(1L),
+                "Fails",
+                CallSite.exact("com.acme.cancelled.CancelledFixture$Fails", null, null),
+                "java.lang.IllegalStateException",
+                "fail-fast failure"));
+    assertThat(model.kinds().get(1).findings()).isEmpty();
+    assertThat(model.kinds().get(2).findings()).isEmpty();
+    assertThat(model.kinds().get(2).setters())
+        .extracting(PluginShare::label)
+        .containsExactly("Winner");
   }
 
   /**
@@ -712,6 +1225,28 @@ class AnalyzerJsonContractTest {
     assertThat(AfterCancel.task(noJoin, task(noJoin, "Blocked")))
         .matches("stopped \\+\\d+ms after cancel");
     assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+
+    assertKindsAreTheGoldens(model, golden);
+    assertThat(model.kinds())
+        .extracting(PluginKind::key, PluginKind::verdicts, PluginKind::endedBy)
+        .containsExactly(
+            tuple("fail-fast", verdicts(Map.of("failed", 1)), endedBy(Map.of("failure", 1))),
+            tuple("calm", verdicts(Map.of("succeeded", 1)), endedBy(Map.of("setter", 1))),
+            tuple(
+                "interrupted-owner", verdicts(Map.of("cancelled", 1)), endedBy(Map.of("owner", 1))),
+            tuple("no-join", verdicts(Map.of("cancelled", 1)), endedBy(Map.of("owner", 1))));
+    assertThat(model.kinds())
+        .extracting(k -> k.shape().get(0).ownerCancelled())
+        .containsExactly(0, 0, 1, 1);
+    assertThat(model.kinds().get(0).findings())
+        .containsExactly(
+            new PluginFinding.FailedSameWay(
+                List.of(1L),
+                "Fails",
+                CallSite.exact("com.acme.cancelcause.CancelCauseFixture$Fails", null, null),
+                "java.lang.IllegalStateException",
+                "fail-fast failure"));
+    assertThat(model.kinds().subList(1, 4)).allSatisfy(k -> assertThat(k.findings()).isEmpty());
   }
 
   /**
@@ -774,6 +1309,34 @@ class AnalyzerJsonContractTest {
     assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
     // The "Tasks" block shows one row per group and per task row.
     assertThat(RepeatedScopesTable.rows(model.repeatedScopes())).hasSize(2 + 3 + 1);
+
+    assertKindsAreTheGoldens(model, golden);
+    assertThat(model.kinds())
+        .extracting(PluginKind::key, PluginKind::runs)
+        .containsExactly(tuple("order", 5), tuple("once", 1));
+    var kind = model.kinds().get(0);
+    assertThat(kind.verdicts())
+        .isEqualTo(verdicts(Map.of("succeeded", 4, "failedThrowUnknown", 1)));
+    assertThat(kind.endedBy()).isEqualTo(endedBy(Map.of("setter", 4, "failure", 1)));
+    assertThat(kind.shape())
+        .extracting(
+            PluginShapeScope::key, PluginShapeScope::parentScope, PluginShapeScope::parentTask)
+        .containsExactly(tuple("order", null, null), tuple("fetch", 0, 0));
+    assertThat(kind.shape().get(0).tasks())
+        .extracting(PluginShapeTask::label, PluginShapeTask::runs, PluginShapeTask::rootCauses)
+        .containsExactly(
+            tuple(fixture + "order:47", 5, 0),
+            tuple(fixture + "order:49", 10, 0),
+            tuple(fixture + "order:51", 5, 1));
+    assertThat(kind.findings())
+        .containsExactly(
+            new PluginFinding.FailedSameWay(
+                List.of(9L),
+                fixture + "order:51",
+                CallSite.exact("com.acme.repeated.RepeatedFixture", "order", 51),
+                "java.lang.IllegalStateException",
+                "declined"));
+    assertThat(model.kinds().get(1).findings()).isEmpty();
   }
 
   /**
@@ -830,6 +1393,311 @@ class AnalyzerJsonContractTest {
             tuple("quote", 30),
             tuple("ship", 30),
             tuple("audit", 5));
+
+    assertKindsAreTheGoldens(model, golden);
+    assertThat(model.kinds())
+        .extracting(PluginKind::key, PluginKind::runs, PluginKind::verdicts, PluginKind::endedBy)
+        .containsExactly(
+            tuple(
+                "order",
+                30,
+                verdicts(Map.of("succeeded", 24, "failed", 6)),
+                endedBy(Map.of("setter", 24, "failure", 6))),
+            tuple(
+                "audit",
+                5,
+                verdicts(Map.of("failedWithoutThrowing", 5)),
+                endedBy(Map.of("failure", 5))),
+            tuple(
+                "ship",
+                30,
+                verdicts(Map.of("succeeded", 27, "timedOut", 3)),
+                endedBy(Map.of("setter", 27, "deadline", 3))),
+            tuple("quote", 30, verdicts(Map.of("succeeded", 30)), endedBy(Map.of("setter", 30))));
+    assertThat(model.kinds()).extracting(k -> k.durationNanos().n()).containsExactly(30, 5, 30, 30);
+    var order = model.kinds().get(0);
+    var audit = model.kinds().get(1);
+    var ship = model.kinds().get(2);
+    var quote = model.kinds().get(3);
+
+    // The call sites are the lines of the fork calls in recordings/v0.8.0-findings.java.txt
+    assertThat(order.setters())
+        .containsExactly(findingsShare("order", 43, 16, 24), findingsShare("order", 42, 8, 24));
+    assertThat(order.deepestSetters())
+        .containsExactly(findingsShare("stock", 79, 16, 24), findingsShare("pay", 56, 8, 24));
+    assertThat(audit.setters()).isEmpty();
+    assertThat(audit.deepestSetters()).isEmpty();
+    assertThat(quote.setters())
+        .containsExactly(findingsShare("quote", 117, 27, 30), findingsShare("quote", 118, 3, 30));
+
+    assertThat(order.shape())
+        .extracting(
+            PluginShapeScope::key,
+            PluginShapeScope::parentScope,
+            PluginShapeScope::parentTask,
+            PluginShapeScope::joiner,
+            PluginShapeScope::instances,
+            PluginShapeScope::threw,
+            PluginShapeScope::ownerCancelled)
+        .containsExactly(
+            tuple("order", null, null, "Joiner.awaitAllSuccessfulOrThrow", 30, 6, 0),
+            tuple("payment", 0, 1, "Joiner.awaitAllSuccessfulOrThrow", 30, 6, 0),
+            tuple("inventory", 0, 2, "Joiner.awaitAllSuccessfulOrThrow", 30, 0, 6));
+    assertThat(order.shape().get(1).tasks())
+        .extracting(PluginShapeTask::callSite, PluginShapeTask::rootCauses)
+        .containsExactly(tuple(findingsSite("pay", 55), 6), tuple(findingsSite("pay", 56), 0));
+    assertThat(order.shape().get(2).tasks())
+        .extracting(PluginShapeTask::callSite, PluginShapeTask::stuck)
+        .containsExactly(tuple(findingsSite("stock", 78), 0), tuple(findingsSite("stock", 79), 2));
+    for (var kind : List.of(audit, ship, quote)) {
+      assertThat(kind.shape())
+          .extracting(PluginShapeScope::key, PluginShapeScope::parentScope)
+          .containsExactly(tuple(kind.key(), null));
+    }
+
+    assertThat(order.findings()).hasSize(3);
+    assertThat(order.findings().get(0))
+        .isEqualTo(
+            new PluginFinding.FailedSameWay(
+                ids(model, "order-5", "order-10", "order-15", "order-20", "order-25", "order-30"),
+                findingsLabel("pay", 55),
+                findingsSite("pay", 55),
+                "java.lang.RuntimeException",
+                "declined for ORD-…"));
+    var ignored = (PluginFinding.IgnoredCancel) order.findings().get(1);
+    assertThat(ignored.runs()).isEqualTo(ids(model, "order-10", "order-20"));
+    assertThat(ignored.label()).isEqualTo(findingsLabel("stock", 79));
+    assertThat(ignored.callSite()).isEqualTo(findingsSite("stock", 79));
+    assertThat(ignored.after())
+        .hasSize(2)
+        .allSatisfy(
+            a -> {
+              assertThat(a.nanos()).isGreaterThanOrEqualTo(300_000_000L);
+              assertThat(a.stillRunning()).isFalse();
+            });
+    assertThat(order.findings().get(2))
+        .isEqualTo(
+            new PluginFinding.Slowest(
+                ids(model, "order-10"), order.durationNanos().p95(), null, null, 0));
+
+    assertThat(audit.findings())
+        .containsExactly(
+            new PluginFinding.HiddenFailure(
+                ids(model, "audit-1", "audit-2", "audit-3", "audit-4", "audit-5"),
+                findingsLabel("audit", 178),
+                findingsSite("audit", 178)));
+    assertThat(ship.findings())
+        .containsExactly(
+            new PluginFinding.HitDeadline(
+                ids(model, "ship-7", "ship-14", "ship-21"),
+                50_000_000L,
+                findingsLabel("ship", 157),
+                findingsSite("ship", 157),
+                3),
+            new PluginFinding.Slowest(
+                ids(model, "ship-7"), ship.durationNanos().p95(), null, null, 0));
+    assertThat(quote.findings())
+        .containsExactly(
+            new PluginFinding.Slowest(
+                ids(model, "quote-1"),
+                quote.durationNanos().p95(),
+                findingsLabel("quote", 117),
+                findingsSite("quote", 117),
+                1),
+            new PluginFinding.FailedButAnswered(ids(model, "quote-3", "quote-6", "quote-9")));
+  }
+
+  private static String findingsLabel(String method, int line) {
+    return "FindingsFixture#" + method + ":" + line;
+  }
+
+  private static CallSite findingsSite(String method, int line) {
+    return CallSite.exact("com.acme.findings.FindingsFixture", method, line);
+  }
+
+  private static PluginShare findingsShare(String method, int line, int count, int of) {
+    return new PluginShare(findingsLabel(method, line), findingsSite(method, line), count, of);
+  }
+
+  /** The {@code scopeId}s of the scopes of these names, which are unique, in this order. */
+  private static List<Long> ids(PluginTraceModel model, String... names) {
+    return Stream.of(names)
+        .map(
+            name ->
+                model.scopes().stream()
+                    .filter(s -> s.name().equals(name))
+                    .findFirst()
+                    .orElseThrow()
+                    .scopeId())
+        .toList();
+  }
+
+  /** All eight {@code verdicts}, zero but for these. */
+  private static Map<String, Integer> verdicts(Map<String, Integer> nonZero) {
+    return counts(
+        nonZero,
+        "succeeded",
+        "failed",
+        "failedWithoutThrowing",
+        "failedThrowUnknown",
+        "timedOut",
+        "cancelled",
+        "cancelledCauseUnknown",
+        "unfinished");
+  }
+
+  /** All six {@code endedBy} counts, zero but for these. */
+  private static Map<String, Integer> endedBy(Map<String, Integer> nonZero) {
+    return counts(nonZero, "setter", "deadline", "failure", "owner", "unattributed", "unfinished");
+  }
+
+  private static Map<String, Integer> counts(Map<String, Integer> nonZero, String... keys) {
+    assertThat(keys).containsAll(nonZero.keySet());
+    var all = new LinkedHashMap<String, Integer>();
+    for (var key : keys) all.put(key, nonZero.getOrDefault(key, 0));
+    return all;
+  }
+
+  /**
+   * Every value the parser mapped under {@code kinds} is the one the golden holds, and so is {@code
+   * slowCancelNanos}. The expected records are built here from the golden's own keys, by finding
+   * type, so a key the analyzer renames for one type is missing here and fails.
+   */
+  private static void assertKindsAreTheGoldens(PluginTraceModel model, String golden)
+      throws IOException {
+    var json = JsonParser.parseString(read(golden)).getAsJsonObject();
+    var expected = each(json.get("kinds"), AnalyzerJsonContractTest::kind);
+    assertThat(expected).isNotEmpty();
+    assertThat(model.kinds()).hasSameSizeAs(expected);
+    for (int i = 0; i < expected.size(); i++) {
+      assertThat(model.kinds().get(i))
+          .usingRecursiveComparison()
+          .withStrictTypeChecking()
+          .isEqualTo(expected.get(i));
+      assertThat(model.kinds().get(i)).isEqualTo(expected.get(i));
+    }
+    assertThat(json.get("slowCancelNanos").getAsLong()).isEqualTo(DEFAULT_SLOW_CANCEL);
+    assertThat(model.slowCancelNanos()).isEqualTo(DEFAULT_SLOW_CANCEL);
+  }
+
+  private static <T> List<T> each(JsonElement array, Function<JsonObject, T> read) {
+    var all = new ArrayList<T>();
+    array.getAsJsonArray().forEach(e -> all.add(read.apply(e.getAsJsonObject())));
+    return all;
+  }
+
+  private static PluginKind kind(JsonObject raw) {
+    return new PluginKind(
+        raw.get("key").getAsString(),
+        raw.get("runs").getAsInt(),
+        intsByKey(raw.getAsJsonObject("verdicts")),
+        percentiles(raw.getAsJsonObject("durationNanos")),
+        intsByKey(raw.getAsJsonObject("endedBy")),
+        each(raw.get("setters"), AnalyzerJsonContractTest::share),
+        each(raw.get("deepestSetters"), AnalyzerJsonContractTest::share),
+        each(raw.get("shape"), AnalyzerJsonContractTest::shapeScope),
+        each(raw.get("findings"), AnalyzerJsonContractTest::finding));
+  }
+
+  private static Map<String, Integer> intsByKey(JsonObject raw) {
+    var all = new LinkedHashMap<String, Integer>();
+    raw.entrySet().forEach(e -> all.put(e.getKey(), e.getValue().getAsInt()));
+    return all;
+  }
+
+  private static PluginShare share(JsonObject raw) {
+    return new PluginShare(
+        raw.get("label").getAsString(),
+        callSiteOrNull(raw.get("callSite")),
+        raw.get("count").getAsInt(),
+        raw.get("of").getAsInt());
+  }
+
+  private static PluginShapeScope shapeScope(JsonObject raw) {
+    return new PluginShapeScope(
+        intOrNull(raw.get("parentScope")),
+        intOrNull(raw.get("parentTask")),
+        raw.get("key").getAsString(),
+        stringOrNull(raw.get("joiner")),
+        raw.get("instances").getAsInt(),
+        longOrNull(raw.get("p50Nanos")),
+        raw.get("threw").getAsInt(),
+        raw.get("ownerCancelled").getAsInt(),
+        each(raw.get("tasks"), AnalyzerJsonContractTest::shapeTask));
+  }
+
+  private static PluginShapeTask shapeTask(JsonObject raw) {
+    return new PluginShapeTask(
+        raw.get("label").getAsString(),
+        callSiteOrNull(raw.get("callSite")),
+        raw.get("runs").getAsInt(),
+        longOrNull(raw.get("p50Nanos")),
+        raw.get("rootCauses").getAsInt(),
+        raw.get("cancelled").getAsInt(),
+        raw.get("setter").getAsInt(),
+        raw.get("setterEligible").getAsInt(),
+        raw.get("stuck").getAsInt());
+  }
+
+  private static PluginFinding finding(JsonObject raw) {
+    var runs = new ArrayList<Long>();
+    for (var run : raw.getAsJsonArray("runs")) {
+      // An array's elements have no key path, so the type table does not check them
+      assertThat(jsonType(run)).isEqualTo(Json.NUMBER);
+      runs.add(run.getAsLong());
+    }
+    return switch (raw.get("type").getAsString()) {
+      case "failedSameWay" ->
+          new PluginFinding.FailedSameWay(
+              runs,
+              stringOrNull(raw.get("label")),
+              callSiteOrNull(raw.get("callSite")),
+              stringOrNull(raw.get("exceptionType")),
+              stringOrNull(raw.get("message")));
+      case "ignoredCancel" ->
+          new PluginFinding.IgnoredCancel(
+              runs,
+              raw.get("label").getAsString(),
+              callSiteOrNull(raw.get("callSite")),
+              each(
+                  raw.get("after"),
+                  a ->
+                      new PluginFinding.IgnoredCancel.After(
+                          a.get("nanos").getAsLong(), a.get("stillRunning").getAsBoolean())));
+      case "hitDeadline" ->
+          new PluginFinding.HitDeadline(
+              runs,
+              longOrNull(raw.get("timeoutNanos")),
+              stringOrNull(raw.get("label")),
+              callSiteOrNull(raw.get("callSite")),
+              raw.get("count").getAsInt());
+      case "hiddenFailure" ->
+          new PluginFinding.HiddenFailure(
+              runs, raw.get("label").getAsString(), callSiteOrNull(raw.get("callSite")));
+      case "unfinished" -> new PluginFinding.Unfinished(runs);
+      case "slowest" ->
+          new PluginFinding.Slowest(
+              runs,
+              raw.get("overNanos").getAsLong(),
+              stringOrNull(raw.get("label")),
+              callSiteOrNull(raw.get("callSite")),
+              raw.get("count").getAsInt());
+      case "failedButAnswered" -> new PluginFinding.FailedButAnswered(runs);
+      default -> throw new AssertionError("unknown finding " + raw);
+    };
+  }
+
+  private static CallSite callSiteOrNull(JsonElement element) {
+    if (element.isJsonNull()) return null;
+    var raw = element.getAsJsonObject();
+    return CallSite.exact(
+        raw.get("className").getAsString(),
+        stringOrNull(raw.get("methodName")),
+        intOrNull(raw.get("line")));
+  }
+
+  private static Integer intOrNull(JsonElement element) {
+    return element.isJsonNull() ? null : element.getAsInt();
   }
 
   private static PluginScopeRecord scopeRecord(JsonObject raw) {
@@ -1021,6 +1889,27 @@ class AnalyzerJsonContractTest {
               assertThat(g.key()).isEqualTo("twin");
               assertThat(g.instances()).isEqualTo(2);
             });
+
+    assertKindsAreTheGoldens(model, golden);
+    // The kind with two runs first, then by key; no run has anything to say
+    assertThat(model.kinds())
+        .extracting(PluginKind::key, PluginKind::runs, k -> k.shape().get(0).joiner())
+        .containsExactly(
+            tuple("twin", 2, "Joiner.allSuccessfulOrThrow"),
+            tuple("JoinersFixture#unnamed", 1, "Joiner.awaitAllSuccessfulOrThrow"),
+            tuple("allSuccessfulOrThrow", 1, "Joiner.allSuccessfulOrThrow"),
+            tuple("allSuccessfulOrThrow-mapped", 1, "Joiner.allSuccessfulOrThrow"),
+            tuple("allUntil", 1, "Joiner.allUntil"),
+            tuple("anonymous", 1, fixture + "$1"),
+            tuple("anySuccessfulOrThrow", 1, "Joiner.anySuccessfulOrThrow"),
+            tuple("awaitAllSuccessfulOrThrow", 1, "Joiner.awaitAllSuccessfulOrThrow"),
+            tuple("first-wins", 1, fixture + "$FirstWins"),
+            tuple("outer", 1, "Joiner.anySuccessfulOrThrow"));
+    assertThat(model.kinds()).allSatisfy(k -> assertThat(k.findings()).isEmpty());
+    assertThat(model.kinds().getLast().shape())
+        .extracting(
+            PluginShapeScope::key, PluginShapeScope::parentScope, PluginShapeScope::parentTask)
+        .containsExactly(tuple("outer", null, null), tuple("inner", 0, 0), tuple("leaf", 1, 0));
   }
 
   /**
@@ -1062,7 +1951,9 @@ class AnalyzerJsonContractTest {
     assertThat(doctored).isNotEqualTo(read("v0.7.0-repeated"));
     assertThat(typeViolations(JsonParser.parseString(doctored), "doctored"))
         .isNotEmpty()
-        .allSatisfy(v -> assertThat(v).contains("repeatedScopes[].instances").contains("STRING"));
+        .allSatisfy(v -> assertThat(v).contains("STRING"))
+        .extracting(v -> v.split(" ")[1])
+        .containsOnly("repeatedScopes[].instances", "kinds[].shape[].instances");
   }
 
   private static PluginTaskRecord task(PluginScopeRecord scope, String name) {
@@ -1148,10 +2039,9 @@ class AnalyzerJsonContractTest {
 
     assertThat(doctored).isNotEqualTo(read("v0.6.0-contract"));
     assertThat(typeViolations(JsonParser.parseString(doctored), "doctored"))
-        .singleElement()
-        .asString()
-        .contains("scopes[].tasks[].callSite.line")
-        .contains("STRING");
+        .allSatisfy(v -> assertThat(v).contains("STRING"))
+        .extracting(v -> v.split(" ")[1])
+        .containsExactly("scopes[].tasks[].callSite.line", "kinds[].shape[].tasks[].callSite.line");
     assertThat(TraceModelJsonParser.parse(doctored)).as("Gson converts it silently").isNotNull();
   }
 
@@ -1196,14 +2086,19 @@ class AnalyzerJsonContractTest {
 
   // --- harness ---
 
-  /** {@code expected} with the golden's top-level {@code recordingEnd} (#251). */
+  /** {@code expected}, all of it, with the golden's top-level {@code recordingEnd} (#251). */
   private static void assertSameModel(
       PluginTraceModel actual, PluginTraceModel expected, Instant recordingEnd) {
     assertThat(actual.recordingEnd()).isEqualTo(recordingEnd);
     assertSameModel(
         actual,
         new PluginTraceModel(
-            expected.scopes(), expected.missing(), expected.repeatedScopes(), recordingEnd));
+            expected.scopes(),
+            expected.missing(),
+            expected.repeatedScopes(),
+            recordingEnd,
+            expected.kinds(),
+            expected.slowCancelNanos()));
   }
 
   private static void assertSameModel(PluginTraceModel actual, PluginTraceModel expected) {
