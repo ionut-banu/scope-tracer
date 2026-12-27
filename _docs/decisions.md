@@ -3104,3 +3104,40 @@ plan.
 - **No recursion** in merging or building, so a chain of 10,000 scopes
   works. The records themselves still recurse in `equals`, `hashCode`
   and `toString`.
+
+## 2026-12-27 - The run view's words (#394)
+
+The points where #394 differs from the phase 3 plan's tables, or
+settles what they leave open. The issue's tables are the rule.
+
+- **Claim no more than the recording shows.** A missing `ScopeClosed`
+  reads "does not show `R` finishing", not "had not finished". With no
+  root cause the recording "does not say which failure caused it": the
+  times of the failures are recorded, so "which came first" would be
+  false. A recording with no `ScopeCancelled` names no winner, so
+  `T` "answered", not "answered first". A success before a failed
+  scope's cancel is not said to be unused: a `catch` block can still
+  read it, so `join()` only "throws instead of returning" it.
+- **No wrapper is named.** With no root cause the headline names no
+  task, the root's failed one included. With several counted failures
+  that `join()` did not throw for, it counts them.
+- **No "too" where nothing else need have failed**: a rethrown
+  deadline, and an interrupted opener.
+- **Own rows** for what the plan leaves out: an answered scope with one
+  task or with no nameable winner; a joiner cancel by a success or a
+  never-started fork in a run that succeeded; an
+  `anySuccessfulOrThrow` scope in which nothing succeeded; a rethrow
+  after the parent's cancel; a cancelling task that was itself
+  cancelled; an unknown or blank cause; missing threads, joiners,
+  openers and timeouts.
+- **"Finishes last" is not said of `anySuccessfulOrThrow`.** With no
+  cancel event such a scope did not wait for its last task.
+- **Discarded on purpose.** The tasks of an answered scope, and every
+  task under one of its tasks that did not succeed, are left out of
+  the cancelled and nested-failure counts.
+- **Names.** Only `Class#method:line` is shortened, so `order #12`
+  stays whole. Tasks of one scope with one label get ` #N`, scopes of
+  one run with one name get ` (K)`.
+- **Text.** An exception is named by its class name after the last
+  `.`; a message is one line of at most 200 characters.
+- **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
