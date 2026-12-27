@@ -213,7 +213,7 @@ public final class AnalyzerMain {
       var model = parsed.model();
       var content =
           args.json()
-              ? TraceModelJson.toJson(model)
+              ? TraceModelJson.toJson(model, args.slowCancelOrDefault())
               : HtmlRenderer.render(model, args.slowCancelOrDefault(), args.maxScopesOrDefault());
       Files.writeString(output, content);
       out.println("Report written to " + CliText.stdoutPath(output.toAbsolutePath().toString()));
