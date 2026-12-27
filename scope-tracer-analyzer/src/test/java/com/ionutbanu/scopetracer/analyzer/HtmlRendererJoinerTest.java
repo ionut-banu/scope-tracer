@@ -24,7 +24,7 @@ class HtmlRendererJoinerTest {
 
   @Test
   void theJoinerFollowsTheTaskCount() {
-    var html = HtmlRenderer.render(model(scope(1, "named", null, "Joiner.allSuccessfulOrThrow")));
+    var html = ClassicReport.render(model(scope(1, "named", null, "Joiner.allSuccessfulOrThrow")));
 
     assertThat(metaLines(html))
         .singleElement()
@@ -35,7 +35,7 @@ class HtmlRendererJoinerTest {
   @Test
   void theJoinerComesBeforeTheCancelledPart() {
     var html =
-        HtmlRenderer.render(
+        ClassicReport.render(
             model(scope(1, "cancelled", T0.plusMillis(5), "Joiner.anySuccessfulOrThrow")));
 
     assertThat(metaLines(html))
@@ -46,7 +46,7 @@ class HtmlRendererJoinerTest {
 
   @Test
   void theJoinerIsEscaped() {
-    var html = HtmlRenderer.render(model(scope(1, "odd", null, "com.acme.<Odd>&\"Jöiner€\"")));
+    var html = ClassicReport.render(model(scope(1, "odd", null, "com.acme.<Odd>&\"Jöiner€\"")));
 
     assertThat(metaLines(html))
         .singleElement()
@@ -56,7 +56,7 @@ class HtmlRendererJoinerTest {
 
   @Test
   void aScopeWithNoJoinerHasNone() {
-    var html = HtmlRenderer.render(model(scope(1, "plain", T0.plusMillis(5), null)));
+    var html = ClassicReport.render(model(scope(1, "plain", T0.plusMillis(5), null)));
 
     assertThat(metaLines(html)).singleElement().asString().doesNotContain("joiner");
     assertThat(html).doesNotContain("joiner:");
@@ -85,9 +85,9 @@ class HtmlRendererJoinerTest {
             null,
             null,
             "com.acme.Checkout$1Quorum");
-    var named = HtmlRenderer.render(new TraceModel(List.of(outer, inner)));
+    var named = ClassicReport.render(new TraceModel(List.of(outer, inner)));
     var unnamed =
-        HtmlRenderer.render(new TraceModel(List.of(withoutJoiner(outer), withoutJoiner(inner))));
+        ClassicReport.render(new TraceModel(List.of(withoutJoiner(outer), withoutJoiner(inner))));
 
     assertThat(named).isNotEqualTo(unnamed);
     assertThat(JoinerText.strip(named, List.of(outer, inner))).isEqualTo(unnamed);

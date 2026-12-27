@@ -49,7 +49,7 @@ class HtmlRendererSlowCancelTest {
 
   @Test
   void aSlowTaskOfEachOutcomeGetsTheMarkerInItsCellAndItsBarTitle() {
-    var html = HtmlRenderer.render(slowModel());
+    var html = ClassicReport.render(slowModel());
 
     assertThat(tableRow(html, 1, 1))
         .contains(
@@ -78,7 +78,7 @@ class HtmlRendererSlowCancelTest {
                     T0.plusSeconds(5),
                     task(1, T0, CANCEL.plusSeconds(2), new TaskOutcome.Failed("E", null, null)))));
 
-    assertThat(tableRow(HtmlRenderer.render(model), 1, 1))
+    assertThat(tableRow(ClassicReport.render(model), 1, 1))
         .contains("threw +2.000s after cancel</span> " + SLOW);
   }
 
@@ -105,7 +105,7 @@ class HtmlRendererSlowCancelTest {
             List.of(task(1, T0.plusMillis(1), CANCEL.plusSeconds(2), new TaskOutcome.Success())),
             new ParentRef(1, "outer", 1),
             CANCEL);
-    var html = HtmlRenderer.render(new TraceModel(List.of(outer, inner)));
+    var html = ClassicReport.render(new TraceModel(List.of(outer, inner)));
 
     assertThat(treeTitle(html, 2, 1))
         .isEqualTo(detailTitle(html, 2, 1))
@@ -126,7 +126,7 @@ class HtmlRendererSlowCancelTest {
                     task(3, T0, CANCEL, new TaskOutcome.Success()),
                     task(4, CANCEL.plusMillis(1), CANCEL.plusSeconds(8), new TaskOutcome.Success()),
                     task(5, T0, null, null))));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
 
     assertThat(html).doesNotContain("slow-cancel").doesNotContain(" · slow");
     assertThat(tableRow(html, 1, 1)).contains("returned +100.00ms after cancel</span></td>");
@@ -141,15 +141,15 @@ class HtmlRendererSlowCancelTest {
             List.of(
                 scope(1, "s", T0.plusSeconds(9), task(1, T0, done, new TaskOutcome.Success()))));
 
-    assertThat(tableRow(HtmlRenderer.render(model), 1, 1)).contains(SLOW);
+    assertThat(tableRow(ClassicReport.render(model), 1, 1)).contains(SLOW);
   }
 
   @Test
   void theThresholdGivenToTheRendererDecidesWhichTasksAreSlow() {
     var model = slowModel();
 
-    var strict = HtmlRenderer.render(model, Duration.ofSeconds(2));
-    var loose = HtmlRenderer.render(model, Duration.ofMillis(10));
+    var strict = ClassicReport.render(model, Duration.ofSeconds(2));
+    var loose = ClassicReport.render(model, Duration.ofMillis(10));
 
     assertThat(count(strict, "class=\"slow-cancel\"")).isEqualTo(1);
     assertThat(tableRow(strict, 1, 1)).contains(SLOW);
@@ -167,11 +167,11 @@ class HtmlRendererSlowCancelTest {
                     T0.plusSeconds(5),
                     task(1, T0, CANCEL.plusMillis(500), new TaskOutcome.Success()))));
 
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
 
-    assertThat(html).isEqualTo(HtmlRenderer.render(model, Duration.ofMillis(100)));
+    assertThat(html).isEqualTo(ClassicReport.render(model, Duration.ofMillis(100)));
     assertThat(tableRow(html, 1, 1)).contains(SLOW);
-    assertThat(HtmlRenderer.render(model, Duration.ofSeconds(1))).doesNotContain("slow-cancel");
+    assertThat(ClassicReport.render(model, Duration.ofSeconds(1))).doesNotContain("slow-cancel");
   }
 
   // --- a task still running when the recording ended ---
@@ -192,7 +192,7 @@ class HtmlRendererSlowCancelTest {
 
   @Test
   void aTaskWithNoCompletionInAnUnclosedScopeIsALowerBoundToTheEndOfTheRecording() {
-    var html = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(4200), null));
+    var html = ClassicReport.render(stuckModel(CANCEL.plusMillis(4200), null));
 
     assertThat(tableRow(html, 1, 2))
         .contains(
@@ -211,7 +211,7 @@ class HtmlRendererSlowCancelTest {
 
   @Test
   void aLowerBoundBelowTheThresholdIsShownWithoutTheMarker() {
-    var html = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(50), null));
+    var html = ClassicReport.render(stuckModel(CANCEL.plusMillis(50), null));
 
     assertThat(tableRow(html, 1, 2))
         .contains("still running at least +50.00ms after cancel</span></td>");
@@ -220,8 +220,8 @@ class HtmlRendererSlowCancelTest {
 
   @Test
   void aLowerBoundAtExactlyTheThresholdHasNoMarkerAndJustAboveHasOne() {
-    var at = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(100), null));
-    var above = HtmlRenderer.render(stuckModel(CANCEL.plusMillis(100).plusNanos(1), null));
+    var at = ClassicReport.render(stuckModel(CANCEL.plusMillis(100), null));
+    var above = ClassicReport.render(stuckModel(CANCEL.plusMillis(100).plusNanos(1), null));
 
     assertThat(tableRow(at, 1, 2)).contains("still running at least").doesNotContain("slow-cancel");
     assertThat(tableRow(above, 1, 2)).contains(SLOW);
@@ -235,7 +235,7 @@ class HtmlRendererSlowCancelTest {
             stuckModel(CANCEL, null),
             stuckModel(CANCEL.minusMillis(1), null),
             stuckModel(CANCEL.plusSeconds(9), T0.plusSeconds(10)))) {
-      assertThat(tableRow(HtmlRenderer.render(model), 1, 2)).doesNotContain("after cancel");
+      assertThat(tableRow(ClassicReport.render(model), 1, 2)).doesNotContain("after cancel");
     }
   }
 
@@ -243,7 +243,7 @@ class HtmlRendererSlowCancelTest {
   void aScopeWithNoCancelTimeGetsNoLowerBound() {
     var uncancelled =
         new ScopeRecord(1, "u", "main", 1, T0, null, List.of(task(1, T0, null, null)), null);
-    var html = HtmlRenderer.render(new TraceModel(List.of(uncancelled), null, T0.plusSeconds(9)));
+    var html = ClassicReport.render(new TraceModel(List.of(uncancelled), null, T0.plusSeconds(9)));
 
     assertThat(html).doesNotContain("after cancel").doesNotContain("slow-cancel");
   }
@@ -268,7 +268,7 @@ class HtmlRendererSlowCancelTest {
             new ParentRef(1, "outer", 1),
             late);
     var html =
-        HtmlRenderer.render(new TraceModel(List.of(parent, child), null, late.plusMillis(50)));
+        ClassicReport.render(new TraceModel(List.of(parent, child), null, late.plusMillis(50)));
 
     assertThat(detailTitle(html, 1, 1))
         .endsWith("still running at least +3.050s after cancel · slow");
@@ -294,7 +294,7 @@ class HtmlRendererSlowCancelTest {
             T0.plusSeconds(9),
             List.of(task(1, T0, CANCEL.plusSeconds(2), new TaskOutcome.Success())),
             null);
-    var html = HtmlRenderer.render(new TraceModel(List.of(cancelled, plain)));
+    var html = ClassicReport.render(new TraceModel(List.of(cancelled, plain)));
 
     assertThat(tableRow(html, 1, 1)).contains(SLOW);
     assertThat(tableRow(html, 2, 1)).doesNotContain("after-cancel").doesNotContain("slow");
@@ -317,15 +317,15 @@ class HtmlRendererSlowCancelTest {
             null,
             "close");
 
-    assertThat(tableRow(HtmlRenderer.render(new TraceModel(List.of(scope))), 1, 1)).contains(SLOW);
+    assertThat(tableRow(ClassicReport.render(new TraceModel(List.of(scope))), 1, 1)).contains(SLOW);
   }
 
   // --- the report around it ---
 
   @Test
   void theStylesheetHoldsTheRuleOnlyWhenSomeTaskIsSlowAndItsColourIsThePalettes() {
-    var slow = HtmlRenderer.render(slowModel());
-    var quick = HtmlRenderer.render(HtmlRendererTest.modelWithACancelledScope());
+    var slow = ClassicReport.render(slowModel());
+    var quick = ClassicReport.render(HtmlRendererTest.modelWithACancelledScope());
 
     assertThat(slow).contains(".slow-cancel { color: var(--failed-text);");
     assertThat(quick).doesNotContain("slow-cancel").doesNotContain(" · slow");
@@ -344,7 +344,7 @@ class HtmlRendererSlowCancelTest {
             List.of(task(1, T0, T0.plusSeconds(8), new TaskOutcome.Success())),
             null);
 
-    assertThat(HtmlRenderer.render(new TraceModel(List.of(scope))))
+    assertThat(ClassicReport.render(new TraceModel(List.of(scope))))
         .doesNotContain("slow-cancel")
         .doesNotContain("after-cancel")
         .doesNotContain("cancel-marker");

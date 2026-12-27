@@ -18,14 +18,14 @@ the analyzer; Java 25, Gson and Gradle in `scope-tracer-plugin/`.
 
 ## Depends on phase 1
 
-Written while tasks 6 to 8 of
+Written while tasks 7 and 8 of
 `_docs/plans/2026-12-21-findings-model-phase1.md` were not merged.
-The task below cannot start before all three are. Before grooming it,
+The task below cannot start before both are. Before grooming it,
 compare the names here with the merged code; **the merged code wins**.
 
 | This plan uses | From |
 | --- | --- |
-| `contract/v0.8.0-findings.json`, 95 runs | task 6 (#381) |
+| `contract/v0.8.0-findings.json`, 95 runs | merged (#381) |
 | `KindSummary`, `Share`, `ShapeScope`, `ShapeTask` | task 7 |
 | `Finding` and its seven records, `RecordingSummary.of` | task 8 |
 | `RunVerdict`, `RunFacts.EndedBy`, `SlowCancel` | merged |

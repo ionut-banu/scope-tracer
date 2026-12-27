@@ -54,10 +54,10 @@ class HtmlRendererCondensedTest {
   void atTheLimitEveryScopeIsDrawnAndTheReportIsTheOneWithNoLimit() {
     var model = model(50, 10);
 
-    var atLimit = HtmlRenderer.render(model, SLOW, 50);
+    var atLimit = ClassicReport.render(model, SLOW, 50);
 
-    assertThat(atLimit).isEqualTo(HtmlRenderer.render(model, SLOW, HtmlRenderer.UNLIMITED));
-    assertThat(atLimit).isEqualTo(HtmlRenderer.render(model, SLOW));
+    assertThat(atLimit).isEqualTo(ClassicReport.render(model, SLOW, HtmlRenderer.UNLIMITED));
+    assertThat(atLimit).isEqualTo(ClassicReport.render(model, SLOW));
     assertThat(atLimit).doesNotContain("condensed");
     assertThat(atLimit).contains("id=\"trace-data\"").contains("id=\"export-json\"");
     assertThat(SECTION.matcher(atLimit).results().count()).isEqualTo(50);
@@ -67,7 +67,7 @@ class HtmlRendererCondensedTest {
   void aboveTheLimitTheReportSaysSoAndHowManyScopesItLeavesOut() {
     var model = model(500, 0);
 
-    var html = HtmlRenderer.render(model, SLOW, 499);
+    var html = ClassicReport.render(model, SLOW, 499);
 
     assertThat(html).contains("<div id=\"condensed-notice\"");
     assertThat(html).contains("This report is condensed.");
@@ -82,7 +82,7 @@ class HtmlRendererCondensedTest {
 
   @Test
   void theSlowestRootScopesAreTheOnesShownLongestFirst() {
-    var html = HtmlRenderer.render(model(500, 0), SLOW, 499);
+    var html = ClassicReport.render(model(500, 0), SLOW, 499);
 
     var names = shownNames(html);
     assertThat(names).hasSize(100);
@@ -96,7 +96,7 @@ class HtmlRendererCondensedTest {
   void everyFailedRootScopeIsShownBeforeTheSlowestAndCountedOnce() {
     var model = model(500, 100); // i = 0, 100, ... 400 fail
 
-    var html = HtmlRenderer.render(model, SLOW, 499);
+    var html = ClassicReport.render(model, SLOW, 499);
 
     var names = shownNames(html);
     assertThat(names.subList(0, 5)).containsExactly("w-0", "w-100", "w-200", "w-300", "w-400");
@@ -111,7 +111,7 @@ class HtmlRendererCondensedTest {
   void theListOfFailedScopesIsCappedAndTheNoticeSaysHowManyWereLeftOut() {
     var model = model(1000, 2); // 500 fail
 
-    var html = HtmlRenderer.render(model, SLOW, 999);
+    var html = ClassicReport.render(model, SLOW, 999);
 
     assertThat(html)
         .contains(
@@ -129,7 +129,7 @@ class HtmlRendererCondensedTest {
     scopes.add(child(1000, "inner", 5, 8, parent, task(1, "t", LOAD, 5, 7, failure())));
     scopes.sort(java.util.Comparator.comparing(ScopeRecord::openTime));
 
-    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 300);
+    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 300);
 
     assertThat(shownNames(html).get(0)).isEqualTo("w-0");
     assertThat(html).contains("<div class=\"child-scope\">").contains("inner");
@@ -138,17 +138,17 @@ class HtmlRendererCondensedTest {
 
   @Test
   void aCondensedReportEmbedsNoTraceAndHasNoExportButton() {
-    var html = HtmlRenderer.render(model(500, 100), SLOW, 10);
+    var html = ClassicReport.render(model(500, 100), SLOW, 10);
 
     assertThat(html).doesNotContain("id=\"trace-data\"").doesNotContain("id=\"export-json\"");
-    assertThat(html.length()).isLessThan(HtmlRenderer.render(model(500, 100), SLOW).length() / 2);
+    assertThat(html.length()).isLessThan(ClassicReport.render(model(500, 100), SLOW).length() / 2);
   }
 
   @Test
   void theFilterAndThePolicyAreUnchangedAndEveryOverviewLinkHasItsSection() {
-    var html = HtmlRenderer.render(model(500, 100), SLOW, 10);
+    var html = ClassicReport.render(model(500, 100), SLOW, 10);
 
-    var full = HtmlRenderer.render(model(5, 0), SLOW);
+    var full = ClassicReport.render(model(5, 0), SLOW);
     int a = full.indexOf("<meta http-equiv=\"Content-Security-Policy\"");
     int b = html.indexOf("<meta http-equiv=\"Content-Security-Policy\"");
     assertThat(html.substring(b, html.indexOf("\n", b)))
@@ -166,14 +166,14 @@ class HtmlRendererCondensedTest {
     for (int i = 0; i < 20; i++) scopes.add(plain(i, i == 0 ? "</script><b>x" : "w-" + i));
     scopes.set(0, failed(0, "</script><b>x"));
 
-    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 5);
+    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 5);
 
     assertThat(html).contains("&lt;/script&gt;&lt;b&gt;x").doesNotContain("</script><b>");
   }
 
   @Test
   void theRepeatedScopesSectionStillCoversEveryScope() {
-    var html = HtmlRenderer.render(repeated(500), SLOW, 10);
+    var html = ClassicReport.render(repeated(500), SLOW, 10);
 
     assertThat(html).contains("<section id=\"repeated-scopes\">").contains("500 instances");
   }
@@ -194,9 +194,9 @@ class HtmlRendererCondensedTest {
   void theDefaultLimitIsWhatRenderUses() {
     var model = model(HtmlRenderer.DEFAULT_MAX_SCOPES + 1, 0);
 
-    assertThat(HtmlRenderer.render(model)).contains("This report is condensed.");
-    assertThat(HtmlRenderer.render(model, SLOW)).contains("This report is condensed.");
-    assertThat(HtmlRenderer.render(model(HtmlRenderer.DEFAULT_MAX_SCOPES, 0)))
+    assertThat(ClassicReport.render(model)).contains("This report is condensed.");
+    assertThat(ClassicReport.render(model, SLOW)).contains("This report is condensed.");
+    assertThat(ClassicReport.render(model(HtmlRenderer.DEFAULT_MAX_SCOPES, 0)))
         .doesNotContain("condensed");
   }
 
@@ -210,7 +210,7 @@ class HtmlRendererCondensedTest {
     var scopes = new ArrayList<ScopeRecord>();
     for (int i = 0; i < 300; i++) scopes.add(plain(i, "w-" + i));
     scopes.add(longFailed(5000, "long-failed", 100_000, 5000)); // longest of all
-    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 300);
+    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 300);
 
     var names = shownNames(html);
     assertThat(names.stream().filter("long-failed"::equals)).hasSize(1);
@@ -241,7 +241,7 @@ class HtmlRendererCondensedTest {
     scopes.add(longFailed(3, "failed-third", 30, 5));
     for (int i = 0; i < 20; i++) scopes.add(plain(100 + i, "w-" + i));
 
-    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 5);
+    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 5);
 
     assertThat(shownNames(html).subList(0, 3))
         .containsExactly("failed-third", "cancelled-second", "unfinished-first");
@@ -259,7 +259,7 @@ class HtmlRendererCondensedTest {
     }
     for (int i = 0; i < 150; i++) scopes.add(plain(1000 + i, "w-" + i));
 
-    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 300);
+    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 300);
 
     var names = shownNames(html);
     assertThat(names).hasSize(200 + 100).doesNotHaveDuplicates();
@@ -279,7 +279,7 @@ class HtmlRendererCondensedTest {
     var c = scope(4, "c", 30, null, task(1, "t", LOAD, 30, null, failure()));
     var d = scope(5, "d", 40, 60, ok(1, "t", LOAD, 40, 50));
 
-    var html = HtmlRenderer.render(new TraceModel(List.of(a, inner, b, c, d)), SLOW, 3);
+    var html = ClassicReport.render(new TraceModel(List.of(a, inner, b, c, d)), SLOW, 3);
 
     assertThat(html).contains("<li>4 root scopes, 1 nested; 5 tasks</li>");
     assertThat(html)

@@ -55,7 +55,7 @@ class JfrParserMissingEventsTest {
     var model = JfrParser.parse(resource(fixture));
 
     assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
-    assertThat(HtmlRenderer.render(model)).doesNotContain("recording-notice");
+    assertThat(ClassicReport.render(model)).doesNotContain("recording-notice");
   }
 
   // --- had not finished ---
@@ -66,7 +66,7 @@ class JfrParserMissingEventsTest {
     var model = JfrParser.parse(resource(V060));
 
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(1, 1, 0, 0, 0, 0));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     assertThat(html)
         .contains("data-kind=\"unfinished\"")
         .contains("Scopes with no close event: 1; tasks in them with no completion event: 1.")
@@ -87,7 +87,7 @@ class JfrParserMissingEventsTest {
     var model = JfrParser.parse(jfr);
 
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(1, 0, 0, 0, 0, 0));
-    assertThat(HtmlRenderer.render(model))
+    assertThat(ClassicReport.render(model))
         .contains("data-kind=\"unfinished\"")
         .contains("Scopes with no close event: 1; tasks in them with no completion event: 0.")
         .doesNotContain("data-kind=\"missing\"");
@@ -101,7 +101,7 @@ class JfrParserMissingEventsTest {
     var model = JfrParser.parse(jfr);
 
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 2, 0, 0, 0));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     assertThat(html)
         .contains(
             "<ul>\n<li>Tasks with no completion event although their scope closed: 2. The report"
@@ -131,7 +131,7 @@ class JfrParserMissingEventsTest {
 
     assertThat(model.scopes()).isEmpty();
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 3, 9));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     int notice = html.indexOf("<div id=\"recording-notice\"");
     assertThat(notice).isNotNegative();
     assertThat(notice).isLessThan(html.indexOf("No scopes found in recording."));
@@ -148,7 +148,7 @@ class JfrParserMissingEventsTest {
 
     assertThat(model.scopes()).hasSize(1);
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 1, 3));
-    assertThat(HtmlRenderer.render(model))
+    assertThat(ClassicReport.render(model))
         .contains(
             "<li>Scopes with no ScopeOpened event: 1, holding 3 events. They are left out of the"
                 + " report. A scope opened before the recording started has no ScopeOpened event"
@@ -298,7 +298,7 @@ class JfrParserMissingEventsTest {
     assertThat(missing.anyMissing()).isFalse();
     assertThat(missing.anyUnfinished()).isFalse();
     assertThat(missing).isEqualTo(MissingEvents.NONE);
-    assertThat(HtmlRenderer.render(model)).doesNotContain("recording-notice");
+    assertThat(ClassicReport.render(model)).doesNotContain("recording-notice");
   }
 
   /**
@@ -314,7 +314,7 @@ class JfrParserMissingEventsTest {
     assertThat(forkedAfter.threadName()).isNull();
     assertThat(forkedAfter.threadId()).isEqualTo(-1L);
     assertThat(forkedAfter.outcome()).isNull();
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     int row =
         html.indexOf(
             "<tr data-scope-id=\"" + onlyScope(model).scopeId() + "\" data-task-id=\"2\">");
@@ -361,7 +361,7 @@ class JfrParserMissingEventsTest {
     assertThat(task(scope, 3).forkTime()).isBefore(scope.cancelTime());
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
     assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
-    assertThat(HtmlRenderer.render(model))
+    assertThat(ClassicReport.render(model))
         .contains("data-kind=\"missing\"")
         .contains("Events are missing from this recording.")
         .contains(
@@ -382,7 +382,7 @@ class JfrParserMissingEventsTest {
     assertThat(onlyScope(model).cancelTime()).isNull();
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 1, 0, 0, 0));
     assertThat(JfrParser.incompleteTasks(model)).isEqualTo(1);
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     assertThat(html)
         .contains(
             "<ul>\n<li>Tasks with no completion event although their scope closed: 1. The report"
@@ -562,7 +562,7 @@ class JfrParserMissingEventsTest {
     assertThat(JfrParser.incompleteTasks(model)).isZero();
     assertThat(AnalyzerMain.warnings(jfr, model, -1)).isEmpty();
 
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     assertThat(html).doesNotContain("recording-notice").doesNotContain("cancelled ← #1");
     assertThat(row(html, scope, 1)).contains("cancelled ← #2</span>");
     String row2 = row(html, scope, 2);

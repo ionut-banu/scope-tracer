@@ -61,7 +61,7 @@ class HtmlRendererCspTest {
 
   @Test
   void oneMetaInTheHeadBeforeAnyScriptOrStyleCarriesOnlyTheScriptHash() throws Exception {
-    var html = HtmlRenderer.render(model("x"));
+    var html = ClassicReport.render(model("x"));
     var m = META.matcher(html);
     assertThat(m.find()).isTrue();
     assertThat(m.find()).isFalse();
@@ -79,7 +79,7 @@ class HtmlRendererCspTest {
 
   @Test
   void theHashIsOfTheExactTextOfTheFilterScript() throws Exception {
-    var html = HtmlRenderer.render(model("x"));
+    var html = ClassicReport.render(model("x"));
     var script = filterScript(html);
     assertThat(script).startsWith("\n(function(){").endsWith("})();\n");
     var content = META.matcher(html).results().findFirst().orElseThrow().group();
@@ -89,21 +89,21 @@ class HtmlRendererCspTest {
 
   @Test
   void theJsonElementStaysTypedDataAndIsNotTheHashedScript() {
-    var html = HtmlRenderer.render(model("x"));
+    var html = ClassicReport.render(model("x"));
     assertThat(html).contains("<script type=\"application/json\" id=\"trace-data\">");
     assertThat(filterScript(html)).doesNotContain("trace-data\">");
   }
 
   @Test
   void noInlineEventHandlerAndNoJavascriptUrl() {
-    var html = HtmlRenderer.render(unfinished());
+    var html = ClassicReport.render(unfinished());
     assertThat(HANDLER.matcher(html).find()).isFalse();
     assertThat(html.toLowerCase()).doesNotContain("javascript:");
   }
 
   @Test
   void injectedScriptTextFromTheRecordingStaysInertAndThePolicyRemains() throws Exception {
-    var html = HtmlRenderer.render(model(EVIL));
+    var html = ClassicReport.render(model(EVIL));
     assertThat(SCRIPT_OPEN.matcher(html).results().count()).isEqualTo(2);
     assertThat(html).doesNotContain("<script>alert");
     assertThat(META.matcher(html).results().count()).isEqualTo(1);
@@ -112,8 +112,8 @@ class HtmlRendererCspTest {
 
   @Test
   void anEmptyModelAndAReportWithARecordingNoticeCarryTheSamePolicy() {
-    var empty = HtmlRenderer.render(new TraceModel(List.of()));
-    var noisy = HtmlRenderer.render(unfinished());
+    var empty = ClassicReport.render(new TraceModel(List.of()));
+    var noisy = ClassicReport.render(unfinished());
     assertThat(noisy).contains("recording-notice");
     assertThat(META.matcher(empty).results().map(r -> r.group()).findFirst())
         .isEqualTo(META.matcher(noisy).results().map(r -> r.group()).findFirst());

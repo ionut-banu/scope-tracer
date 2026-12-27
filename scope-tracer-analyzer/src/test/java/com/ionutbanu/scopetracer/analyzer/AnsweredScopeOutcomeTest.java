@@ -195,7 +195,7 @@ class AnsweredScopeOutcomeTest {
             JOINER,
             failed(1, 5),
             ok(2, 10));
-    var html = HtmlRenderer.render(new TraceModel(List.of(root, middle, leaf)));
+    var html = ClassicReport.render(new TraceModel(List.of(root, middle, leaf)));
 
     assertThat(outcome(leaf)).isEqualTo("success");
     assertThat(outcome(root)).isEqualTo("failed");
@@ -223,7 +223,7 @@ class AnsweredScopeOutcomeTest {
 
   @Test
   void summaryGroupFilterAndOverviewReadSuccess() {
-    var html = HtmlRenderer.render(new TraceModel(List.of(answered(1), answered(2), answered(3))));
+    var html = ClassicReport.render(new TraceModel(List.of(answered(1), answered(2), answered(3))));
 
     assertThat(html)
         .contains("<span class=\"count-success\">3 success</span>")
@@ -239,14 +239,14 @@ class AnsweredScopeOutcomeTest {
   @Test
   void overviewBarHasTheSuccessColour() {
     var failing = scope(9, null, null, 100, null, null, failed(1, 5));
-    String success = overviewFill(HtmlRenderer.render(new TraceModel(List.of(answered(1)))));
+    String success = overviewFill(ClassicReport.render(new TraceModel(List.of(answered(1)))));
 
     assertThat(success)
         .isEqualTo(
             overviewFill(
-                HtmlRenderer.render(
+                ClassicReport.render(
                     new TraceModel(List.of(scope(1, null, null, 100, null, null, ok(1, 5)))))))
-        .isNotEqualTo(overviewFill(HtmlRenderer.render(new TraceModel(List.of(failing)))));
+        .isNotEqualTo(overviewFill(ClassicReport.render(new TraceModel(List.of(failing)))));
   }
 
   /** The first bar colour of the recording timeline: the only {@code style="fill:} on the page. */
@@ -263,7 +263,7 @@ class AnsweredScopeOutcomeTest {
     for (int i = 1; i <= 20; i++) scopes.add(answered(i));
     scopes.add(scope(99, null, null, 100, null, null, failed(1, 5)));
 
-    var html = HtmlRenderer.render(new TraceModel(scopes), SLOW, 5);
+    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 5);
 
     assertThat(html).contains("20 success, 1 failed, 0 cancelled");
     var selection = CondensedReport.select(scopes, java.util.Map.of());

@@ -54,7 +54,7 @@ class HtmlRendererJoinerPlacesTest {
 
   @Test
   void everyTreeRowAndEveryBarShowsItsOwnJoiner() {
-    var html = HtmlRenderer.render(nesting());
+    var html = ClassicReport.render(nesting());
     var tree = trees(html).get(0);
 
     assertThat(rows(tree, "outer"))
@@ -73,7 +73,7 @@ class HtmlRendererJoinerPlacesTest {
 
   @Test
   void theParentRefStaysBeforeTheMeta() {
-    var tree = trees(HtmlRenderer.render(nesting())).get(0);
+    var tree = trees(ClassicReport.render(nesting())).get(0);
 
     assertThat(tree)
         .contains(
@@ -87,7 +87,7 @@ class HtmlRendererJoinerPlacesTest {
   void theTreeRowEscapesTheJoiner() {
     var scopes = new ArrayList<>(nesting().scopes());
     scopes.set(1, withJoiner(scopes.get(1), "x.<O>&\"Jö\""));
-    var tree = trees(HtmlRenderer.render(new TraceModel(scopes))).get(0);
+    var tree = trees(ClassicReport.render(new TraceModel(scopes))).get(0);
 
     assertThat(tree).contains("tasks: 1 · joiner: x.&lt;O&gt;&amp;&quot;Jö&quot;");
     assertThat(tree).doesNotContain("joiner: x.<O>");
@@ -96,10 +96,10 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void aTreeOfScopesWithoutJoinersIsAsBefore() {
     var scopes = nesting().scopes().stream().map(s -> withJoiner(s, null)).toList();
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
 
     assertThat(html).doesNotContain("joiner:");
-    assertThat(JoinerText.strip(HtmlRenderer.render(nesting()), nesting().scopes()))
+    assertThat(JoinerText.strip(ClassicReport.render(nesting()), nesting().scopes()))
         .isEqualTo(html);
   }
 
@@ -121,7 +121,7 @@ class HtmlRendererJoinerPlacesTest {
             null,
             null,
             ALL);
-    var tree = trees(HtmlRenderer.render(new TraceModel(List.of(cancelled, unclosed)))).get(0);
+    var tree = trees(ClassicReport.render(new TraceModel(List.of(cancelled, unclosed)))).get(0);
 
     assertThat(rows(tree, "c")).allSatisfy(r -> assertThat(r).contains("joiner: " + ANY));
     assertThat(rows(tree, "n"))
@@ -133,7 +133,7 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void aGroupThatMixesJoinersSaysSoAndIsNotSplit() {
     var html =
-        HtmlRenderer.render(
+        ClassicReport.render(
             new TraceModel(
                 List.of(
                     scope(1, "twin", ALL, null),
@@ -153,7 +153,7 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void theCountsAreOrderedByInstancesThenName() {
     var html =
-        HtmlRenderer.render(
+        ClassicReport.render(
             new TraceModel(
                 List.of(
                     scope(1, "t", "b", null), scope(2, "t", "a", null), scope(3, "t", "c", null))));
@@ -169,7 +169,7 @@ class HtmlRendererJoinerPlacesTest {
             java.util.Arrays.<String>asList(null, null),
             java.util.Arrays.asList(ANY, null))) {
       var html =
-          HtmlRenderer.render(
+          ClassicReport.render(
               new TraceModel(
                   List.of(
                       scope(1, "twin", joiners.get(0), null),
@@ -185,7 +185,7 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void theMixedLineEscapesTheJoiner() {
     var html =
-        HtmlRenderer.render(
+        ClassicReport.render(
             new TraceModel(List.of(scope(1, "t", "x<&>", null), scope(2, "t", ANY, null))));
 
     assertThat(repeated(html)).contains("x&lt;&amp;&gt; ×1");
@@ -197,8 +197,8 @@ class HtmlRendererJoinerPlacesTest {
         new TraceModel(List.of(scope(1, "twin", ALL, null), scope(2, "twin", CUSTOM, null)));
     var unnamed = new TraceModel(model.scopes().stream().map(s -> withJoiner(s, null)).toList());
 
-    assertThat(JoinerText.strip(HtmlRenderer.render(model), model.scopes()))
-        .isEqualTo(HtmlRenderer.render(unnamed));
+    assertThat(JoinerText.strip(ClassicReport.render(model), model.scopes()))
+        .isEqualTo(ClassicReport.render(unnamed));
   }
 
   @Test

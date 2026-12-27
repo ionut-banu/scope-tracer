@@ -93,7 +93,7 @@ class HtmlRendererTreeTest {
   }
 
   private static String render(ScopeRecord... scopes) {
-    return HtmlRenderer.render(new TraceModel(List.of(scopes)));
+    return ClassicReport.render(new TraceModel(List.of(scopes)));
   }
 
   /** Root (2 tasks), child under task 1, grandchild under the child's task 1, sibling under 2. */
@@ -263,7 +263,7 @@ class HtmlRendererTreeTest {
     var plain = scope(9, "plain", 200, 300L, null, task(1, 201, 299L, ok()));
     var scopes = new ArrayList<>(nested);
     scopes.add(plain);
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
 
     assertThat(trees(html)).hasSize(1);
     int section = html.indexOf("<section id=\"scope-0\"");
@@ -296,7 +296,7 @@ class HtmlRendererTreeTest {
   @Test
   void aThreeLevelTreeShowsEachScopeAndEachTaskOnce() {
     var scopes = threeLevels();
-    var tree = onlyTree(HtmlRenderer.render(new TraceModel(scopes)));
+    var tree = onlyTree(ClassicReport.render(new TraceModel(scopes)));
     var rows = rows(tree);
 
     assertThat(order(rows))
@@ -320,7 +320,7 @@ class HtmlRendererTreeTest {
   @Test
   void dataTaskIdCountsTableRowsDetailBarsAndTreeBars() {
     var scopes = threeLevels();
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
     int tasks = scopes.stream().mapToInt(s -> s.tasks().size()).sum();
 
     assertThat(count(html, "data-task-id=")).isEqualTo(3 * tasks);
@@ -511,7 +511,7 @@ class HtmlRendererTreeTest {
   /** The tree's stylesheet and markup use the palette and the outcome fills, no other colour. */
   @Test
   void theTreeUsesNoColourOutsideThePaletteAndTheOutcomeFills() {
-    var html = HtmlRenderer.render(new TraceModel(threeLevels()));
+    var html = ClassicReport.render(new TraceModel(threeLevels()));
     assertThat(TreeView.STYLESHEET).doesNotContainPattern("#[0-9a-fA-F]{3,8}\\b");
     var m = Pattern.compile("#[0-9a-fA-F]{3,8}\\b").matcher(onlyTree(html));
     while (m.find()) {
@@ -663,7 +663,7 @@ class HtmlRendererTreeTest {
 
   @Test
   void aFailureTwoLevelsDownIsShownOnEveryLevel() {
-    var html = HtmlRenderer.render(new TraceModel(failureTwoLevelsDown()));
+    var html = ClassicReport.render(new TraceModel(failureTwoLevelsDown()));
     var rows = rows(onlyTree(html));
 
     assertThat(taskRow(rows, 3, 1).text()).contains("fill:" + FAILED);
@@ -681,7 +681,7 @@ class HtmlRendererTreeTest {
   @Test
   void everyTreeBarTitleEqualsItsDetailBarTitle() {
     var scopes = failureTwoLevelsDown();
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
     var rows = rows(onlyTree(html));
 
     var titles = new ArrayList<String>();
@@ -787,7 +787,7 @@ class HtmlRendererTreeTest {
             grand.closeTime(),
             List.of(grand.tasks().get(0)),
             grand.parent()));
-    var rows = rows(onlyTree(HtmlRenderer.render(new TraceModel(scopes))));
+    var rows = rows(onlyTree(ClassicReport.render(new TraceModel(scopes))));
 
     assertThat(scopeRow(rows, 1).text()).contains("cancel-marker");
     assertThat(taskRow(rows, 1, 2).text()).contains("cancel-marker");
@@ -799,7 +799,7 @@ class HtmlRendererTreeTest {
 
   @Test
   void eachNestedScopeIsAnOpenDetailsWhoseSummaryIsItsLifetimeRow() {
-    var html = HtmlRenderer.render(new TraceModel(threeLevels()));
+    var html = ClassicReport.render(new TraceModel(threeLevels()));
     var tree = onlyTree(html);
 
     assertThat(count(tree, "<details class=\"tree-scope\"")).isEqualTo(3);
@@ -826,7 +826,7 @@ class HtmlRendererTreeTest {
   /** {@code TaskClick.script} leaves clicks inside a summary to the page. */
   @Test
   void noTaskBarIsInsideASummary() {
-    var html = HtmlRenderer.render(new TraceModel(failureTwoLevelsDown()));
+    var html = ClassicReport.render(new TraceModel(failureTwoLevelsDown()));
     var summaries = Pattern.compile("(?s)<summary>(.*?)</summary>").matcher(html);
     int n = 0;
     while (summaries.find()) {
@@ -856,7 +856,7 @@ class HtmlRendererTreeTest {
               task(1, i + 2, 300L + i, ok()),
               task(2, i + 2, 400L + i, ok())));
     }
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
     var tree = onlyTree(html);
 
     assertThat(count(tree, "<details class=\"tree-scope\"")).isEqualTo(500);
@@ -907,7 +907,7 @@ class HtmlRendererTreeTest {
       scopes.add(s);
       parent = s;
     }
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
     var rows = rows(onlyTree(html));
 
     assertThat(order(rows)).hasSize(200);
@@ -946,11 +946,11 @@ class HtmlRendererTreeTest {
       parent = s;
     }
     var contract =
-        HtmlRenderer.render(
+        ClassicReport.render(
             JfrParser.parse(TestRecordings.resource("recordings/v0.6.0-contract.jfr")));
     int labels = 0;
     for (var tree :
-        List.of(onlyTree(HtmlRenderer.render(new TraceModel(chain))), onlyTree(contract))) {
+        List.of(onlyTree(ClassicReport.render(new TraceModel(chain))), onlyTree(contract))) {
       for (var row : rows(tree)) {
         if (row.scopeId() < 0 || row.taskId() >= 0) continue;
         var label = LABEL.matcher(row.text());
@@ -985,7 +985,7 @@ class HtmlRendererTreeTest {
     var orphan = scope(5, "orphan", 60, 100L, new ParentRef(99, "gone", 1), task(1, 61, 90L, ok()));
     var child = scope(6, "orphan-child", 62, 80L, under(orphan, 1), task(1, 63, 70L, ok()));
     var model = new TraceModel(List.of(plain, orphan, child));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
 
     assertThat(html).contains("<p class=\"summary\">2 scope(s) ");
     assertThat(html).contains("<a href=\"#scope-1\"");
@@ -1014,7 +1014,7 @@ class HtmlRendererTreeTest {
     var model = JfrParser.parse(TestRecordings.resource("recordings/v0.6.0-contract.jfr"));
     var ids = new HashMap<String, Long>();
     model.scopes().forEach(s -> ids.put(s.name(), s.scopeId()));
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     var tree = onlyTree(html);
     var order = order(rows(tree));
 
@@ -1042,7 +1042,7 @@ class HtmlRendererTreeTest {
     assertThat(outer).isPresent();
     assertThat(inner).isPresent();
 
-    var html = HtmlRenderer.render(model);
+    var html = ClassicReport.render(model);
     var order = order(rows(onlyTree(html)));
     long o = outer.get().scopeId();
     long i = inner.get().scopeId();
@@ -1053,7 +1053,7 @@ class HtmlRendererTreeTest {
   @Test
   void theV070CancelledRecordingHasNoTree() throws Exception {
     var html =
-        HtmlRenderer.render(
+        ClassicReport.render(
             JfrParser.parse(TestRecordings.resource("recordings/v0.7.0-cancelled.jfr")));
     assertThat(trees(html)).isEmpty();
     assertThat(html).doesNotContain("data-tree-scope").doesNotContain(".tree");
@@ -1121,7 +1121,7 @@ class HtmlRendererTreeTest {
   @Test
   void theTreeChangesNothingOutsideItselfButTheStylesheet() {
     var scopes = threeLevels();
-    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var html = ClassicReport.render(new TraceModel(scopes));
     var detail = withoutTrees(html).replace(TreeView.STYLESHEET, "");
 
     assertThat(detail).doesNotContain("tree-").doesNotContain("data-tree-scope");
