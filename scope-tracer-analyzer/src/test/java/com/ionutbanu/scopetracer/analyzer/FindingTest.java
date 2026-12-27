@@ -508,6 +508,8 @@ class FindingTest {
                         ok(3, 1, 0, 49),
                         // Forked after: not counted
                         cancelled(4, 1, 51, 60),
+                        cancelled(8, 1, 51, 60),
+                        cancelled(9, 1, 51, 60),
                         // Forked at the cancel and never started: not counted
                         running(5, 1, 50),
                         // Forked at the cancel, and completed at it: counted
