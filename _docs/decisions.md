@@ -3104,3 +3104,16 @@ plan.
 - **No recursion** in merging or building, so a chain of 10,000 scopes
   works. The records themselves still recurse in `equals`, `hashCode`
   and `toString`.
+
+## 2026-12-27 - `ScopeRecord` remembers one cancelling fork (#378)
+
+`neverStarted` is asked once per task, and the fork whose `onFork`
+cancelled a scope is only known after reading every task. A record
+cannot hold an instance field and a new component would change its
+public API and `equals`, so the answer is kept in one static slot for
+the scope last asked about, matched by identity and held weakly. One
+slot cannot grow and needs no lock. Its cost: callers alternating
+between two scopes that both need the answer compute it each time,
+which is correct and no slower than before. Rejected: wrapping
+`tasks` in a list that carries the answer (changes what `tasks()`
+returns), and an identity map (more code, and something to evict).
