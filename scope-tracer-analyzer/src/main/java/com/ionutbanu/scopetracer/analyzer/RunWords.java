@@ -305,14 +305,14 @@ final class RunWords {
         out.add(
             task(root, winner.get())
                 + " answered first, so the other "
-                + tasks(count - 1)
+                + (count == 2 ? "task" : tasks(count - 1))
                 + wasOrWere(count - 1)
                 + " not needed.");
       } else if (count > 1 && successes.size() == 1) {
         out.add(
             task(root, successes.get(0))
                 + " answered, so the other "
-                + tasks(count - 1)
+                + (count == 2 ? "task" : tasks(count - 1))
                 + wasOrWere(count - 1)
                 + " not needed.");
       } else if (count == 1) {
@@ -328,7 +328,10 @@ final class RunWords {
       out.add(
           count == 1
               ? "Its one task, " + t + ", returned."
-              : "All " + tasks(count) + " returned. " + t + " finished last and set the time.");
+              : (count == 2 ? "Both tasks" : "All " + tasks(count))
+                  + " returned. "
+                  + t
+                  + " finished last and set the time.");
     } else if (winner.isPresent()) {
       out.add(
           "Its joiner cancelled "

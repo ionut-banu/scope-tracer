@@ -223,7 +223,7 @@ class RunWordsTest {
   void theFirstAnswerWithOneOtherTaskIsSingular() {
     var told = told(s(1).joiner(ANY).cancel(5, JOINER).by(1).of(ok(1, 5), cancelledTask(2, 6)));
 
-    assertThat(told.lede()).isEqualTo("t1 answered first, so the other 1 task was not needed.");
+    assertThat(told.lede()).isEqualTo("t1 answered first, so the other task was not needed.");
   }
 
   @Test
@@ -260,7 +260,7 @@ class RunWordsTest {
     var told = told(s(1).joiner(AWAIT_ALL).of(ok(1, 5), ok(2, 9)));
 
     assertThat(told.headline()).isEqualTo("s1 succeeded in 1.000s");
-    assertThat(told.lede()).isEqualTo("All 2 tasks returned. t2 finished last and set the time.");
+    assertThat(told.lede()).isEqualTo("Both tasks returned. t2 finished last and set the time.");
   }
 
   @Test
@@ -612,7 +612,7 @@ class RunWordsTest {
             s(3).under(2, 1).open(3).close(13).of(failed(1, 5), cancelledTask(2, 12)),
             s(4).under(3, 1).open(3).close(5).of(failed(1, 4), cancelledTask(2, 4)));
 
-    assertThat(told.lede()).isEqualTo("All 2 tasks returned. t1 finished last and set the time.");
+    assertThat(told.lede()).isEqualTo("Both tasks returned. t1 finished last and set the time.");
   }
 
   @Test
@@ -637,7 +637,7 @@ class RunWordsTest {
 
     assertThat(told.lede())
         .isEqualTo(
-            "All 2 tasks returned. t2 finished last and set the time. 3 tasks failed on the way,"
+            "Both tasks returned. t2 finished last and set the time. 3 tasks failed on the way,"
                 + " in 2 nested scopes, and the run went on.");
   }
 
