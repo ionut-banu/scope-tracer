@@ -877,9 +877,9 @@ type:
 
 | `type` | Other keys |
 | --- | --- |
-| `failedSameWay` | `label`, `callSite`, `exceptionType`, `message`; all `null` for the runs whose cause the recording cannot name |
+| `failedSameWay` | `label`, `callSite`, `exceptionType`, `message` (each run of ASCII digits written as `…`, so messages that differ only in a number are one finding; `null` without one); all `null` for the runs whose cause the recording cannot name |
 | `ignoredCancel` | `label`, `callSite`, `after`: one `{nanos, stillRunning}` per occurrence, `nanos` a lower bound when `stillRunning` |
-| `hitDeadline` | `timeoutNanos` (`null` when the deadlines differ or one is unknown), and the task most often still running: `label`, `callSite`, `count` (`null`, `null`, `0` when none was) |
+| `hitDeadline` | `timeoutNanos` (`0` for a zero one, `null` when the deadlines differ or one is unknown), and the task most often still running: `label`, `callSite`, `count` (`null`, `null`, `0` when none was) |
 | `hiddenFailure` | `label`, `callSite` |
 | `unfinished` | none |
 | `slowest` | `overNanos`, and the most common deepest setter: `label`, `callSite`, `count` (`null`, `null`, `0` when there is none) |
