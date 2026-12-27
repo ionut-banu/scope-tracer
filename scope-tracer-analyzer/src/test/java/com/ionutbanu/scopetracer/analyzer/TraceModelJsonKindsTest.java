@@ -15,26 +15,34 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** The {@code kinds} and {@code slowCancelNanos} keys of {@link TraceModelJson}. */
+/**
+ * The {@code kinds}, their {@code findings} and {@code slowCancelNanos} keys of {@link
+ * TraceModelJson}.
+ */
 class TraceModelJsonKindsTest {
 
   private static TraceModel fixture;
+  private static List<String> source;
 
   @BeforeAll
   static void parseTheFixture() throws Exception {
     fixture = JfrParser.parse(resource("recordings/v0.8.0-findings.jfr"));
+    source = Files.readAllLines(resource("recordings/v0.8.0-findings.java.txt"));
   }
 
   // ── keys and layout ────────────────────────────────────────────────────────
@@ -207,11 +215,21 @@ class TraceModelJsonKindsTest {
 
   @Test
   void everyKindEqualsItsSummary() {
-    for (var model : List.of(fixture, TraceModelJsonTest.mixedModel())) {
-      var expected = summaries(model, SlowCancel.DEFAULT_THRESHOLD);
+    for (var model :
+        List.of(
+            fixture,
+            TraceModelJsonTest.mixedModel(),
+            everyFindingType(),
+            new TraceModel(nestedDeadline()))) {
+      var summary = summaries(model, SlowCancel.DEFAULT_THRESHOLD);
+      var expected = summary.kinds();
       var actual = kinds(model);
       assertThat(actual).hasSameSizeAs(expected);
-      for (int i = 0; i < expected.size(); i++) assertSameKind(actual.get(i), expected.get(i));
+      for (int i = 0; i < expected.size(); i++) {
+        assertSameKind(actual.get(i), expected.get(i));
+        assertSameFindings(
+            objects(actual.get(i).get("findings")), summary.findings().get(expected.get(i).key()));
+      }
     }
   }
 
@@ -222,10 +240,202 @@ class TraceModelJsonKindsTest {
     assertThat(TestJson.object(json).get("slowCancelNanos")).isEqualTo(1_000_000_000L);
     assertThat(stuck(kinds(json))).isZero();
     assertThat(stuck(kinds(fixture))).isEqualTo(2);
+    assertThat(findingTypes(kinds(json))).isNotEmpty().doesNotContain("ignoredCancel");
+    assertThat(findingTypes(kinds(fixture))).contains("ignoredCancel");
     assertThat(kinds(json))
         .extracting(k -> k.get("key"))
-        .containsExactlyElementsOf(kinds(fixture).stream().map(k -> k.get("key")).toList());
+        .containsExactly("order", "audit", "ship", "quote");
   }
+
+  // ── findings ───────────────────────────────────────────────────────────────
+
+  @Test
+  void eachFindingTypeHasItsKeysInOrder() {
+    var json = TraceModelJson.toJson(everyFindingType());
+
+    assertThat(findingsJson(json, "fail"))
+        .isEqualTo(
+            "{\"type\":\"failedSameWay\",\"runs\":[1],"
+                + checkout(1)
+                + ",\"exceptionType\":\"java.lang.IllegalStateException\",\"message\":\"x\"}");
+    // Two occurrences in one run: "after" is longer than "runs"
+    assertThat(findingsJson(json, "ignore"))
+        .isEqualTo(
+            "{\"type\":\"ignoredCancel\",\"runs\":[2],"
+                + checkout(2)
+                + ",\"after\":[{\"nanos\":490000000,\"stillRunning\":false},"
+                + "{\"nanos\":190000000,\"stillRunning\":false}]}");
+    assertThat(findingsJson(json, "late"))
+        .isEqualTo(
+            "{\"type\":\"hitDeadline\",\"runs\":[3],\"timeoutNanos\":50000000,"
+                + checkout(3)
+                + ",\"count\":1}");
+    assertThat(findingsJson(json, "hide"))
+        .isEqualTo("{\"type\":\"hiddenFailure\",\"runs\":[4]," + checkout(4) + "}");
+    assertThat(findingsJson(json, "open")).isEqualTo("{\"type\":\"unfinished\",\"runs\":[5]}");
+    assertThat(findingsJson(json, "slow"))
+        .isEqualTo(
+            "{\"type\":\"slowest\",\"runs\":[120],\"overNanos\":19000000,"
+                + checkout(7)
+                + ",\"count\":1}");
+    assertThat(findingsJson(json, "answer"))
+        .isEqualTo("{\"type\":\"failedButAnswered\",\"runs\":[6]}");
+    assertThat(findingsJson(json, "calm")).isEmpty();
+  }
+
+  /** The recording ended before the task did: the time is a lower bound. */
+  @Test
+  void aStuckTaskWithNoCompletionIsStillRunning() {
+    var model =
+        new TraceModel(
+            List.of(
+                FindingTest.s(1, "a")
+                    .close(null)
+                    .cancel(10, FindingTest.JOINER)
+                    .of(FindingTest.running(1, 2, 0))),
+            TraceModel.LeftOut.NONE,
+            T0.plusMillis(2000));
+
+    assertThat(findingsJson(TraceModelJson.toJson(model), "a"))
+        .isEqualTo(
+            "{\"type\":\"ignoredCancel\",\"runs\":[1],"
+                + checkout(2)
+                + ",\"after\":[{\"nanos\":1990000000,\"stillRunning\":true}]},"
+                + "{\"type\":\"unfinished\",\"runs\":[1]}");
+  }
+
+  /** The deadline and the task of a finding are {@code null} when there is none to name. */
+  @Test
+  void aDeadlineWithNoKnownTimeoutAndNothingRunningHasNulls() {
+    var unknown =
+        new TraceModel(List.of(FindingTest.s(1, "a").cancel(10, FindingTest.TIMEOUT).of()));
+    var zero =
+        new TraceModel(
+            List.of(FindingTest.s(1, "a").timeout(0).cancel(10, FindingTest.TIMEOUT).of()));
+
+    assertThat(findingsJson(TraceModelJson.toJson(unknown), "a"))
+        .isEqualTo(
+            "{\"type\":\"hitDeadline\",\"runs\":[1],\"timeoutNanos\":null,"
+                + "\"label\":null,\"callSite\":null,\"count\":0}");
+    assertThat(findingsJson(TraceModelJson.toJson(zero), "a")).contains("\"timeoutNanos\":0,");
+  }
+
+  @Test
+  void failedRunWithNoRootCauseHasNullFacts() {
+    var json = TraceModelJson.toJson(new TraceModel(nestedDeadline()));
+
+    assertThat(findingsJson(json, "root"))
+        .startsWith(
+            "{\"type\":\"failedSameWay\",\"runs\":[1],\"label\":null,\"callSite\":null,"
+                + "\"exceptionType\":null,\"message\":null},{\"type\":\"hitDeadline\",");
+  }
+
+  // ── the fixture ────────────────────────────────────────────────────────────
+
+  @Test
+  void fixtureKindsAreInSummaryOrder() {
+    assertThat(kinds(fixture))
+        .extracting(k -> k.get("key") + " " + k.get("runs"))
+        .containsExactly("order 30", "audit 5", "ship 30", "quote 30");
+  }
+
+  @Test
+  void fixtureOrder() {
+    var order = kind(fixture, "order");
+
+    assertThat(nonZero(order.get("verdicts"))).isEqualTo(Map.of("succeeded", 24L, "failed", 6L));
+    assertThat(nonZero(order.get("endedBy"))).isEqualTo(Map.of("setter", 24L, "failure", 6L));
+    assertThat(shares(order.get("setters")))
+        .containsExactly(line("stock(") + ": 16 of 24", line("pay(") + ": 8 of 24");
+    assertThat(shares(order.get("deepestSetters")))
+        .containsExactly(line("warehouseB(") + ": 16 of 24", line("auth(") + ": 8 of 24");
+
+    var shape = objects(order.get("shape"));
+    assertThat(shape)
+        .extracting(s -> s.get("key") + " " + s.get("parentScope") + " " + s.get("threw"))
+        .containsExactly("order null 6", "payment 0 6", "inventory 0 0");
+    assertThat(shape.get(0).get("parentTask")).isNull();
+    var root = objects(shape.get(0).get("tasks"));
+    assertThat(root.get(Math.toIntExact((Long) shape.get(1).get("parentTask"))))
+        .isEqualTo(shapeTask(shape.get(0), "pay("));
+    assertThat(root.get(Math.toIntExact((Long) shape.get(2).get("parentTask"))))
+        .isEqualTo(shapeTask(shape.get(0), "stock("));
+    assertThat(shape.get(2)).containsEntry("ownerCancelled", 6L);
+    assertThat(shapeTask(shape.get(1), "fraud(")).containsEntry("rootCauses", 6L);
+    assertThat(shapeTask(shape.get(2), "warehouseB(")).containsEntry("stuck", 2L);
+
+    var findings = objects(order.get("findings"));
+    assertThat(findings)
+        .extracting(f -> f.get("type"))
+        .containsExactly("failedSameWay", "ignoredCancel", "slowest");
+    assertThat(names(findings.get(0)))
+        .containsExactly("order-5", "order-10", "order-15", "order-20", "order-25", "order-30");
+    assertThat(lineOf(findings.get(0))).isEqualTo(line("fraud("));
+    assertThat(findings.get(0))
+        .containsEntry("exceptionType", "java.lang.RuntimeException")
+        .containsEntry("message", "declined for ORD-…");
+    assertThat(names(findings.get(1))).containsExactly("order-10", "order-20");
+    assertThat(lineOf(findings.get(1))).isEqualTo(line("warehouseB("));
+    assertThat(objects(findings.get(1).get("after")))
+        .hasSize(2)
+        .allSatisfy(
+            a -> {
+              assertThat((Long) a.get("nanos")).isGreaterThanOrEqualTo(300_000_000L);
+              assertThat(a.get("stillRunning")).isEqualTo(false);
+            });
+    assertThat(names(findings.get(2))).containsExactly("order-10");
+    assertNoSetter(findings.get(2));
+  }
+
+  @Test
+  void fixtureAudit() {
+    var audit = kind(fixture, "audit");
+
+    assertThat(nonZero(audit.get("verdicts"))).isEqualTo(Map.of("failedWithoutThrowing", 5L));
+    assertThat(nonZero(audit.get("endedBy"))).isEqualTo(Map.of("failure", 5L));
+    assertThat(TestJson.list(audit.get("setters"))).isEmpty();
+    var findings = objects(audit.get("findings"));
+    assertThat(findings).extracting(f -> f.get("type")).containsExactly("hiddenFailure");
+    assertThat(names(findings.get(0)))
+        .containsExactly("audit-1", "audit-2", "audit-3", "audit-4", "audit-5");
+    assertThat(lineOf(findings.get(0))).isEqualTo(line("badRow("));
+  }
+
+  @Test
+  void fixtureShip() {
+    var ship = kind(fixture, "ship");
+
+    assertThat(nonZero(ship.get("verdicts"))).isEqualTo(Map.of("succeeded", 27L, "timedOut", 3L));
+    assertThat(nonZero(ship.get("endedBy"))).isEqualTo(Map.of("setter", 27L, "deadline", 3L));
+    var findings = objects(ship.get("findings"));
+    assertThat(findings).extracting(f -> f.get("type")).containsExactly("hitDeadline", "slowest");
+    assertThat(names(findings.get(0))).containsExactly("ship-7", "ship-14", "ship-21");
+    assertThat(findings.get(0))
+        .containsEntry("timeoutNanos", 50_000_000L)
+        .containsEntry("count", 3L);
+    assertThat(lineOf(findings.get(0))).isEqualTo(line("book("));
+    assertThat(names(findings.get(1))).containsExactly("ship-7");
+    assertNoSetter(findings.get(1));
+  }
+
+  @Test
+  void fixtureQuote() {
+    var quote = kind(fixture, "quote");
+
+    assertThat(nonZero(quote.get("endedBy"))).isEqualTo(Map.of("setter", 30L));
+    assertThat(shares(quote.get("setters")))
+        .containsExactly(line("mirrorOne(") + ": 27 of 30", line("mirrorTwo(") + ": 3 of 30");
+    var findings = objects(quote.get("findings"));
+    assertThat(findings)
+        .extracting(f -> f.get("type"))
+        .containsExactly("slowest", "failedButAnswered");
+    assertThat(names(findings.get(0))).containsExactly("quote-1");
+    assertThat(lineOf(findings.get(0))).isEqualTo(line("mirrorOne("));
+    assertThat(findings.get(0)).containsEntry("count", 1L);
+    assertThat(names(findings.get(1))).containsExactly("quote-3", "quote-6", "quote-9");
+  }
+
+  // ── missing events ─────────────────────────────────────────────────────────
 
   @Test
   void anUnclosedScopeIsUnfinishedAndHasNoDuration() {
@@ -276,10 +486,29 @@ class TraceModelJsonKindsTest {
             null,
             bad);
 
-    var json = TraceModelJson.toJson(new TraceModel(List.of(named)));
+    var failing =
+        FindingTest.s(2, "failing")
+            .joiner(FindingTest.AWAIT_ALL)
+            .of(
+                task(
+                    1,
+                    bad,
+                    new CallSite(bad, bad, 1),
+                    0,
+                    5,
+                    new TaskOutcome.Failed(bad, bad, null)));
+    var model = new TraceModel(List.of(named, failing));
+
+    var json = TraceModelJson.toJson(model);
 
     assertThat(json).doesNotContain("</").doesNotContain("\n");
-    var kind = kinds(json).get(0);
+    var finding = objects(kind(model, "failing").get("findings")).get(0);
+    assertThat(finding)
+        .containsEntry("label", bad)
+        .containsEntry("exceptionType", bad)
+        .containsEntry("message", bad);
+    assertThat(TestJson.object(finding.get("callSite"))).containsEntry("className", bad);
+    var kind = kind(model, bad);
     assertThat(kind).containsEntry("key", bad);
     assertThat(objects(kind.get("setters")).get(0)).containsEntry("label", bad);
     var shape = objects(kind.get("shape")).get(0);
@@ -303,11 +532,15 @@ class TraceModelJsonKindsTest {
                 scope(3, "s-3", 40, 50, task(1, "a", LOAD, 40, 45, failure())),
                 cancelled(4, "s-4", 60, 900, 70, ok(1, "b", null, 60, 890))));
 
-    assertThat(TraceModelJson.toJson(model))
-        .contains("\"kinds\":[{")
-        .doesNotContain("taskKey")
-        .doesNotContain("\"site:")
-        .doesNotContain("\"name:");
+    for (var each : List.of(model, everyFindingType())) {
+      assertThat(TraceModelJson.toJson(each))
+          .contains("\"kinds\":[{")
+          .contains("\"type\":\"ignoredCancel\"")
+          .doesNotContainIgnoringCase("taskKey")
+          .doesNotContain("\"kind\"")
+          .doesNotContain("\"site:")
+          .doesNotContain("\"name:");
+    }
   }
 
   // ── older recordings ───────────────────────────────────────────────────────
@@ -321,7 +554,7 @@ class TraceModelJsonKindsTest {
         var model = JfrParser.parse(jfr);
         assertThat(kinds(model))
             .as(jfr.toString())
-            .hasSameSizeAs(summaries(model, SlowCancel.DEFAULT_THRESHOLD));
+            .hasSameSizeAs(summaries(model, SlowCancel.DEFAULT_THRESHOLD).kinds());
       }
     }
   }
@@ -344,8 +577,126 @@ class TraceModelJsonKindsTest {
 
   // ── harness ────────────────────────────────────────────────────────────────
 
-  private static List<KindSummary> summaries(TraceModel model, Duration slowCancel) {
-    return KindSummary.of(Run.of(model), new SlowCancel.Context(model.recordingEnd(), slowCancel));
+  private static RecordingSummary summaries(TraceModel model, Duration slowCancel) {
+    return RecordingSummary.of(model, slowCancel);
+  }
+
+  /** One kind per finding type, each with that finding only, and {@code calm} with none. */
+  private static TraceModel everyFindingType() {
+    var scopes = new ArrayList<ScopeRecord>();
+    scopes.add(
+        FindingTest.s(1, "fail").joiner(FindingTest.AWAIT_ALL).of(FindingTest.failed(1, 1, 0, 5)));
+    scopes.add(
+        FindingTest.s(2, "ignore")
+            .cancel(10, FindingTest.JOINER)
+            .of(FindingTest.cancelled(1, 2, 0, 500), FindingTest.cancelled(2, 2, 0, 200)));
+    scopes.add(
+        FindingTest.s(3, "late")
+            .timeout(50)
+            .cancel(50, FindingTest.TIMEOUT)
+            .of(FindingTest.cancelled(1, 3, 0, 60)));
+    scopes.add(
+        FindingTest.s(4, "hide").joiner(FindingTest.ALL_UNTIL).of(FindingTest.failed(1, 4, 0, 5)));
+    scopes.add(FindingTest.s(5, "open").close(null).of());
+    scopes.add(
+        FindingTest.s(6, "answer")
+            .joiner(FindingTest.ANY)
+            .cancel(5, FindingTest.JOINER)
+            .of(FindingTest.failed(1, 5, 0, 2), FindingTest.ok(2, 6, 0, 5)));
+    scopes.add(FindingTest.s(7, "calm").of(FindingTest.ok(1, 8, 0, 5)));
+    for (int i = 1; i <= 20; i++) {
+      scopes.add(FindingTest.s(100 + i, "slow").close(i).of(FindingTest.ok(1, 7, 0, i)));
+    }
+    return new TraceModel(scopes);
+  }
+
+  /** A run that failed with a nested scope's deadline, so with no cause to name (#375). */
+  private static List<ScopeRecord> nestedDeadline() {
+    return List.of(
+        FindingTest.s(1, "root").joiner(FindingTest.AWAIT_ALL).of(FindingTest.failed(1, 1, 0, 100)),
+        FindingTest.s(2, "in")
+            .under(1, 1)
+            .joiner(FindingTest.ANY)
+            .close(60)
+            .cancel(50, FindingTest.TIMEOUT)
+            .of(FindingTest.failed(1, 2, 0, 10), FindingTest.cancelled(2, 3, 0, 55)));
+  }
+
+  /** The text between the brackets of the {@code findings} of the kind {@code key}. */
+  private static String findingsJson(String json, String key) {
+    int kind = json.indexOf("{\"key\":\"" + key + "\"", json.indexOf(",\"kinds\":["));
+    assertThat(kind).as(key).isPositive();
+    var start = "\"findings\":[";
+    int from = json.indexOf(start, kind) + start.length();
+    // The next kind, or the end of the kinds
+    int next = json.indexOf("]},{\"key\":", from);
+    return json.substring(from, next < 0 ? json.indexOf("]}],\"slowCancelNanos\"", from) : next);
+  }
+
+  private static String checkout(int line) {
+    return "\"label\":\"Checkout#run:"
+        + line
+        + "\",\"callSite\":{\"className\":\"com.acme.Checkout\",\"methodName\":\"run\",\"line\":"
+        + line
+        + "}";
+  }
+
+  private static List<Object> findingTypes(List<Map<String, Object>> kinds) {
+    return kinds.stream()
+        .flatMap(k -> objects(k.get("findings")).stream())
+        .map(f -> f.get("type"))
+        .toList();
+  }
+
+  /** The line of the fixture's one fork call whose task is {@code body}. */
+  private static long line(String body) {
+    var call = "scope.fork(() -> " + body;
+    var found =
+        IntStream.range(0, source.size()).filter(i -> source.get(i).contains(call)).toArray();
+    assertThat(found).as(call).hasSize(1);
+    return found[0] + 1L;
+  }
+
+  private static long lineOf(Map<String, Object> withCallSite) {
+    return (Long) TestJson.object(withCallSite.get("callSite")).get("line");
+  }
+
+  private static List<String> shares(Object array) {
+    return objects(array).stream()
+        .map(s -> lineOf(s) + ": " + s.get("count") + " of " + s.get("of"))
+        .toList();
+  }
+
+  private static Map<String, Object> shapeTask(Map<String, Object> scope, String body) {
+    return objects(scope.get("tasks")).stream()
+        .filter(t -> lineOf(t) == line(body))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  /** The names of the fixture runs a finding covers, in its order. */
+  private static List<String> names(Map<String, Object> finding) {
+    return TestJson.list(finding.get("runs")).stream()
+        .map(
+            id ->
+                fixture.scopes().stream()
+                    .filter(s -> id.equals(s.scopeId()))
+                    .findFirst()
+                    .orElseThrow()
+                    .name())
+        .toList();
+  }
+
+  private static void assertNoSetter(Map<String, Object> slowest) {
+    assertThat(slowest).containsEntry("count", 0L).containsKeys("label", "callSite");
+    assertThat(slowest.get("label")).isNull();
+    assertThat(slowest.get("callSite")).isNull();
+  }
+
+  private static Map<String, Object> nonZero(Object counts) {
+    var map = new HashMap<>(TestJson.object(counts));
+    map.values().removeIf(v -> v.equals(0L));
+    return map;
   }
 
   private static List<Map<String, Object>> kinds(TraceModel model) {
@@ -483,6 +834,59 @@ class TraceModelJsonKindsTest {
       assertThat(shares.get(i).get("count")).isEqualTo((long) expected.get(i).count());
       assertThat(shares.get(i).get("of")).isEqualTo((long) expected.get(i).of());
     }
+  }
+
+  private static void assertSameFindings(List<Map<String, Object>> actual, List<Finding> expected) {
+    assertThat(actual).hasSameSizeAs(expected);
+    for (int i = 0; i < actual.size(); i++) {
+      var a = actual.get(i);
+      assertThat(TestJson.list(a.get("runs"))).isEqualTo(expected.get(i).runs());
+      switch (expected.get(i)) {
+        case Finding.FailedSameWay e -> {
+          assertThat(a).hasSize(6).containsEntry("type", "failedSameWay");
+          assertSameTask(a, e.label(), e.callSite());
+          assertThat(a).containsEntry("exceptionType", e.exceptionType());
+          assertThat(a).containsEntry("message", e.message());
+        }
+        case Finding.IgnoredCancel e -> {
+          assertThat(a).hasSize(5).containsEntry("type", "ignoredCancel");
+          assertSameTask(a, e.label(), e.callSite());
+          assertThat(objects(a.get("after")))
+              .isEqualTo(
+                  e.after().stream()
+                      .map(
+                          x ->
+                              Map.<String, Object>of(
+                                  "nanos", x.time().toNanos(), "stillRunning", x.stillRunning()))
+                      .toList());
+        }
+        case Finding.HitDeadline e -> {
+          assertThat(a).hasSize(6).containsEntry("type", "hitDeadline");
+          assertThat(a)
+              .containsEntry("timeoutNanos", e.timeout() == null ? null : e.timeout().toNanos());
+          assertSameTask(a, e.stillRunningLabel(), e.stillRunningCallSite());
+          assertThat(a).containsEntry("count", (long) e.stillRunningCount());
+        }
+        case Finding.HiddenFailure e -> {
+          assertThat(a).hasSize(4).containsEntry("type", "hiddenFailure");
+          assertSameTask(a, e.label(), e.callSite());
+        }
+        case Finding.Unfinished e -> assertThat(a).hasSize(2).containsEntry("type", "unfinished");
+        case Finding.Slowest e -> {
+          assertThat(a).hasSize(6).containsEntry("type", "slowest");
+          assertThat(a).containsEntry("overNanos", e.over().toNanos());
+          assertSameTask(a, e.label(), e.callSite());
+          assertThat(a).containsEntry("count", (long) e.count());
+        }
+        case Finding.FailedButAnswered e ->
+            assertThat(a).hasSize(2).containsEntry("type", "failedButAnswered");
+      }
+    }
+  }
+
+  private static void assertSameTask(Map<String, Object> actual, String label, CallSite site) {
+    assertThat(actual).containsEntry("label", label).containsKey("callSite");
+    assertSameCallSite(actual.get("callSite"), site);
   }
 
   private static void assertSameCallSite(Object actual, CallSite expected) {

@@ -126,7 +126,7 @@ import java.util.Objects;
  *
  * <p>{@code kinds} (#393) says which kinds of run the recording holds, the shape each kind shares
  * and what went differently: always written, after {@code recordingEnd}, {@code []} for a model
- * with no scopes. The kinds and their findings are {@code RecordingSummary}'s, in its order; this
+ * with no scopes. The kinds and their findings are {@link RecordingSummary}'s, in its order; this
  * writer sorts nothing and derives nothing. {@code runs} of a kind is how many runs it has. {@code
  * key} is {@code ""} for an unnamed scope. {@code verdicts} and {@code endedBy} have every value,
  * zeros included. {@code durationNanos} is as in {@code repeatedScopes}, over the runs whose root
@@ -247,12 +247,12 @@ public final class TraceModelJson {
     sb.append("],");
     fieldInstant(sb, "recordingEnd", model.recordingEnd());
     sb.append(",\"kinds\":[");
-    var context = new SlowCancel.Context(model.recordingEnd(), slowCancel);
+    var summary = RecordingSummary.of(model, slowCancel);
     boolean firstKind = true;
-    for (var kind : KindSummary.of(Run.of(model), context)) {
+    for (var kind : summary.kinds()) {
       if (!firstKind) sb.append(',');
       firstKind = false;
-      writeKind(sb, kind);
+      writeKind(sb, kind, summary.findings().get(kind.key()));
     }
     sb.append("],");
     field(sb, "slowCancelNanos", slowCancel.toNanos());
@@ -260,7 +260,7 @@ public final class TraceModelJson {
     return sb.toString();
   }
 
-  private static void writeKind(StringBuilder sb, KindSummary kind) {
+  private static void writeKind(StringBuilder sb, KindSummary kind, List<Finding> findings) {
     sb.append('{');
     field(sb, "key", kind.key());
     sb.append(',');
@@ -277,7 +277,87 @@ public final class TraceModelJson {
     writeShares(sb, "deepestSetters", kind.deepestSetterShares());
     sb.append(',');
     writeShape(sb, kind.shape());
-    sb.append(",\"findings\":[]}");
+    sb.append(",\"findings\":[");
+    boolean firstFinding = true;
+    for (var finding : findings) {
+      if (!firstFinding) sb.append(',');
+      firstFinding = false;
+      writeFinding(sb, finding);
+    }
+    sb.append("]}");
+  }
+
+  // Finding.kind() is the enclosing kind's key, and the task keys are matching keys: neither is
+  // written.
+  private static void writeFinding(StringBuilder sb, Finding finding) {
+    switch (finding) {
+      case Finding.FailedSameWay f -> {
+        startFinding(sb, "failedSameWay", f);
+        writeFindingTask(sb, f.label(), f.callSite());
+        sb.append(',');
+        field(sb, "exceptionType", f.exceptionType());
+        sb.append(',');
+        field(sb, "message", f.message());
+      }
+      case Finding.IgnoredCancel f -> {
+        startFinding(sb, "ignoredCancel", f);
+        writeFindingTask(sb, f.label(), f.callSite());
+        sb.append(",\"after\":[");
+        boolean first = true;
+        for (var after : f.after()) {
+          if (!first) sb.append(',');
+          first = false;
+          sb.append('{');
+          field(sb, "nanos", after.time().toNanos());
+          sb.append(",\"stillRunning\":").append(after.stillRunning()).append('}');
+        }
+        sb.append(']');
+      }
+      case Finding.HitDeadline f -> {
+        startFinding(sb, "hitDeadline", f);
+        sb.append(',');
+        fieldNullable(sb, "timeoutNanos", f.timeout() == null ? null : f.timeout().toNanos());
+        writeFindingTask(sb, f.stillRunningLabel(), f.stillRunningCallSite());
+        sb.append(',');
+        field(sb, "count", f.stillRunningCount());
+      }
+      case Finding.HiddenFailure f -> {
+        startFinding(sb, "hiddenFailure", f);
+        writeFindingTask(sb, f.label(), f.callSite());
+      }
+      case Finding.Unfinished f -> startFinding(sb, "unfinished", f);
+      case Finding.Slowest f -> {
+        startFinding(sb, "slowest", f);
+        sb.append(',');
+        field(sb, "overNanos", f.over().toNanos());
+        writeFindingTask(sb, f.label(), f.callSite());
+        sb.append(',');
+        field(sb, "count", f.count());
+      }
+      case Finding.FailedButAnswered f -> startFinding(sb, "failedButAnswered", f);
+    }
+    sb.append('}');
+  }
+
+  private static void startFinding(StringBuilder sb, String type, Finding finding) {
+    sb.append('{');
+    field(sb, "type", type);
+    sb.append(",\"runs\":[");
+    boolean first = true;
+    for (long run : finding.runs()) {
+      if (!first) sb.append(',');
+      first = false;
+      sb.append(run);
+    }
+    sb.append(']');
+  }
+
+  /** The two keys that say which task a finding is about, after the keys before them. */
+  private static void writeFindingTask(StringBuilder sb, String label, CallSite callSite) {
+    sb.append(',');
+    field(sb, "label", label);
+    sb.append(",\"callSite\":");
+    writeCallSite(sb, callSite);
   }
 
   /** One key per value of {@code values}, {@code 0} for one that {@code counts} does not have. */
