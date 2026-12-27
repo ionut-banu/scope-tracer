@@ -3158,10 +3158,12 @@ settles what they leave open. The issue's tables are the rule.
 - **`StepKind` and `Step` stay nested in `RunStory`**, as merged; the
   plan's `StepKind.java` is not added.
 - **Text.** An exception is named by its class name after the last
-  `.`; a message is one line of at most 200 characters.
+  `.`; a message is one line of at most 200 characters, and a missing
+  or blank one is left out with its colon.
 - **Nothing to name.** A scope without tasks "forks no tasks", a
-  rethrow whose task is not known starts "A task failed in `S`", and a
-  timeout that is not positive is "zero or less".
+  rethrow whose task is not known starts "A task failed in `S`". A
+  timeout that is not positive is "zero or less" where a scope opens;
+  elsewhere a zero or missing one reads "its deadline", with no time.
 - **Verdict words** for the strip: succeeded, failed, failure ignored,
   task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
