@@ -3104,3 +3104,26 @@ plan.
 - **No recursion** in merging or building, so a chain of 10,000 scopes
   works. The records themselves still recurse in `equals`, `hashCode`
   and `toString`.
+
+## 2026-12-27 - Findings per kind and the recording summary (#392)
+
+Where these differ from the phase 1 plan, or settle what it did not
+say:
+
+- **Failed the same way** covers only root verdicts `FAILED` and
+  `FAILED_THROW_UNKNOWN`; hidden failures and deadlines have findings
+  of their own. Runs with no root cause are one finding with every part
+  of the cause null, listed last. It does not say they failed alike.
+- **Ignored cancel** keeps, for each occurrence, whether the task was
+  still running, so a lower bound is not read as an exact time.
+- **Deadline.** The timeout is given only when every timed-out scope
+  has the same known one. The task still running has a call site.
+- **Hidden failure** is one per task key, so no task is blamed for a
+  run in which another one failed. A run can be in several.
+- **Slowest** has a call site, and there is none when no run is
+  strictly longer than the 95th percentile.
+- **Failed but answered** needs a counted failure of the root from
+  before the scope's cancel. A cancelled loser that threw, or a mirror
+  that failed in a nested scope, does not make it.
+- **Order.** Kinds are sorted by distinct runs in problem findings,
+  which already puts every kind with one before those without.
