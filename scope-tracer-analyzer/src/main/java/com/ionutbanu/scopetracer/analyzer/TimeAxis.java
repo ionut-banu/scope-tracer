@@ -83,6 +83,12 @@ record TimeAxis(Instant start, long lengthNs, double width) {
     return (double) ns / lengthNs * width;
   }
 
+  /** How many {@link #ticks} there are, without making them. */
+  long tickCount(Instant zero, long intervalNs) {
+    long offset = Duration.between(start, zero).toNanos();
+    return offset / intervalNs + (lengthNs - offset) / intervalNs + 1;
+  }
+
   /** The ticks at whole intervals from {@code zero}, a time on this axis. */
   List<Tick> ticks(Instant zero, long intervalNs) {
     long offset = Duration.between(start, zero).toNanos();
