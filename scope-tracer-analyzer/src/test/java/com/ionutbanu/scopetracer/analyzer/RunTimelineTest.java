@@ -1519,7 +1519,8 @@ class RunTimelineTest {
                     named(ok(1, 5), "com.acme.Order#load:12"),
                     named(ok(2, 5), "com.acme.Order#load:12"),
                     named(ok(3, 5), null),
-                    named(ok(4, 6), "order #12")),
+                    named(ok(4, 6), "order #12"),
+                    named(ok(5, 5), " ")),
             s(2).name("order").under(1, 1).open(2).close(4).of(),
             s(3).name(" ").under(1, 1).open(4).close(5).of());
 
@@ -1531,10 +1532,12 @@ class RunTimelineTest {
             "scope #3",
             "#2 load:12",
             "task #3",
-            "#4 order #12");
+            "#4 order #12",
+            "task #5");
     assertThat(drawing.row(1, 1).title()).isEqualTo("#1 com.acme.Order#load:12: success");
     assertThat(drawing.row(1, 3).title()).isEqualTo("#3: success");
     assertThat(drawing.row(1, 4).title()).isEqualTo("#4 order #12: success, finished last");
+    assertThat(drawing.row(1, 5).title()).isEqualTo("#5: success");
   }
 
   @Test
@@ -1740,6 +1743,8 @@ class RunTimelineTest {
       assertThat(pins).hasSize(3);
       assertThat(pins.get(1).x()).isCloseTo(at, within(EPS));
       assertThat(at - pins.get(0).x()).isCloseTo(pins.get(2).x() - at, within(EPS));
+      // a gap between them, so that two numbers do not read as one
+      assertThat(pins.get(1).box.x - pins.get(0).box.right()).isCloseTo(2, within(EPS));
     }
   }
 

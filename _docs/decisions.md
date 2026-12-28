@@ -3323,8 +3323,9 @@ describe it.
 - **D11, rows** are a scope, then its tasks in fork order, each
   followed by the scopes it opened. A scope whose opener is not
   recorded comes after its parent's tasks, and its note says so, as
-  the indent alone would blame the last task. The indent stops growing
-  at 8 levels, as in the tree view.
+  the indent alone would blame the last task. The indent is one step
+  per level and half a step more for a task, and stops growing at 8
+  levels, as in the tree view.
 - **D12, above 200 rows** the clock starts closed, and its heading is
   "The same run on a clock (N rows)".
 - **D13, the row carries the ids**, not the bar, so that a click on the
