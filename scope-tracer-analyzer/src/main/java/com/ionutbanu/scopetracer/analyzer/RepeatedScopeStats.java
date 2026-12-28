@@ -262,11 +262,10 @@ final class RepeatedScopeStats {
     }
 
     TaskRow build() {
-      String label = name != null ? name : callSite != null ? callSiteLabel(callSite) : "(unnamed)";
       durations.sort(null);
       return new TaskRow(
           key,
-          label,
+          label(name, callSite),
           runs,
           failed,
           cancelled,
@@ -310,6 +309,26 @@ final class RepeatedScopeStats {
     }
     if (task.taskName() != null && !task.taskName().isBlank()) return "name:" + task.taskName();
     return "unnamed";
+  }
+
+  /**
+   * The label of the tasks of one {@link #taskKey}: the first non-blank name in the order given,
+   * else the call site as {@link #callSiteLabel}, else {@code (unnamed)}. {@code tasks} is not
+   * empty.
+   */
+  static String label(List<TaskRecord> tasks) {
+    var name =
+        tasks.stream()
+            .map(TaskRecord::taskName)
+            .filter(n -> n != null && !n.isBlank())
+            .findFirst()
+            .orElse(null);
+    return label(name, tasks.get(0).callSite());
+  }
+
+  private static String label(String name, CallSite site) {
+    if (name != null) return name;
+    return site != null ? callSiteLabel(site) : "(unnamed)";
   }
 
   /**

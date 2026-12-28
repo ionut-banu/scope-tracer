@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.gson.JsonParseException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -551,6 +552,230 @@ class TraceModelJsonParserTest {
 
     assertThat(model.scopes().get(0).cancelCause()).isEqualTo("joiner");
     assertThat(model.recordingEnd()).isEqualTo(Instant.parse("2026-01-01T00:00:05Z"));
+  }
+
+  // ── kinds (#393) ───────────────────────────────────────────────────────────
+
+  /** A JSON from an analyzer older than the two keys: {@code null}, not an empty list. */
+  @Test
+  void jsonWithoutKindsParsesToNull() {
+    var model = TraceModelJsonParser.parse("{\"scopes\":[],\"recordingEnd\":null}");
+
+    assertThat(model.kinds()).isNull();
+    assertThat(model.slowCancelNanos()).isNull();
+  }
+
+  @Test
+  void emptyKindsParseToAnEmptyList() {
+    var model =
+        TraceModelJsonParser.parse(
+            "{\"scopes\":[],\"recordingEnd\":null,\"kinds\":[],\"slowCancelNanos\":100000000}");
+
+    assertThat(model.kinds()).isNotNull().isEmpty();
+    assertThat(model.slowCancelNanos()).isEqualTo(100_000_000L);
+  }
+
+  /** Every key of a kind, its shares and its shape maps onto its own component. */
+  @Test
+  void kindsAreParsedEachValueUnderItsOwnKey() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[],"kinds":[
+              {"key":"order","runs":30,
+               "verdicts":{"succeeded":1,"failed":2,"failedWithoutThrowing":3,
+                "failedThrowUnknown":4,"timedOut":5,"cancelled":6,"cancelledCauseUnknown":7,
+                "unfinished":0},
+               "durationNanos":{"n":30,"p50":11,"p95":12,"p99":null,"max":13},
+               "endedBy":{"setter":21,"deadline":22,"failure":23,"owner":24,"unattributed":25,
+                "unfinished":0},
+               "setters":[
+                 {"label":"pay","callSite":{"className":"com.acme.Checkout$Inner",
+                  "methodName":"run","line":12},"count":16,"of":24}],
+               "deepestSetters":[{"label":"auth","callSite":null,"count":8,"of":24}],
+               "shape":[
+                 {"parentScope":null,"parentTask":null,"key":"order",
+                  "joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":31,"p50Nanos":32,
+                  "threw":33,"ownerCancelled":34,
+                  "tasks":[
+                    {"label":"pay","callSite":{"className":"com.acme.Checkout$Inner",
+                      "methodName":"run","line":12},"runs":41,"p50Nanos":42,"rootCauses":43,
+                     "cancelled":44,"setter":45,"setterEligible":46,"stuck":47}]},
+                 {"parentScope":0,"parentTask":0,"key":"","joiner":null,"instances":1,
+                  "p50Nanos":null,"threw":0,"ownerCancelled":0,
+                  "tasks":[
+                    {"label":"(unnamed)","callSite":null,"runs":1,"p50Nanos":null,"rootCauses":0,
+                     "cancelled":0,"setter":0,"setterEligible":0,"stuck":0}]}],
+               "findings":[]}
+            ],"slowCancelNanos":100000000}
+            """);
+
+    var pay = CallSite.exact("com.acme.Checkout$Inner", "run", 12);
+    assertThat(model.kinds())
+        .containsExactly(
+            new PluginKind(
+                "order",
+                30,
+                Map.of(
+                    "succeeded", 1,
+                    "failed", 2,
+                    "failedWithoutThrowing", 3,
+                    "failedThrowUnknown", 4,
+                    "timedOut", 5,
+                    "cancelled", 6,
+                    "cancelledCauseUnknown", 7,
+                    "unfinished", 0),
+                new PluginPercentiles(30, 11L, 12L, null, 13L),
+                Map.of(
+                    "setter", 21,
+                    "deadline", 22,
+                    "failure", 23,
+                    "owner", 24,
+                    "unattributed", 25,
+                    "unfinished", 0),
+                List.of(new PluginShare("pay", pay, 16, 24)),
+                List.of(new PluginShare("auth", null, 8, 24)),
+                List.of(
+                    new PluginShapeScope(
+                        null,
+                        null,
+                        "order",
+                        "Joiner.awaitAllSuccessfulOrThrow",
+                        31,
+                        32L,
+                        33,
+                        34,
+                        List.of(new PluginShapeTask("pay", pay, 41, 42L, 43, 44, 45, 46, 47))),
+                    new PluginShapeScope(
+                        0,
+                        0,
+                        "",
+                        null,
+                        1,
+                        null,
+                        0,
+                        0,
+                        List.of(new PluginShapeTask("(unnamed)", null, 1, null, 0, 0, 0, 0, 0)))),
+                List.of()));
+  }
+
+  @Test
+  void eachFindingTypeParsesToItsRecord() {
+    var findings =
+        findings(
+            """
+            {"type":"failedSameWay","runs":[1,2],"label":"fraud","callSite":%1$s,
+             "exceptionType":"java.lang.RuntimeException","message":"declined for ORD-…"},
+            {"type":"ignoredCancel","runs":[3],"label":"warehouseB","callSite":%1$s,
+             "after":[{"nanos":300000000,"stillRunning":false},
+                      {"nanos":400000000,"stillRunning":true}]},
+            {"type":"hitDeadline","runs":[4],"timeoutNanos":50000000,"label":"book",
+             "callSite":%1$s,"count":3},
+            {"type":"hiddenFailure","runs":[5],"label":"badRow","callSite":%1$s},
+            {"type":"unfinished","runs":[6]},
+            {"type":"slowest","runs":[8,7],"overNanos":9000000000,"label":"mirrorOne",
+             "callSite":%1$s,"count":1},
+            {"type":"failedButAnswered","runs":[9]}
+            """
+                .formatted(
+                    "{\"className\":\"com.acme.Checkout$Inner\",\"methodName\":\"run\",\"line\":12}"));
+
+    var site = CallSite.exact("com.acme.Checkout$Inner", "run", 12);
+    assertThat(findings)
+        .containsExactly(
+            new PluginFinding.FailedSameWay(
+                List.of(1L, 2L), "fraud", site, "java.lang.RuntimeException", "declined for ORD-…"),
+            new PluginFinding.IgnoredCancel(
+                List.of(3L),
+                "warehouseB",
+                site,
+                List.of(
+                    new PluginFinding.IgnoredCancel.After(300_000_000L, false),
+                    new PluginFinding.IgnoredCancel.After(400_000_000L, true))),
+            new PluginFinding.HitDeadline(List.of(4L), 50_000_000L, "book", site, 3),
+            new PluginFinding.HiddenFailure(List.of(5L), "badRow", site),
+            new PluginFinding.Unfinished(List.of(6L)),
+            new PluginFinding.Slowest(List.of(8L, 7L), 9_000_000_000L, "mirrorOne", site, 1),
+            new PluginFinding.FailedButAnswered(List.of(9L)));
+  }
+
+  /** What a finding cannot name is {@code null}; a zero timeout is not an unknown one. */
+  @Test
+  void aFindingsNullsStayNull() {
+    var findings =
+        findings(
+            """
+            {"type":"failedSameWay","runs":[1],"label":null,"callSite":null,"exceptionType":null,
+             "message":null},
+            {"type":"hitDeadline","runs":[2],"timeoutNanos":null,"label":null,"callSite":null,
+             "count":0},
+            {"type":"hitDeadline","runs":[3],"timeoutNanos":0,"label":null,"callSite":null,
+             "count":0},
+            {"type":"slowest","runs":[4],"overNanos":5,"label":null,"callSite":null,"count":0}
+            """);
+
+    assertThat(findings)
+        .containsExactly(
+            new PluginFinding.FailedSameWay(List.of(1L), null, null, null, null),
+            new PluginFinding.HitDeadline(List.of(2L), null, null, null, 0),
+            new PluginFinding.HitDeadline(List.of(3L), 0L, null, null, 0),
+            new PluginFinding.Slowest(List.of(4L), 5L, null, null, 0));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"type\":\"brandNew\",\"runs\":[1]}", "{\"runs\":[1]}"})
+  void unknownFindingTypeIsRejected(String finding) {
+    assertThatThrownBy(() -> findings(finding))
+        .isInstanceOf(JsonParseException.class)
+        .hasMessageContaining("Unknown finding type");
+  }
+
+  /** Both keys survive the rewrite of a scope that gets the joiner cause (a JSON before #250). */
+  @Test
+  void kindsSurviveTheJoinerCauseRebuild() {
+    var model =
+        TraceModelJsonParser.parse(
+            """
+            {"scopes":[{"scopeId":1,"name":"s","ownerThreadName":"main","ownerThreadId":1,
+              "openTime":"2026-01-01T00:00:00Z","closeTime":null,
+              "cancelTime":"2026-01-01T00:00:01Z","parent":null,"tasks":[]}],
+             "kinds":[{"key":"s","runs":1,"findings":[{"type":"unfinished","runs":[1]}]}],
+             "slowCancelNanos":7}
+            """);
+
+    assertThat(model.scopes().get(0).cancelCause()).isEqualTo("joiner");
+    assertThat(model.kinds()).hasSize(1);
+    assertThat(model.kinds().get(0).findings())
+        .containsExactly(new PluginFinding.Unfinished(List.of(1L)));
+    assertThat(model.slowCancelNanos()).isEqualTo(7L);
+  }
+
+  /** 10,000 nested scopes are 10,000 entries of one list, which Gson reads without recursion. */
+  @Test
+  void aDeepShapeParses() {
+    var shape = new StringBuilder("{\"parentScope\":null,\"parentTask\":null,\"tasks\":[]}");
+    for (int i = 1; i < 10_000; i++) {
+      shape
+          .append(",{\"parentScope\":")
+          .append(i - 1)
+          .append(",\"parentTask\":0,\"key\":\"d\",\"tasks\":[]}");
+    }
+
+    var model =
+        TraceModelJsonParser.parse("{\"scopes\":[],\"kinds\":[{\"shape\":[" + shape + "]}]}");
+
+    var parsed = model.kinds().get(0).shape();
+    assertThat(parsed).hasSize(10_000);
+    assertThat(parsed.get(9_999).parentScope()).isEqualTo(9_998);
+  }
+
+  /** The findings of a JSON whose one kind has {@code findings}, comma-separated objects. */
+  private static List<PluginFinding> findings(String findings) {
+    return TraceModelJsonParser.parse(
+            "{\"scopes\":[],\"kinds\":[{\"key\":\"k\",\"findings\":[" + findings + "]}]}")
+        .kinds()
+        .get(0)
+        .findings();
   }
 
   private static String taskJson(String taskName, String scopeName) {

@@ -30,7 +30,11 @@ import java.util.ArrayList;
  * joiner}, the only cause there was. Each scope's {@code timeoutNanos} (#66) maps onto {@link
  * PluginScopeRecord#timeoutNanos()} by name, {@code null} for a JSON {@code null} and for a JSON
  * without the key. The top-level {@code recordingEnd} (#251) maps onto {@link
- * PluginTraceModel#recordingEnd()} by name, {@code null} for a JSON without it.
+ * PluginTraceModel#recordingEnd()} by name, {@code null} for a JSON without it. The top-level
+ * {@code kinds} array and {@code slowCancelNanos} (#393) map onto {@link PluginKind} and the
+ * records it holds, and {@link PluginTraceModel#slowCancelNanos()}, by name; both are {@code null}
+ * for a JSON without them. A finding becomes the {@link PluginFinding} its {@code type} names, and
+ * an unknown {@code type} is rejected, as an unknown outcome type is.
  */
 public final class TraceModelJsonParser {
 
@@ -41,6 +45,9 @@ public final class TraceModelJsonParser {
           .registerTypeAdapter(
               PluginTaskOutcome.class,
               (JsonDeserializer<PluginTaskOutcome>) TraceModelJsonParser::parseOutcome)
+          .registerTypeAdapter(
+              PluginFinding.class,
+              (JsonDeserializer<PluginFinding>) TraceModelJsonParser::parseFinding)
           .registerTypeAdapter(
               CallSite.class, (JsonDeserializer<CallSite>) TraceModelJsonParser::parseCallSite)
           .create();
@@ -66,7 +73,12 @@ public final class TraceModelJsonParser {
       scopes.add(needsJoinerCause(s) ? withJoinerCause(s) : s);
     }
     return new PluginTraceModel(
-        scopes, model.missing(), model.repeatedScopes(), model.recordingEnd());
+        scopes,
+        model.missing(),
+        model.repeatedScopes(),
+        model.recordingEnd(),
+        model.kinds(),
+        model.slowCancelNanos());
   }
 
   /** A scope with a {@code cancelTime} and no {@code cancelCause}: JSON from before #250. */
@@ -114,6 +126,24 @@ public final class TraceModelJsonParser {
               stringOrNull(obj, "stackTrace"));
       default -> throw new JsonParseException("Unknown task outcome type: " + outcomeType);
     };
+  }
+
+  private static PluginFinding parseFinding(
+      JsonElement json, Type type, JsonDeserializationContext ctx) {
+    String findingType = stringOrNull(json.getAsJsonObject(), "type");
+    Class<? extends PluginFinding> record =
+        switch (findingType) {
+          case "failedSameWay" -> PluginFinding.FailedSameWay.class;
+          case "ignoredCancel" -> PluginFinding.IgnoredCancel.class;
+          case "hitDeadline" -> PluginFinding.HitDeadline.class;
+          case "hiddenFailure" -> PluginFinding.HiddenFailure.class;
+          case "unfinished" -> PluginFinding.Unfinished.class;
+          case "slowest" -> PluginFinding.Slowest.class;
+          case "failedButAnswered" -> PluginFinding.FailedButAnswered.class;
+          case null, default ->
+              throw new JsonParseException("Unknown finding type: " + findingType);
+        };
+    return ctx.deserialize(json, record);
   }
 
   /**

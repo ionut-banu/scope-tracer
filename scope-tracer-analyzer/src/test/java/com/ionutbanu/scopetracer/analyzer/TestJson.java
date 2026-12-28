@@ -54,6 +54,18 @@ final class TestJson {
     return (List<Object>) value;
   }
 
+  /**
+   * {@code text}, the analyzer's JSON or a report that embeds it, without the {@code kinds} key.
+   * For a test that compares two models which differ in a joiner or a cancel cause: a run's verdict
+   * depends on both, so their kinds differ rightly.
+   */
+  static String withoutKinds(String text) {
+    int from = text.indexOf(",\"kinds\":[");
+    int to = text.indexOf(",\"slowCancelNanos\":", from);
+    if (from < 0 || to < 0) throw new IllegalArgumentException("no kinds");
+    return text.substring(0, from) + text.substring(to);
+  }
+
   private Object value() {
     if (at >= text.length()) throw error("unexpected end");
     char c = text.charAt(at);
