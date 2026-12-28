@@ -3212,3 +3212,17 @@ settles what they leave open. The issue's tables are the rule.
 - **Verdict words** for the strip: succeeded, failed, failure ignored,
   task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
+
+## 2026-12-28 - An empty `anySuccessfulOrThrow` scope failed (#397)
+
+Such a scope read as succeeded, although its `join()` throws. The
+maintainer decided that it stops counting as succeeded. That it counts
+as `FAILED`, and the rest, was the team's choice: an existing value,
+so no new JSON key or value. `scopeOutcome` already read it as
+incomplete and is unchanged.
+
+Limits, not fixed: a success is misread only if both its `TaskForked`
+and its cancel are dropped; without `join()`, a dropped
+`ScopeCancelled` reads as `FAILED`; a parent that catches the
+exception and fails later for its own reason is taken to have
+rethrown.

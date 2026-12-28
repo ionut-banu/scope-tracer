@@ -742,4 +742,19 @@ class FindingTest {
     assertThat(one(FailedButAnswered.class, findings))
         .isEqualTo(new FailedButAnswered("a", List.of(1L)));
   }
+
+  @Test
+  void anEmptyAnySuccessfulScopeFailsItsRunWithNoNamedCause() {
+    var findings =
+        findings(
+            s(1).joiner(ANY).of(),
+            s(10).joiner(AWAIT_ALL).of(failed(1, 1, 0, 100)),
+            s(11, "in").under(10, 1).joiner(ANY).close(60).of());
+
+    assertThat(only(FailedSameWay.class, findings))
+        .extracting(FailedSameWay::label, FailedSameWay::exceptionType)
+        .containsOnly(tuple(null, null));
+    assertThat(only(FailedSameWay.class, findings).stream().flatMap(f -> f.runs().stream()))
+        .containsExactlyInAnyOrder(1L, 10L);
+  }
 }
