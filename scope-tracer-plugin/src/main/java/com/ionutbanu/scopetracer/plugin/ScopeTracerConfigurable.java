@@ -20,6 +20,7 @@ import com.intellij.ui.SimpleListCellRenderer;
 import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBRadioButton;
+import com.intellij.util.messages.MessageBusConnection;
 import com.intellij.util.ui.FormBuilder;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser.Choice;
@@ -57,6 +58,7 @@ public final class ScopeTracerConfigurable implements Configurable {
   private TextFieldWithBrowseButton diskPath;
   private JBLabel automaticStatus;
   private ActionLink downloadJdk;
+  private MessageBusConnection downloads;
   private volatile boolean disposed;
 
   /** Bumped on the EDT by every refresh of the "Automatic" preview. */
@@ -104,8 +106,7 @@ public final class ScopeTracerConfigurable implements Configurable {
     downloadJdk =
         new ActionLink(
             AnalyzerJdkDownload.ACTION_TEXT,
-            (ActionListener)
-                e -> AnalyzerJdkDownload.start(settingsProject(), panel, this::jdkRegistered));
+            (ActionListener) e -> AnalyzerJdkDownload.start(settingsProject(), panel));
     downloadJdk.setVisible(false);
 
     automatic.addActionListener(e -> enableFields());
@@ -127,6 +128,9 @@ public final class ScopeTracerConfigurable implements Configurable {
             .addComponentFillVertically(new JPanel(), 0)
             .getPanel();
     reset();
+    disconnect();
+    downloads = ApplicationManager.getApplication().getMessageBus().connect();
+    downloads.subscribe(AnalyzerJdkDownload.REGISTERED, this::jdkRegistered);
     return panel;
   }
 
@@ -205,7 +209,15 @@ public final class ScopeTracerConfigurable implements Configurable {
   @Override
   public void disposeUIResources() {
     disposed = true;
+    disconnect();
     panel = null;
+  }
+
+  private void disconnect() {
+    if (downloads != null) {
+      downloads.disconnect();
+      downloads = null;
+    }
   }
 
   private void fillRegisteredJdks(List<Sdk> jdks) {
@@ -217,11 +229,11 @@ public final class ScopeTracerConfigurable implements Configurable {
         .forEach(registeredJdks::addItem);
   }
 
-  /** A JDK downloaded from this page is registered: shows it, keeping what the page selects. */
+  /**
+   * A downloaded JDK is registered, whether from this page or from a notification: shows it,
+   * keeping what the page selects.
+   */
   private void jdkRegistered() {
-    if (disposed) {
-      return;
-    }
     var selected = (Sdk) registeredJdks.getSelectedItem();
     fillRegisteredJdks(AnalyzerJdkSettings.registeredJdks());
     if (selected != null && inCombo(selected)) {

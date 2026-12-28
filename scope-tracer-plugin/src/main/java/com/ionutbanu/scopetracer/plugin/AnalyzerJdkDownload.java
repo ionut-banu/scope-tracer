@@ -1,8 +1,10 @@
 package com.ionutbanu.scopetracer.plugin;
 
 import com.intellij.notification.NotificationType;
+import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
+import com.intellij.openapi.components.Service;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
@@ -16,6 +18,7 @@ import com.intellij.openapi.roots.ui.configuration.projectRoot.SdkDownloadTask;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.wm.WindowManager;
+import com.intellij.util.messages.Topic;
 import com.ionutbanu.scopetracer.plugin.model.TracedLaunch;
 import java.nio.file.Path;
 import java.util.concurrent.CancellationException;
@@ -35,6 +38,15 @@ import org.jetbrains.annotations.Nullable;
 final class AnalyzerJdkDownload {
 
   static final String ACTION_TEXT = "Download JDK…";
+
+  /** Told on the EDT, on the application's message bus, that a downloaded JDK is registered. */
+  @Topic.AppLevel
+  static final Topic<Listener> REGISTERED =
+      new Topic<>("Scope Tracer: JDK registered", Listener.class, Topic.BroadcastDirection.NONE);
+
+  interface Listener {
+    void jdkRegistered();
+  }
 
   private static final Logger LOG = Logger.getInstance(AnalyzerJdkDownload.class);
 
@@ -57,8 +69,8 @@ final class AnalyzerJdkDownload {
   }
 
   /**
-   * {@link #start(Project, JComponent, Runnable)} from a notification of {@code project}; does
-   * nothing when that project is closed.
+   * {@link #start(Project, JComponent)} from a notification of {@code project}; does nothing when
+   * that project is closed.
    */
   static boolean start(@Nullable Project project) {
     if (project != null && project.isDisposed()) {
@@ -71,7 +83,7 @@ final class AnalyzerJdkDownload {
       var frame = windows.findVisibleFrame();
       parent = frame == null ? null : frame.getRootPane();
     }
-    return parent != null && start(project, parent, () -> {});
+    return parent != null && start(project, parent);
   }
 
   /**
@@ -79,11 +91,10 @@ final class AnalyzerJdkDownload {
    * it in the background. On the EDT.
    *
    * @param parent the component the dialog belongs to.
-   * @param onRegistered run on the EDT, in the modality of this call, once the JDK is registered.
    * @return whether a download was started: not when one is under way already, the dialog was
    *     cancelled, the platform could not fetch its list (it has said so), or the JDK is too old.
    */
-  static boolean start(@Nullable Project project, JComponent parent, Runnable onRegistered) {
+  static boolean start(@Nullable Project project, JComponent parent) {
     var download = platformDownload();
     if (download == null) {
       return false;
@@ -119,7 +130,7 @@ final class AnalyzerJdkDownload {
             NotificationType.WARNING);
         return false;
       }
-      downloadInBackground(project, task, modality, token, onRegistered);
+      downloadInBackground(project, task, modality, token);
       started = true;
       return true;
     } finally {
@@ -142,16 +153,17 @@ final class AnalyzerJdkDownload {
   }
 
   private static void downloadInBackground(
-      @Nullable Project project,
-      SdkDownloadTask task,
-      ModalityState modality,
-      Object token,
-      Runnable onRegistered) {
+      @Nullable Project project, SdkDownloadTask task, ModalityState modality, Object token) {
+    // Here on the EDT, where the project was just seen open; once it is disposed this would throw.
+    var owner =
+        (project == null ? ApplicationManager.getApplication() : project).getService(Owner.class);
     new Task.Backgroundable(project, "Downloading " + nameOf(task), true) {
       @Override
       public void run(@NotNull ProgressIndicator indicator) {
         boolean registering = false;
         try {
+          owner.running(indicator);
+          indicator.checkCanceled();
           task.doDownload(indicator);
           indicator.checkCanceled();
           // The platform created the directory, empty, before the download: drop what the IDE's
@@ -163,8 +175,8 @@ final class AnalyzerJdkDownload {
               .invokeLater(
                   () -> {
                     try {
-                      if (!indicator.isCanceled() && (project == null || !project.isDisposed())) {
-                        register(project, task, onRegistered);
+                      if (!indicator.isCanceled() && !owner.disposed) {
+                        register(project, task);
                       }
                     } finally {
                       end(token);
@@ -180,6 +192,7 @@ final class AnalyzerJdkDownload {
             failed(project, task, e);
           }
         } finally {
+          owner.running = null;
           if (!registering) {
             end(token);
           }
@@ -207,8 +220,7 @@ final class AnalyzerJdkDownload {
   }
 
   /** Adds the downloaded JDK to the IDE's SDK table and to nothing else. On the EDT. */
-  private static void register(
-      @Nullable Project project, SdkDownloadTask task, Runnable onRegistered) {
+  private static void register(@Nullable Project project, SdkDownloadTask task) {
     var home = task.getPlannedHomeDir();
     var sdk = registeredAt(home);
     if (sdk == null) {
@@ -232,7 +244,7 @@ final class AnalyzerJdkDownload {
             + " is now registered in the IDE and can run the analyzer. Run the Scope Tracer action"
             + " again to use it.",
         NotificationType.INFORMATION);
-    onRegistered.run();
+    ApplicationManager.getApplication().getMessageBus().syncPublisher(REGISTERED).jdkRegistered();
   }
 
   /** The platform may offer a JDK that is on disk already, and that one may be registered too. */
@@ -250,5 +262,34 @@ final class AnalyzerJdkDownload {
 
   private static void end(Object token) {
     CURRENT.compareAndSet(token, null);
+  }
+
+  /**
+   * Cancels the running download when what it belongs to goes away: its project closes (the
+   * platform ties a background task's indicator to the application, not to its project), or the
+   * plugin is unloaded. A download with no project belongs to the application.
+   */
+  @Service({Service.Level.APP, Service.Level.PROJECT})
+  static final class Owner implements Disposable {
+
+    private volatile boolean disposed;
+    private volatile @Nullable ProgressIndicator running;
+
+    /** Sets before it checks, and {@link #dispose} the other way round, so neither misses. */
+    private void running(ProgressIndicator indicator) {
+      running = indicator;
+      if (disposed) {
+        indicator.cancel();
+      }
+    }
+
+    @Override
+    public void dispose() {
+      disposed = true;
+      var indicator = running;
+      if (indicator != null) {
+        indicator.cancel();
+      }
+    }
   }
 }

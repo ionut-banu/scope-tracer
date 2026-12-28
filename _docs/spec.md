@@ -1672,9 +1672,12 @@ SDK table, where the automatic choice finds it. The project SDK, the run
 configurations and the saved setting are not changed, and nothing is
 rerun: the notification says to run the action again. A failed download
 registers nothing and gives one error with the platform's message and
-"Download JDK…"; a cancel, or closing the project, registers nothing and
-shows nothing. A list that cannot be fetched is the platform's own error
-dialog.
+"Download JDK…"; a cancel registers nothing and shows nothing. Closing
+the project a download was started from cancels it, which the plugin does
+itself: the platform leaves a background task running when its project
+closes. An open settings page shows a JDK registered by any download,
+keeping what the user has selected or typed. A list that cannot be
+fetched is the platform's own error dialog.
 
 Every subprocess the plugin starts (the analyzer, `java -version`)
 goes through `BoundedProcess` in `:model`: stdout and stderr go to

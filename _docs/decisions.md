@@ -3170,3 +3170,9 @@ say:
 - **No automated tests.** The change is IDE wiring in the root plugin
   module, which has none; the version rule is `TracedLaunch`'s, tested
   in `:model`.
+- **The plugin cancels the download itself when the project closes.** In
+  2026.3 the indicator of a running `Task.Backgroundable` belongs to the
+  application and outlives its project, so the download went on and kept
+  "one at a time" busy for every other project. A light service of the
+  project (of the application, when there is none) holds the indicator
+  and cancels it when disposed, which also covers unloading the plugin.
