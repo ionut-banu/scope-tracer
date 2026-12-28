@@ -209,15 +209,17 @@ class HtmlRendererJoinerPlacesTest {
     String json = TraceModelJson.toJson(model);
     String jsonUnnamed = TraceModelJson.toJson(unnamed);
 
-    assertThat(between(json, "\"repeatedScopes\":"))
-        .isEqualTo(between(jsonUnnamed, "\"repeatedScopes\":"));
+    assertThat(repeatedScopesJson(json))
+        .contains("\"key\":\"twin\"")
+        .isEqualTo(repeatedScopesJson(jsonUnnamed));
     assertThat(json).doesNotContain("joiners");
   }
 
   // --- harness ---
 
-  private static String between(String s, String from) {
-    return s.substring(s.indexOf(from));
+  /** The {@code repeatedScopes} of {@code json}; {@code kinds}, further on, names joiners. */
+  private static String repeatedScopesJson(String json) {
+    return json.substring(json.indexOf("\"repeatedScopes\":"), json.indexOf(",\"recordingEnd\""));
   }
 
   private static String repeated(String html) {

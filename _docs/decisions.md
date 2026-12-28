@@ -3105,6 +3105,51 @@ plan.
   works. The records themselves still recurse in `equals`, `hashCode`
   and `toString`.
 
+## 2026-12-27 - Findings per kind and the recording summary (#392)
+
+Where these differ from the phase 1 plan, or settle what it did not
+say:
+
+- **Failed the same way** covers only root verdicts `FAILED` and
+  `FAILED_THROW_UNKNOWN`; hidden failures and deadlines have findings
+  of their own. Runs with no root cause are one finding with every part
+  of the cause null, listed last. It does not say they failed alike.
+- **Ignored cancel** keeps, for each occurrence, whether the task was
+  still running, so a lower bound is not read as an exact time.
+- **Deadline.** The timeout is given only when every timed-out scope
+  has the same known one. The task still running has a call site.
+- **Hidden failure** is one per task key, so no task is blamed for a
+  run in which another one failed. A run can be in several.
+- **Slowest** has a call site, and there is none when no run is
+  strictly longer than the 95th percentile.
+- **Failed but answered** needs a counted failure of the root from
+  before the scope's cancel. A cancelled loser that threw, or a mirror
+  that failed in a nested scope, does not make it.
+- **Order.** Kinds are sorted by distinct runs in problem findings,
+  which already puts every kind with one before those without.
+
+## 2026-12-27 - Kinds and findings in the JSON (#393)
+
+- **`shape` is a flat list.** Each scope points to its parent scope and
+  task by index. A tree would nest as deep as the scopes do, so the
+  writer and Gson would recurse, and the plugin's contract test, which
+  lists every key path, would have no end of them.
+- **`slowCancelNanos` is written.** The JSON had no slow flag because
+  the threshold is the reader's. Stuck counts and `ignoredCancel`
+  depend on a threshold the analyzer applied, so the JSON says which.
+- **`--slow-cancel` reaches the JSON**, and the report's embedded JSON
+  uses the threshold of the page, so the two agree. The plugin passes
+  no option and gets 100 ms.
+- **Counts by verdict and by what ended a run have every value**, zeros
+  included, so a reader needs no list of them to know one is zero.
+- **An unknown finding type fails the plugin's parse**, as an unknown
+  outcome type does. The plugin bundles the analyzer of its own
+  version, so only a development build can meet one.
+- **Comparing reports.** A run's verdict depends on the joiner and the
+  cancel cause, so two models that differ in either have different
+  `kinds`. The tests that say such reports differ only in their text
+  leave `kinds` out.
+
 ## 2026-12-27 - `ScopeRecord` remembers one cancelling fork (#378)
 
 `neverStarted` is asked once per task, and the fork whose `onFork`

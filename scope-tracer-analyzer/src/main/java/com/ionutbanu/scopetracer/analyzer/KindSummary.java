@@ -209,19 +209,6 @@ record KindSummary(
     return RepeatedScopeStats.median(values);
   }
 
-  /** The label rule of the repeated-scopes table's rows, over {@code tasks} in the order given. */
-  private static String label(List<TaskRecord> tasks) {
-    return tasks.stream()
-        .map(TaskRecord::taskName)
-        .filter(name -> name != null && !name.isBlank())
-        .findFirst()
-        .orElseGet(
-            () -> {
-              var site = tasks.get(0).callSite();
-              return site != null ? RepeatedScopeStats.callSiteLabel(site) : "(unnamed)";
-            });
-  }
-
   private static List<Share> shares(List<TaskRecord> setters) {
     var byKey = new LinkedHashMap<String, List<TaskRecord>>();
     for (var task : setters) {
@@ -232,7 +219,7 @@ record KindSummary(
             e ->
                 new Share(
                     e.getKey(),
-                    label(e.getValue()),
+                    RepeatedScopeStats.label(e.getValue()),
                     // null exactly when the key is not made from a call site
                     e.getValue().get(0).callSite(),
                     e.getValue().size(),
@@ -326,7 +313,7 @@ record KindSummary(
               .toList();
       return new ShapeTask(
           key,
-          label(tasks),
+          RepeatedScopeStats.label(tasks),
           tasks.get(0).callSite(),
           tasks.size(),
           median(succeeded),

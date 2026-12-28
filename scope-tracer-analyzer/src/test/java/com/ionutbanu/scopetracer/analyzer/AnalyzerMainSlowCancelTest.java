@@ -162,6 +162,39 @@ class AnalyzerMainSlowCancelTest {
   }
 
   @Test
+  void slowCancelOptionReachesTheJson() throws Exception {
+    var jfr = TestRecordings.resource("recordings/v0.8.0-findings.jfr");
+    var byDefault = tempDir.resolve("default.json");
+    var oneSecond = tempDir.resolve("one.json");
+
+    assertThat(run(jfr.toString(), byDefault.toString(), "--format=json").code()).isZero();
+    assertThat(
+            run(jfr.toString(), oneSecond.toString(), "--format=json", "--slow-cancel=1s").code())
+        .isZero();
+
+    var model = JfrParser.parse(jfr);
+    assertThat(Files.readString(byDefault))
+        .isEqualTo(TraceModelJson.toJson(model))
+        .endsWith(",\"slowCancelNanos\":100000000}");
+    assertThat(Files.readString(oneSecond))
+        .isEqualTo(TraceModelJson.toJson(model, Duration.ofSeconds(1)))
+        .endsWith(",\"slowCancelNanos\":1000000000}");
+  }
+
+  @Test
+  void theEmbeddedJsonHasTheThresholdOfThePage() throws Exception {
+    var jfr = TestRecordings.resource("recordings/v0.8.0-findings.jfr").toString();
+    var byDefault = tempDir.resolve("default.html");
+    var oneSecond = tempDir.resolve("one.html");
+
+    assertThat(run(jfr, byDefault.toString()).code()).isZero();
+    assertThat(run(jfr, oneSecond.toString(), "--slow-cancel=1s").code()).isZero();
+
+    assertThat(Files.readString(byDefault)).contains(",\"slowCancelNanos\":100000000}</script>");
+    assertThat(Files.readString(oneSecond)).contains(",\"slowCancelNanos\":1000000000}</script>");
+  }
+
+  @Test
   void theLineIsPrintedForJsonOutputToo() throws Exception {
     var jfr = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr").toString();
 

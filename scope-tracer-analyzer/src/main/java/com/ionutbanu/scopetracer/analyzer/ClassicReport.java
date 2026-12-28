@@ -139,7 +139,7 @@ final class ClassicReport {
     // A condensed report embeds nothing: the whole trace is what made it too large (#117).
     if (!condensed) {
       sb.append("<script type=\"application/json\" id=\"trace-data\">")
-          .append(embeddedJson(model))
+          .append(embeddedJson(model, slowCancel))
           .append("</script>\n");
     }
 
