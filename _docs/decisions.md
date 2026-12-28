@@ -3155,9 +3155,12 @@ say:
 - **Decision.** With `record`, `premain` starts the recording on a
   thread of its own, installs ByteBuddy itself, and joins the thread
   before it returns. JFR's initialisation (about 115 ms) and the
-  install (about 200 ms) need nothing from each other. Medians went
-  from 395 to 310 ms (plain `main`) and from 554 to 465 ms (one
-  scope); without `record` nothing changed.
+  install (about 200 ms) need nothing from each other. In one session
+  medians went from 395 to 310 ms (plain `main`) and from 554 to 465
+  ms (one scope, -16.1%); without `record` nothing changed. Over the
+  quiet sessions, the engineer's and QA's, the gain was about 20% for
+  the plain `main` (18 to 22%) and about 15% for one scope (14.0 to
+  16.1%), so the latter sits on the 15% the issue asked for.
 - **The thread only starts the recording.** The JDK-tool check (#365)
   is made before the thread is created, and again where the recording
   is started. The listener for the auto-HTML report is registered

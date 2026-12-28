@@ -60,8 +60,10 @@ The agent works before `main`, so it adds a fixed time to every start. Median wa
 
 Measured with Temurin 27.0.1 on Linux x86_64 (Ubuntu 24.04, 4 virtual cores of an Intel Xeon, 15 GB, a shared cloud machine): 25 runs of each, in random order, after one warm-up run of each. The plain `main` prints one line; the other program opens one scope and forks two tasks. These are not from the machine of the results above, and the two sets cannot be compared.
 
+The table is one session. Over the sessions on an otherwise quiet machine, `record` made a whole start faster by about 20% for the plain `main` (18 to 22%) and by about 15% for the one-scope program (14.0 to 16.1%; the table's 16.1% is the highest).
+
 - Without `record` the agent costs about 240 ms before `main`, and that is not reduced. Nearly all of it is ByteBuddy: loading its roughly 850 classes, reading the advice and building the transformer. It has to be in place before the program can open a scope, and no cheap way to avoid it was found.
-- `record` adds about 50 ms on top. It used to add about 135 ms, nearly all of it the JDK initialising JFR. JFR now starts on a second thread while ByteBuddy installs, and `main` still starts only when both are done. This needs a second core to be free; a busy machine gains less.
+- In the table's session, `record` adds about 50 ms on top for the plain `main` and 86 ms for the one-scope program. It used to add about 135 ms and 181 ms. For the plain `main`, nearly all of the earlier cost was the JDK initialising JFR. JFR now starts on a second thread while ByteBuddy installs, and `main` still starts only when both are done. This needs a second core to be free; a busy machine gains less.
 - A program that opens a scope pays about 100 ms more at the first `open`, when the scope classes are instrumented. That is after `main` has started.
 - The figures with `record` include writing the recording and, for the program with a scope, the HTML report at exit.
 
