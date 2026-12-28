@@ -41,6 +41,28 @@ final class CauseDiagram {
   /** The most scopes a diagram has, which bounds the depth of the recursion here. */
   static final int MAX_SCOPES = 40;
 
+  /**
+   * The code points a monospace font gives two cells, besides the emoji: pairs of first and last,
+   * following Unicode's East Asian Width, with whole blocks where that only counts too much.
+   */
+  private static final int[] WIDE = {
+    0x1100, 0x11FF, // Hangul jamo
+    0x2329, 0x232A, // angle brackets
+    0x2630, 0x2637, // trigrams
+    0x268A, 0x268F, // monograms and digrams
+    0x2E80, 0xA4CF, // CJK radicals and punctuation, kana, Bopomofo, Han, Yi
+    0xA960, 0xA97F, // Hangul jamo extended-A
+    0xAC00, 0xD7FF, // Hangul syllables and jamo extended-B
+    0xF900, 0xFAFF, // CJK compatibility ideographs
+    0xFE10, 0xFE6F, // vertical, compatibility and small forms
+    0xFF00, 0xFFEF, // half-width and fullwidth forms
+    0x16FE0, 0x18DFF, // Tangut and Khitan
+    0x1AFF0, 0x1B2FF, // kana supplements and Nushu
+    0x1D300, 0x1D37F, // Tai Xuan Jing symbols and counting rods
+    0x1F200, 0x1F2FF, // enclosed ideographic supplement
+    0x20000, 0x3FFFD // the supplementary and tertiary ideographic planes
+  };
+
   /** A scope with more tasks than this has its equal ones folded. */
   private static final int FOLD_ABOVE = 6;
 
@@ -113,7 +135,7 @@ final class CauseDiagram {
       "<p class=\"diagram-note\">This run is too large for a diagram. See the steps and the"
           + " clock.</p>";
 
-  // Sizes in pixels. A character is taken to be 0.6 of the font size wide.
+  // Sizes in pixels. A character is taken to be 0.6 of the font size wide, a wide one twice that.
   private static final int LABEL_FONT = 13;
   private static final double SMALL_FONT = 11.5;
   private static final int BOX_WIDTH = 224; // holds "kept running at least 9999.999s"
@@ -946,17 +968,42 @@ final class CauseDiagram {
   }
 
   private static double width(String text, double font) {
-    return 0.6 * font * text.codePointCount(0, text.length());
+    return 0.6 * font * cells(text);
+  }
+
+  /** How many characters' widths {@code text} takes. */
+  private static int cells(String text) {
+    return text.codePoints().map(CauseDiagram::cells).sum();
+  }
+
+  /**
+   * 2 for a wide code point, 1 for any other, a combining mark or a joiner among them, which only
+   * overestimates. No ASCII is wide, though {@code #} and the digits are emoji to Unicode.
+   */
+  private static int cells(int c) {
+    if (c >= 0x80 && Character.isEmoji(c)) return 2;
+    for (int i = 0; i < WIDE.length; i += 2) {
+      if (c >= WIDE[i] && c <= WIDE[i + 1]) return 2;
+    }
+    return 1;
   }
 
   private static int characters(int width, double font) {
     return (int) (width / (0.6 * font));
   }
 
-  /** {@code text}, or as much of it as {@code max} characters hold with a {@code …}. */
+  /** {@code text}, or as much of it as {@code max} characters' widths hold with a {@code …}. */
   private static String cut(String text, int max) {
-    if (text.codePointCount(0, text.length()) <= max) return text;
-    return text.substring(0, text.offsetByCodePoints(0, max - 1)) + "…";
+    if (cells(text) <= max) return text;
+    int end = 0;
+    int used = 0;
+    while (end < text.length()) {
+      int c = text.codePointAt(end);
+      used += cells(c);
+      if (used > max - 1) break;
+      end += Character.charCount(c);
+    }
+    return text.substring(0, end) + "…";
   }
 
   private static String escape(String text) {

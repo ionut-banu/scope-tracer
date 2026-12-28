@@ -357,11 +357,19 @@ class CauseDiagramTest {
     return new Rect(number(r, "x"), number(r, "y"), number(r, "width"), number(r, "height"));
   }
 
-  /** Where a text is estimated to be: 0.6 of the font size for each code point. */
+  /**
+   * The characters {@code text} takes: two for a wide one. Good for the texts of these tests only,
+   * where all from U+1100 on is wide but for the signs named here.
+   */
+  private static int cells(String text) {
+    return text.codePoints().map(c -> c >= 0x1100 && "…←\u200D\uFFFD".indexOf(c) < 0 ? 2 : 1).sum();
+  }
+
+  /** Where a text is estimated to be: 0.6 of the font size for each of its {@link #cells}. */
   private static Rect textRect(Element text) {
     double size = number(text, "font-size");
     String content = text.getTextContent();
-    double w = 0.6 * size * content.codePointCount(0, content.length());
+    double w = 0.6 * size * cells(content);
     double x =
         switch (text.getAttribute("text-anchor")) {
           case "middle" -> number(text, "x") - w / 2;
@@ -1126,6 +1134,18 @@ class CauseDiagramTest {
   }
 
   @Test
+  void aRethrowAfterTheCancelSaysRethrown() {
+    var drawing =
+        draw(
+            s(1).cancel(5, JOINER).by(1).of(failed(1, 5), failed(2, 20)),
+            s(2).joiner(AWAIT_ALL).under(1, 2).open(2).close(15).of(failed(1, 10)));
+
+    assertThat(RunFacts.afterCancel(drawing.run().root(), drawing.run().root().tasks().get(1)))
+        .isTrue();
+    assertThat(drawing.state(1, 2)).isEqualTo("failed (rethrown)");
+  }
+
+  @Test
   void aFailureAfterTheCancel() {
     var drawing = draw(s(1).cancel(5, JOINER).by(1).of(failed(1, 5), failed(2, 8)));
 
@@ -1551,6 +1571,74 @@ class CauseDiagramTest {
   }
 
   @Test
+  void aFoldEndsWithTheLastOfItsTasks() {
+    // 1..7 end at 11..17, around the step of a scope that 8 opens at 14
+    var tasks = new ArrayList<TaskRecord>();
+    for (long id = 1; id <= 7; id++) tasks.add(load(id));
+    tasks.add(at(ok(8, 100), PAY));
+
+    var drawing = draw(s(1).of(tasks(tasks.stream())), s(2).under(1, 8).open(14).close(90).of());
+
+    assertThat(drawing.step(StepKind.OPENED_NESTED, 2).number()).isEqualTo(2);
+    assertThat(drawing.step(StepKind.SET_TIME, 1).number()).isEqualTo(3);
+    assertThat(drawing.folded()).hasSize(1);
+    assertThat(drawing.folded().get(0).getAttribute("data-end-step")).isEqualTo("3");
+  }
+
+  @Test
+  void tasksOfOneColourButTwoStatesDoNotFold() {
+    // cancelled before and after the scope was, then success before and after it
+    var tasks = new ArrayList<TaskRecord>();
+    for (long id = 1; id <= 2; id++) tasks.add(at(cancelledTask(id, 10), LOAD));
+    for (long id = 3; id <= 4; id++) tasks.add(at(cancelledTask(id, 30), LOAD));
+    for (long id = 5; id <= 6; id++) tasks.add(at(ok(id, 10), PAY));
+    for (long id = 7; id <= 8; id++) tasks.add(at(ok(id, 30), PAY));
+    tasks.add(failed(9, 20));
+
+    var drawing = draw(s(1).cancel(20, JOINER).by(9).of(tasks(tasks.stream())));
+
+    assertThat(drawing.folded().stream().map(Drawing::state))
+        .containsExactly("cancelled", "cancelled ← #9", "success", "success after the cancel");
+  }
+
+  @Test
+  void theCancellingTaskDoesNotFold() {
+    // 2 cancelled the scope in its onFork and has no step of its own; 3..9 were forked afterwards,
+    // so all eight never started
+    var tasks = new ArrayList<TaskRecord>();
+    tasks.add(at(cancelledTask(1, 13), PAY));
+    tasks.add(at(lateFork(2), LOAD));
+    for (long id = 3; id <= 9; id++) {
+      tasks.add(RepeatedScopeStatsTest.task(id, "t" + id, LOAD, 20, null, null));
+    }
+
+    var drawing = draw(s(1).cancel(12, JOINER).byOwner().of(tasks(tasks.stream())));
+
+    assertThat(drawing.state(1, 2)).isEqualTo("never started");
+    assertThat(drawing.arrows("cancels")).containsExactly("task:1:2 -> task:1:1");
+    assertThat(drawing.folded().stream().map(Drawing::state)).containsExactly("never started");
+  }
+
+  @Test
+  void aTaskThatOpenedAScopeDoesNotFold() {
+    var run =
+        run(
+            s(1).of(tasks(LongStream.rangeClosed(1, 8).mapToObj(CauseDiagramTest::load))),
+            s(2).under(1, 3).open(2).close(4).of());
+    // without the step that names the opener, only its child keeps it out of the fold
+    var steps =
+        RunStory.of(run, context()).stream()
+            .filter(s -> s.kind() != StepKind.OPENED_NESTED)
+            .toList();
+    var sb = new StringBuilder();
+
+    CauseDiagram.render(sb, run, steps, new RunWords(run, steps, context()), context());
+
+    var drawing = new Drawing(run, steps, sb.toString(), parse(sb.toString()));
+    assertThat(Drawing.label(drawing.box(1, 3))).isEqualTo("#3 load:12");
+  }
+
+  @Test
   void sixTasksDoNotFold() {
     assertThat(
             draw(s(1).of(tasks(LongStream.rangeClosed(1, 6).mapToObj(CauseDiagramTest::load))))
@@ -1607,6 +1695,17 @@ class CauseDiagramTest {
 
     assertThat(draw(s(1).of(forty)).boxes()).hasSize(40);
     drawsTheNote(s(1).of(more));
+  }
+
+  @Test
+  void theBoxesOfAllScopesCountTogether() {
+    var thirty = tasks(LongStream.rangeClosed(1, 30).mapToObj(i -> ok(i, 5)));
+    var ten = tasks(LongStream.rangeClosed(1, 10).mapToObj(i -> ok(i, 5)));
+    var eleven = tasks(LongStream.rangeClosed(1, 11).mapToObj(i -> ok(i, 5)));
+
+    assertThat(draw(s(1).of(thirty), s(2).under(1, 1).open(2).close(4).of(ten)).boxes())
+        .hasSize(40);
+    drawsTheNote(s(1).of(thirty), s(2).under(1, 1).open(2).close(4).of(eleven));
   }
 
   /** A chain: each scope has one task, which opened the next. */
@@ -1686,6 +1785,52 @@ class CauseDiagramTest {
                 assertThat(t.codePoints()).noneMatch(c -> c >= 0xD800 && c <= 0xDFFF);
               });
     }
+  }
+
+  @Test
+  void aWideCharacterCountsTwice() {
+    // Han, a Han beyond U+FFFF, hiragana, katakana with its long mark, Hangul, a Hangul jamo,
+    // fullwidth, CJK punctuation, emoji and a symbol that a variation selector makes one
+    for (String wide : List.of("注", "𠀋", "し", "ー", "결", "ᄒ", "Ａ", "。", "😀", "✅", "❤")) {
+      var drawing = draw(s(1).of(named(ok(1, 5), wide.repeat(100))));
+
+      // 27 characters: "#1 ", 11 wide ones and the …
+      assertThat(Drawing.label(drawing.box(1, 1))).isEqualTo("#1 " + wide.repeat(11) + "…");
+    }
+    for (String narrow : List.of("é", "ж", "×")) {
+      var drawing = draw(s(1).of(named(ok(1, 5), narrow.repeat(100))));
+
+      assertThat(Drawing.label(drawing.box(1, 1))).isEqualTo("#1 " + narrow.repeat(23) + "…");
+    }
+  }
+
+  @Test
+  void wideNamesStayInTheirBoxesAndHeaders() {
+    for (String name : List.of("支払い処理", "ユーザー情報", "결제 처리", "😀🚀👩‍💻")) {
+      for (int times : new int[] {1, 20}) {
+        String text = name.repeat(times);
+        var tasks = new ArrayList<TaskRecord>();
+        tasks.add(named(ok(1, 6), text));
+        for (long id = 2; id <= 9; id++) tasks.add(at(named(ok(id, 5), text), LOAD));
+
+        var drawing = draw(s(1).name(text).joiner("com.acme." + text).of(tasks(tasks.stream())));
+
+        // check() holds every header and box text to its rectangle, counting wide ones twice
+        assertThat(drawing.boxes()).hasSize(2);
+        assertThat(child(drawing.box(1, 1), "title").getTextContent()).contains(text);
+      }
+    }
+  }
+
+  @Test
+  void aScopeWithOnlyItsJoinerCutHasATitle() {
+    String joiner = "com.acme." + "Quorum".repeat(20);
+
+    var drawing = draw(s(1).name("order").joiner(joiner).of(ok(1, 5)));
+
+    assertThat(drawing.header(1).get(0)).isEqualTo("order");
+    assertThat(drawing.header(1).get(1)).endsWith("… · succeeded");
+    assertThat(child(drawing.scope(1), "title").getTextContent()).isEqualTo("order · " + joiner);
   }
 
   @Test

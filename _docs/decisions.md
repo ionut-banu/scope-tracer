@@ -3262,10 +3262,15 @@ what `RunStory`, `RunFacts` and `RunVerdict` say.
 - **D13, at most 40 scopes** as well as 40 boxes: nested scopes can be
   empty, so boxes alone bound neither depth nor width. Past either:
   "This run is too large for a diagram. See the steps and the clock."
-- **D14, long text**: a character counts as 0.6 of the font size. A
-  state is never cut, and all boxes of a diagram are as wide as its
-  longest one needs. A label, scope name or joiner is cut with `…`,
-  and the whole text is in a `<title>`.
+- **D14, long text**: a character counts as 0.6 of the font size, and
+  a wide one (CJK, Hangul, kana, fullwidth forms, emoji) as twice
+  that: counted as one, such names spilled out of their boxes. A list
+  of code point ranges and `Character.isEmoji` past ASCII say which.
+  Combining marks, joiners and variation selectors count as one, so
+  some texts are cut earlier than they need to be. A state is never
+  cut, and all boxes of a diagram are as wide as its longest one
+  needs. A label, scope name or joiner is cut with `…`, and the whole
+  text is in a `<title>`.
 - **D15, `--ignored-text`** is defined in this stylesheet, the first
   to draw with it, and not in Task 5.
 - **D16, the svg is a `group`**, not an `img`, which would hide the
