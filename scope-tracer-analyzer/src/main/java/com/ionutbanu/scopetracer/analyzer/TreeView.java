@@ -5,7 +5,6 @@ import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.COLOR_INCOMPLETE;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRenderer.COLOR_SCOPE_BAR;
 import static com.ionutbanu.scopetracer.analyzer.ReportFormat.escape;
 import static com.ionutbanu.scopetracer.analyzer.ReportFormat.f;
-import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatAxisLabel;
 import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -45,14 +44,8 @@ final class TreeView {
   /** The track's width in its own units; times are scaled to {@code [0, TRACK_W]}. */
   static final double TRACK_W = 800.0;
 
-  /** The width of the bar of a task with no completion, as in the detail view. */
-  private static final double STUB_W = 4.0;
-
-  /** The smallest width a scope's lifetime bar is drawn with. */
-  private static final double MIN_SCOPE_W = 2.0;
-
   /** The viewBox width: the track plus room for a stub at its right edge, so nothing is clipped. */
-  static final int VIEW_W = (int) (TRACK_W + STUB_W);
+  static final int VIEW_W = (int) (TRACK_W + TimeAxis.STUB_W);
 
   private static final int ROW_H = 22;
 
@@ -89,17 +82,8 @@ final class TreeView {
     if (!hasTree(root, children)) return;
     var scopes = collect(root, children);
 
-    Instant start = null;
-    Instant end = null;
-    int rows = 0;
-    for (var scope : scopes) {
-      rows += 1 + scope.tasks().size();
-      for (var t : times(scope)) {
-        if (start == null || t.isBefore(start)) start = t;
-        if (end == null || t.isAfter(end)) end = t;
-      }
-    }
-    var axis = new Axis(start, Math.max(Duration.between(start, end).toNanos(), 1L));
+    int rows = scopes.stream().mapToInt(scope -> 1 + scope.tasks().size()).sum();
+    var axis = TimeAxis.of(scopes, TRACK_W);
     boolean open = rows <= MAX_OPEN_ROWS;
 
     sb.append("<div class=\"tree\">\n");
@@ -111,26 +95,11 @@ final class TreeView {
 
   /** What every block of one tree shares. */
   private record Tree(
-      Axis axis,
+      TimeAxis axis,
       Map<Long, List<ScopeRecord>> children,
       boolean open,
       Set<Long> drawn,
       SlowCancel.Context slowCancel) {}
-
-  /** The tree's time axis: its start, and its length in nanoseconds (at least 1). */
-  private record Axis(Instant start, long lengthNs) {
-    double x(Instant t) {
-      return (double) Duration.between(start, t).toNanos() / lengthNs * TRACK_W;
-    }
-
-    double width(Instant from, Instant to) {
-      return (double) Duration.between(from, to).toNanos() / lengthNs * TRACK_W;
-    }
-
-    Instant end() {
-      return start.plusNanos(lengthNs);
-    }
-  }
 
   /** The root and every scope reachable from it, each once, in drawing order. */
   private static List<ScopeRecord> collect(
@@ -148,20 +117,7 @@ final class TreeView {
     return out;
   }
 
-  /** Every timestamp of a scope and its tasks that the axis must hold. */
-  private static List<Instant> times(ScopeRecord scope) {
-    var times = new ArrayList<Instant>();
-    times.add(scope.openTime());
-    if (scope.closeTime() != null) times.add(scope.closeTime());
-    if (scope.cancelTime() != null) times.add(scope.cancelTime());
-    for (var task : scope.tasks()) {
-      times.add(task.forkTime());
-      if (task.completionTime() != null) times.add(task.completionTime());
-    }
-    return times;
-  }
-
-  private static void renderAxis(StringBuilder sb, Axis axis, Instant rootOpen) {
+  private static void renderAxis(StringBuilder sb, TimeAxis axis, Instant rootOpen) {
     sb.append("<div class=\"tree-row\"><span class=\"tree-label\"></span>");
     openTrack(sb);
     sb.append("<line x1=\"0\" y1=\"18\" x2=\"")
@@ -169,12 +125,8 @@ final class TreeView {
         .append("\" y2=\"18\" class=\"tick\"/>\n");
     // Ticks at whole intervals from the root's open, labelled as offsets from it
     long interval = ReportFormat.niceTickIntervalNs(axis.lengthNs(), 8);
-    long rootOffset = Duration.between(axis.start(), rootOpen).toNanos();
-    long first = -Math.floorDiv(rootOffset, interval);
-    for (long k = first; rootOffset + k * interval <= axis.lengthNs(); k++) {
-      long at = rootOffset + k * interval;
-      double x = (double) at / axis.lengthNs() * TRACK_W;
-      String label = k == 0 ? "0" : (k > 0 ? "+" : "-") + formatAxisLabel(Math.abs(k) * interval);
+    for (var tick : axis.ticks(rootOpen, interval)) {
+      double x = tick.x();
       boolean nearEnd = x > TRACK_W - 40;
       sb.append("<line x1=\"")
           .append(f(x))
@@ -185,7 +137,7 @@ final class TreeView {
           .append("\" y=\"11\" class=\"tick-label\" font-size=\"8\" font-family=\"monospace\"")
           .append(nearEnd ? " text-anchor=\"end\"" : "")
           .append(">")
-          .append(escape(label))
+          .append(escape(tick.label()))
           .append("</text>\n");
     }
     sb.append("</svg></div>\n");
@@ -269,7 +221,7 @@ final class TreeView {
   }
 
   private static void renderScopeRow(
-      StringBuilder sb, Axis axis, ScopeRecord scope, int depth, boolean outlined) {
+      StringBuilder sb, TimeAxis axis, ScopeRecord scope, int depth, boolean outlined) {
     // What it is nested in comes right after the name, before the duration and task count, so it
     // is the last thing a narrow label loses; the title holds the whole label.
     String parentRef =
@@ -300,7 +252,7 @@ final class TreeView {
     openTrack(sb);
     var end = scope.closeTime() != null ? scope.closeTime() : axis.end();
     double x = axis.x(scope.openTime());
-    double w = Math.max(axis.width(scope.openTime(), end), MIN_SCOPE_W);
+    double w = Math.max(axis.width(scope.openTime(), end), TimeAxis.MIN_SCOPE_W);
     sb.append("<rect x=\"")
         .append(f(x))
         .append("\" y=\"2\" width=\"")
@@ -317,7 +269,7 @@ final class TreeView {
 
   private static void renderTaskRow(
       StringBuilder sb,
-      Axis axis,
+      TimeAxis axis,
       ScopeRecord scope,
       TaskRecord task,
       int depth,
@@ -342,8 +294,8 @@ final class TreeView {
     double x = axis.x(task.forkTime());
     double w =
         task.completionTime() != null
-            ? Math.max(axis.width(task.forkTime(), task.completionTime()), STUB_W)
-            : STUB_W;
+            ? Math.max(axis.width(task.forkTime(), task.completionTime()), TimeAxis.STUB_W)
+            : TimeAxis.STUB_W;
     sb.append("<svg data-scope-id=\"")
         .append(scope.scopeId())
         .append("\" data-task-id=\"")
@@ -372,7 +324,7 @@ final class TreeView {
    * The segments of the scope's cancel marker (#65) and deadline marker (#66) across one of its own
    * rows, for each the scope has. The deadline is drawn by the detail view's rule.
    */
-  private static void markers(StringBuilder sb, Axis axis, ScopeRecord scope) {
+  private static void markers(StringBuilder sb, TimeAxis axis, ScopeRecord scope) {
     if (scope.cancelTime() != null) {
       String x = f(axis.x(scope.cancelTime()));
       SvgMarker.line(

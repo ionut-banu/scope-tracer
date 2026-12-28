@@ -1,15 +1,17 @@
 package com.ionutbanu.scopetracer.analyzer;
 
-import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
+import static com.ionutbanu.scopetracer.analyzer.SvgText.characters;
+import static com.ionutbanu.scopetracer.analyzer.SvgText.clean;
+import static com.ionutbanu.scopetracer.analyzer.SvgText.cut;
+import static com.ionutbanu.scopetracer.analyzer.SvgText.escape;
+import static com.ionutbanu.scopetracer.analyzer.SvgText.width;
 
-import com.ionutbanu.scopetracer.analyzer.RunFacts.ScopeTask;
 import com.ionutbanu.scopetracer.analyzer.RunStory.Step;
 import com.ionutbanu.scopetracer.analyzer.RunStory.StepKind;
-import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
+import com.ionutbanu.scopetracer.analyzer.TaskWords.State;
+import com.ionutbanu.scopetracer.analyzer.TaskWords.TaskKey;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
-import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
-import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -41,37 +43,13 @@ final class CauseDiagram {
   /** The most scopes a diagram has, which bounds the depth of the recursion here. */
   static final int MAX_SCOPES = 40;
 
-  /**
-   * The code points a monospace font gives two cells, besides the emoji: pairs of first and last,
-   * following Unicode's East Asian Width, with whole blocks where that only counts too much.
-   */
-  private static final int[] WIDE = {
-    0x1100, 0x11FF, // Hangul jamo
-    0x2329, 0x232A, // angle brackets
-    0x2630, 0x2637, // trigrams
-    0x268A, 0x268F, // monograms and digrams
-    0x2E80, 0xA4CF, // CJK radicals and punctuation, kana, Bopomofo, Han, Yi
-    0xA960, 0xA97F, // Hangul jamo extended-A
-    0xAC00, 0xD7FF, // Hangul syllables and jamo extended-B
-    0xF900, 0xFAFF, // CJK compatibility ideographs
-    0xFE10, 0xFE6F, // vertical, compatibility and small forms
-    0xFF00, 0xFFEF, // half-width and fullwidth forms
-    0x16FE0, 0x18DFF, // Tangut and Khitan
-    0x1AFF0, 0x1B2FF, // kana supplements and Nushu
-    0x1D300, 0x1D37F, // Tai Xuan Jing symbols and counting rods
-    0x1F200, 0x1F2FF, // enclosed ideographic supplement
-    0x20000, 0x3FFFD // the supplementary and tertiary ideographic planes
-  };
-
   /** A scope with more tasks than this has its equal ones folded. */
   private static final int FOLD_ABOVE = 6;
 
   /** CSS rules for {@link #render} and {@link #DEFS}, for a page with {@link ReportStyles#HEAD}. */
   static final String STYLESHEET =
-      """
-      :root { --ignored-text: #8e2d7a; }
-      @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ignored-text: #f48fd0; } }
-      :root[data-theme="dark"] { --ignored-text: #f48fd0; }
+      RunStyles.IGNORED_TEXT
+          + """
       .diagram-note { color: var(--muted); font-size: 0.85rem; }
       .cause-defs { position: absolute; }
       .cause-defs .opens { fill: var(--muted); }
@@ -135,7 +113,7 @@ final class CauseDiagram {
       "<p class=\"diagram-note\">This run is too large for a diagram. See the steps and the"
           + " clock.</p>";
 
-  // Sizes in pixels. A character is taken to be 0.6 of the font size wide, a wide one twice that.
+  // Sizes in pixels
   private static final int LABEL_FONT = 13;
   private static final double SMALL_FONT = 11.5;
   private static final int BOX_WIDTH = 224; // holds "kept running at least 9999.999s"
@@ -175,19 +153,8 @@ final class CauseDiagram {
   private static final int TRUNK_LEFT = 74; // from the padding to the boxes
   private static final int TRUNK_TO_COLUMN = 20;
 
-  private record TaskKey(long scopeId, long taskId) {}
-
   /** What may share a box within one scope. */
   private record FoldKey(String taskKey, String state) {}
-
-  /**
-   * What a box says happened to its task.
-   *
-   * @param css the class that colours it.
-   */
-  private record State(String text, String css) {}
-
-  private static final String NEVER_STARTED = "never started";
 
   /** A task, or several equal ones. */
   private static final class Box {
@@ -301,15 +268,11 @@ final class CauseDiagram {
   private final RunWords words;
   private final SlowCancel.Context context;
 
-  private final Map<Long, Step> cancels = new HashMap<>();
-  private final Map<TaskKey, Step> rethrown = new HashMap<>();
-  private final Set<TaskKey> ignored = new HashSet<>();
-
   /** Tasks a step is about, or names as the cause. */
   private final Set<TaskKey> inSteps = new HashSet<>();
 
-  /** {@code null} when there is none or the run did not fail. */
-  private TaskKey rootCause;
+  /** Not made for a run with too many scopes. */
+  private TaskWords taskWords;
 
   private final Map<Long, Node> nodes = new HashMap<>();
   private final List<Pin> pins = new ArrayList<>();
@@ -364,40 +327,21 @@ final class CauseDiagram {
   // ── what to draw ───────────────────────────────────────────────────────────
 
   private void readSteps() {
+    taskWords = new TaskWords(run, steps, context);
     for (var s : steps) {
-      var task = new TaskKey(s.scopeId(), s.taskId());
-      switch (s.kind()) {
-        case CANCELLED -> cancels.put(s.scopeId(), s);
-        case RETHROWN -> rethrown.put(task, s);
-        case IGNORED_CANCEL -> ignored.add(task);
-        case OPENED, OPENED_NESTED, FAILED, SET_TIME, CLOSED -> {}
-      }
-      inSteps.add(task);
+      inSteps.add(new TaskKey(s.scopeId(), s.taskId()));
       inSteps.add(new TaskKey(s.causeScopeId(), s.causeTaskId()));
     }
-    rootCause =
-        switch (RunVerdict.of(run, run.root())) {
-          case FAILED, FAILED_WITHOUT_THROWING, FAILED_THROW_UNKNOWN, TIMED_OUT ->
-              RunFacts.rootCause(run).map(CauseDiagram::key).orElse(null);
-          case SUCCEEDED, CANCELLED, CANCELLED_CAUSE_UNKNOWN, UNFINISHED -> null;
-        };
-  }
-
-  private static TaskKey key(ScopeTask t) {
-    return new TaskKey(t.scope().scopeId(), t.task().taskId());
   }
 
   /** The boxes of {@code scope} in fork order, a folded one where its first task would be. */
   private List<Box> boxes(ScopeRecord scope) {
     var tasks = scope.tasks();
-    long critical =
-        tasks.size() < 2 || JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())
-            ? -1
-            : HtmlRenderer.criticalTaskId(scope);
+    long finishedLast = TaskWords.finishedLast(scope);
     var boxes = new ArrayList<Box>();
     var equal = new HashMap<FoldKey, Box>();
     for (var task : tasks) {
-      var state = state(scope, task, critical);
+      var state = taskWords.state(scope, task, finishedLast);
       if (tasks.size() <= FOLD_ABOVE
           || inSteps.contains(new TaskKey(scope.scopeId(), task.taskId()))
           || !run.children(scope, task).isEmpty()) {
@@ -416,56 +360,17 @@ final class CauseDiagram {
     return boxes;
   }
 
-  private State state(ScopeRecord scope, TaskRecord task, long critical) {
-    var key = new TaskKey(scope.scopeId(), task.taskId());
-    if (ignored.contains(key)) {
-      var note = SlowCancel.note(scope, task, context);
-      return new State(
-          "kept running " + (note.stillRunning() ? "at least " : "") + formatDuration(note.after()),
-          "ignored");
-    }
-    if (scope.neverStarted(task)) return new State(NEVER_STARTED, "unknown");
-    boolean late = RunFacts.afterCancel(scope, task);
-    return switch (task.outcome()) {
-      case null -> new State("no end recorded", "unknown");
-      case TaskOutcome.Failed f -> {
-        String more = late ? " after the cancel" : "";
-        if (rethrown.containsKey(key)) more = " (rethrown)";
-        if (key.equals(rootCause)) more = " (root cause)";
-        yield new State("failed" + more, "failed");
-      }
-      case TaskOutcome.Cancelled c -> {
-        long by = cancelledBy(scope, task);
-        yield new State(by == -1 ? "cancelled" : "cancelled ← #" + by, "cancelled");
-      }
-      case TaskOutcome.Success s -> {
-        if (late) yield new State("success after the cancel", "success");
-        yield task.taskId() == critical
-            ? new State("success, finished last", "critical")
-            : new State("success", "success");
-      }
-    };
-  }
-
-  /** The task the scope's {@code CANCELLED} step names, if it cancelled {@code task}, or -1. */
-  private long cancelledBy(ScopeRecord scope, TaskRecord task) {
-    var step = cancels.get(scope.scopeId());
-    return step == null
-        ? -1
-        : HtmlRenderer.cancelledBy(scope.cancelTime(), step.causeTaskId(), task);
-  }
-
   private void addNode(ScopeRecord scope, List<Box> boxes) {
     var node = new Node(scope, RunVerdict.of(run, scope), run.depth(scope) % 2 == 0);
     nodes.put(scope.scopeId(), node);
     var byTask = new HashMap<Long, Unit>();
-    var cancelled = cancels.get(scope.scopeId());
+    var cancelled = taskWords.cancelled(scope);
     for (var box : boxes) {
       var unit = new Unit(box);
       node.units.add(unit);
       byTask.put(box.first().taskId(), unit);
-      unit.rethrown = rethrown.get(new TaskKey(scope.scopeId(), box.first().taskId()));
-      if (cancelledBy(scope, box.first()) != -1) node.targets.add(box);
+      unit.rethrown = taskWords.rethrown(scope, box.first());
+      if (taskWords.cancelledBy(scope, box.first()) != -1) node.targets.add(box);
       // even, so that the middle is a whole pixel
       int half = (int) Math.ceil(width(box.state.text(), SMALL_FONT) / 2) + TEXT_MARGIN;
       boxWidth = Math.max(boxWidth, 2 * half);
@@ -491,8 +396,7 @@ final class CauseDiagram {
       }
     }
 
-    String text = CancelCause.text(scope.cancelCause());
-    node.cause = ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause()) ? null : text;
+    node.cause = TaskWords.ownersCancel(scope);
 
     var parent = run.parentScope(scope).map(p -> nodes.get(p.scopeId()));
     if (parent.isEmpty()) return;
@@ -657,10 +561,10 @@ final class CauseDiagram {
     }
     writeRect(outline(node.verdict), node.x, node.y, node.width, node.height);
     int x = node.x + headerX(node);
-    writeText("name", x, node.y + 19, LABEL_FONT, "start", node.name);
-    writeText("about", x, node.y + 34, SMALL_FONT, "start", node.about);
+    SvgText.write(sb, "name", x, node.y + 19, LABEL_FONT, "start", node.name);
+    SvgText.write(sb, "about", x, node.y + 34, SMALL_FONT, "start", node.about);
     if (node.cause != null) {
-      writeText("about", x, node.y + 34 + CAUSE_LINE, SMALL_FONT, "start", node.cause);
+      SvgText.write(sb, "about", x, node.y + 34 + CAUSE_LINE, SMALL_FONT, "start", node.cause);
     }
     sb.append('\n');
     for (int i = 0; i < node.leftPins.size(); i++) {
@@ -705,11 +609,12 @@ final class CauseDiagram {
         .append("</title>");
     writeRect(box.state.css(), box.x, box.y, boxWidth, BOX_HEIGHT);
     int middle = box.x + boxWidth / 2;
-    writeText("label", middle, box.y + 21, LABEL_FONT, "middle", label(box));
+    SvgText.write(sb, "label", middle, box.y + 21, LABEL_FONT, "middle", label(box));
     int stateY = box.y + 39;
-    writeText("state " + box.state.css(), middle, stateY, SMALL_FONT, "middle", box.state.text());
-    if (!NEVER_STARTED.equals(box.state.text())) {
-      writeText("not-ended", middle, stateY, SMALL_FONT, "middle", "not ended yet");
+    SvgText.write(
+        sb, "state " + box.state.css(), middle, stateY, SMALL_FONT, "middle", box.state.text());
+    if (!TaskWords.NEVER_STARTED.equals(box.state.text())) {
+      SvgText.write(sb, "not-ended", middle, stateY, SMALL_FONT, "middle", "not ended yet");
     }
     sb.append("</g>\n");
     for (int i = 0; i < box.pins.size(); i++) {
@@ -741,18 +646,14 @@ final class CauseDiagram {
       String times = " ×" + box.tasks.size();
       return cut(clean(foldedName(box, RunWords::shortName)), room - times.length()) + times;
     }
-    String number = "#" + box.first().taskId();
-    if (unnamed(box.first())) return "task " + number;
-    String name = clean(RunWords.shortName(box.first()));
-    return number + " " + cut(name, room - number.length() - 1);
+    return TaskWords.label(box.first(), room);
   }
 
   private static String title(Box box) {
     if (box.folded()) {
       return foldedName(box, TaskRecord::taskName) + " ×" + box.tasks.size();
     }
-    var task = box.first();
-    return "#" + task.taskId() + (unnamed(task) ? "" : " " + task.taskName());
+    return TaskWords.title(box.first());
   }
 
   /**
@@ -762,15 +663,11 @@ final class CauseDiagram {
   private static String foldedName(Box box, Function<TaskRecord, String> nameOf) {
     var names =
         box.tasks.stream()
-            .map(t -> unnamed(t) ? "task" : nameOf.apply(t))
+            .map(t -> TaskWords.unnamed(t) ? "task" : nameOf.apply(t))
             .collect(Collectors.toSet());
     return names.size() == 1
         ? names.iterator().next()
         : RepeatedScopeStats.callSiteLabel(box.first().callSite());
-  }
-
-  private static boolean unnamed(TaskRecord task) {
-    return task.taskName() == null || task.taskName().isBlank();
   }
 
   // ── arrows and pins ────────────────────────────────────────────────────────
@@ -899,7 +796,8 @@ final class CauseDiagram {
         .append("\" marker-end=\"url(#cause-")
         .append(kind)
         .append(")\"/>");
-    if (word != null) writeText("word", word.x(), word.y(), SMALL_FONT, word.anchor(), word.text());
+    if (word != null)
+      SvgText.write(sb, "word", word.x(), word.y(), SMALL_FONT, word.anchor(), word.text());
     sb.append("</g>\n");
   }
 
@@ -930,7 +828,8 @@ final class CauseDiagram {
         .append("\" r=\"")
         .append(PIN)
         .append("\"/>");
-    writeText("digits", pin.x(), pin.y() + 4, SMALL_FONT, "middle", Integer.toString(number));
+    SvgText.write(
+        sb, "digits", pin.x(), pin.y() + 4, SMALL_FONT, "middle", Integer.toString(number));
     sb.append("</g>\n");
   }
 
@@ -948,83 +847,5 @@ final class CauseDiagram {
         .append("\" height=\"")
         .append(height)
         .append("\" rx=\"5\"/>");
-  }
-
-  /** {@code text} is unescaped. */
-  private void writeText(String css, int x, int y, double font, String anchor, String text) {
-    sb.append("<text class=\"")
-        .append(css)
-        .append("\" x=\"")
-        .append(x)
-        .append("\" y=\"")
-        .append(y)
-        .append("\" font-size=\"")
-        .append(font)
-        .append("\" text-anchor=\"")
-        .append(anchor)
-        .append("\">")
-        .append(escape(text))
-        .append("</text>");
-  }
-
-  private static double width(String text, double font) {
-    return 0.6 * font * cells(text);
-  }
-
-  /** How many characters' widths {@code text} takes. */
-  private static int cells(String text) {
-    return text.codePoints().map(CauseDiagram::cells).sum();
-  }
-
-  /**
-   * 2 for a wide code point, 1 for any other, a combining mark or a joiner among them, which only
-   * overestimates. No ASCII is wide, though {@code #} and the digits are emoji to Unicode.
-   */
-  private static int cells(int c) {
-    if (c >= 0x80 && Character.isEmoji(c)) return 2;
-    for (int i = 0; i < WIDE.length; i += 2) {
-      if (c >= WIDE[i] && c <= WIDE[i + 1]) return 2;
-    }
-    return 1;
-  }
-
-  private static int characters(int width, double font) {
-    return (int) (width / (0.6 * font));
-  }
-
-  /** {@code text}, or as much of it as {@code max} characters' widths hold with a {@code …}. */
-  private static String cut(String text, int max) {
-    if (cells(text) <= max) return text;
-    int end = 0;
-    int used = 0;
-    while (end < text.length()) {
-      int c = text.codePointAt(end);
-      used += cells(c);
-      if (used > max - 1) break;
-      end += Character.charCount(c);
-    }
-    return text.substring(0, end) + "…";
-  }
-
-  private static String escape(String text) {
-    return ReportFormat.escape(clean(text));
-  }
-
-  /** {@code text} with what XML does not allow, a lone surrogate among it, replaced. */
-  private static String clean(String text) {
-    var out = new StringBuilder(text.length());
-    text.codePoints()
-        .map(
-            c -> {
-              boolean allowed =
-                  c == '\t'
-                      || c == '\n'
-                      || c == '\r'
-                      || c >= 0x20 && c < 0xD800
-                      || c >= 0xE000 && c != 0xFFFE && c != 0xFFFF;
-              return allowed ? c : 0xFFFD;
-            })
-        .forEach(out::appendCodePoint);
-    return out.toString();
   }
 }
