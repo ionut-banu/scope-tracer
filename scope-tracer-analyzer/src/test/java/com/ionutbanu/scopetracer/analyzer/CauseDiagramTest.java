@@ -1797,11 +1797,27 @@ class CauseDiagramTest {
       // 27 characters: "#1 ", 11 wide ones and the …
       assertThat(Drawing.label(drawing.box(1, 1))).isEqualTo("#1 " + wide.repeat(11) + "…");
     }
-    for (String narrow : List.of("é", "ж", "×")) {
+    // digits, # and * are emoji to Unicode, and as narrow as any ASCII
+    for (String narrow : List.of("é", "ж", "×", "7", "#", "*")) {
       var drawing = draw(s(1).of(named(ok(1, 5), narrow.repeat(100))));
 
       assertThat(Drawing.label(drawing.box(1, 1))).isEqualTo("#1 " + narrow.repeat(23) + "…");
     }
+  }
+
+  @Test
+  void aWideNameWithFewCharactersIsStillCut() {
+    // 15 characters would fit, their widths do not
+    var drawing = draw(s(1).of(named(ok(1, 5), "注".repeat(15))));
+
+    assertThat(Drawing.label(drawing.box(1, 1))).isEqualTo("#1 " + "注".repeat(11) + "…");
+  }
+
+  @Test
+  void aScopeWidensForAWideNameBeforeCuttingIt() {
+    String name = "注文".repeat(9);
+
+    assertThat(draw(s(1).name(name).of(ok(1, 5))).header(1).get(0)).isEqualTo(name);
   }
 
   @Test
