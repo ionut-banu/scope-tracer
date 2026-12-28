@@ -3149,3 +3149,66 @@ say:
   cancel cause, so two models that differ in either have different
   `kinds`. The tests that say such reports differ only in their text
   leave `kinds` out.
+
+## 2026-12-27 - The run view's words (#394)
+
+The points where #394 differs from the phase 3 plan's tables, or
+settles what they leave open. The issue's tables are the rule.
+
+- **Claim no more than the recording shows.** A missing `ScopeClosed`
+  reads "does not show `R` finishing", not "had not finished". With no
+  root cause the recording "does not say which failure caused it": the
+  times of the failures are recorded, so "which came first" would be
+  false. A recording with no `ScopeCancelled` names no winner, so
+  `T` "answered", not "answered first". A success before a failed
+  scope's cancel is not said to be unused: a `catch` block can still
+  read it, so `join()` only "throws instead of returning" it.
+- **A joiner's cancel is told as recorded.** "Its joiner cancelled `R`
+  after `T` returned", not "had what it needed", which is a guess at
+  its reason; an answered scope's joiner "cancels `S`", not "the
+  rest", since there may be no rest.
+- **An unknown cause says what is missing.** With no cancel event the
+  lede says so, and that a recording made before 0.7.0 looks the same
+  as a deadline on a `TracedScope`.
+- **`R`'s `join()`.** Where the root finished over a failure the
+  headline says whose `join()` did not throw: a nested one may have.
+- **`join()` could not return before the last task.** The approved
+  prototype said it "set the time", and that it "sets how long `S`
+  takes". Both can be untrue, since the owner may work on after
+  `join()`.
+- **No wrapper is named.** With no root cause the headline names no
+  task, the root's failed one included. With several counted failures
+  that `join()` did not throw for, it counts them.
+- **No "too" where nothing else need have failed**: a rethrown
+  deadline, and an interrupted opener.
+- **Own rows** for what the plan leaves out: an answered scope with one
+  task or with no nameable winner; a joiner cancel by a success or a
+  never-started fork in a run that succeeded; an
+  `anySuccessfulOrThrow` scope in which nothing succeeded; a rethrow
+  after the parent's cancel; a cancelling task that was itself
+  cancelled; an unknown or blank cause; missing threads, joiners,
+  openers and timeouts.
+- **"Finishes last" is not said of `anySuccessfulOrThrow`.** With no
+  cancel event such a scope did not wait for its last task.
+- **Discarded on purpose.** The tasks of an answered scope, and every
+  task under one of its tasks that did not succeed, are left out of
+  the cancelled and nested-failure counts.
+- **Names.** Only `Class#method:line` is shortened, so `order #12`
+  stays whole. Tasks of one scope with one label get ` #N`, scopes of
+  one run with one name get ` (K)`. A joiner is its recorded name
+  without `Joiner.`.
+- **Several.** Nested failures in more than one scope are counted "in
+  K nested scopes". Of several stuck tasks the longest is named (ties:
+  first step), and "So did K other tasks."
+- **`StepKind` and `Step` stay nested in `RunStory`**, as merged; the
+  plan's `StepKind.java` is not added.
+- **Text.** An exception is named by its class name after the last
+  `.`; a message is one line of at most 200 characters, and a missing
+  or blank one is left out with its colon.
+- **Nothing to name.** A scope without tasks "forks no tasks", a
+  rethrow whose task is not known starts "A task failed in `S`". A
+  timeout that is not positive is "zero or less" where a scope opens;
+  elsewhere a zero or missing one reads "its deadline", with no time.
+- **Verdict words** for the strip: succeeded, failed, failure ignored,
+  task failed, timed out, cancelled, tasks cancelled, unfinished.
+- **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
