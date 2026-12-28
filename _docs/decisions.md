@@ -3212,3 +3212,68 @@ settles what they leave open. The issue's tables are the rule.
 - **Verdict words** for the strip: succeeded, failed, failure ignored,
   task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
+
+## 2026-12-28 - What the cause diagram draws (#403)
+
+The rules of `CauseDiagram`, added to the phase 3 plan's Task 3 or
+changed from it. Nothing calls it yet, so the spec does not
+describe it. The diagram attributes nothing itself: what it shows is
+what `RunStory`, `RunFacts` and `RunVerdict` say.
+
+- **D1, the cancelling task** is the `CANCELLED` step's
+  `causeTaskId`. `HtmlRenderer.cancellingTaskId` is not called again,
+  as it is slow for a very large scope (#378).
+- **D2, `data-step`** is on the numbers and on the "cancels" and
+  "join() throws" arrows only. Boxes, scopes and "opens" arrows are
+  always there.
+- **D3, `data-end-step`** is the first step at or after the task's
+  end, or the last step when none is; 0 for a task that never
+  started, absent for any other task with no end. A folded box has
+  the largest of its tasks', and none if one of them has none.
+- **D4, "not ended yet"** is what a box says before that step, not
+  "running": the task may not have been forked by then.
+- **D5, a scope** says its verdict in a word, so that colour is not
+  the only sign, and for `owner-interrupted` and `close` one more line
+  has the cancel's cause. The outline is neutral for a success, the
+  failed colour for the three failed verdicts, the cancelled one for a
+  deadline and both cancelled verdicts, grey for unfinished.
+- **D6, a scope whose opener is not recorded** is inside its parent's
+  container after the tasks, with no "opens" arrow and its number on
+  its own container.
+- **D7, "kept running D"**, not "ignored the cancel": the recording
+  does not show intent. A task that only waited on a slow one below it
+  does not say it.
+- **D8, "success after the cancel" and "failed after the cancel"**:
+  the JDK ignored the result, so the plain word would mislead.
+- **D9, "root cause"** is only in a run with a failed verdict or
+  `TIMED_OUT`; any other has no failure to explain. **"Finished
+  last"** needs two tasks and a joiner that is not
+  `anySuccessfulOrThrow`, as in the words.
+- **D10, no "join() throws" arrow** from a nested scope whose
+  `JoinThrow` is `UNKNOWN`, and no "cancels" arrow from the task that
+  opened a scope whose owner was interrupted.
+- **D11, a number** is on what its step is about: the root's top
+  corners for its open and close, the "opens", "cancels" or "throws"
+  arrow, or just above the task's box. A cancel with no arrow, and a
+  nested open with no known opener, are in the scope's header.
+- **D12, a folded box** reads the tasks' common label and `×N`, `task
+  ×N` when they are unnamed, and the call site when their names
+  differ. It gets one "cancels" arrow.
+- **D13, at most 40 scopes** as well as 40 boxes: nested scopes can be
+  empty, so boxes alone bound neither depth nor width. Past either:
+  "This run is too large for a diagram. See the steps and the clock."
+- **D14, long text**: a character counts as 0.6 of the font size, and
+  a wide one (CJK, Hangul, kana, fullwidth forms, emoji) as twice
+  that: counted as one, such names spilled out of their boxes. A list
+  of code point ranges and `Character.isEmoji` past ASCII say which.
+  Combining marks, joiners and variation selectors count as one, so
+  some texts are cut earlier than they need to be. A state is never
+  cut, and all boxes of a diagram are as wide as its longest one
+  needs. A label, scope name or joiner is cut with `…`, and the whole
+  text is in a `<title>`.
+- **D15, `--ignored-text`** is defined in this stylesheet, the first
+  to draw with it, and not in Task 5.
+- **D16, the svg is a `group`**, not an `img`, which would hide the
+  boxes from a screen reader. Each scope has a label, the numbers are
+  hidden since the steps say the same, and there are no ids outside
+  the shared arrowheads, so several runs fit in one page.
