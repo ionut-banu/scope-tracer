@@ -823,8 +823,9 @@ last scope-tracer one) gives a larger bound, still valid and closer to
 the real time.
 `TraceModelJson.toJson` is the JSON wire format consumed by the
 plugin. After `repeatedScopes` it always writes `recordingEnd` (#251),
-an ISO-8601 instant or `null`; no slow flag is written, the threshold
-is the reader's. Every scope object has `joiner` right after `ownerThreadId`,
+an ISO-8601 instant or `null`, then `kinds` and `slowCancelNanos`
+(#393, below). No task has a slow flag: a reader applies its own
+threshold, or `slowCancelNanos`. Every scope object has `joiner` right after `ownerThreadId`,
 a string or `null`, always written (#156), and `cancelTime` right
 after `closeTime`, an ISO-8601 instant or `null` (#65), then
 `cancelCause` right after `cancelTime`, a string or `null`, always
@@ -847,6 +848,46 @@ key is always written, in that order (a JSON from an analyzer before
 #274 has no `callSite` on a row, which reads as `null`); `key` and `label` are escaped
 like every string, ` › ` written as the character. The row's internal
 matching key (`site:`, `name:`, `unnamed`) is not written.
+**Kinds of run and findings (#393):** `TraceModelJson.toJson(model,
+slowCancel)` writes `kinds`, `RecordingSummary.of(model, slowCancel)`
+in its own order (the kinds that need attention first), and last
+`slowCancelNanos`, the threshold it was computed with; `toJson(model)`
+uses 100 ms. A kind is the runs (a root scope and everything nested
+under it) whose roots share a scope key. `kinds` is `[]` for a model
+with no scopes, and every key below is always written, in this order,
+`null` where there is no value. A kind is `key` (`""` when unnamed),
+`runs` (how many), `verdicts` and `endedBy` (runs by the root's
+`RunVerdict` and `RunFacts.EndedBy`, every value in camel case, zeros
+included, on either side of `durationNanos`, over the runs whose root
+closed, as above), `setters` and `deepestSetters`, `shape` and
+`findings`. A setter is `label`, `callSite`, `count`, `of`: the tasks
+the root's time waited for, or the last of the chain down through the
+nested scopes.
+`shape` is the kind's scopes merged, a flat list and not a tree, so
+the JSON nests no deeper for a deeper recording: the root first, each
+scope followed by everything under it. An entry is `parentScope` (an
+index into `shape`), `parentTask` (an index into that scope's `tasks`),
+both `null` for the root only, `key`, `joiner`, `instances`,
+`p50Nanos`, `threw`, `ownerCancelled` and `tasks`; a task is `label`,
+`callSite`, `runs`, `p50Nanos`, `rootCauses`, `cancelled`, `setter`,
+`setterEligible`, `stuck`. A scope whose opening task is not recorded
+is in no entry; its run still counts.
+A finding is `type`, `runs` (the root `scopeId`s) and the keys of its
+type:
+
+| `type` | Other keys |
+| --- | --- |
+| `failedSameWay` | `label`, `callSite`, `exceptionType`, `message` (each run of ASCII digits written as `…`, so messages that differ only in a number are one finding; `null` without one); all `null` for the runs whose cause the recording cannot name |
+| `ignoredCancel` | `label`, `callSite`, `after`: one `{nanos, stillRunning}` per occurrence, `nanos` a lower bound when `stillRunning` |
+| `hitDeadline` | `timeoutNanos` (`0` for a zero one, `null` when the deadlines differ or one is unknown), and the task most often still running: `label`, `callSite`, `count` (`null`, `null`, `0` when none was) |
+| `hiddenFailure` | `label`, `callSite` |
+| `unfinished` | none |
+| `slowest` | `overNanos`, and the most common deepest setter: `label`, `callSite`, `count` (`null`, `null`, `0` when there is none) |
+| `failedButAnswered` | none |
+
+A `callSite` is shaped as a task's and `null` when the task is not
+matched by one. The report's embedded JSON is computed with the
+threshold of the page. A run's steps are not in the JSON.
 **Condensed report (#117):** `HtmlRenderer.render(model, slowCancel,
 maxScopes)` draws every scope when `model.scopes().size()` (nested ones
 included) is at most `maxScopes`; `render(model)` and `render(model,
@@ -879,7 +920,8 @@ and `--help` with other arguments is usage and exit 1.
 that kept running after its scope was cancelled is called out: a
 duration in JFR's syntax, `<digits><unit>` with the unit `ns`, `us`,
 `ms`, `s`, `m`, `h` or `d` required and in lower case, positive and
-short enough for nanoseconds; 100 ms when the option is absent.
+short enough for nanoseconds; 100 ms when the option is absent. It is
+also the threshold of `kinds` in the JSON.
 Without a value, with a malformed, zero or too long one, or given
 twice, it is usage and exit 1. `--max-scopes=<n>|unlimited` (#117) is
 the limit above: ASCII digits with no leading zero, 1 to 2,147,483,647, or `unlimited`;
@@ -1715,7 +1757,12 @@ is a failed analysis saying so, not an empty trace.
   (`RepeatedScopesTable` in `:model`, from `PluginRepeatedScope`,
   which `TraceModelJsonParser` maps, `null` for a JSON without the
   key). The plugin computes no statistic: the only arithmetic is
-  those percentages. The table is not editable or sortable, a
+  those percentages. The JSON's `kinds` and `slowCancelNanos` (#393)
+  are parsed into `PluginTraceModel.kinds` (`PluginKind`, `PluginShare`,
+  `PluginShapeScope`, `PluginShapeTask`, and one `PluginFinding` record
+  per finding `type`) and `slowCancelNanos`, both `null` for a JSON
+  without the keys; an unknown `type` fails the parse. Nothing shows
+  them yet. The repeated-scopes table is not editable or sortable, a
   double-click on a task row with a `callSite` goes to it as one on
   the task table does (#274), a double-click on any other row does
   nothing, and its cells disable Swing's

@@ -348,9 +348,10 @@ public final class HtmlRenderer {
    * {@code <script>} the HTML parser reacts to {@code </script} and to {@code <!--}, and a string
    * from the recording could contain either; with no {@code <} left, none can close the element
    * early or keep it open past its end. {@code JSON.parse} reads the escape back as {@code <}, so
-   * the value is unchanged (#265).
+   * the value is unchanged (#265). {@code slowCancel} is the one the page is rendered with, so the
+   * two agree.
    */
-  static String embeddedJson(TraceModel model) {
-    return TraceModelJson.toJson(model).replace("<", "\\u003c");
+  static String embeddedJson(TraceModel model, Duration slowCancel) {
+    return TraceModelJson.toJson(model, slowCancel).replace("<", "\\u003c");
   }
 }

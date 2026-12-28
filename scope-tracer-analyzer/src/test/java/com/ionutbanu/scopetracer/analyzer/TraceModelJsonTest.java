@@ -30,7 +30,8 @@ class TraceModelJsonTest {
             "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
                 + "\"tasksWithoutCompletionInOpenScopes\":0,"
                 + "\"tasksWithoutCompletionInClosedScopes\":0,\"completionsWithoutFork\":0,"
-                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},\"repeatedScopes\":[],\"recordingEnd\":null}");
+                + "\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},\"repeatedScopes\":[],"
+                + "\"recordingEnd\":null,\"kinds\":[],\"slowCancelNanos\":100000000}");
   }
 
   /**
@@ -45,11 +46,13 @@ class TraceModelJsonTest {
     var json = TraceModelJson.toJson(model);
 
     assertThat(json)
-        .endsWith(
+        .contains(
             "],\"missing\":{\"scopesWithoutClose\":2,"
                 + "\"tasksWithoutCompletionInOpenScopes\":3,"
                 + "\"tasksWithoutCompletionInClosedScopes\":1,\"completionsWithoutFork\":4,"
-                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6},\"repeatedScopes\":[],\"recordingEnd\":null}");
+                + "\"scopesWithoutOpen\":5,\"eventsWithoutOpen\":6},\"repeatedScopes\":[],"
+                + "\"recordingEnd\":null,\"kinds\":[{")
+        .endsWith("}],\"slowCancelNanos\":100000000}");
     assertThat(json).startsWith("{\"scopes\":[");
   }
 
@@ -197,13 +200,15 @@ class TraceModelJsonTest {
 
   // ── recordingEnd (#251) ────────────────────────────────────────────────────
 
-  /** {@code recordingEnd} is the last key, after {@code repeatedScopes}, {@code null} unknown. */
+  /** {@code recordingEnd} is between {@code repeatedScopes} and {@code kinds}, null unknown. */
   @Test
-  void recordingEndIsTheLastKeyAndNullWhenUnknown() {
+  void recordingEndIsFollowedByKindsAndNullWhenUnknown() {
     var json = TraceModelJson.toJson(singleTaskModel(new TaskOutcome.Success()));
 
-    assertThat(json).endsWith("],\"recordingEnd\":null}");
-    assertThat(json.indexOf("\"repeatedScopes\"")).isLessThan(json.indexOf("\"recordingEnd\""));
+    assertThat(json).contains("],\"recordingEnd\":null,\"kinds\":[{");
+    assertThat(TestJson.object(json).keySet())
+        .containsExactly(
+            "scopes", "missing", "repeatedScopes", "recordingEnd", "kinds", "slowCancelNanos");
   }
 
   @Test
@@ -215,12 +220,13 @@ class TraceModelJsonTest {
             "{\"scopes\":[],\"missing\":{\"scopesWithoutClose\":0,"
                 + "\"tasksWithoutCompletionInOpenScopes\":0,\"tasksWithoutCompletionInClosedScopes\":0,"
                 + "\"completionsWithoutFork\":0,\"scopesWithoutOpen\":0,\"eventsWithoutOpen\":0},"
-                + "\"repeatedScopes\":[],\"recordingEnd\":\"2024-01-01T10:00:00.020Z\"}");
+                + "\"repeatedScopes\":[],\"recordingEnd\":\"2024-01-01T10:00:00.020Z\","
+                + "\"kinds\":[],\"slowCancelNanos\":100000000}");
   }
 
   // ── repeatedScopes (#263) ──────────────────────────────────────────────────
 
-  /** None of the committed fixtures has a repeated scope: the array is there, empty, last. */
+  /** None of the committed fixtures has a repeated scope: the array is there, empty. */
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -229,15 +235,15 @@ class TraceModelJsonTest {
         "v0.6.0-contract",
         "v0.7.0-cancelled"
       })
-  void aCommittedFixtureWithNoGroupEndsWithAnEmptyArrayAfterMissing(String fixture)
-      throws Exception {
+  void aCommittedFixtureWithNoGroupHasAnEmptyArrayAfterMissing(String fixture) throws Exception {
     var json =
         TraceModelJson.toJson(
             JfrParser.parse(TestRecordings.resource("recordings/" + fixture + ".jfr")));
 
     assertThat(json)
         .containsPattern(
-            ",\"eventsWithoutOpen\":0\\},\"repeatedScopes\":\\[\\],\"recordingEnd\":\"[^\"]+\"\\}$");
+            ",\"eventsWithoutOpen\":0\\},\"repeatedScopes\":\\[\\],\"recordingEnd\":\"[^\"]+\","
+                + "\"kinds\":\\[\\{.*\\}\\],\"slowCancelNanos\":100000000\\}$");
     assertThat(TestJson.list(TestJson.object(json).get("repeatedScopes"))).isEmpty();
   }
 
@@ -268,7 +274,8 @@ class TraceModelJsonTest {
                 + "\"failed\":0,\"cancelled\":0,\"unfinished\":0,\"durationNanos\":{\"n\":5,"
                 + "\"p50\":5000000,\"p95\":5000000,\"p99\":null,\"max\":5000000},"
                 + "\"critical\":5,\"callSite\":{\"className\":\"com.acme.Checkout\","
-                + "\"methodName\":\"load\",\"line\":12}}]}],\"recordingEnd\":null}");
+                + "\"methodName\":\"load\",\"line\":12}}]}],\"recordingEnd\":null,\"kinds\":[{")
+        .endsWith("}],\"slowCancelNanos\":100000000}");
     assertSameAsStats(json, model);
   }
 

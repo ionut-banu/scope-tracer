@@ -571,8 +571,9 @@ after its scope was cancelled. The duration is in JFR's syntax (`500ms`, `2s`, `
 the cancellation gets a `slow` marker in the report, and the analyzer prints one more
 `analyzer: warning:` line on stderr naming the slowest. A task with no completion event in a
 cancelled scope that was never closed, as in a recording dumped from a stuck process, is shown as
-`still running at least +X after cancel`, measured to the last event in the recording. The exit
-code never changes.
+`still running at least +X after cancel`, measured to the last event in the recording. With
+`--format=json` the option also sets the threshold of the JSON's findings, written there as
+`slowCancelNanos`. The exit code never changes.
 
 A report draws every scope, about 5 KB each: 2,000 scopes make a 9.5 MB file, 30,000 make 143 MB.
 Above 2,000 scopes (nested ones included) the report is condensed instead: a notice with the counts, a
