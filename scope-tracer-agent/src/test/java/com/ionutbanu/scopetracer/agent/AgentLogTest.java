@@ -300,7 +300,7 @@ class AgentLogTest {
     PrintStream original = System.err;
     System.setErr(new PrintStream((OutputStream) bytes, true, StandardCharsets.UTF_8));
     try {
-      AgentRecording.startIfRequested(AgentConfig.parse("record=" + target));
+      AgentRecording.begin(AgentConfig.parse("record=" + target)).finish();
     } finally {
       System.setErr(original);
     }

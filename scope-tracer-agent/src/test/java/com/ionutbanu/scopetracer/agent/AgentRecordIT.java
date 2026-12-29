@@ -161,7 +161,44 @@ class AgentRecordIT {
     var run = ChildJvm.run(dir, List.of(javaagent("record=" + jfr)), "first");
 
     assertThat(run.exitCode()).as(run.stderr()).isZero();
-    assertThat(ScopeEvents.read(jfr).opened(ExitSubject.FIRST_SCOPE)).hasSize(1);
+    var events = ScopeEvents.read(jfr);
+    assertThat(events.opened(ExitSubject.FIRST_SCOPE)).hasSize(1);
+    assertThat(events.events())
+        .extracting(ScopeEvents.Event::type)
+        .containsExactlyInAnyOrder(
+            "ScopeOpened",
+            "TaskForked",
+            "TaskForked",
+            "TaskSucceeded",
+            "TaskSucceeded",
+            "ScopeClosed");
+  }
+
+  // --- issue #169: the recording starts on a thread of its own, joined before main ---
+
+  @Test
+  void recordingRunsAndTheThreadThatStartedItIsGoneWhenMainStarts(@TempDir Path dir)
+      throws Exception {
+    Path jfr = dir.resolve("startup.jfr");
+    var run = ChildJvm.run(dir, List.of(javaagent("record=" + jfr)), "startup");
+
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(run.agentLines()).containsExactly(RECORDING_TO + jfr);
+    assertThat(run.stdout().lines())
+        .contains("thread main", "recording " + AgentRecording.NAME + " RUNNING")
+        .noneMatch(l -> l.startsWith("thread scope-tracer"));
+  }
+
+  @Test
+  void withoutRecordMainFindsNoThreadAndNoRecordingOfTheAgents(@TempDir Path dir) throws Exception {
+    var run = ChildJvm.run(dir, List.of("-javaagent:" + agent), "startup");
+
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(run.agentLines()).isEmpty();
+    assertThat(run.stdout().lines())
+        .contains("thread main", ExitSubject.DONE)
+        .noneMatch(l -> l.startsWith("thread scope-tracer"))
+        .noneMatch(l -> l.startsWith("recording "));
   }
 
   // --- criterion 11 ---

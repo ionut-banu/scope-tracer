@@ -3213,6 +3213,76 @@ settles what they leave open. The issue's tables are the rule.
   task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
 
+## 2026-12-27 - The plugin offers the IDE's JDK download (#186)
+
+- **One experimental API.** `SdkDownload.EP_NAME` is
+  `@ApiStatus.Experimental`, the only such usage `verifyPlugin` reports,
+  and is accepted. The public way in,
+  `ProjectSdksModel.createDownloadActions`, starts downloading before
+  the plugin can refuse a JDK older than 27. The rest of the API used is
+  public. If the field changes, the offer breaks, not the choice among
+  registered JDKs.
+- **The version is checked after the dialog.** Filtering the dialog
+  needs `JdkItem`, which is `@ApiStatus.Internal`. By then the platform
+  may have created the empty target directory; the plugin deletes
+  nothing itself.
+- **A traced run's recordings are kept** when no JDK can analyze them,
+  because the run cannot be repeated for free. The error names the
+  directory. They are not deleted later either.
+- **No automatic rerun** after a download: the user may have moved on.
+- **No automated tests.** The change is IDE wiring in the root plugin
+  module, which has none; the version rule is `TracedLaunch`'s, tested
+  in `:model`.
+- **The plugin cancels the download itself when the project closes.** In
+  2026.3 the indicator of a running `Task.Backgroundable` belongs to the
+  application and outlives its project, so the download went on and kept
+  "one at a time" busy for every other project. A light service of the
+  project (of the application, when there is none) holds the indicator
+  and cancels it when disposed, which also covers unloading the plugin.
+
+## 2026-12-27 - The recording starts beside the instrumentation (#169)
+
+- **Decision.** With `record`, `premain` starts the recording on a
+  thread of its own, installs ByteBuddy itself, and joins the thread
+  before it returns. JFR's initialisation (about 115 ms) and the
+  install (about 200 ms) need nothing from each other. In one session
+  medians went from 395 to 310 ms (plain `main`) and from 554 to 465
+  ms (one scope, -16.1%); without `record` nothing changed. Over the
+  quiet sessions, the engineer's and QA's, the gain was about 20% for
+  the plain `main` (18 to 22%) and about 15% for one scope (14.0 to
+  16.1%), so the latter sits on the 15% the issue asked for.
+- **The thread only starts the recording.** The JDK-tool check (#365)
+  is made before the thread is created, and again where the recording
+  is started. The listener for the auto-HTML report is registered
+  first. The thread's one line is printed by `premain` after the join,
+  so the order on stderr does not depend on which was faster. It
+  inherits everything from the `premain` thread, because JFR's own
+  threads inherit from it. An interrupt does not end the join.
+- **Why it cannot deadlock.** The two threads share no lock and only
+  `premain` waits. Class initialisation was measured, not reasoned:
+  for each class either thread initialises, a fresh JVM listed what
+  its initialiser initialises in turn, with and without CDS. The only
+  cycle in the JDK's classes is `ZoneRulesProvider` and its subclass,
+  which only the recording thread uses; ByteBuddy's are an enum and
+  its constants, and `JavaDispatcher` with a nested class only it
+  uses. The recording thread's classes also pass through ByteBuddy's
+  transformer once it is registered. On a quiet machine JFR is done by
+  then, so an agent that delayed class loading at random forced it:
+  500 runs (100 with a renamed jar), 488 of which had such loads, all
+  recorded the same events.
+- **SIGTERM in `premain` (#167)** hangs as before; the window is
+  shorter. 100 runs each, signalled 30 to 450 ms after launch: 81
+  hangs before, 56 after.
+- **Rejected**, all for the agent without `record`: skipping
+  retransformation when `StructuredTaskScope` is not loaded (about 19
+  ms, and nothing for a program that opens a scope); narrowing
+  ByteBuddy's `ignore` (no change); an uncompressed fat-jar (about 17
+  ms for 15.8 MB instead of 5.3 MB); ByteBuddy built lazily or in the
+  background (#167); `java.lang.classfile` instead of ByteBuddy (a
+  redesign, not measured).
+- **Given up.** The program's thread ids may be shifted by one more
+  short-lived thread, as they already are by JFR's.
+
 ## 2026-12-27 - `ScopeRecord` remembers one cancelling fork (#378)
 
 `neverStarted` is asked once per task, and the fork whose `onFork`

@@ -1563,24 +1563,34 @@ program and its exit are unaffected. See `_docs/decisions.md`
 
 **The agent's own recording.** `record` makes `premain` start a JFR
 recording (`AgentRecording`), so `-javaagent:...=record` alone leaves
-a `.jfr` and its report at exit. It is named `scope-tracer`, enables
-only the scope-tracer events (the permitted subclasses of
-`TracedScopeEvent`, seven since #65) with their own defaults, has
-`dumponexit`, is on disk and capped at `maxsize` (default 250 MB,
-JFR's own default for `-XX:StartFlightRecording`; the `maxsize=<size>`
-argument changes it) and, with `maxage=<duration>`, at that age (default
-none). JFR drops the oldest data past either cap, and applies whichever
-is reached first. A zero, negative, malformed or overflowing value (`maxsize=0` is
-JFR's "unlimited", which the agent does not offer) warns once and keeps
-the default. Without `record` the two have nothing to apply to: one
-warning, no other effect, and any recording of the user's own keeps its
-own limits (#112). The destination is
+a `.jfr` and its report at exit. The recording is started during
+`premain`, beside the instrumentation (#169): a thread named
+`scope-tracer-record-start` starts it while the `premain` thread
+installs ByteBuddy, and `premain` returns only when both are done, so
+the recording runs and the thread is gone before `main`. That thread
+does nothing else; without `record`, and in a JDK tool, there is none,
+and when it cannot be started the `premain` thread starts the
+recording after the instrumentation. The auto-HTML listener is
+registered before it. What it has to say (`recording to ...`, or the
+one warning) is printed by the `premain` thread, last. The recording
+is named `scope-tracer`, enables only the scope-tracer events (the
+permitted subclasses of `TracedScopeEvent`, seven since #65) with
+their own defaults, has `dumponexit`, is on disk and capped at
+`maxsize` (default 250 MB, JFR's own default for
+`-XX:StartFlightRecording`; the `maxsize=<size>` argument changes it)
+and, with `maxage=<duration>`, at that age (default none). JFR drops
+the oldest data past either cap, and applies whichever is reached
+first. A zero, negative, malformed or overflowing value (`maxsize=0`
+is JFR's "unlimited", which the agent does not offer) warns once and
+keeps the default. Without `record` the two have nothing to apply to:
+one warning, no other effect, and any recording of the user's own
+keeps its own limits (#112). The destination is
 `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in `user.dir` for
 `record` and `record=`; the same name inside `<path>` when it is an
 existing directory; otherwise `<path>` itself, its parents created and
-an existing file replaced. The default name is claimed by creating
-the file, adding `-1`, `-2`, ... when it exists, so it never replaces
-one. Both absolute paths are printed on stderr (`recording to ...` at
+an existing file replaced. The default name is claimed by creating the
+file, adding `-1`, `-2`, ... when it exists, so it never replaces one.
+Both absolute paths are printed on stderr (`recording to ...` at
 startup, `HTML report written to ...` at exit). A location that cannot
 be written, or a value that is not a path, gives one warning and no
 recording; instrumentation is unaffected. The agent cannot tell at
@@ -1672,12 +1682,34 @@ usable falls back to the automatic order with a warning naming it,
 why it was skipped, and a "Configure…" link to the settings page; when
 nothing is usable the analysis does not start, and an error says the
 analyzer needs JDK 27 or newer, lists each candidate tried with its
-reason, and links to the settings page. The page offers "Automatic",
+reason, links to the settings page and offers "Download JDK…" (below).
+The page offers "Automatic",
 showing which JDK it would use and what it skipped, a registered JDK
 27+, or a JDK home or `java` from disk; Apply checks the choice with
 `java -version` under a modal progress and refuses one older than 27,
 or a path with no `java`, keeping the previous setting. The plugin does
-not download a JDK (#186) or scan the disk for unregistered ones.
+not scan the disk for unregistered JDKs.
+
+"Download JDK…" (#186, `AnalyzerJdkDownload`) is in that error, and on
+the settings page when "Automatic" finds no usable JDK; neither is
+shown when the IDE has no `SdkDownload` extension for Java SDKs (the
+registry key `jdk.downloader` off). Only a click on it fetches or
+downloads anything. It opens the IDE's own dialog (vendor, version,
+location), which cannot be limited to 27+; a version below 27 is
+refused after the dialog's OK, before any download, with a notification
+that offers the dialog again. The download is a cancellable background
+task, one at a time in the whole IDE; then the JDK is added to the IDE's
+SDK table, where the automatic choice finds it. The project SDK, the run
+configurations and the saved setting are not changed, and nothing is
+rerun: the notification says to run the action again. A failed download
+registers nothing and gives one error with the platform's message and
+"Download JDK…"; a cancel registers nothing and shows nothing. Closing
+the project a download was started from cancels it, which the plugin does
+itself: the platform leaves a background task running when its project
+closes. An open settings page shows a JDK registered by any download,
+keeping what the user has selected or typed. A list that cannot be
+fetched is the platform's own error dialog.
+
 Every subprocess the plugin starts (the analyzer, `java -version`)
 goes through `BoundedProcess` in `:model`: stdout and stderr go to
 files or are discarded, so the child never blocks on a pipe, and the
@@ -1956,7 +1988,8 @@ is a failed analysis saying so, not an empty trace.
   (`scopeId` restarts in each JVM, #197). The directory is deleted
   once its recordings are analyzed or failed, and when the project
   closes; a run that left more than 10 keeps them all, and a
-  notification names the directory. The agent jar is bundled like the
+  notification names the directory, and so does a run whose recordings
+  no JDK can analyze (#186), named by that error. The agent jar is bundled like the
   analyzer's and extracted under its own file name, because its
   manifest's `Boot-Class-Path` names that file. Only the launch
   started by the action is traced (Run executor, once); an ordinary
