@@ -166,6 +166,7 @@ final class ReportScript {
                     if (at) reveal(items[at - 1]);
                     if (controls) state();
                   }
+                  var all = controls && controls.querySelector('span').textContent;
                   function state() {
                     var off = [at === 1, at === items.length, at === 0];
                     controls.querySelectorAll('button').forEach(function(b, i) {
@@ -173,7 +174,7 @@ final class ReportScript {
                       else b.removeAttribute('aria-disabled');
                     });
                     controls.querySelector('span').textContent =
-                      at ? 'Step ' + at + ' of ' + items.length : 'All ' + items.length + ' steps';
+                      at ? 'Step ' + at + ' of ' + items.length : all;
                   }
                   if (controls) {
                     var targets = [

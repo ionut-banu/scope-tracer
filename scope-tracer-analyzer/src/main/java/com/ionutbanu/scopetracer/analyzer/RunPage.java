@@ -205,9 +205,9 @@ final class RunPage {
             <button type="button">Back</button>
             <button type="button">Next</button>
             <button type="button">Show all</button>
-            <span aria-live="polite">All\s""")
-        .append(steps)
-        .append(" steps</span>\n</div>\n");
+            <span aria-live="polite">""")
+        .append(steps == 1 ? "1 step" : "All " + steps + " steps")
+        .append("</span>\n</div>\n");
   }
 
   private void steps(List<Step> steps, RunWords words) {

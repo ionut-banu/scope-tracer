@@ -492,6 +492,13 @@ class RunPageTest {
   }
 
   @Test
+  void aRunOfOneStepSaysSo() {
+    var html = body(render(new TraceModel(List.of(unclosed(1, "open")))));
+
+    assertThat(html).contains("<span aria-live=\"polite\">1 step</span>");
+  }
+
+  @Test
   void theFirstRunThatDidNotSucceedIsShown() {
     var scopes = new ArrayList<ScopeRecord>();
     scopes.add(good(1, "a"));

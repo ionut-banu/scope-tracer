@@ -3392,10 +3392,10 @@ does not describe it.
 - **D7, the step player**: a run starts at "all", from where "Next"
   goes to the first step and "Back" to the last. At either end a
   button is `aria-disabled` and keeps the focus. A line says "Step K
-  of S" or "All S steps". A step whose number is outside the box its
-  drawing scrolls in is scrolled into it, never the page. A run with
-  no diagram has no buttons and no line; its steps still mark their
-  number on the clock.
+  of S" or "All S steps" ("1 step" for one). A step whose number is
+  outside the box its drawing scrolls in is scrolled into it, never
+  the page. A run with no diagram has no buttons and no line; its
+  steps still mark their number on the clock.
 - **D8, at step K** the diagram hides what has a later `data-step` and
   marks `pending` the boxes whose `data-end-step` is later. A box with
   no recorded end, or whose task never started, is never `pending`:
