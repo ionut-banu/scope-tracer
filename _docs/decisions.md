@@ -3428,3 +3428,60 @@ and its cancel are dropped; without `join()`, a dropped
 `ScopeCancelled` reads as `FAILED`; a parent that catches the
 exception and fails later for its own reason is taken to have
 rethrown.
+
+## 2026-12-29 - The run view as a page (#414)
+
+The rules of `RunPage` and its script, added to the phase 3 plan's
+Task 5 or changed from it. Nothing calls the page yet, so the spec
+does not describe it.
+
+- **D1, the cancelling task** in the exact numbers is the `CANCELLED`
+  step's `causeTaskId`, as in the diagram and on the clock.
+  `HtmlRenderer.cancellingTaskId` is not called again (#378).
+- **D2, a link of the strip** says the run's number, since runs of one
+  name are common, the root's name as the steps show it, the verdict
+  in words, and the duration when the recording has one. It has the
+  success colour for a success, the failed one for the three failed
+  verdicts, the cancelled one for a deadline and both cancelled
+  verdicts, grey for unfinished.
+- **D3, no run is written `hidden`**: the script hides all but one.
+  Without the script every run is shown and the strip's links jump to
+  them. Only the controls that need the script are written `hidden`.
+- **D4, the run shown first** is the first whose verdict is not
+  `SUCCEEDED`, else the first. Java decides it and marks it
+  `data-first`.
+- **D5, the address**: `#run-N` shows that run; the id of something
+  in a run shows its run, opens what is closed around it and scrolls
+  to it; the id of something outside every run leaves the run; and
+  anything else, or no fragment, shows the run of D4 (`data-first`),
+  which need not be run 1. The fragment is only looked up as
+  an id. The script never writes the address, so Back and Forward walk
+  the runs that were chosen. When the address changes to another run
+  the focus goes to its headline, at load it stays.
+- **D6, `scope-K`** is the id of the root's heading in the exact
+  numbers of run K+1, so today's links into a report still work.
+- **D7, the step player**: a run starts at "all", from where "Next"
+  goes to the first step and "Back" to the last. At either end a
+  button is `aria-disabled` and keeps the focus. A line says "Step K
+  of S" or "All S steps" ("1 step" for one). A step whose number is
+  outside the box its drawing scrolls in is scrolled into it, never
+  the page. A run with no diagram has no buttons and no line; its
+  steps still mark their number on the clock.
+- **D8, at step K** the diagram hides what has a later `data-step` and
+  marks `pending` the boxes whose `data-end-step` is later. A box with
+  no recorded end, or whose task never started, is never `pending`:
+  the recording does not say that it had not ended. SVG elements are
+  hidden by a class, as `hidden` has no effect on them.
+- **D9, the clock** marks the current number and hides nothing.
+- **D10, Space as well as Enter** opens a task's numbers, and Escape
+  on the marked row goes back to where the reader came from. The key
+  press is sent on as a click with `detail` 0, so the plugin's
+  listener on the document hears it.
+- **D11, no motion**: no transition, no animation, no smooth
+  scrolling, so there is nothing to turn off.
+- **D12, a narrow screen**: the page has a viewport meta, the steps go
+  below the diagram, and drawings and tables scroll in boxes of their
+  own.
+- **D13, printing** shows every run with all its steps, whatever the
+  screen shows, without the strip and the buttons. Closed blocks print
+  closed.
