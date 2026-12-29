@@ -117,11 +117,22 @@ final class RunWords {
     return result;
   }
 
-  private static String shortName(TaskRecord task) {
+  /** {@link #label} without the {@code #N} that tells apart tasks sharing one, unescaped. */
+  static String shortName(TaskRecord task) {
     String name = task.taskName();
     if (name == null || name.isBlank()) return "task #" + task.taskId();
     var caller = CALLER_NAME.matcher(name);
     return caller.matches() ? caller.group(1) : name;
+  }
+
+  /** The name of {@code scope}, a scope of this run, as the sentences show it, unescaped. */
+  String scopeName(ScopeRecord scope) {
+    return scopeNames.get(scope.scopeId());
+  }
+
+  /** A recorded joiner as the sentences show it, unescaped. */
+  static String joinerName(String joiner) {
+    return joiner.startsWith(JOINER_PREFIX) ? joiner.replace(JOINER_PREFIX, "") : joiner;
   }
 
   private static String baseName(ScopeRecord scope) {
@@ -487,8 +498,7 @@ final class RunWords {
     if (joiner == null) {
       out.append("The recording does not name its joiner.");
     } else {
-      if (joiner.startsWith(JOINER_PREFIX)) joiner = joiner.replace(JOINER_PREFIX, "");
-      out.append("Its joiner is ").append(escape(joiner)).append('.');
+      out.append("Its joiner is ").append(escape(joinerName(joiner))).append('.');
     }
     var timeout = scope.timeout();
     if (timeout != null) {
@@ -720,7 +730,7 @@ final class RunWords {
   }
 
   private String scope(ScopeRecord scope) {
-    return "<b class=\"scope\">" + escape(scopeNames.get(scope.scopeId())) + "</b>";
+    return "<b class=\"scope\">" + escape(scopeName(scope)) + "</b>";
   }
 
   private String task(ScopeTask t) {
