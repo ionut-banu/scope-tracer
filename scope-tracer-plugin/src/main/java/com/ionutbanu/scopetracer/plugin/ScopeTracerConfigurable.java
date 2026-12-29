@@ -17,13 +17,16 @@ import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.wm.IdeFocusManager;
 import com.intellij.ui.SimpleListCellRenderer;
+import com.intellij.ui.components.ActionLink;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBRadioButton;
+import com.intellij.util.messages.MessageBusConnection;
 import com.intellij.util.ui.FormBuilder;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser.Choice;
 import com.ionutbanu.scopetracer.plugin.model.AnalyzerJdkChooser.Skipped;
 import com.ionutbanu.scopetracer.plugin.model.TracedLaunch;
+import java.awt.event.ActionListener;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -54,6 +57,8 @@ public final class ScopeTracerConfigurable implements Configurable {
   private ComboBox<Sdk> registeredJdks;
   private TextFieldWithBrowseButton diskPath;
   private JBLabel automaticStatus;
+  private ActionLink downloadJdk;
+  private MessageBusConnection downloads;
   private volatile boolean disposed;
 
   /** Bumped on the EDT by every refresh of the "Automatic" preview. */
@@ -98,6 +103,11 @@ public final class ScopeTracerConfigurable implements Configurable {
             .withTitle("JDK " + TracedLaunch.MIN_JDK_MAJOR + "+ Home or java Launcher"));
     automaticStatus = new JBLabel();
     automaticStatus.setAllowAutoWrapping(true);
+    downloadJdk =
+        new ActionLink(
+            AnalyzerJdkDownload.ACTION_TEXT,
+            (ActionListener) e -> AnalyzerJdkDownload.start(settingsProject(), panel));
+    downloadJdk.setVisible(false);
 
     automatic.addActionListener(e -> enableFields());
     registered.addActionListener(e -> enableFields());
@@ -112,11 +122,15 @@ public final class ScopeTracerConfigurable implements Configurable {
                         + " or newer):"))
             .addComponent(automatic)
             .addComponentToRightColumn(automaticStatus)
+            .addComponentToRightColumn(downloadJdk)
             .addLabeledComponent(registered, registeredJdks)
             .addLabeledComponent(onDisk, diskPath)
             .addComponentFillVertically(new JPanel(), 0)
             .getPanel();
     reset();
+    disconnect();
+    downloads = ApplicationManager.getApplication().getMessageBus().connect();
+    downloads.subscribe(AnalyzerJdkDownload.REGISTERED, this::jdkRegistered);
     return panel;
   }
 
@@ -163,12 +177,7 @@ public final class ScopeTracerConfigurable implements Configurable {
   @Override
   public void reset() {
     var jdks = AnalyzerJdkSettings.registeredJdks();
-    registeredJdks.removeAllItems();
-    jdks.stream()
-        .filter(
-            sdk ->
-                TracedLaunch.parseJavaMajor(sdk.getVersionString()) >= TracedLaunch.MIN_JDK_MAJOR)
-        .forEach(registeredJdks::addItem);
+    fillRegisteredJdks(jdks);
 
     // From the raw text: a saved value that is not a valid path is shown in the disk field as is,
     // so Apply on it is refused and choosing "Automatic" removes it.
@@ -200,7 +209,37 @@ public final class ScopeTracerConfigurable implements Configurable {
   @Override
   public void disposeUIResources() {
     disposed = true;
+    disconnect();
     panel = null;
+  }
+
+  private void disconnect() {
+    if (downloads != null) {
+      downloads.disconnect();
+      downloads = null;
+    }
+  }
+
+  private void fillRegisteredJdks(List<Sdk> jdks) {
+    registeredJdks.removeAllItems();
+    jdks.stream()
+        .filter(
+            sdk ->
+                TracedLaunch.parseJavaMajor(sdk.getVersionString()) >= TracedLaunch.MIN_JDK_MAJOR)
+        .forEach(registeredJdks::addItem);
+  }
+
+  /**
+   * A downloaded JDK is registered, whether from this page or from a notification: shows it,
+   * keeping what the page selects.
+   */
+  private void jdkRegistered() {
+    var selected = (Sdk) registeredJdks.getSelectedItem();
+    fillRegisteredJdks(AnalyzerJdkSettings.registeredJdks());
+    if (selected != null && inCombo(selected)) {
+      registeredJdks.setSelectedItem(selected);
+    }
+    refreshAutomaticStatus();
   }
 
   private boolean inCombo(Sdk sdk) {
@@ -240,18 +279,23 @@ public final class ScopeTracerConfigurable implements Configurable {
   /** Works out, off the EDT, which JDK "Automatic" would use right now and what it skipped. */
   private void refreshAutomaticStatus() {
     automaticStatus.setText("Automatic: looking for a JDK " + TracedLaunch.MIN_JDK_MAJOR + "+…");
+    downloadJdk.setVisible(false);
     var project = settingsProject();
     int generation = ++statusGeneration;
     ApplicationManager.getApplication()
         .executeOnPooledThread(
             () -> {
-              var text = describe(AnalyzerJdkSettings.chooseAutomatic(project), project);
+              var choice = AnalyzerJdkSettings.chooseAutomatic(project);
+              var text = describe(choice, project);
+              boolean offerDownload =
+                  choice.chosen().isEmpty() && AnalyzerJdkDownload.isAvailable();
               ApplicationManager.getApplication()
                   .invokeLater(
                       () -> {
                         // Only the newest refresh (after Apply, say) may write the label.
                         if (!disposed && generation == statusGeneration) {
                           automaticStatus.setText(text);
+                          downloadJdk.setVisible(offerDownload);
                         }
                       },
                       ModalityState.any());

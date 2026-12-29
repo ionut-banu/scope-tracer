@@ -3213,6 +3213,33 @@ settles what they leave open. The issue's tables are the rule.
   task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
 
+## 2026-12-27 - The plugin offers the IDE's JDK download (#186)
+
+- **One experimental API.** `SdkDownload.EP_NAME` is
+  `@ApiStatus.Experimental`, the only such usage `verifyPlugin` reports,
+  and is accepted. The public way in,
+  `ProjectSdksModel.createDownloadActions`, starts downloading before
+  the plugin can refuse a JDK older than 27. The rest of the API used is
+  public. If the field changes, the offer breaks, not the choice among
+  registered JDKs.
+- **The version is checked after the dialog.** Filtering the dialog
+  needs `JdkItem`, which is `@ApiStatus.Internal`. By then the platform
+  may have created the empty target directory; the plugin deletes
+  nothing itself.
+- **A traced run's recordings are kept** when no JDK can analyze them,
+  because the run cannot be repeated for free. The error names the
+  directory. They are not deleted later either.
+- **No automatic rerun** after a download: the user may have moved on.
+- **No automated tests.** The change is IDE wiring in the root plugin
+  module, which has none; the version rule is `TracedLaunch`'s, tested
+  in `:model`.
+- **The plugin cancels the download itself when the project closes.** In
+  2026.3 the indicator of a running `Task.Backgroundable` belongs to the
+  application and outlives its project, so the download went on and kept
+  "one at a time" busy for every other project. A light service of the
+  project (of the application, when there is none) holds the indicator
+  and cancels it when disposed, which also covers unloading the plugin.
+
 ## 2026-12-27 - The recording starts beside the instrumentation (#169)
 
 - **Decision.** With `record`, `premain` starts the recording on a
