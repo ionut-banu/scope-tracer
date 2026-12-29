@@ -3277,3 +3277,57 @@ what `RunStory`, `RunFacts` and `RunVerdict` say.
   boxes from a screen reader. Each scope has a label, the numbers are
   hidden since the steps say the same, and there are no ids outside
   the shared arrowheads, so several runs fit in one page.
+
+## 2026-12-28 - What the clock of a run draws (#411)
+
+The rules of `RunTimeline`, added to the phase 3 plan's Task 4 or
+changed from it. Nothing calls it yet, so the spec does not
+describe it.
+
+- **D1, the cancelling task** is the `CANCELLED` step's
+  `causeTaskId`, for the notes and for the bars' titles.
+  `HtmlRenderer.cancellingTaskId` is not called again (#378).
+- **D2, the axis** covers every time of the run's scopes, as the tree
+  view's does. It reaches the recording's end only when a task's bar
+  runs to it; widening it always would squeeze a short run in a long
+  recording.
+- **D3, at most 9 ticks.** `niceTickIntervalNs` stops at 5 s and gives
+  more for a run past about 40 s. There, and where labels would be
+  too close, a whole multiple of it is used.
+- **D4, one svg at its natural size**, in a container that scrolls
+  sideways, so that text never shrinks. Labels are cut with `…`, with
+  the full text in a `<title>`. Notes are never cut: they are what the
+  row says.
+- **D5, a task's note** is `D · state`, the state being the text of
+  its box in the cause diagram, from the same code. A bar that runs
+  to the recording's end has "at least D". With no end recorded, or
+  one before the fork, there is no duration and the bar is a stub at
+  the fork.
+- **D6, a scope's note** is `D · verdict`, then the cancel's cause for
+  `owner-interrupted` and `close`, then "opener not recorded" where
+  that is so. No duration without a close or with one before the open.
+- **D7, the outline** is on the task `criticalTaskId` names for its own
+  scope, so that it agrees with the bar's title, also below a scope
+  that failed. Scope bars have none.
+- **D8, hatching** is on task bars only, from their own scope's cancel
+  to their end. A parent's cancel hatches nothing in a child scope,
+  whose own cancel says when it was told to stop.
+- **D9, the cancel and deadline markers** cross their own scope's rows
+  only. One line across the descendants, as in the prototype, reads
+  as if it cancelled them.
+- **D10, a step's number** is at its time, over the bar of the scope or
+  task it is about: a nested open and a cancel on the row of the scope
+  that opened or was cancelled. Numbers too close to each other are
+  spread evenly around their times, in step order. They are not links:
+  a link would change the address, which picks the run shown.
+- **D11, rows** are a scope, then its tasks in fork order, each
+  followed by the scopes it opened. A scope whose opener is not
+  recorded comes after its parent's tasks, and its note says so, as
+  the indent alone would blame the last task. The indent is one step
+  per level and half a step more for a task, and stops growing at 8
+  levels, as in the tree view.
+- **D12, above 200 rows** the clock starts closed, and its heading is
+  "The same run on a clock (N rows)".
+- **D13, the row carries the ids**, not the bar, so that a click on the
+  label or the note finds them too. There is no `data-end-step`: rows
+  and bars are there whatever step is shown.
