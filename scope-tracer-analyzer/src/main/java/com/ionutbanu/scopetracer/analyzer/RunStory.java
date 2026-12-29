@@ -33,7 +33,7 @@ final class RunStory {
     /**
      * A task failed because a scope it opened did; the cause is that scope and its earliest failure
      * from before its cancel. No task is named where the scope's deadline cancelled it ({@code
-     * timeout}), even if one of its tasks had already failed.
+     * timeout}), even if one of its tasks had already failed, or where it forked none.
      */
     RETHROWN,
     /** A task kept running after its scope was cancelled ({@link RunFacts#stuck}). */

@@ -16,7 +16,7 @@ import java.util.function.Supplier;
  */
 enum RunVerdict {
   SUCCEEDED,
-  /** A task failed and {@code join()} threw. */
+  /** A task failed and {@code join()} threw, or it {@link JoinThrow#threwEmpty threw with none}. */
   FAILED,
   /** A task failed and {@code join()} did not throw. */
   FAILED_WITHOUT_THROWING,
@@ -51,6 +51,7 @@ enum RunVerdict {
     }
     if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return TIMED_OUT;
     if (JoinThrow.ownerEnded(scope)) return CANCELLED;
+    if (JoinThrow.threwEmpty(scope)) return FAILED;
     if (JoinThrow.hasCountedFailure(scope)) {
       return switch (joinThrow.get()) {
         case YES -> FAILED;
