@@ -97,6 +97,112 @@ final class ReportStyles {
         pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
         """;
 
+  // What a task table says about a cancel, in both pages
+  private static final String AFTER_CANCEL =
+      """
+      .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
+      """;
+  private static final String SLOW_CANCEL =
+      """
+      .slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }
+      """;
+
+  /** The rules of {@link RunPage} itself, after those of its drawings. */
+  private static final String RUN_PAGE =
+      """
+      body { max-width: 92rem; overflow-wrap: anywhere; }
+      table { overflow-wrap: normal; }
+      :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+      .cause:focus-visible, .clock-scroll:focus-visible, tr:focus-visible { outline-offset: -3px; }
+      nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0.4rem; margin-bottom: 1.5rem; }
+      nav a { display: grid; grid-template-columns: auto 1fr auto; align-content: start; gap: 0.1rem 0.5rem; padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-left-width: 5px; border-radius: 4px; background: var(--input-bg); color: var(--fg); font-size: 0.8rem; text-decoration: none; }
+      nav a:hover .name { text-decoration: underline; }
+      nav .number { grid-row: span 2; }
+      nav .name { grid-column: 2 / 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+      nav .verdict { grid-column: 2; font-weight: bold; }
+      nav .took { color: var(--muted); }
+      nav .success { border-left-color: var(--success-text); }
+      nav .failed { border-left-color: var(--failed-text); }
+      nav .cancelled { border-left-color: var(--cancelled-text); }
+      nav .unknown { border-left-color: var(--unknown-text); }
+      nav .success .verdict { color: var(--success-text); }
+      nav .failed .verdict { color: var(--failed-text); }
+      nav .cancelled .verdict { color: var(--cancelled-text); }
+      nav .unknown .verdict { color: var(--unknown-text); }
+      nav a[aria-current] { box-shadow: 0 0 0 2px var(--fg); }
+      nav a[aria-current] .name { font-weight: bold; }
+      .run + .run { border-top: 1px solid var(--border); margin-top: 2.5rem; padding-top: 1rem; }
+      .scripted .run { border: 0; margin: 0; padding: 0; }
+      .headline, .lede, .steps, .player, .more-steps > summary { font-family: system-ui, sans-serif; }
+      .headline { font-size: 1.4rem; line-height: 1.3; max-width: 55rem; margin: 1rem 0 0.4rem; border: 0; padding: 0; }
+      .headline b { font-weight: inherit; }
+      .lede { color: var(--muted); line-height: 1.5; max-width: 55rem; margin: 0 0 1rem; }
+      .task { font-family: monospace; }
+      .story { margin-bottom: 1.5rem; }
+      .player:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.6rem; }
+      .player button, #export-json { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.7rem; border: 1px solid var(--input-border); border-radius: 4px; background: var(--input-bg); color: var(--strong); cursor: pointer; }
+      .player button:hover, #export-json:hover { background: var(--hover-bg); }
+      .player [aria-disabled="true"], .player [aria-disabled="true"]:hover { color: var(--subtle); background: var(--bg); border-style: dashed; cursor: default; }
+      .player span { color: var(--muted); font-size: 0.85rem; margin-left: 0.4rem; }
+      .steps { list-style: none; margin: 0; padding: 0; max-width: 44rem; }
+      .steps li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: start; gap: 0.5rem; padding: 0.4rem 0.6rem; font-size: 0.9rem; line-height: 1.5; }
+      .steps button { font: inherit; font-size: 0.8rem; font-weight: bold; justify-self: center; min-width: 1.6rem; height: 1.6rem; padding: 0 0.35rem; border: 0; border-radius: 0.8rem; color: var(--bg); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .steps .tone-open { background: var(--link); }
+      .steps .tone-fail { background: var(--failed-text); }
+      .steps .tone-cancel { background: var(--cancelled-text); }
+      .steps .tone-ignored { background: var(--ignored-text); }
+      .steps .tone-ok { background: var(--success-text); }
+      .scripted .steps li, .scripted .steps button, .scripted .pin, .scripted .box[data-task-id], .scripted .row[data-task-id] { cursor: pointer; }
+      .exact > summary, .repeated > summary, .more-steps > summary { cursor: pointer; font-weight: bold; margin: 1rem 0 0.5rem; }
+      .scopes { overflow-x: auto; }
+      .scopes section { overflow-x: auto; min-width: 17rem; margin-bottom: 1.25rem; }
+      .marked td { background: var(--th-bg); }
+      .marked td:first-child { box-shadow: inset 5px 0 0 var(--fg); font-weight: bold; }
+      @media not print {
+        .cause .later { display: none; }
+        .cause .current circle { stroke: var(--fg); stroke-width: 4; }
+        .clock .current rect { stroke: var(--fg); stroke-width: 3; }
+        .steps [aria-current] { background: var(--th-bg); box-shadow: inset 4px 0 0 var(--fg); }
+      }
+      @media screen and (min-width: 900px) {
+        .beside { display: grid; grid-template-columns: minmax(0, max-content) minmax(18.5rem, 1fr); gap: 1.25rem; }
+        .beside .picture { position: sticky; top: 0; align-self: start; padding-top: 0.4rem; }
+      }
+      @media (max-width: 600px) {
+        body { margin: 1rem; }
+        nav { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+        .headline { font-size: 1.2rem; }
+        .child-scope { margin-left: 0.25rem; padding-left: 0.5rem; }
+        .scopes th:last-child { min-width: 16rem; }
+      }
+      @media print {
+        nav, .player:not([hidden]), #export-json { display: none; }
+        article[hidden] { display: block; }
+        .scripted .run + .run { border-top: 1px solid var(--border); margin-top: 2.5rem; padding-top: 1rem; }
+        .cause svg, .clock svg { max-width: 100%; height: auto; }
+        .clock { break-inside: avoid; }
+        .cause .pending .not-ended { display: none; }
+        .cause .pending .state { display: inline; }
+        .cause .box.pending > rect { stroke-width: 2; }
+        .cause .box.pending > rect.failed { stroke: var(--failed-text); }
+        .cause .box.pending > rect.cancelled { stroke: var(--cancelled-text); stroke-dasharray: 5 3; }
+        .cause .box.pending > rect.ignored { stroke: var(--ignored-text); stroke-width: 3; }
+        .cause .box.pending > rect.critical { stroke: var(--critical-text); stroke-width: 3; }
+        .cause .box.pending > rect.success { stroke: var(--success-text); }
+      }
+      """;
+
+  /**
+   * Appends the stylesheet of {@link RunPage}, {@link #HEAD} included: named in RunPage, the
+   * constant would be compiled into that class file as well.
+   */
+  static void appendRunPage(StringBuilder sb, boolean hasRepeatedScopes) {
+    sb.append(HEAD).append(AFTER_CANCEL).append(SLOW_CANCEL);
+    sb.append(CauseDiagram.STYLESHEET).append(RunTimeline.STYLESHEET);
+    if (hasRepeatedScopes) sb.append(RepeatedScopesSection.STYLESHEET);
+    sb.append(RUN_PAGE);
+  }
+
   /**
    * Appends the rules of the features this report shows: cancel markers (#65), deadline markers
    * (#66), slow cancels (#251), repeated scopes (#67) and the tree view (#69).
@@ -113,8 +219,8 @@ final class ReportStyles {
       sb.append(
           """
           svg .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharray: 4 2; }
-          .after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
           """);
+      sb.append(AFTER_CANCEL);
     }
     // Only in a report where some scope draws a deadline marker (#66): its palette token, in the
     // same three places as the others, and the marker's stroke.
@@ -130,10 +236,7 @@ final class ReportStyles {
     }
     // Only in a report with a task that kept running past the threshold (#251).
     if (!SlowCancel.slowTasks(model, slowCancel).isEmpty()) {
-      sb.append(
-          """
-          .slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }
-          """);
+      sb.append(SLOW_CANCEL);
     }
     // Only in a report with a repeated scope (#67), so a report without one is unchanged.
     if (hasRepeatedScopes) sb.append(RepeatedScopesSection.STYLESHEET);
