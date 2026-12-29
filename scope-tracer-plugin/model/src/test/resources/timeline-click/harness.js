@@ -1,5 +1,6 @@
 // Runs in headless Chrome inside a real report, after TaskClick.script has been installed and a
 // stub window.cefQuery collects what it sends into window.__sent (TimelineClickBrowserTest, #235).
+// The report's own script runs too, and answers the same clicks in the page.
 // Every scenario dispatches click events at real elements of the report and records what was sent;
 // the result is written as JSON into a pre element, #timeline-click-result, for the test to read from
 // --dump-dom. Nothing here decides pass or fail: the test does.
@@ -26,6 +27,16 @@
     return el;
   }
 
+  // Clicks every element the selector matches, and there must be one
+  function clickAll(selector) {
+    pick(selector);
+    var sent = [];
+    document.querySelectorAll(selector).forEach(function (el) {
+      sent = sent.concat(click(el));
+    });
+    return sent;
+  }
+
   function ids(el) {
     return el.getAttribute('data-scope-id') + ':' + el.getAttribute('data-task-id');
   }
@@ -40,16 +51,32 @@
   }
 
   try {
-    // what is sent for the bar, the row and a nested-scope bar
-    var bar = pick('svg.timeline svg[data-scope-id][data-task-id]');
-    out.bar = { expected: ids(bar), sent: click(bar.querySelector('rect')) };
+    // set by the last lines of the report's script
+    out.ownScriptRan = document.body.classList.contains('scripted');
+
+    // what is sent for the bar of a task on the clock, its box in the diagram, its row in the exact
+    // numbers, and the bar of a task in a nested scope
+    var bar = pick('.clock .row[data-scope-id][data-task-id]');
+    out.bar = { expected: ids(bar), sent: click(bar.querySelector('.bar')) };
+    var box = pick('.cause .box[data-scope-id][data-task-id]');
+    out.box = { expected: ids(box), sent: click(box.querySelector('rect')) };
     var row = pick('tr[data-scope-id][data-task-id]');
     out.rowCell = { expected: ids(row), sent: click(row.querySelector('td')) };
     out.rowItself = { expected: ids(row), sent: click(row) };
-    var nestedBar = document.querySelector('details.tree-scope svg[data-scope-id][data-task-id]');
+    var root = bar.getAttribute('data-scope-id');
+    var nestedBar = document.querySelector(
+      '.clock .row[data-task-id]:not([data-scope-id="' + root + '"])');
     if (nestedBar) {
-      out.nestedBar = { expected: ids(nestedBar), sent: click(nestedBar.querySelector('rect')) };
+      out.nestedBar = { expected: ids(nestedBar), sent: click(nestedBar.querySelector('.bar')) };
     }
+
+    // Enter on a box with the focus: the report's script turns it into a click
+    box.focus();
+    out.enterOnBox = { expected: ids(box), focused: document.activeElement === box };
+    window.__sent.length = 0;
+    box.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter' }));
+    out.enterOnBox.sent = window.__sent.splice(0);
 
     // nothing is sent inside a link, a button, a form control, a summary or a stack trace
     var excluded = {};
@@ -62,6 +89,10 @@
     excluded.textarea = click(inFirstRow('<textarea></textarea>'));
     excluded.summary = click(inFirstRow('<details><summary>s</summary></details>').firstElementChild);
     excluded.childOfLink = click(inFirstRow('<a href="#x"><span>deep</span></a>').firstElementChild);
+    excluded.playerButtons = clickAll('.player button'); // Back, Next, Show all
+    excluded.stepNumbers = clickAll('.steps button');
+    excluded.reportSummaries = clickAll('.clock > summary, .exact > summary');
+    if (document.querySelector('nav')) excluded.runStrip = clickAll('nav a, nav a *');
     var stack = document.querySelector('details.stack-trace');
     if (stack) {
       excluded.stackTraceSummary = click(stack.querySelector('summary'));
@@ -70,7 +101,9 @@
     }
     out.excluded = excluded;
 
-    // a click that ends a text selection is left to the page; the same click without one is sent
+    // a click that ends a text selection is left to the page; the same click without one is sent.
+    // In a closed block nothing can be selected
+    pick('details.exact').open = true;
     var cell = pick('tr[data-scope-id][data-task-id] td:nth-child(2)');
     var range = document.createRange();
     range.selectNodeContents(cell);
@@ -83,11 +116,16 @@
 
     // elements without both ids, and clicks that are not the primary button on an element
     var unmarked = {};
-    unmarked.timeline = click(pick('svg.timeline'));
-    unmarked.axisLabel = click(pick('svg.timeline .tick-label'));
-    unmarked.scopeMeta = click(pick('.scope-meta'));
-    var label = document.querySelector('.tree-label'); // a report with nested scopes has a tree
-    if (label) unmarked.treeLabel = click(label);
+    unmarked.clock = click(pick('.clock svg'));
+    unmarked.axis = clickAll('.clock .axis, .clock .axis *');
+    unmarked.scopeRow = clickAll('.clock .row.scope, .clock .row.scope *');
+    unmarked.diagram = click(pick('.cause svg'));
+    unmarked.scopeContainer = clickAll('.cause .scope, .cause .scope > rect, .cause .scope > text');
+    unmarked.diagramPins = clickAll('.cause .pin, .cause .pin *');
+    unmarked.clockPins = clickAll('.clock .pin, .clock .pin *');
+    unmarked.steps = clickAll('.steps li, .steps li span, .steps li b');
+    unmarked.headline = clickAll('.headline, .headline b');
+    unmarked.scopeMeta = clickAll('.scope-meta');
     var onlyScope = document.createElement('div');
     onlyScope.setAttribute('data-scope-id', '1');
     document.body.appendChild(onlyScope);
@@ -97,12 +135,12 @@
     document.body.appendChild(onlyTask);
     unmarked.onlyTaskId = click(onlyTask);
     unmarked.document = click(document);
-    unmarked.middleButton = click(bar.querySelector('rect'), { button: 1 });
+    unmarked.middleButton = click(bar.querySelector('.bar'), { button: 1 });
     out.unmarked = unmarked;
 
     // a double click is two click events, detail 1 and 2: one message in all
-    var first = click(bar.querySelector('rect'), { detail: 1 });
-    var second = click(bar.querySelector('rect'), { detail: 2 });
+    var first = click(bar.querySelector('.bar'), { detail: 1 });
+    var second = click(bar.querySelector('.bar'), { detail: 2 });
     out.doubleClick = { expected: ids(bar), sent: first.concat(second) };
   } catch (e) {
     out.error = String(e && e.stack ? e.stack : e);

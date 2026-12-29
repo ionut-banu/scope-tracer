@@ -154,15 +154,32 @@
     });
   }
 
+  // Whether the diagram stays in the window while a long list of steps is scrolled past it
+  function staysInView() {
+    var steps = one('.steps');
+    steps.style.minHeight = '2000px';
+    win.scrollTo(0, 0);
+    win.scrollTo(0, steps.getBoundingClientRect().top + 1000);
+    var stays = one('.player').getBoundingClientRect().top >= 0;
+    steps.style.minHeight = '';
+    win.scrollTo(0, 0);
+    return stays;
+  }
+
   function layout() {
     var d = doc.documentElement;
-    var picture = one('.cause').getBoundingClientRect();
+    var stays = staysInView();
+    var cause = one('.cause');
+    var picture = cause.getBoundingClientRect();
     var steps = one('.steps').getBoundingClientRect();
     return {
       width: win.innerWidth,
       fits: d.scrollWidth <= d.clientWidth,
       stepsRight: steps.left >= picture.right && steps.top < picture.bottom,
       stepsBelow: steps.top >= picture.bottom,
+      stepsFullWidth: Math.abs(steps.width - doc.body.getBoundingClientRect().width) < 1,
+      wholeDiagram: cause.scrollWidth <= cause.clientWidth,
+      staysInView: stays,
       scrollingTables: all('.exact section').filter(function (s) {
         return s.scrollWidth > s.clientWidth && win.getComputedStyle(s).overflowX === 'auto';
       }).length,
@@ -415,6 +432,26 @@
     await open('wide.html', '', 1200);
     one('details.exact').open = true;
     out.at1200 = layout();
+    await open('wide.html', '', 1440);
+    out.at1440 = layout();
+    out.turn = { beside: 0, cutBeside: 0, backAndForth: 0 };
+    for (var w = 1200; w <= 1440; w++) {
+      frame.width = w;
+      var at = layout();
+      if (at.stepsRight && !out.turn.beside) out.turn.beside = w;
+      if (at.stepsRight && !at.wholeDiagram) out.turn.cutBeside++;
+      if (!at.stepsRight && out.turn.beside) out.turn.backAndForth++;
+    }
+    await open('narrow.html', '', 1200);
+    out.narrow1200 = layout();
+    await open('narrow.html', '', 900);
+    out.narrow900 = layout();
+    await open('narrow.html', '', 899);
+    out.narrow899 = layout();
+    await open('never.html', '', 1200);
+    out.never1200 = layout();
+    await open('never.html', '', 2400);
+    out.never2400 = layout();
     await open('wide.html', '', 400);
     one('details.exact').open = true;
     all('details').forEach(function (d) { d.open = true; });

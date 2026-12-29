@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * The page of a recording with few runs: a strip of the runs, then each run's headline, cause
- * diagram beside its steps, clock and exact numbers.
+ * diagram, steps, clock and exact numbers.
  *
  * <p>Nothing is decided here but which run is shown first. The words are those of {@link RunWords},
  * the drawings {@link CauseDiagram}'s and {@link RunTimeline}'s, the tables {@link
@@ -186,10 +186,13 @@ final class RunPage {
 
     var picture = new StringBuilder();
     boolean drawn = CauseDiagram.render(picture, run, steps, words, context);
+    // The steps are beside the picture where all of it fits, and otherwise wrap below it. What is
+    // held in view is a block inside the picture, which is as tall as the steps only when they
+    // are beside it; otherwise the block has no room to move and scrolls away.
     sb.append(drawn ? "<div class=\"story beside\">\n" : "<div class=\"story\">\n")
-        .append("<div class=\"picture\">\n");
+        .append("<div class=\"picture\"><div class=\"held\">\n");
     if (drawn) player(steps.size());
-    sb.append(picture).append("</div>\n<div>\n");
+    sb.append(picture).append("</div></div>\n<div>\n");
     steps(steps, words);
     sb.append("</div>\n</div>\n");
 

@@ -790,6 +790,9 @@ class RunPageTest {
         .contains("<ol class=\"steps\"")
         .doesNotContain("class=\"player\"")
         .doesNotContain("aria-live");
+    // only next to a diagram do the steps have a place beside it
+    assertThat(articles.get(0)).contains("<div class=\"story beside\">");
+    assertThat(articles.get(1)).contains("<div class=\"story\">");
   }
 
   // ── ids ────────────────────────────────────────────────────────────────────

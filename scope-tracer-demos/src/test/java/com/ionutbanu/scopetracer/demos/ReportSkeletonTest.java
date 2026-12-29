@@ -11,6 +11,10 @@ import com.ionutbanu.scopetracer.analyzer.HtmlRenderer;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** What {@code GalleryMain --check} ignores and what it does not. */
@@ -212,5 +216,186 @@ class ReportSkeletonTest {
             model(TestModels.scope(1, "s", 0, 50, null, task(1, "a", 1, 0, 40, failure("bang")))));
 
     assertThat(sameSkeleton(a, b)).isFalse();
+  }
+
+  // ── the steps of a run ─────────────────────────────────────────────────────
+
+  private static final Pattern STEP = Pattern.compile("<li><button .*?</li>\\n");
+
+  private static List<String> steps(String html) {
+    return STEP.matcher(html).results().map(MatchResult::group).toList();
+  }
+
+  /** {@code html} with {@code a} and {@code b}, each in it once, in each other's place. */
+  private static String swap(String html, String a, String b) {
+    assertThat(html).containsOnlyOnce(a).containsOnlyOnce(b);
+    return html.replace(a, "\0").replace(b, a).replace("\0", b);
+  }
+
+  private static ScopeRecord twoTasks(long id, String name, long at) {
+    return TestModels.scope(
+        id,
+        name,
+        at,
+        100,
+        null,
+        task(1, name + "-a", 1, at, 40, ok()),
+        task(2, name + "-b", 2, at, 80, failure("boom")));
+  }
+
+  @Test
+  void theStepsOfARunAreComparedWhateverTheirOrder() {
+    var html = render(model(twoTasks(1, "one", 0)));
+    var steps = steps(html);
+    assertThat(steps).hasSize(3);
+
+    var moved = swap(html, steps.get(0), steps.get(1));
+
+    assertThat(sameSkeleton(html, moved)).isTrue();
+  }
+
+  @Test
+  void aStepThatMovedBetweenTheFirstStepsAndTheOtherStepsIsIgnored() {
+    var tasks =
+        IntStream.rangeClosed(1, 110)
+            .mapToObj(i -> task(i, "part-" + (char) ('a' + i % 26), i, 0, 10 + i, failure("boom")))
+            .toArray(TaskRecord[]::new);
+    var html = render(model(TestModels.scope(1, "s", 0, 200, null, tasks)));
+    var steps = steps(html);
+    int more = html.indexOf("<details class=\"more-steps\">");
+    assertThat(html.indexOf(steps.get(98))).isLessThan(more);
+    assertThat(html.indexOf(steps.get(105))).isGreaterThan(more);
+
+    var moved = swap(html, steps.get(98), steps.get(105));
+
+    assertThat(sameSkeleton(html, moved)).isTrue();
+  }
+
+  @Test
+  void aStepWhoseSentenceChangedIsDetected() {
+    var html = render(model(twoTasks(1, "one", 0)));
+    var changed = html.replace("</b> throws ", "</b> ignores ");
+
+    assertThat(changed).isNotEqualTo(html);
+    assertDetectedWhereverTheNoteMayMove(html, changed);
+  }
+
+  @Test
+  void anAddedStepIsDetected() {
+    var html = render(model(twoTasks(1, "one", 0)));
+    var step = steps(html).get(1);
+
+    assertDetectedWhereverTheNoteMayMove(html, html.replace(step, step + step));
+  }
+
+  @Test
+  void aRemovedStepIsDetected() {
+    var html = render(model(twoTasks(1, "one", 0)));
+
+    assertDetectedWhereverTheNoteMayMove(html, html.replace(steps(html).get(1), ""));
+  }
+
+  @Test
+  void aStepThatMovedToAnotherRunIsDetected() {
+    var html = render(model(twoTasks(1, "one", 0), twoTasks(2, "two", 1000)));
+    var steps = steps(html);
+    assertThat(steps).hasSize(6);
+    assertThat(steps.get(1)).contains("one-b");
+    assertThat(steps.get(4)).contains("two-b");
+
+    assertDetectedWhereverTheNoteMayMove(html, swap(html, steps.get(1), steps.get(4)));
+  }
+
+  private static void assertDetectedWhereverTheNoteMayMove(String a, String b) {
+    assertThat(ReportSkeleton.firstDifference(a, b, false)).isNotNull();
+    assertThat(ReportSkeleton.firstDifference(a, b, true)).isNotNull();
+  }
+
+  // ── which task finished last ───────────────────────────────────────────────
+
+  /** {@code html} with {@code from}, in it once, replaced. */
+  private static String edit(String html, String from, String to) {
+    assertThat(html).containsOnlyOnce(from);
+    return html.replace(from, to);
+  }
+
+  private static void assertIgnoredOnlyWhereTheNoteMayMove(String a, String b) {
+    assertThat(ReportSkeleton.firstDifference(a, b, false)).isNotNull();
+    assertThat(ReportSkeleton.firstDifference(a, b, true)).isNull();
+  }
+
+  @Test
+  void theTaskThatFinishedLastCountsOnlyWhereTheNoteMayNotMove() {
+    var html = twoSucceeded(40, 41);
+
+    assertIgnoredOnlyWhereTheNoteMayMove(
+        html, edit(html, "b</b> finished last", "a</b> finished last"));
+    assertIgnoredOnlyWhereTheNoteMayMove(
+        html, edit(html, "b</b> finishes last", "a</b> finishes last"));
+  }
+
+  /** The step of an {@code anySuccessfulOrThrow} scope says "returns", not "finishes last". */
+  @Test
+  void theTaskThatReturnsAndSetTheTimeCountsOnlyWhereTheNoteMayNotMove() {
+    var scope =
+        new ScopeRecord(
+            1,
+            "s",
+            "main",
+            1,
+            TestModels.T0,
+            TestModels.T0.plusMillis(50),
+            List.of(task(1, "a", 1, 0, 40, ok()), task(2, "b", 2, 0, 41, ok())),
+            null,
+            null,
+            null,
+            "Joiner.anySuccessfulOrThrow");
+    var html = render(model(scope));
+
+    assertIgnoredOnlyWhereTheNoteMayMove(html, edit(html, "b</b> returns, ", "a</b> returns, "));
+  }
+
+  @Test
+  void aSentenceAboutTheLastTaskThatIsGoneIsDetected() {
+    var html = twoSucceeded(40, 41);
+
+    assertDetectedWhereverTheNoteMayMove(
+        html, edit(html, "</b> finished last", "</b> finished first"));
+    assertDetectedWhereverTheNoteMayMove(html, edit(html, "</b> finishes last", "</b> returns"));
+  }
+
+  @Test
+  void aHeadlineAStateAndACancellingTaskAreComparedWhereTheNoteMayMove() {
+    var scope =
+        new ScopeRecord(
+            1,
+            "s",
+            "main",
+            1,
+            TestModels.T0,
+            TestModels.T0.plusMillis(100),
+            List.of(
+                task(1, "a", 11, 0, 40, failure("boom")),
+                task(2, "b", 12, 0, 41, cancelled()),
+                task(3, "c", 13, 0, 20, ok())),
+            null,
+            TestModels.T0.plusMillis(40),
+            11L,
+            "Joiner.awaitAllSuccessfulOrThrow",
+            "joiner");
+    var html = render(model(scope));
+
+    assertDetectedWhereverTheNoteMayMove(
+        html,
+        edit(html, "failed because <b class=\"task\">a<", "failed because <b class=\"task\">b<"));
+    assertDetectedWhereverTheNoteMayMove(
+        html,
+        edit(html, "<span class=\"outcome-success\">success", "<span class=\"outcome-unknown\">—"));
+    var step =
+        steps(html).stream().filter(s -> s.contains("tone-cancel")).findFirst().orElseThrow();
+    assertThat(step).contains("<b class=\"task\">a</b>");
+    assertDetectedWhereverTheNoteMayMove(
+        html,
+        html.replace(step, step.replace("<b class=\"task\">a</b>", "<b class=\"task\">b</b>")));
   }
 }

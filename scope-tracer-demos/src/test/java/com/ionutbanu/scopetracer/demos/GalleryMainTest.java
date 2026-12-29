@@ -148,7 +148,8 @@ class GalleryMainTest {
     assertThat(text("docs/gallery/reports/demo.html")).startsWith("<!DOCTYPE html>");
     assertThat(text("docs/gallery/reports/demo.html")).doesNotContain("This is an example report");
     assertThat(text("docs/example/bannered.html"))
-        .contains("<body>\n" + GalleryMain.BANNER + "<h1>");
+        .contains("<body>\n" + GalleryMain.BANNER)
+        .containsPattern(GalleryTest.BANNER_THEN_HEADING);
     assertThat(text("docs/gallery/index.html"))
         .contains("id=\"demo\"", "id=\"bannered\"", "try (var scope = open())", "look <b>here</b>");
     assertThat(

@@ -158,7 +158,7 @@ class AnalyzerMainSlowCancelTest {
     assertThat(run(jfr, high.toString(), "--slow-cancel=1d").code()).isZero();
 
     assertThat(Files.readString(low)).contains("class=\"slow-cancel\"");
-    assertThat(Files.readString(high)).doesNotContain("slow-cancel");
+    assertThat(Files.readString(high)).doesNotContain("class=\"slow-cancel\"");
   }
 
   @Test
@@ -291,7 +291,7 @@ class AnalyzerMainSlowCancelTest {
     assertThat(run(jfr, oneSecond.toString(), "--slow-cancel=1s").code()).isZero();
 
     assertThat(Files.readString(byDefault)).contains("<span class=\"slow-cancel\">slow</span>");
-    assertThat(Files.readString(oneSecond)).doesNotContain("slow-cancel");
+    assertThat(Files.readString(oneSecond)).doesNotContain("class=\"slow-cancel\"");
   }
 
   @Test

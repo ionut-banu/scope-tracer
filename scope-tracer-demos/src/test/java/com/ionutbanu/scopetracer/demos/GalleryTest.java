@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,7 +20,18 @@ import org.junit.jupiter.api.io.TempDir;
 class GalleryTest {
 
   private static final long PAGE_BUDGET = 40 * 1024;
-  private static final long REPORT_BUDGET = 160 * 1024;
+  private static final long REPORT_BUDGET = 220 * 1024;
+
+  /**
+   * The heading after the banner, with only the zero-size definitions of the diagram and the clock
+   * between: they must be outside the runs, which can be hidden.
+   */
+  static final Pattern BANNER_THEN_HEADING =
+      Pattern.compile(
+          Pattern.quote(GalleryMain.BANNER)
+              + "(<svg class=\"(cause|clock)-defs\" width=\"0\" height=\"0\"[^>]*>"
+              + "<defs>((?!</defs>).)*</defs></svg>\n){2}"
+              + "<h1>scope-tracer report</h1>");
 
   private static Path repositoryRoot() {
     var dir = Path.of("").toAbsolutePath();
@@ -167,25 +179,34 @@ class GalleryTest {
   }
 
   @Test
-  void theLandingPagesScopeTwoIsTheDeclinedOrderWithACancelledSibling() throws Exception {
+  void theExampleReportOpensOnOrderTwoWhichHasACancelledSibling() throws Exception {
     var html = read("docs/example/order-processing-report.html");
-    int start = html.indexOf("id=\"scope-2\"");
-    assertThat(start).isPositive();
-    var section = html.substring(start, html.indexOf("</section>", start));
+    assertThat(html)
+        .containsOnlyOnce(" data-first>")
+        .containsOnlyOnce("<article class=\"run\" id=\"run-3\" data-first>");
+    int start = html.indexOf("id=\"run-3\"");
+    var run = html.substring(start, html.indexOf("</article>", start));
 
-    assertThat(section)
+    int headline = run.indexOf("<h2 class=\"headline\">");
+    assertThat(run.substring(headline, run.indexOf("</h2>", headline)))
+        .contains("order-processing-ORD-002")
+        .contains("fraud-check");
+    assertThat(run)
         .contains("data-scope=\"order-processing-ORD-002\"")
         .contains("data-outcome=\"failed\"")
-        .contains("outcome-failed")
-        .contains("outcome-cancelled");
-    // the landing page opens exactly this fragment
-    assertThat(read("docs/index.html")).contains("order-processing-report.html#scope-2");
+        .contains("<span class=\"outcome-failed\">")
+        .contains("<span class=\"outcome-cancelled\">");
+    // the landing page's frame names no run, so it shows this one
+    assertThat(read("docs/index.html"))
+        .contains("<iframe class=\"preview\" src=\"example/order-processing-report.html\"")
+        .doesNotContain("order-processing-report.html#");
   }
 
   @Test
   void theExampleReportStartsWithTheBannerTheCommandInserts() throws Exception {
     assertThat(read("docs/example/order-processing-report.html"))
-        .contains("<body>\n" + GalleryMain.BANNER + "<h1>scope-tracer report</h1>");
+        .contains("<body>\n" + GalleryMain.BANNER)
+        .containsPattern(BANNER_THEN_HEADING);
     for (var s : GalleryCatalog.ALL) {
       if (!s.banner()) {
         assertThat(read(s.reportFile())).doesNotContain("This is an example report");
@@ -208,6 +229,28 @@ class GalleryTest {
     for (var file : committedFiles()) {
       assertThat(NetworkCheck.problems(read(file))).as(file).isEmpty();
     }
+  }
+
+  /**
+   * The text over fail-fast sends the reader to its last boxes. The frame is as wide as {@code
+   * main}, less its border and the margins and scroll bar of the report inside; what has to fit is
+   * the diagram.
+   */
+  @Test
+  void theDiagramOfFailFastFitsInTheGallerysFrame() throws Exception {
+    int main = number("main \\{ max-width: (\\d+)px", read("docs/gallery/index.html"));
+    int diagram =
+        number(
+            "<div class=\"cause\"[^>]*>\\s*<svg width=\"(\\d+)\"",
+            read("docs/gallery/reports/fail-fast.html"));
+    assertThat(main).as("in a window of 1200 px").isLessThanOrEqualTo(1200 - 2 * 20 - 15);
+    assertThat(diagram).isLessThanOrEqualTo(main - 2 - 2 * 32 - 15);
+  }
+
+  private static int number(String pattern, String text) {
+    var found = Pattern.compile(pattern).matcher(text);
+    assertThat(found.find()).as(pattern).isTrue();
+    return Integer.parseInt(found.group(1));
   }
 
   @Test

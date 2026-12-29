@@ -19,7 +19,7 @@
     font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
     background: var(--bg); color: var(--fg); margin: 0; padding: 0 1.25rem; line-height: 1.55;
   }
-  main { max-width: 1040px; margin: 0 auto; padding: 3rem 0 4rem; }
+  main { max-width: 1120px; margin: 0 auto; padding: 3rem 0 4rem; }
   h1 { font-size: 1.6rem; margin: 0 0 0.4rem; }
   .lead { color: var(--muted); font-size: 0.95rem; margin: 0 0 1.25rem; }
   .intro p { font-size: 0.9rem; margin: 0 0 0.8rem; }
@@ -64,10 +64,14 @@
       <code>value</code>, and <code>fail(ms, exception)</code> sleeps and then throws.
     </p>
     <p>
-      Every report here names the joiner each scope was opened with, in the scope's line under its name:
-      <code>joiner: Joiner.allSuccessfulOrThrow</code> for one of the JDK's own, the class name for your own.
+      Every report here names the joiner each scope was opened with, in the diagram under the scope's name:
+      <code>allSuccessfulOrThrow</code> for one of the JDK's own, the class name for your own.
       It names the policy, not what the policy decided: a predicate or the logic of a custom joiner is code,
       and a recording cannot hold code.
+    </p>
+    <p>
+      A report opens on what happened: a headline, a diagram with numbered steps, and the same run on a clock.
+      "Next" and "Back" step through it. The tables of every scope and task are under "Exact numbers".
     </p>
   </div>
   <nav aria-label="Sections">

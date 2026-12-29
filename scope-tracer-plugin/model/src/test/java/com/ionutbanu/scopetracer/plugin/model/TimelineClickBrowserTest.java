@@ -21,8 +21,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * What {@link TaskClick#script} does in a browser (#235), not only what its text says: the script
  * is installed into reports from the committed gallery (the analyzer's own output, checked up to
  * date by CI) in headless Chrome, a stub {@code window.cefQuery} stands in for the IDE, and {@code
- * timeline-click/harness.js} dispatches click events at real bars, rows, links, stack traces and so
- * on and records what the stub received.
+ * timeline-click/harness.js} dispatches click events at real boxes, bars, rows, links, stack traces
+ * and so on and records what the stub received. The report's own script runs as well.
  *
  * <p>Needs Chrome: {@code $CHROME}, or {@code google-chrome}, {@code chromium} and the like on the
  * {@code PATH} (preinstalled on GitHub's {@code ubuntu-latest}). Without one the test is skipped on
@@ -48,10 +48,32 @@ class TimelineClickBrowserTest {
     var result = run("nested.html", injections);
 
     assertSendsOwnIds(result, "bar");
+    assertSendsOwnIds(result, "box");
     assertSendsOwnIds(result, "rowCell");
     assertSendsOwnIds(result, "rowItself");
     assertThat(result.has("nestedBar")).as("nested.html has a bar in a nested scope").isTrue();
     assertSendsOwnIds(result, "nestedBar");
+  }
+
+  @ParameterizedTest(name = "nested.html, script injected {0} time(s)")
+  @ValueSource(ints = {1, 2})
+  void enterOnAFocusedBoxSendsItsIdsOnce(int injections) throws Exception {
+    var result = run("nested.html", injections);
+
+    assertThat(result.getAsJsonObject("enterOnBox").get("focused").getAsBoolean()).isTrue();
+    assertSendsOwnIds(result, "enterOnBox");
+  }
+
+  /** The only committed report with more than one run, so the only one with a strip of runs. */
+  @ParameterizedTest(name = "the example report, script injected {0} time(s)")
+  @ValueSource(ints = {1, 2})
+  void nothingIsSentForALinkOfTheRunStrip(int injections) throws Exception {
+    var result = run("../../example/order-processing-report.html", injections);
+
+    assertThat(result.getAsJsonObject("excluded").has("runStrip")).isTrue();
+    assertNothingSent(result, "excluded");
+    assertNothingSent(result, "unmarked");
+    assertSendsOwnIds(result, "bar");
   }
 
   @ParameterizedTest(name = "nested.html, script injected {0} time(s)")
@@ -126,7 +148,8 @@ class TimelineClickBrowserTest {
   }
 
   /**
-   * Loads the gallery report with the script installed {@code injections} times and the harness.
+   * Loads the report, a path from the gallery's directory, with the script installed {@code
+   * injections} times and the harness.
    */
   private JsonObject run(String report, int injections) throws IOException, InterruptedException {
     var chrome = chrome();
@@ -144,11 +167,12 @@ class TimelineClickBrowserTest {
     script.append(resource("timeline-click/harness.js"));
     int end = html.lastIndexOf("</body>");
     assertThat(end).as(report + " has a body to inject into").isPositive();
-    var page = tmp.resolve("page-" + report);
+    var name = Path.of(report).getFileName();
+    var page = tmp.resolve("page-" + name);
     Files.writeString(
         page, html.substring(0, end) + "<script>\n" + script + "</script>\n" + html.substring(end));
 
-    var dom = tmp.resolve("dom-" + injections + "-" + report);
+    var dom = tmp.resolve("dom-" + injections + "-" + name);
     var profile = Files.createTempDirectory(tmp, "chrome-profile");
     var process =
         new ProcessBuilder(
@@ -175,6 +199,7 @@ class TimelineClickBrowserTest {
         .isTrue();
     var result = GSON.fromJson(unescape(matcher.group(1)), JsonObject.class);
     assertThat(result.has("error")).as("harness error: " + result.get("error")).isFalse();
+    assertThat(result.get("ownScriptRan").getAsBoolean()).as("the report's own script").isTrue();
     return result;
   }
 

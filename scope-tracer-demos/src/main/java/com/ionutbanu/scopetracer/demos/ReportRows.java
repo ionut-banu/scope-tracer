@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /**
  * Reads the scopes and task rows out of a generated HTML report, so that a report on disk can be
  * compared with the {@link Shape} its scenario declares without running anything. It parses what
- * {@code HtmlRenderer} writes (a {@code <section>} per scope with an {@code <h2>} and a table), and
+ * {@code HtmlRenderer} writes for each scope, a {@code <section>} with an {@code <h2>} and a table:
+ * in the run view under "Exact numbers", in the list of scopes in the page itself. It parses
  * nothing more; it is not an HTML parser.
  */
 final class ReportRows {
