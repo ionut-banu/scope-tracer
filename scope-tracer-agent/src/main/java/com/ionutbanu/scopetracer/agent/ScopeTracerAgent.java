@@ -315,14 +315,10 @@ public final class ScopeTracerAgent {
       AgentLog.warn("not tracing: agent startup failed: " + AgentLog.describe(t));
       return;
     }
-    try {
-      Instrumenter.instrument(config, inst, appendedJar, jarLocators);
-    } catch (Throwable t) {
-      AgentLog.warn("not tracing: instrumentation failed: " + AgentLog.describe(t));
-    }
     // A report for every recording with a destination that stops: after jcmd JFR.stop or a
     // programmatic stop(), and at JVM exit for a dumponexit recording. The listener fires for all
-    // recordings; AutoHtml skips any that hold no scope-tracer events.
+    // recordings; AutoHtml skips any that hold no scope-tracer events. Before the recording
+    // begins, so no recording can stop without it.
     if (config.generateHtml()) {
       try {
         FlightRecorder.addListener(AutoHtml.listener(config));
@@ -330,8 +326,16 @@ public final class ScopeTracerAgent {
         AgentLog.warn("no auto-HTML: " + AgentLog.describe(t));
       }
     }
-    // Last, so the recording starts after the instrumentation is in place and still before main.
-    AgentRecording.startIfRequested(config);
+    // Beside the instrumentation, not after it: JFR takes about as long to initialise as ByteBuddy
+    // takes to install, and neither needs the other (#169). Both are done before main, and what the
+    // recording has to say is printed last.
+    AgentRecording.Start recording = AgentRecording.begin(config);
+    try {
+      Instrumenter.instrument(config, inst, appendedJar, jarLocators);
+    } catch (Throwable t) {
+      AgentLog.warn("not tracing: instrumentation failed: " + AgentLog.describe(t));
+    }
+    recording.finish();
   }
 
   /**

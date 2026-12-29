@@ -10,6 +10,8 @@ import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.StructuredTaskScope;
 import java.util.concurrent.StructuredTaskScope.Joiner;
+import jdk.jfr.FlightRecorder;
+import jdk.jfr.Recording;
 
 /**
  * A program that ends in a chosen way, run under the agent by {@link AgentReportAtExitIT}, {@link
@@ -21,7 +23,10 @@ import java.util.concurrent.StructuredTaskScope.Joiner;
  * <ul>
  *   <li>{@code none} - opens no scope.
  *   <li>{@code scopes <name>,<name>,...} - one closed scope per name, one task each.
- *   <li>{@code first} - the first statement of {@code main} opens {@value #FIRST_SCOPE}.
+ *   <li>{@code first} - the first statement of {@code main} opens {@value #FIRST_SCOPE}, with two
+ *       tasks.
+ *   <li>{@code startup} - what {@code main} finds when it starts: {@code thread <name>} for every
+ *       live thread, then {@code recording <name> <state>} for every JFR recording (#169).
  *   <li>{@code tree} - the trace compared between the two routes: {@value #TREE_FAIL} (default
  *       joiner, one task throws while its sibling is still running), {@value #TREE_NEST} whose task
  *       opens {@value #TREE_LEVEL_1} whose task opens {@value #TREE_LEVEL_2}, and {@value
@@ -79,6 +84,7 @@ public final class ExitSubject {
           StructuredTaskScope.open(
               Joiner.awaitAllSuccessfulOrThrow(), c -> c.withName(FIRST_SCOPE))) {
         scope.fork(() -> "first");
+        scope.fork(() -> "second");
         scope.join();
       }
       System.out.println(DONE);
@@ -99,6 +105,16 @@ public final class ExitSubject {
     }
     switch (args[0]) {
       case "none" -> System.out.println(DONE);
+      case "startup" -> {
+        // the recordings last: asking for them starts JFR when nothing else has
+        for (Thread t : Thread.getAllStackTraces().keySet()) {
+          System.out.println("thread " + t.getName());
+        }
+        for (Recording r : FlightRecorder.getFlightRecorder().getRecordings()) {
+          System.out.println("recording " + r.getName() + " " + r.getState());
+        }
+        System.out.println(DONE);
+      }
       case "scopes" -> {
         for (String name : args[1].split(",")) {
           closedScope(name);
