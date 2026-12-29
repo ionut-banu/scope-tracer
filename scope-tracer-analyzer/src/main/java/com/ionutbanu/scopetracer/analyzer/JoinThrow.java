@@ -8,7 +8,8 @@ import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import java.util.Optional;
 
 /**
- * Whether {@code join()} threw because a task of a scope failed: for a JDK joiner its name says,
+ * Whether {@code join()} threw because a task of a scope failed, or because an {@code
+ * anySuccessfulOrThrow} scope forked none ({@link #threwEmpty}): for a JDK joiner its name says,
  * otherwise, for a nested scope, the structure around it.
  *
  * <p>Two limits. For any other joiner the answer is an inference, not a measurement: a parent task
@@ -31,6 +32,7 @@ enum JoinThrow {
   static final String ANY_SUCCESSFUL = "Joiner.anySuccessfulOrThrow";
 
   static JoinThrow of(Run run, ScopeRecord scope) {
+    if (threwEmpty(scope)) return YES;
     if (!hasCountedFailure(scope) || ownerEnded(scope)) return NO;
     // Exact names: an application's own class may contain any of them
     return switch (scope.joiner() == null ? "" : scope.joiner()) {
@@ -39,6 +41,20 @@ enum JoinThrow {
       case ANY_SUCCESSFUL -> anySuccessful(scope);
       default -> fromParentTask(run, scope);
     };
+  }
+
+  /**
+   * Whether {@code scope} is a closed {@code anySuccessfulOrThrow} scope with no tasks, so that
+   * {@code join()} had no result to return and threw: not one that its joiner, a timeout or its
+   * owner cancelled. One closed without {@code join()} is cancelled by {@code close()}.
+   */
+  static boolean threwEmpty(ScopeRecord scope) {
+    return ANY_SUCCESSFUL.equals(scope.joiner())
+        && scope.closeTime() != null
+        && scope.tasks().isEmpty()
+        && !(scope.cancelTime() != null && CancelCause.isJoiner(scope.cancelCause()))
+        && !ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())
+        && !ownerEnded(scope);
   }
 
   /**

@@ -2,11 +2,13 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import static com.ionutbanu.scopetracer.analyzer.RepeatedScopeStatsTest.T0;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
+import com.ionutbanu.scopetracer.core.TracedScope;
 import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -16,7 +18,10 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope.Joiner;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Whether {@code join()} threw, and each scope's verdict. */
 class RunVerdictTest {
@@ -413,5 +418,115 @@ class RunVerdictTest {
       }
       assertThat(seen).as(file.toString()).isEqualTo(model.scopes().size());
     }
+  }
+
+  // ── an empty anySuccessfulOrThrow scope (#397) ─────────────────────────────
+
+  @Test
+  void anEmptyAnySuccessfulScopeThrew() {
+    for (var scope :
+        List.of(
+            scope(ANY_OR_THROW),
+            cancelled(ANY_OR_THROW, "later"),
+            cancelled(ANY_OR_THROW, ""),
+            nested(2, ANY_OR_THROW))) {
+      assertThat(join(scope)).isEqualTo(JoinThrow.YES);
+      assertThat(verdict(scope)).isEqualTo(RunVerdict.FAILED);
+    }
+  }
+
+  @Test
+  void anEmptyAnySuccessfulScopeThatWasCancelledReadsByItsCancel() {
+    assertThat(verdict(cancelled(ANY_OR_THROW, TIMEOUT))).isEqualTo(RunVerdict.TIMED_OUT);
+    assertThat(verdict(cancelled(ANY_OR_THROW, INTERRUPTED))).isEqualTo(RunVerdict.CANCELLED);
+    assertThat(verdict(cancelled(ANY_OR_THROW, CLOSE))).isEqualTo(RunVerdict.CANCELLED);
+    assertThat(verdict(cancelled(ANY_OR_THROW, JOINER))).isEqualTo(RunVerdict.SUCCEEDED);
+    for (var cause : List.of(TIMEOUT, INTERRUPTED, CLOSE, JOINER)) {
+      assertThat(join(cancelled(ANY_OR_THROW, cause))).isEqualTo(JoinThrow.NO);
+    }
+  }
+
+  @Test
+  void anOpenEmptyAnySuccessfulScopeIsUnfinished() {
+    var open = scope(1, null, ANY_OR_THROW, null, null, null);
+    assertThat(verdict(open)).isEqualTo(RunVerdict.UNFINISHED);
+    assertThat(join(open)).isEqualTo(JoinThrow.NO);
+  }
+
+  @Test
+  void anEmptyScopeWithAnotherJoinerSucceeded() {
+    var others =
+        Arrays.asList(
+            ALL_UNTIL,
+            AWAIT_ALL_OR_THROW,
+            ALL_OR_THROW,
+            CUSTOM,
+            "com.acme.anySuccessfulOrThrow",
+            ANY_OR_THROW + "Mine",
+            null);
+    for (var joiner : others) {
+      assertThat(join(scope(joiner))).as("%s", joiner).isEqualTo(JoinThrow.NO);
+      assertThat(verdict(scope(joiner))).as("%s", joiner).isEqualTo(RunVerdict.SUCCEEDED);
+    }
+  }
+
+  private static ScopeRecord nested(long id, String joiner) {
+    return scope(id, under(1), joiner, 50, null, null);
+  }
+
+  /** Real scopes: the JDK throws for the joined ones, and cancels the one closed without join(). */
+  @Test
+  void recordedEmptyAnySuccessfulScopes(@TempDir Path dir) throws Exception {
+    var jfr =
+        TestRecordings.record(
+            dir.resolve("empty.jfr"),
+            (r, f) -> {
+              try (var scope = anyScope("joined")) {
+                assertThatThrownBy(scope::join).isInstanceOf(ExecutionException.class);
+              }
+              try (var scope = anyScope("not-joined")) {
+                assertThat(scope).isNotNull();
+              }
+              try (var root = TracedScope.open("rethrown")) {
+                root.fork(
+                    () -> {
+                      try (var child = anyScope("child")) {
+                        return child.join();
+                      }
+                    });
+                assertThatThrownBy(root::join).isInstanceOf(ExecutionException.class);
+              }
+              try (var root = TracedScope.open("caught")) {
+                root.fork(
+                    () -> {
+                      try (var child = anyScope("child")) {
+                        return child.join();
+                      } catch (ExecutionException e) {
+                        return "fallback";
+                      }
+                    });
+                root.join();
+              }
+            });
+
+    var model = JfrParser.parse(jfr);
+    var found = new LinkedHashMap<String, RunVerdict>();
+    for (var run : Run.of(model)) found.put(run.root().name(), RunVerdict.of(run, run.root()));
+    assertThat(found)
+        .containsExactly(
+            Map.entry("joined", RunVerdict.FAILED),
+            Map.entry("not-joined", RunVerdict.CANCELLED),
+            Map.entry("rethrown", RunVerdict.FAILED),
+            Map.entry("caught", RunVerdict.SUCCEEDED));
+    var json = TraceModelJson.toJson(model);
+    assertThat(json.substring(json.indexOf("\"kinds\"")))
+        .contains("\"key\":\"joined\"", "\"failed\":1", "\"failure\":1", "\"threw\":1")
+        .contains(
+            "{\"type\":\"failedSameWay\"",
+            "\"label\":null,\"callSite\":null,\"exceptionType\":null,\"message\":null");
+  }
+
+  private static TracedScope<Object, Object, ExecutionException> anyScope(String name) {
+    return TracedScope.open(name, Joiner.anySuccessfulOrThrow());
   }
 }

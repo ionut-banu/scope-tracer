@@ -675,4 +675,31 @@ class KindSummaryTest {
       }
     }
   }
+
+  @Test
+  void anEmptyAnySuccessfulScopeThatItsParentRethrewCountsAsThrown() {
+    var kind =
+        kind(
+            s(1, "a").joiner("Joiner.awaitAllSuccessfulOrThrow").of(failed(1, 1, 0, 30)),
+            s(2, "in").under(1, 1).joiner("Joiner.anySuccessfulOrThrow").close(25).of());
+
+    assertThat(kind.verdicts()).containsEntry(RunVerdict.FAILED, 1);
+    assertThat(kind.endedBy()).containsEntry(RunFacts.EndedBy.FAILURE, 1);
+    var parent = kind.shape().tasks().get(0);
+    assertThat(kind.shape().threw()).isEqualTo(1);
+    assertThat(parent.rootCauses()).isZero();
+    assertThat(child(parent, "in").threw()).isEqualTo(1);
+  }
+
+  @Test
+  void anEmptyAnySuccessfulScopeThatItsParentCaughtStillCountsAsThrown() {
+    var kind =
+        kind(
+            s(1, "a").of(ok(1, 1, 0, 30)),
+            s(2, "in").under(1, 1).joiner("Joiner.anySuccessfulOrThrow").close(25).of());
+
+    assertThat(kind.verdicts()).containsEntry(RunVerdict.SUCCEEDED, 1);
+    assertThat(kind.shape().threw()).isZero();
+    assertThat(child(kind.shape().tasks().get(0), "in").threw()).isEqualTo(1);
+  }
 }

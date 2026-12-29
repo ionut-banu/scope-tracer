@@ -872,6 +872,27 @@ both `null` for the root only, `key`, `joiner`, `instances`,
 `callSite`, `runs`, `p50Nanos`, `rootCauses`, `cancelled`, `setter`,
 `setterEligible`, `stuck`. A scope whose opening task is not recorded
 is in no entry; its run still counts.
+
+**A scope that forked nothing (#397):** `join()` of an
+`anySuccessfulOrThrow` scope with no tasks has no result to return and
+throws. So a closed scope whose joiner is exactly
+`Joiner.anySuccessfulOrThrow`, with no tasks and with no cancel by the
+joiner, by a timeout or by its owner (a cancel with a cause this
+version does not know counts as none of these), threw: its
+`RunVerdict` is `FAILED` (`verdicts`), its run's `endedBy` is
+`failure`, and its `shape` entry counts it in `threw`. No task is its
+root cause, so such a run is in the `failedSameWay` finding whose
+other keys are all `null`, also when a parent task rethrew. With cause
+`timeout` it is timed out, with `owner-interrupted` or `close`
+cancelled, with `joiner` succeeded; with any other joiner, or none, an
+empty scope is succeeded. `scopeOutcome` is unchanged: it already
+reads an empty scope as incomplete. Known limits: a successful scope
+whose `TaskForked` was dropped still has its cancel and stays
+succeeded, so both events must be dropped to misread it; a scope
+closed without `join()` whose `ScopeCancelled` was dropped reads
+failed; a parent that catches the exception and later fails for its
+own reason is taken to have rethrown, as with other named joiners.
+
 A finding is `type`, `runs` (the root `scopeId`s) and the keys of its
 type:
 

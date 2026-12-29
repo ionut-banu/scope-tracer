@@ -805,4 +805,20 @@ class RunFactsTest {
       }
     }
   }
+
+  @Test
+  void anEmptyAnySuccessfulScopeEndedInFailureWithNoRootCause() {
+    var root = s(1).joiner(ANY).of();
+    assertThat(endedBy(root)).isEqualTo(EndedBy.FAILURE);
+    assertThat(cause(root)).isEqualTo("none");
+    // Rethrown by the parent task, one and two levels down
+    assertThat(cause(s(1).of(failed(1, 90)), s(2).under(1, 1).joiner(ANY).close(50).of()))
+        .isEqualTo("none");
+    assertThat(
+            cause(
+                s(1).of(failed(1, 90)),
+                s(2).under(1, 1).close(80).of(failed(1, 70)),
+                s(3).under(2, 1).joiner(ANY).close(50).of()))
+        .isEqualTo("none");
+  }
 }
