@@ -272,6 +272,14 @@ class RunPageBrowserTest {
   }
 
   @Test
+  void aHeadlineOverHalfTheWindowKeepsItsTopWhenReachedFromBelow() {
+    var seen = at("tallFromBelow");
+    assertThat((Long) seen.get("bottom") - (Long) seen.get("top"))
+        .isGreaterThan((Long) seen.get("height") / 2);
+    assertThat((Long) seen.get("top")).isBetween(-1L, 1L);
+  }
+
+  @Test
   void aHeadlineThatIsWellSeenDoesNotMove() {
     assertThat(at("wellSeen")).containsEntry("scrolled", 0L);
   }

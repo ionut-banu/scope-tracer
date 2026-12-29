@@ -124,6 +124,7 @@ final class ReportScript {
                     el.scrollIntoView();
                   } else if (el || !loading) {
                     headline.scrollIntoView({block: 'nearest'});
+                    if (headline.getBoundingClientRect().top < 0) headline.scrollIntoView();
                   }
                 }
                 function focus(el) {

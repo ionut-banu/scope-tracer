@@ -198,16 +198,17 @@
 
     // ── the script's own scroll to a headline. Chrome scrolls to a fragment by itself too, when
     // a script changes it, so that is undone and the page is told of the change once more
-    async function scrolledByTheScript(page, n, width, height) {
+    async function scrolledByTheScript(page, n, width, height, from) {
       await open(page, '', width, height);
       await go(function () { win.location.hash = '#run-' + n; });
-      win.scrollTo(0, 0);
+      win.scrollTo(0, from || 0);
       win.dispatchEvent(new win.HashChangeEvent('hashchange'));
       var r = one('.headline', run(n)).getBoundingClientRect();
       return { top: r.top, bottom: r.bottom, height: win.innerHeight, scrolled: win.scrollY };
     }
     out.tooLow = await scrolledByTheScript('runs.html', 4, 400, 100);
     out.smallWindow = await scrolledByTheScript('twelve.html', 12, 400, 500);
+    out.tallFromBelow = await scrolledByTheScript('twelve.html', 12, 400, 40, 1e6);
     out.wellSeen = await scrolledByTheScript('runs.html', 4, 1200, 700);
 
     // ── the whole of a task row of the clock takes the click, and the numbers still do
