@@ -3213,6 +3213,19 @@ settles what they leave open. The issue's tables are the rule.
   task failed, timed out, cancelled, tasks cancelled, unfinished.
 - **Tone.** `CLOSED` is `OPEN`, since `tone` sees only the step.
 
+## 2026-12-27 - `ScopeRecord` remembers one cancelling fork (#378)
+
+`neverStarted` is asked once per task, and the fork whose `onFork`
+cancelled a scope is only known after reading every task. A record
+cannot hold an instance field and a new component would change its
+public API and `equals`, so the answer is kept in one static slot for
+the scope last asked about, matched by identity and held weakly. One
+slot cannot grow and needs no lock. Its cost: callers alternating
+between two scopes that both need the answer compute it each time,
+which is correct and no slower than before. Rejected: wrapping
+`tasks` in a list that carries the answer (changes what `tasks()`
+returns), and an identity map (more code, and something to evict).
+
 ## 2026-12-28 - What the cause diagram draws (#403)
 
 The rules of `CauseDiagram`, added to the phase 3 plan's Task 3 or

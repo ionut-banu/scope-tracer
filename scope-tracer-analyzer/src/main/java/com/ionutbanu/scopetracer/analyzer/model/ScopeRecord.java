@@ -1,8 +1,10 @@
 package com.ionutbanu.scopetracer.analyzer.model;
 
+import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Represents one {@code TracedScope} lifetime as reconstructed from JFR events.
@@ -64,6 +66,19 @@ public record ScopeRecord(
     String joiner,
     String cancelCause,
     Duration timeout) {
+
+  /**
+   * The answer of {@link #findCancellingFork()} for the scope last asked about. That method reads
+   * every task, and {@link #cancelledByItsOwnFork(TaskRecord)} is asked once per task, so without
+   * this a scope's tasks would be read a quadratic number of times (#378). One entry, so nothing
+   * accumulates; the scope is held weakly and matched by identity ({@code equals} and {@code
+   * hashCode} read every task). Threads or callers alternating between scopes only compute again. A
+   * record cannot hold this in an instance field.
+   */
+  private static final AtomicReference<CancellingFork> LAST_CANCELLING_FORK =
+      new AtomicReference<>();
+
+  private record CancellingFork(WeakReference<ScopeRecord> scope, TaskRecord fork) {}
 
   /**
    * A scope whose timeout is not given: the components before {@code timeout} was added, which
@@ -246,6 +261,8 @@ public record ScopeRecord(
    * taken for it, and is excused when its completion was dropped too; the recording cannot reveal
    * that double loss.
    *
+   * <p>Asked about the tasks of one scope in turn, this takes amortised constant time.
+   *
    * <p>The rule is valid only for a cancel the joiner asked for: false unless {@code cancelCause}
    * is {@code joiner} ({@link CancelCause#isJoiner(String)}). The {@code owner-interrupted} and
    * {@code close} causes of #250 are committed on the owner's thread too, at {@code close()} entry,
@@ -277,6 +294,17 @@ public record ScopeRecord(
     return cancelling != null && cancelling.taskId() == task.taskId();
   }
 
+  /** {@link #findCancellingFork()}, computed once while this is the scope being asked about. */
+  private TaskRecord cancellingFork() {
+    var last = LAST_CANCELLING_FORK.get();
+    if (last != null && last.scope().refersTo(this)) {
+      return last.fork();
+    }
+    var fork = findCancellingFork();
+    LAST_CANCELLING_FORK.set(new CancellingFork(new WeakReference<>(this), fork));
+    return fork;
+  }
+
   /**
    * The fork taken for the one whose {@code onFork} cancelled this scope: the task with the highest
    * {@code taskId} forked at or before {@code cancelTime}. When that task sits exactly on the
@@ -286,7 +314,7 @@ public record ScopeRecord(
    * tick is taken instead, when it has no completion (one with a completion ran, so did not
    * cancel). #271.
    */
-  private TaskRecord cancellingFork() {
+  private TaskRecord findCancellingFork() {
     TaskRecord top = null;
     TaskRecord before = null;
     for (var t : tasks) {
