@@ -334,6 +334,28 @@ class AgentMatcherMissIT {
     CONTROL_PATCH
   }
 
+  /** {@code record} beside the retransformation of classes an earlier agent loaded (#169). */
+  @Test
+  void scopeClassesAnEarlierAgentLoadedAreTracedWithRecord(@TempDir Path dir) throws Exception {
+    String loader = "-javaagent:" + helperAgent(dir, "LoadsScopeClasses", LOADER_AGENT);
+    Path preloaded = dir.resolve("preloaded.jfr");
+    Path usual = dir.resolve("usual.jfr");
+
+    var with = run(dir, List.of(loader, javaagent(fatJar, "html=false,record=" + preloaded)));
+    var without = run(dir, List.of(javaagent(fatJar, "html=false,record=" + usual)));
+
+    assertThat(with.agentLines()).containsExactly(RECORDING_TO + preloaded);
+    assertThat(without.agentLines()).containsExactly(RECORDING_TO + usual);
+    var events = ScopeEvents.read(preloaded);
+    assertThat(events.opened(ExitSubject.LAB_PARALLEL)).hasSize(ExitSubject.LAB_THREADS);
+    assertThat(typesAndScopes(events))
+        .containsExactlyInAnyOrderElementsOf(typesAndScopes(ScopeEvents.read(usual)));
+  }
+
+  private static List<String> typesAndScopes(ScopeEvents events) {
+    return events.events().stream().map(e -> e.type() + " " + e.scopeName()).toList();
+  }
+
   @ParameterizedTest(name = "{0}")
   @EnumSource(Good.class)
   void nothingWrongPrintsNoLine(Good jdk, @TempDir Path dir) throws Exception {

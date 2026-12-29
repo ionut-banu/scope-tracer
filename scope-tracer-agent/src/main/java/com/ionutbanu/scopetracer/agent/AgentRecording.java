@@ -7,13 +7,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import jdk.jfr.Event;
 import jdk.jfr.Recording;
 
 /**
  * The agent's own JFR recording, started in {@code premain} when the {@code record} argument is
- * given, so a program run with only {@code -javaagent:...=record} leaves a {@code .jfr} (and, at
- * exit, its report) without any {@code -XX:StartFlightRecording}.
+ * given ({@link #begin}, on a thread of its own beside the instrumentation, #169), so a program run
+ * with only {@code -javaagent:...=record} leaves a {@code .jfr} (and, at exit, its report) without
+ * any {@code -XX:StartFlightRecording}.
  *
  * <p>The recording is named {@value #NAME}, enables only the scope-tracer events with their own
  * defaults, is dumped to its destination when the JVM exits, and is capped at {@code maxsize}
@@ -33,6 +36,9 @@ final class AgentRecording {
   /** 250 MB, JFR's own default {@code maxsize} for {@code -XX:StartFlightRecording}. */
   static final long MAX_SIZE_BYTES = 250L * 1024 * 1024;
 
+  /** The thread that starts the recording; it has ended before {@code main} starts. */
+  static final String THREAD_NAME = "scope-tracer-record-start";
+
   private static final DateTimeFormatter TIMESTAMP =
       DateTimeFormatter.ofPattern("yyyy_MM_dd_HH_mm_ss");
 
@@ -51,20 +57,120 @@ final class AgentRecording {
   }
 
   /**
-   * Starts the agent's recording if the configuration asks for one and this JVM is not a JDK tool
-   * ({@link #isJdkTool}); a tool gets one line saying so and nothing is created. Never throws: a
-   * location that cannot be written gives one warning and no recording, and the program runs as it
-   * would without the argument.
+   * Begins the agent's recording, so it can start while {@code premain} goes on: with {@code
+   * record}, and not in a JDK tool ({@link #isJdkTool}), a thread named {@value #THREAD_NAME} does
+   * it. Otherwise no thread is created and nothing happens until {@link Start#finish}. Never
+   * throws.
    *
-   * @return the recording's absolute destination, or {@code null} if none was started.
+   * @return the start in progress; the caller must call {@link Start#finish} on it.
    */
-  static Path startIfRequested(AgentConfig config) {
-    if (!config.record()) return null;
-    String mainModule = System.getProperty("jdk.module.main");
+  static Start begin(AgentConfig config) {
+    return begin(config, Thread::start);
+  }
+
+  /** {@link #begin(AgentConfig)}; a test can replace how the thread is started. */
+  static Start begin(AgentConfig config, Consumer<Thread> starter) {
+    if (!config.record()) return new Start(null);
+    var start = new Start(() -> start(config));
+    // start() checks this again: here it only decides that a tool gets no thread
+    if (!isJdkTool(mainModule())) start.onItsOwnThread(starter);
+    return start;
+  }
+
+  /**
+   * One start of the agent's recording, on a thread of its own when {@link #onItsOwnThread} could
+   * start one and in {@link #finish} otherwise. What it has to say is printed by {@code finish}, so
+   * the lines come in the same order whichever thread was faster.
+   */
+  static final class Start {
+
+    /** {@code null}: no recording was asked for. */
+    private final Supplier<Outcome> work;
+
+    /** {@code null}: the work was not begun and is done in {@link #finish}. */
+    private Thread thread;
+
+    // Written by whichever thread does the work, read after it was joined.
+    private Outcome outcome;
+    private Throwable failure;
+
+    Start(Supplier<Outcome> work) {
+      this.work = work;
+    }
+
+    void onItsOwnThread(Consumer<Thread> starter) {
+      try {
+        // Everything is inherited from the premain thread, so JFR's own threads, which inherit it
+        // in turn, are what they were when premain itself started the recording.
+        var t = new Thread(this::work, THREAD_NAME);
+        starter.accept(t);
+        thread = t;
+      } catch (Throwable t) {
+        // no thread to be had (OutOfMemoryError): finish() does it
+      }
+    }
+
+    private void work() {
+      try {
+        outcome = work.get();
+      } catch (Throwable t) {
+        failure = t;
+      }
+    }
+
+    /**
+     * Returns once the recording is running, or could not be started, and prints the one line that
+     * says so; does nothing when none was asked for. An interrupt does not end the wait: the thread
+     * must be gone before {@code main}. The interrupt status is kept.
+     */
+    void finish() {
+      if (work == null) return;
+      if (thread == null) {
+        work();
+      } else {
+        joinUninterruptibly(thread);
+      }
+      if (outcome == null) {
+        AgentLog.warn("not recording: " + AgentLog.describe(failure));
+      } else if (outcome.warning()) {
+        AgentLog.warn(outcome.line());
+      } else {
+        AgentLog.info(outcome.line());
+      }
+    }
+
+    private static void joinUninterruptibly(Thread thread) {
+      boolean interrupted = false;
+      while (true) {
+        try {
+          thread.join();
+          break;
+        } catch (InterruptedException e) {
+          interrupted = true;
+        }
+      }
+      if (interrupted) Thread.currentThread().interrupt();
+    }
+  }
+
+  /** How a start ended: the line to print, and whether it is a warning. */
+  record Outcome(boolean warning, String line) {}
+
+  private static String mainModule() {
+    return System.getProperty("jdk.module.main");
+  }
+
+  /**
+   * Starts the recording, unless this JVM is a JDK tool ({@link #isJdkTool}): a tool gets one line
+   * saying so and nothing is created. Prints nothing. A location that cannot be written gives one
+   * warning and no recording, and the program runs as it would without the argument.
+   */
+  private static Outcome start(AgentConfig config) {
+    String mainModule = mainModule();
     if (isJdkTool(mainModule)) {
-      AgentLog.info(
+      return new Outcome(
+          false,
           "nothing is recorded: this is a JDK tool (module " + AgentLog.path(mainModule) + ")");
-      return null;
     }
     Path configured = config.recordPath();
     Path where = configured;
@@ -88,14 +194,8 @@ final class AgentRecording {
       recording.setDumpOnExit(true);
       recording.setDestination(dest);
       recording.start();
-      AgentLog.info("recording to " + AgentLog.copyablePath(dest));
-      return dest;
+      return new Outcome(false, "recording to " + AgentLog.copyablePath(dest));
     } catch (Throwable t) {
-      AgentLog.warn(
-          "not recording: cannot record to "
-              + AgentLog.path(dest != null ? dest : where)
-              + ": "
-              + AgentLog.describe(t));
       if (recording != null) {
         try {
           recording.close();
@@ -110,7 +210,12 @@ final class AgentRecording {
           // the empty file is left behind, as JFR itself would leave it
         }
       }
-      return null;
+      return new Outcome(
+          true,
+          "not recording: cannot record to "
+              + AgentLog.path(dest != null ? dest : where)
+              + ": "
+              + AgentLog.describe(t));
     }
   }
 

@@ -1563,24 +1563,34 @@ program and its exit are unaffected. See `_docs/decisions.md`
 
 **The agent's own recording.** `record` makes `premain` start a JFR
 recording (`AgentRecording`), so `-javaagent:...=record` alone leaves
-a `.jfr` and its report at exit. It is named `scope-tracer`, enables
-only the scope-tracer events (the permitted subclasses of
-`TracedScopeEvent`, seven since #65) with their own defaults, has
-`dumponexit`, is on disk and capped at `maxsize` (default 250 MB,
-JFR's own default for `-XX:StartFlightRecording`; the `maxsize=<size>`
-argument changes it) and, with `maxage=<duration>`, at that age (default
-none). JFR drops the oldest data past either cap, and applies whichever
-is reached first. A zero, negative, malformed or overflowing value (`maxsize=0` is
-JFR's "unlimited", which the agent does not offer) warns once and keeps
-the default. Without `record` the two have nothing to apply to: one
-warning, no other effect, and any recording of the user's own keeps its
-own limits (#112). The destination is
+a `.jfr` and its report at exit. The recording is started during
+`premain`, beside the instrumentation (#169): a thread named
+`scope-tracer-record-start` starts it while the `premain` thread
+installs ByteBuddy, and `premain` returns only when both are done, so
+the recording runs and the thread is gone before `main`. That thread
+does nothing else; without `record`, and in a JDK tool, there is none,
+and when it cannot be started the `premain` thread starts the
+recording after the instrumentation. The auto-HTML listener is
+registered before it. What it has to say (`recording to ...`, or the
+one warning) is printed by the `premain` thread, last. The recording
+is named `scope-tracer`, enables only the scope-tracer events (the
+permitted subclasses of `TracedScopeEvent`, seven since #65) with
+their own defaults, has `dumponexit`, is on disk and capped at
+`maxsize` (default 250 MB, JFR's own default for
+`-XX:StartFlightRecording`; the `maxsize=<size>` argument changes it)
+and, with `maxage=<duration>`, at that age (default none). JFR drops
+the oldest data past either cap, and applies whichever is reached
+first. A zero, negative, malformed or overflowing value (`maxsize=0`
+is JFR's "unlimited", which the agent does not offer) warns once and
+keeps the default. Without `record` the two have nothing to apply to:
+one warning, no other effect, and any recording of the user's own
+keeps its own limits (#112). The destination is
 `scope-tracer-<pid>-<yyyy_MM_dd_HH_mm_ss>.jfr` in `user.dir` for
 `record` and `record=`; the same name inside `<path>` when it is an
 existing directory; otherwise `<path>` itself, its parents created and
-an existing file replaced. The default name is claimed by creating
-the file, adding `-1`, `-2`, ... when it exists, so it never replaces
-one. Both absolute paths are printed on stderr (`recording to ...` at
+an existing file replaced. The default name is claimed by creating the
+file, adding `-1`, `-2`, ... when it exists, so it never replaces one.
+Both absolute paths are printed on stderr (`recording to ...` at
 startup, `HTML report written to ...` at exit). A location that cannot
 be written, or a value that is not a path, gives one warning and no
 recording; instrumentation is unaffected. The agent cannot tell at
