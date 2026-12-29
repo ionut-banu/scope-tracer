@@ -3485,3 +3485,41 @@ does not describe it.
 - **D13, printing** shows every run with all its steps, whatever the
   screen shows, without the strip and the buttons. Closed blocks print
   closed.
+
+## 2026-12-29 - The run view is the report of a few runs (#417)
+
+- **D1, which recordings get it**: those with 1 to 12 runs, no more
+  scopes than `maxScopes`, and every scope in one of the runs. The
+  limit wins over the number of runs, so a recording above it is
+  condensed as before. The third condition is for hand-built models:
+  `Run.of` leaves out scopes on a parent loop and all but the first
+  with one id, and the page would lose them without a word. Every other
+  recording keeps `ClassicReport`'s page byte for byte. Two pages exist
+  until phase 4 gives many runs an overview.
+- **D2, what a small report no longer has** until then: the search and
+  the outcome filters with "Errors only", the legend, the recording
+  overview, the groups of repeated scope names, the tree view and the
+  timeline of each scope. With at most 12 runs the strip of runs does
+  the finding, and the clock shows every scope on one axis.
+- **D3, what `GalleryMain --check` ignores on the new page**: the order
+  of the steps within one run, since scopes opened by tasks forked back
+  to back open in either order; and, only for a scenario with
+  `noteMayMove`, which task the lede and the step for the task that set
+  the time name as the last. A step that changed, came, went or moved
+  to another run is reported, and so is a changed headline, state or
+  cancelling task.
+- **D4, the size limit of a gallery report** is 220 KB, up from 160.
+  The example report of nine runs grew from 143 to 206 KB, half of it
+  diagrams and clocks. The maintainer chose the number.
+- **D5, the steps are beside the diagram only when all of it fits
+  there** (from 900 px, as before), else below it. In #414 they had a
+  fixed column beside it, which at 1200 px cut off the last box of
+  `fail-fast`, one of the two the text sends the reader to. The two
+  parts are a wrapping flex row, so the browser compares the diagram's
+  real width with the room there is; no width is written in Java and
+  no script measures. What stays in view is a block inside the
+  diagram's part, which is taller than the block only beside the steps,
+  so below them nothing is held. The gallery page is 80 px wider
+  (1120 px), as `fail-fast` was 16 px too wide for its frame even with
+  the steps below. The README image stays at 1440 px, where the four
+  boxes and the steps are side by side.

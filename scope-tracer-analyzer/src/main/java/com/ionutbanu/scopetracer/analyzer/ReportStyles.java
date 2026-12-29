@@ -166,8 +166,11 @@ final class ReportStyles {
         .steps [aria-current] { background: var(--th-bg); box-shadow: inset 4px 0 0 var(--fg); }
       }
       @media screen and (min-width: 900px) {
-        .beside { display: grid; grid-template-columns: minmax(0, max-content) minmax(18.5rem, 1fr); gap: 1.25rem; }
-        .beside .picture { position: sticky; top: 0; align-self: start; padding-top: 0.4rem; }
+        .beside { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+        .beside > * { flex: 1 1 18.5rem; min-width: 0; }
+        .beside > .picture { flex: 0 1 auto; max-width: 100%; }
+        .beside .held { position: sticky; top: 0; padding-top: 0.4rem; }
+        .beside .steps { max-width: none; }
       }
       @media (max-width: 600px) {
         body { margin: 1rem; }

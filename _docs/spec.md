@@ -576,7 +576,61 @@ more than one task qualifies, which only a hand-made recording or the
 agent and `TracedScope` in one JVM can produce, the parent is the one
 with the smallest `scopeId`, then the smallest `taskId`.
 
-`HtmlRenderer.render(TraceModel)` produces the report: per scope, a
+**Which page (#417):** `HtmlRenderer.render(TraceModel)` produces the
+report, one of two pages. A *run* is a root scope and every scope
+under it (`Run.of`). The report is the **run view** (`RunPage`) when
+all three hold:
+
+- the model has 1 to 12 runs;
+- it has at most `maxScopes` scopes, so a recording above the limit is
+  condensed however few its runs;
+- every scope of the model is in one of those runs. `Run.of` leaves out
+  scopes on a parent loop, those under one, and all but the first of
+  several with one id, which only a hand-built model has.
+
+Every other model gets the **list of scopes** (`ClassicReport`), an
+empty one included. Both pages stay until the overview of many runs
+exists. The CLI, the agent's report at exit and after `JFR.stop`, the
+plugin's Timeline, the demos and the gallery all go through
+`HtmlRenderer` and so follow this one rule.
+
+**The run view (#414):** below the heading and the recording notice,
+and with two or more runs the summary line and a strip with a link to
+each run (number, name, verdict, duration), the page has an `<article
+class="run" id="run-N">` for each run, in the model's order. Each has:
+
+- a headline and a lede that say what happened (`RunWords`, from the
+  root's `RunVerdict`, the root cause, and the task that finished
+  last);
+- the run's steps (`RunStory`), numbered in time order, those after the
+  first 100 in a closed block;
+- the cause diagram (`CauseDiagram`): scopes as containers, tasks as
+  boxes, arrows for what opened, cancelled or threw into what, each
+  step's number on what it is about; above 40 boxes or 40 scopes a line
+  says that the run is too large for one. In a window of 900 px or more
+  the steps are beside the diagram when all of it fits next to them,
+  and the diagram then stays in view while the steps scroll. Otherwise
+  the steps are below it, at the full width of the page, and it scrolls
+  away with the page. A diagram wider than the page scrolls sideways in
+  a box of its own;
+- the run on a clock (`RunTimeline`): one row per scope and per task on
+  one time axis, nested scopes indented, closed at load above 200 rows;
+- "Exact numbers", closed at load: every scope's heading, metadata line
+  and task table, as in the list of scopes, a nested scope inside its
+  parent's.
+
+After the runs come "Repeated scopes", closed, when there are any, and
+the `trace-data` element with its export button. The page opens on the
+first run that did not succeed, else on the first (`data-first`). Its
+script shows one run at a time, as the address says (`#run-N`, or the
+id of anything in a run; `#scope-K` is the root of run K+1), steps
+through a run with "Next", "Back" and "Show all", and leads from a box
+or a clock row, by click, Enter or Space, to the task's row in the
+exact numbers. Without the script every run is on the page. The run
+view has no legend, no search or outcome filters, no recording
+overview, no groups of scopes, no tree view and no timeline per scope.
+
+**The list of scopes** has, per scope, a
 metadata line (`thread`, `opened`, `duration`, `tasks: N`, then
 ` &nbsp;|&nbsp; joiner: <name>`, HTML-escaped, when the scope has a
 joiner (#156), then any `cancelled:` part), a task table and an SVG
@@ -586,13 +640,21 @@ statistics over repeated scopes (below). A
 root scope is one with no `ParentRef`, or whose `ParentRef` names a
 `scopeId` not in the model (only a hand-built model has one; it is
 drawn as a root, in the summary count, the overview and a section).
+Above them it has a legend, the summary line, a filter bar (search by
+name, a box for each outcome, "Errors only") and the recording overview,
+a timeline of the root scopes. What follows holds for both pages
+unless it names one; a scope's own timeline, its lifetime bar, the
+legend, the filter bar, the overview, the groups and the tree view are
+only in the list of scopes, and in the run view the clock has the bars
+and markers.
 **Task identity:** every task's bar (its outer `<svg>`) and its table
 row (`<tr>`) carry `data-scope-id` and `data-task-id`, the task's
 `scopeId` and `taskId` as plain numbers, in root scopes, child scopes
 and grouped scopes alike, and so does its bar in the tree view (#69);
-nothing else carries them (#190). The page
-itself does nothing with them; they are what the plugin's Timeline
-click reads.
+in the run view its table row, its row on the clock and its box in the
+diagram do. Nothing else carries them (#190). They are what the
+plugin's Timeline click reads; the list of scopes does nothing with
+them itself, the run view finds a task's row by them.
 **Escaping (#265):** every string from the recording (scope, task
 and thread names, exception types and messages, stack traces) is
 written HTML-escaped (`&`, `<`, `>`, `"`) wherever the report writes
@@ -614,7 +676,8 @@ the critical stroke do, and the light fills stay unchanged by decision
 (success, cancelled and incomplete measure 2.66, 2.27 and 2.57; #191).
 **Critical path:** in a scope where every task succeeded and has a
 completion time, the latest-completing task is outlined amber (`#d97706`)
-and its row reads `← critical path +Xms`. Any failure, cancellation or
+and its row reads `← critical path +Xms`; the run view outlines its box
+as well and says "finished last". Any failure, cancellation or
 missing data turns highlighting off for that scope.
 **Cancellation (#65):** a scope with a `cancelTime` `C` gets, in its
 metadata line, `cancelled: +<C - open>` and, when it has a close,
@@ -632,7 +695,8 @@ after cancel is greater than the threshold (100 ms, or the CLI's
 `--slow-cancel`) also gets `<span class="slow-cancel">slow</span>`
 after its `after-cancel` span, and ` · slow` at the end of its bar's
 `<title>`; its colour is the palette's `--failed-text`, and the rule
-is in the stylesheet only when some task is slow. A task with no
+is in the stylesheet of the list of scopes only when some task is slow
+(the run view's always has it). A task with no
 completion, forked at or before `C`, in a scope with a `cancelTime`
 and no `closeTime` (the scope was still open when the recording was
 written, or its `ScopeClosed` was dropped) gets `still running at
@@ -642,9 +706,10 @@ file, of any type), a lower bound; it is slow by the same rule. No
 text when the end is unknown or not after `C`. `HtmlRenderer.render
 (model, threshold)` takes the threshold, `render(model)` uses
 100 ms; the rule is `SlowCancel`'s, used by the detail view, the tree
-view and the CLI alike.
-The marker colour is the palette's `--cancel-line`; its rules are in
-the stylesheet only when some scope has a `cancelTime`, so a report
+view, the run view and the CLI alike.
+The marker colour is the palette's `--cancel-line`; in the list of
+scopes its rules are in the stylesheet only when some scope has a
+`cancelTime`, so such a report
 of a recording without the event has neither `cancel-marker` nor
 `after-cancel`. **Cancel cause (#250):** the cause's text
 (`CancelCause`, one place for each value and text) follows the
@@ -652,7 +717,7 @@ duration in parentheses, in the metadata line before `, closed`
 (`cancelled: +12ms (close() before join()), closed 3ms later`) and at
 the end of the marker's `<title>`: `close() after interrupted join()`
 for `owner-interrupted`, `close() before join()` for `close`, `timed out` for `timeout` (#66);
-`joiner` and an unknown value add nothing. A scope opened with a timeout (`timeoutNanos` not `null`) gets `timeout: <duration>` in the metadata line, after `joiner:` and before `cancelled:`, and, when the deadline falls within the scope's drawn timeline (`0 < timeout <= its duration`), a solid vertical `<line class="deadline-marker">` at `open + timeout` in the scope's timeline (and, in the tree view, across the scope's own rows, by the same rule, #351), `<title>deadline +<timeout></title>`, colour `--deadline-line` (3:1 on the background in both themes), its rules in the stylesheet only when some scope draws one. No marker for a zero timeout, a deadline past the close, or a saturated one. Everything else above is
+`joiner` and an unknown value add nothing. A scope opened with a timeout (`timeoutNanos` not `null`) gets `timeout: <duration>` in the metadata line, after `joiner:` and before `cancelled:`, and, when the deadline falls within the scope's drawn timeline (`0 < timeout <= its duration`), a solid vertical `<line class="deadline-marker">` at `open + timeout` in the scope's timeline (and, in the tree view, across the scope's own rows, by the same rule, #351), `<title>deadline +<timeout></title>`, colour `--deadline-line` (3:1 on the background in both themes), its rules in the stylesheet of the list of scopes only when some scope draws one (the run view draws it on the clock and always has them). No marker for a zero timeout, a deadline past the close, or a saturated one. Everything else above is
 drawn the same for every cause. A scope with
 a `cancelTime` gets no critical path, even when every task succeeded:
 it ended because it was cancelled, not with its slowest task.
@@ -679,11 +744,11 @@ that never started, and the tasks the cancel stopped read `cancelled ←
 fork cancelled the scope` in the Outcome cell and its bar's `<title>`,
 where it read `—` and `incomplete`. The rule never reads timestamps
 alone, and never another scope's tasks.
-**Tree view (#69):** a root scope with at least one nested scope, at
-any depth, gets one `<div class="tree">` inside its `<section>`, right
-after its metadata line, so the filter bar hides it with the section;
-a report with no nested scope has neither the markup nor its
-stylesheet rules. The tree is the root and every scope reachable from
+**Tree view (#69), in the list of scopes only:** a root scope with at
+least one nested scope, at any depth, gets one `<div class="tree">`
+inside its `<section>`, right after its metadata line, so the filter
+bar hides it with the section; a report with no nested scope has
+neither the markup nor its stylesheet rules. The tree is the root and every scope reachable from
 it through `ParentRef.parentScopeId`. It is drawn beside the detail
 view (the sections above), which is unchanged. One row per scope (its
 lifetime bar) and one per task (its bar), each a label and an SVG
@@ -718,8 +783,9 @@ a `cancel-marker` segment, with the detail marker's `<title>`, in each
 of its own rows (its lifetime row and its tasks' rows) and in no
 other. The tree adds no script, link or URL.
 **Repeated scopes (#67):** when some scope key has two or more
-instances, the report has one `<section id="repeated-scopes">` after
-the recording timeline and before the first scope section, computed
+instances, the report has one `<section id="repeated-scopes">`, in the
+list of scopes after the recording overview and before the first scope
+section, in the run view after the runs in a closed block, computed
 from the model alone by `RepeatedScopeStats` (so a recording from the
 agent and one from `TracedScope` give the same numbers) and written
 by `RepeatedScopesSection`; its stylesheet rules are added only with
@@ -780,8 +846,9 @@ its rows start with a classed cell, so neither the filter script nor
 the gallery's report reader takes it for a scope. It does not repeat
 the recording notice.
 **Recording notice:** when `missingEvents()` has anything missing or
-unfinished, the report has `<div id="recording-notice">` after the
-legend and before the summary line (on the empty-model page, before
+unfinished, the report has `<div id="recording-notice">` before the
+summary line, in the list of scopes after the legend, in the run view
+after the heading (on the empty-model page, before
 "No scopes found in recording."): a `data-kind="missing"` part ("Events
 are missing from this recording.", one list item per non-zero count:
 tasks with no completion event although their scope closed, drawn as
@@ -805,7 +872,8 @@ joiner (#278), HTML-escaped; no other bar's `<title>` changes.
 Every report declares `<meta http-equiv="Content-Security-Policy"
 content="script-src 'sha256-<hash>'">` in `<head>`, before any
 `<script>` or `<style>` (#277): the hash is of the exact text of the
-report's one filter script, computed from the same string at render
+page's one script (the filter script of the list of scopes, or the run
+view's), computed from the same string at render
 time, so editing the script cannot leave a stale hash. Only
 `script-src` is set, deliberately: `style-src` was considered and declined (#306, see
 `decisions.md`, 2026-12-10); the `trace-data` JSON
@@ -909,11 +977,11 @@ type:
 A `callSite` is shaped as a task's and `null` when the task is not
 matched by one. The report's embedded JSON is computed with the
 threshold of the page. A run's steps are not in the JSON.
-**Condensed report (#117):** `HtmlRenderer.render(model, slowCancel,
-maxScopes)` draws every scope when `model.scopes().size()` (nested ones
-included) is at most `maxScopes`; `render(model)` and `render(model,
-slowCancel)` use `DEFAULT_MAX_SCOPES`, 2,000, and `UNLIMITED` never
-condenses. Above it the report is the same page with: a `<div
+**Condensed report (#117), always a list of scopes:**
+`HtmlRenderer.render(model, slowCancel, maxScopes)` draws every scope
+when `model.scopes().size()` (nested ones included) is at most
+`maxScopes`; `render(model)` and `render(model, slowCancel)` use
+`DEFAULT_MAX_SCOPES`, 2,000, and `UNLIMITED` never condenses. Above it the report is the list of scopes with: a `<div
 id="condensed-notice">` after the summary line (the count, the limit,
 how many scopes are not drawn, `--max-scopes=unlimited` and
 `--format=json`, the totals of root and nested scopes and tasks, root
@@ -929,8 +997,7 @@ root; the overview showing those
 roots only, its links matching their sections; the repeated-scopes
 section over every scope, unchanged; and no `trace-data` element and no
 `export-json` button (the filter script, its hash and the policy are
-unchanged: the script ignores a missing button). At or below the limit
-the page is byte for byte what it was. `AnalyzerMain` is the CLI:
+unchanged: the script ignores a missing button). `AnalyzerMain` is the CLI:
 `analyzer <in.jfr> <out> [--format=json] [--slow-cancel=<duration>]
 [--max-scopes=<n>|unlimited] [--verbose]`. Options may come before, between or after the two positional
 arguments, each at most once; anything else is usage on stderr and
@@ -1841,19 +1908,23 @@ is a failed analysis saying so, not an empty trace.
   report, the plugin carries no colours) and sets the browser's page
   background to the IDE's. The file is never rewritten, so "Open in
   Browser" follows the OS, not the IDE. A scripting failure is logged
-  at WARN only. A single click on a task's bar or table row in
-  "Timeline" goes to its `fork` call site, exactly as double-clicking
+  at WARN only. A single click on a task in "Timeline" (in the run view
+  its box in the diagram, its row on the clock or its table row, or
+  Enter or Space on a box or clock row; in the list of scopes its bar or
+  table row) goes to its `fork` call site, exactly as double-clicking
   its row in "Tasks" does (#190): in the same `onLoadEnd`,
   `TimelineView` runs `TaskClick.script`, which installs a click
   handler on the page that sends the element's
   `"<scopeId>:<taskId>"` through a `JBCefJSQuery` (made with the
   browser, disposed with its client). The file on disk carries no
   bridge code, so "Open in Browser" is unaffected. A click inside a
-  link, a button, a form control, a group heading or a failed task's
-  stack trace, a click that ends a text selection, and a click on
-  anything without both attributes (the scope bar, the axis, the
-  overview) are left to the page; the second click of a double click
-  (`detail > 1`) is ignored, so it navigates once. A click that
+  link, a button, a form control, a block's or group's heading or a
+  failed task's stack trace, a click that ends a text selection, and a
+  click on anything without both attributes (a scope, the axis, a step
+  or its number, the strip of runs, the overview) are left to the
+  page, whose own script still answers a click that was sent; the
+  second click of a double click (`detail > 1`) is ignored, so it
+  navigates once. A click that
   arrives after its tab or the project closed does nothing.
   `TaskClick.parse` accepts only two non-negative `long`s in ASCII
   digits; anything else is ignored and logged at INFO. On the EDT the

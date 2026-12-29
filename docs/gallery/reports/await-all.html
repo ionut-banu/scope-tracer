@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/>
-<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-rdh0riQBGZk63x5tAcvj3G2H7u3fcxIxXaJfegvILhc='"/>
+<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-PVQ5U3jS9PBE9bymEKX6sHBcUDEv5XE51IejS/7zQ5w='"/>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>scope-tracer report</title>
 <style>
 :root {
@@ -81,142 +82,419 @@ details.scope-group[open] > summary::before { content: "▼ "; }
 details.stack-trace { margin-top: 0.25rem; }
 details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
+.after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }
+.slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }
+:root { --ignored-text: #8e2d7a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ignored-text: #f48fd0; } }
+:root[data-theme="dark"] { --ignored-text: #f48fd0; }
+.diagram-note { color: var(--muted); font-size: 0.85rem; }
+.cause-defs { position: absolute; }
+.cause-defs .opens { fill: var(--muted); }
+.cause-defs .cancels { fill: var(--cancelled-text); }
+.cause-defs .throws { fill: var(--failed-text); }
+.cause { overflow-x: auto; margin-bottom: 0.5rem; }
+.cause svg { display: block; }
+.cause text { font-family: monospace; fill: var(--fg); }
+.cause .scope > rect { fill: none; stroke-width: 1.5; stroke-dasharray: 6 4; }
+.cause .scope > rect.neutral { stroke: var(--muted); }
+.cause .scope > rect.failed { stroke: var(--failed-text); }
+.cause .scope > rect.cancelled { stroke: var(--cancelled-text); }
+.cause .scope > rect.unknown { stroke: var(--unknown-text); stroke-dasharray: 2 4; }
+.cause .scope > text.name, .cause .box > text.label { font-weight: bold; }
+.cause .scope > text.about { fill: var(--muted); }
+.cause .box rect { fill: var(--input-bg); stroke-width: 2; }
+.cause .box > rect.failed { stroke: var(--failed-text); }
+.cause .box > rect.cancelled { stroke: var(--cancelled-text); stroke-dasharray: 5 3; }
+.cause .box > rect.ignored { stroke: var(--ignored-text); stroke-width: 3; }
+.cause .box > rect.critical { stroke: var(--critical-text); stroke-width: 3; }
+.cause .box > rect.success { stroke: var(--success-text); }
+.cause .box > rect.unknown { stroke: var(--unknown-text); stroke-dasharray: 2 3; }
+.cause .box > text.failed { fill: var(--failed-text); }
+.cause .box > text.cancelled { fill: var(--cancelled-text); }
+.cause .box > text.ignored { fill: var(--ignored-text); }
+.cause .box > text.critical { fill: var(--critical-text); }
+.cause .box > text.success { fill: var(--success-text); }
+.cause .box > text.unknown { fill: var(--unknown-text); }
+.cause .box > text.not-ended { fill: var(--muted); }
+.cause .not-ended { display: none; }
+.cause .pending .not-ended { display: inline; }
+.cause .pending .state { display: none; }
+.cause .box.pending > rect { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: none; }
+.cause .arrow path { fill: none; stroke-width: 2; }
+.cause .arrow.opens path { stroke: var(--muted); stroke-width: 1.5; }
+.cause .arrow.cancels path { stroke: var(--cancelled-text); }
+.cause .arrow.throws path { stroke: var(--failed-text); }
+.cause .arrow.opens text { fill: var(--muted); }
+.cause .arrow.cancels text { fill: var(--cancelled-text); }
+.cause .arrow.throws text { fill: var(--failed-text); }
+.cause .pin text { fill: var(--bg); font-weight: bold; }
+.cause .tone-open { fill: var(--link); }
+.cause .tone-fail { fill: var(--failed-text); }
+.cause .tone-cancel { fill: var(--cancelled-text); }
+.cause .tone-ignored { fill: var(--ignored-text); }
+.cause .tone-ok { fill: var(--success-text); }
+:root { --ignored-text: #8e2d7a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ignored-text: #f48fd0; } }
+:root[data-theme="dark"] { --ignored-text: #f48fd0; }
+:root { --deadline-line: #00796b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --deadline-line: #4db6ac; } }
+:root[data-theme="dark"] { --deadline-line: #4db6ac; }
+.clock { margin-bottom: 0.5rem; }
+.clock > summary { cursor: pointer; font-weight: bold; margin-bottom: 0.25rem; }
+.clock-defs { position: absolute; }
+.clock-defs line { stroke: var(--bg); stroke-width: 3; }
+.clock-scroll { overflow-x: auto; }
+.clock svg { display: block; }
+.clock text { font-family: monospace; fill: var(--fg); }
+.clock .grid { stroke: var(--border); stroke-width: 1; }
+.clock .tick-label { fill: var(--muted); }
+.clock .scope > .label { font-weight: bold; }
+.clock .hatch { fill: url(#clock-hatch); pointer-events: none; }
+.clock .hit { fill: none; pointer-events: all; }
+.clock .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharray: 4 2; }
+.clock .deadline-marker { stroke: var(--deadline-line); stroke-width: 2; }
+.clock .note.failed { fill: var(--failed-text); }
+.clock .note.cancelled { fill: var(--cancelled-text); }
+.clock .note.ignored { fill: var(--ignored-text); }
+.clock .note.critical { fill: var(--critical-text); }
+.clock .note.success { fill: var(--success-text); }
+.clock .note.unknown { fill: var(--unknown-text); }
+.clock .digits { fill: var(--bg); font-weight: bold; }
+.clock .tone-open { fill: var(--link); }
+.clock .tone-fail { fill: var(--failed-text); }
+.clock .tone-cancel { fill: var(--cancelled-text); }
+.clock .tone-ignored { fill: var(--ignored-text); }
+.clock .tone-ok { fill: var(--success-text); }
+body { max-width: 92rem; overflow-wrap: anywhere; }
+table { overflow-wrap: normal; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.cause:focus-visible, .clock-scroll:focus-visible, tr:focus-visible { outline-offset: -3px; }
+nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 0.4rem; margin-bottom: 1.5rem; }
+nav a { display: grid; grid-template-columns: auto 1fr auto; align-content: start; gap: 0.1rem 0.5rem; padding: 0.35rem 0.6rem; border: 1px solid var(--border); border-left-width: 5px; border-radius: 4px; background: var(--input-bg); color: var(--fg); font-size: 0.8rem; text-decoration: none; }
+nav a:hover .name { text-decoration: underline; }
+nav .number { grid-row: span 2; }
+nav .name { grid-column: 2 / 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+nav .verdict { grid-column: 2; font-weight: bold; }
+nav .took { color: var(--muted); }
+nav .success { border-left-color: var(--success-text); }
+nav .failed { border-left-color: var(--failed-text); }
+nav .cancelled { border-left-color: var(--cancelled-text); }
+nav .unknown { border-left-color: var(--unknown-text); }
+nav .success .verdict { color: var(--success-text); }
+nav .failed .verdict { color: var(--failed-text); }
+nav .cancelled .verdict { color: var(--cancelled-text); }
+nav .unknown .verdict { color: var(--unknown-text); }
+nav a[aria-current] { box-shadow: 0 0 0 2px var(--fg); }
+nav a[aria-current] .name { font-weight: bold; }
+.run + .run { border-top: 1px solid var(--border); margin-top: 2.5rem; padding-top: 1rem; }
+.scripted .run { border: 0; margin: 0; padding: 0; }
+.headline, .lede, .steps, .player, .more-steps > summary { font-family: system-ui, sans-serif; }
+.headline { font-size: 1.4rem; line-height: 1.3; max-width: 55rem; margin: 1rem 0 0.4rem; border: 0; padding: 0; }
+.headline b { font-weight: inherit; }
+.headline { scroll-margin-bottom: 50vh; }
+.lede { color: var(--muted); line-height: 1.5; max-width: 55rem; margin: 0 0 1rem; }
+.task { font-family: monospace; }
+.story { margin-bottom: 1.5rem; }
+.player:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.6rem; }
+.player button, #export-json { font: inherit; font-size: 0.85rem; padding: 0.3rem 0.7rem; border: 1px solid var(--input-border); border-radius: 4px; background: var(--input-bg); color: var(--strong); cursor: pointer; }
+.player button:hover, #export-json:hover { background: var(--hover-bg); }
+.player [aria-disabled="true"], .player [aria-disabled="true"]:hover { color: var(--subtle); background: var(--bg); border-style: dashed; cursor: default; }
+.player span { color: var(--muted); font-size: 0.85rem; margin-left: 0.4rem; }
+.steps { list-style: none; margin: 0; padding: 0; max-width: 44rem; }
+.steps li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: start; gap: 0.5rem; padding: 0.4rem 0.6rem; font-size: 0.9rem; line-height: 1.5; }
+.steps button { font: inherit; font-size: 0.8rem; font-weight: bold; justify-self: center; min-width: 1.6rem; height: 1.6rem; padding: 0 0.35rem; border: 0; border-radius: 0.8rem; color: var(--bg); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.steps .tone-open { background: var(--link); }
+.steps .tone-fail { background: var(--failed-text); }
+.steps .tone-cancel { background: var(--cancelled-text); }
+.steps .tone-ignored { background: var(--ignored-text); }
+.steps .tone-ok { background: var(--success-text); }
+.scripted .steps li, .scripted .steps button, .scripted .pin, .scripted .box[data-task-id], .scripted .row[data-task-id] { cursor: pointer; }
+.exact > summary, .repeated > summary, .more-steps > summary { cursor: pointer; font-weight: bold; margin: 1rem 0 0.5rem; }
+.scopes { overflow-x: auto; }
+.scopes section { overflow-x: auto; min-width: 17rem; margin-bottom: 1.25rem; }
+.marked td { background: var(--th-bg); }
+.marked td:first-child { box-shadow: inset 5px 0 0 var(--fg); font-weight: bold; }
+@media not print {
+  .cause .later { display: none; }
+  .cause .current circle { stroke: var(--fg); stroke-width: 4; }
+  .clock .current rect { stroke: var(--fg); stroke-width: 3; }
+  .steps [aria-current] { background: var(--th-bg); box-shadow: inset 4px 0 0 var(--fg); }
+}
+@media screen and (min-width: 900px) {
+  .beside { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+  .beside > * { flex: 1 1 18.5rem; min-width: 0; }
+  .beside > .picture { flex: 0 1 auto; max-width: 100%; }
+  .beside .held { position: sticky; top: 0; padding-top: 0.4rem; }
+  .beside .steps { max-width: none; }
+}
+@media (max-width: 600px) {
+  body { margin: 1rem; }
+  nav { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+  .headline { font-size: 1.2rem; }
+  .child-scope { margin-left: 0.25rem; padding-left: 0.5rem; }
+  .scopes th:last-child { min-width: 16rem; }
+}
+@media print {
+  nav, .player:not([hidden]), #export-json { display: none; }
+  article[hidden] { display: block; }
+  .scripted .run + .run { border-top: 1px solid var(--border); margin-top: 2.5rem; padding-top: 1rem; }
+  .cause svg, .clock svg { max-width: 100%; height: auto; }
+  .clock { break-inside: avoid; }
+  .cause .pending .not-ended { display: none; }
+  .cause .pending .state { display: inline; }
+  .cause .box.pending > rect { stroke-width: 2; }
+  .cause .box.pending > rect.failed { stroke: var(--failed-text); }
+  .cause .box.pending > rect.cancelled { stroke: var(--cancelled-text); stroke-dasharray: 5 3; }
+  .cause .box.pending > rect.ignored { stroke: var(--ignored-text); stroke-width: 3; }
+  .cause .box.pending > rect.critical { stroke: var(--critical-text); stroke-width: 3; }
+  .cause .box.pending > rect.success { stroke: var(--success-text); }
+}
 </style>
 </head>
 <body>
+<svg class="cause-defs" width="0" height="0" aria-hidden="true"><defs><marker id="cause-opens" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="opens" d="M0,0 L8,4 L0,8 z"/></marker><marker id="cause-cancels" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="cancels" d="M0,0 L8,4 L0,8 z"/></marker><marker id="cause-throws" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="throws" d="M0,0 L8,4 L0,8 z"/></marker></defs></svg>
+<svg class="clock-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="clock-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="1.5" y1="0" x2="1.5" y2="7"/></pattern></defs></svg>
 <h1>scope-tracer report</h1>
-<div class="legend">
-<span class="legend-item"><span class="legend-swatch" style="background:#1565c0"></span>scope lifetime</span>
-<span class="legend-item"><span class="legend-swatch" style="background:#4caf50"></span>success</span>
-<span class="legend-item"><span class="legend-swatch" style="background:#e53935"></span>failed</span>
-<span class="legend-item"><span class="legend-swatch" style="background:#fb8c00"></span>cancelled</span>
-<span class="legend-item"><span class="legend-swatch" style="background:#9e9e9e"></span>incomplete</span>
-<span class="legend-item"><span class="legend-swatch" style="background:#4caf50;box-shadow:0 0 0 2px #d97706"></span>critical path</span>
+<article class="run" id="run-1" data-first>
+<h2 class="headline"><b class="scope">await-all</b> finished, but <b class="task">metadata</b> failed and <b class="scope">await-all</b>'s join() did not throw</h2>
+<p class="lede">The failure shows only where the code checks the subtask.</p>
+<div class="story beside">
+<div class="picture"><div class="held">
+<div class="player" hidden>
+<button type="button">Back</button>
+<button type="button">Next</button>
+<button type="button">Show all</button>
+<span aria-live="polite">All 3 steps</span>
 </div>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":33,"name":"await-all","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.allUntil","openTime":"2026-12-05T18:42:49.042726279Z","closeTime":"2026-12-05T18:42:49.645154351Z","cancelTime":null,"cancelCause":null,"parent":null,"tasks":[{"taskId":1,"taskName":"thumbnail","threadName":"","threadId":125,"forkTime":"2026-12-05T18:42:49.042928429Z","completionTime":"2026-12-05T18:42:49.194988852Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95}},{"taskId":2,"taskName":"metadata","threadName":"","threadId":126,"forkTime":"2026-12-05T18:42:49.043065333Z","completionTime":"2026-12-05T18:42:49.345281632Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"metadata unreadable","stackTrace":"java.lang.IllegalStateException: metadata unreadable\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$awaitAll$2(GalleryScenarios.java:96)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:487)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}},{"taskId":3,"taskName":"transcript","threadName":"","threadId":127,"forkTime":"2026-12-05T18:42:49.043169029Z","completionTime":"2026-12-05T18:42:49.644976242Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[]}</script>
-<p class="summary">1 scope(s) &nbsp;|&nbsp; <span class="count-success">0 success</span> &nbsp;·&nbsp; <span class="count-failed">1 failed</span> &nbsp;|&nbsp; median: 602.43ms &nbsp;|&nbsp; wall: 602.43ms</p>
-<div class="filter-bar">
-<input type="text" id="search" placeholder="filter by name…" autocomplete="off"/>
-<span class="filter-sep">|</span>
-<label><input type="checkbox" id="show-success" checked> success</label>
-<label><input type="checkbox" id="show-failed" checked> failed</label>
-<label><input type="checkbox" id="show-cancelled" checked> cancelled</label>
-<span class="filter-sep">|</span>
-<button type="button" id="errors-only" title="show only failed and cancelled scopes">errors only</button>
-<button type="button" id="export-json" title="download the trace as JSON">export JSON</button>
-</div>
-<p class="overview-label">recording timeline — click a scope to jump</p>
-<div class="timeline-wrap" style="margin-bottom:1.5rem">
-<svg class="timeline" viewBox="0 0 800 44" xmlns="http://www.w3.org/2000/svg">
-<rect x="0" y="8" width="800" height="18" class="track" rx="2"/>
-<a href="#scope-0" style="text-decoration:none">
-<rect x="0.00" y="8" width="800.00" height="18" rx="1" style="fill:#e53935;opacity:0.85">
-<title>await-all | 602.43ms</title>
-</rect>
-</a>
-<text x="0" y="40" class="tick-label" font-size="8" font-family="monospace">18:42:49.042</text>
-<text x="800" y="40" class="tick-label" font-size="8" font-family="monospace" text-anchor="end">18:42:49.645</text>
+<div class="cause" tabindex="0">
+<svg width="764" height="156" viewBox="0 0 764 156" role="group" aria-label="Cause diagram of await-all">
+<g class="scope" data-for-scope="33" role="group" aria-label="await-all, failure ignored"><rect class="failed" x="8" y="8" width="748" height="140" rx="5"/><text class="name" x="44" y="27" font-size="13.0" text-anchor="start">await-all</text><text class="about" x="44" y="42" font-size="11.5" text-anchor="start">allUntil · failure ignored</text>
+<g class="box" data-scope-id="33" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 thumbnail: success</title><rect class="success" x="22" y="84" width="224" height="50" rx="5"/><text class="label" x="134" y="105" font-size="13.0" text-anchor="middle">#1 thumbnail</text><text class="state success" x="134" y="123" font-size="11.5" text-anchor="middle">success</text><text class="not-ended" x="134" y="123" font-size="11.5" text-anchor="middle">not ended yet</text></g>
+<g class="box" data-scope-id="33" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 metadata: failed (root cause)</title><rect class="failed" x="270" y="84" width="224" height="50" rx="5"/><text class="label" x="382" y="105" font-size="13.0" text-anchor="middle">#2 metadata</text><text class="state failed" x="382" y="123" font-size="11.5" text-anchor="middle">failed (root cause)</text><text class="not-ended" x="382" y="123" font-size="11.5" text-anchor="middle">not ended yet</text></g>
+<g class="box" data-scope-id="33" data-task-id="3" role="button" tabindex="0" data-end-step="3"><title>#3 transcript: success</title><rect class="success" x="518" y="84" width="224" height="50" rx="5"/><text class="label" x="630" y="105" font-size="13.0" text-anchor="middle">#3 transcript</text><text class="state success" x="630" y="123" font-size="11.5" text-anchor="middle">success</text><text class="not-ended" x="630" y="123" font-size="11.5" text-anchor="middle">not ended yet</text></g>
+</g>
+<g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30" font-size="11.5" text-anchor="middle">1</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><circle class="tone-fail" cx="282" cy="70" r="12"/><text class="digits" x="282" y="74" font-size="11.5" text-anchor="middle">2</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><circle class="tone-open" cx="738" cy="26" r="12"/><text class="digits" x="738" y="30" font-size="11.5" text-anchor="middle">3</text></g>
 </svg>
 </div>
+</div></div>
+<div>
+<ol class="steps" role="list">
+<li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">await-all</b> opens on thread main and forks 3 tasks. Its joiner is allUntil.</span></li>
+<li><button type="button" class="tone-fail" aria-label="Show step 2">2</button><span><b class="task">metadata</b> throws IllegalStateException: "metadata unreadable".</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 3">3</button><span><b class="scope">await-all</b> closes after 601.52ms. join() did not throw.</span></li>
+</ol>
+</div>
+</div>
+<details class="clock" open=""><summary>The same run on a clock</summary>
+<div class="clock-scroll" tabindex="0">
+<svg width="1008" height="170" viewBox="0 0 1008 170" role="group" aria-label="await-all on a clock">
+<g class="axis" aria-hidden="true">
+<line class="grid" x1="147.00" y1="20" x2="147.00" y2="162"/><text class="tick-label" x="147.00" y="14" font-size="11" text-anchor="middle">0</text>
+<line class="grid" x1="246.75" y1="20" x2="246.75" y2="162"/><text class="tick-label" x="246.75" y="14" font-size="11" text-anchor="middle">+100ms</text>
+<line class="grid" x1="346.49" y1="20" x2="346.49" y2="162"/><text class="tick-label" x="346.49" y="14" font-size="11" text-anchor="middle">+200ms</text>
+<line class="grid" x1="446.24" y1="20" x2="446.24" y2="162"/><text class="tick-label" x="446.24" y="14" font-size="11" text-anchor="middle">+300ms</text>
+<line class="grid" x1="545.99" y1="20" x2="545.99" y2="162"/><text class="tick-label" x="545.99" y="14" font-size="11" text-anchor="middle">+400ms</text>
+<line class="grid" x1="645.74" y1="20" x2="645.74" y2="162"/><text class="tick-label" x="645.74" y="14" font-size="11" text-anchor="middle">+500ms</text>
+<line class="grid" x1="745.48" y1="20" x2="745.48" y2="162"/><text class="tick-label" x="745.48" y="14" font-size="11" text-anchor="middle">+600ms</text>
+</g>
+<g class="row scope" data-for-scope="33" role="group" aria-label="await-all, failure ignored"><text class="label" x="8" y="62" font-size="12.0" text-anchor="start">await-all</text><rect class="bar" x="147.00" y="51" width="600.00" height="14" rx="2" style="fill:#1565c0"><title>await-all | 601.52ms | joiner: Joiner.allUntil</title></rect><text class="note" x="784" y="62" font-size="12.0" text-anchor="start">601.52ms · failure ignored</text>
+</g>
+<g class="row task" data-scope-id="33" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8.00" y="70" width="992.00" height="24"/><title>#1 thumbnail: success</title><text class="label" x="16" y="86" font-size="12.0" text-anchor="start">#1 thumbnail</text><rect class="bar" x="147.19" y="75" width="150.79" height="14" rx="2" style="fill:#4caf50"><title>task 1 | thumbnail | vt-125 | success</title></rect><text class="note success" x="784" y="86" font-size="12.0" text-anchor="start">151.17ms · success</text>
+</g>
+<g class="row task" data-scope-id="33" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8.00" y="94" width="992.00" height="44"/><title>#2 metadata: failed (root cause)</title><text class="label" x="16" y="130" font-size="12.0" text-anchor="start">#2 metadata</text><rect class="bar" x="147.35" y="119" width="300.40" height="14" rx="2" style="fill:#e53935"><title>task 2 | metadata | vt-126 | failed: java.lang.IllegalStateException: metadata unreadable</title></rect><text class="note failed" x="784" y="130" font-size="12.0" text-anchor="start">301.16ms · failed (root cause)</text>
+</g>
+<g class="row task" data-scope-id="33" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8.00" y="138" width="992.00" height="24"/><title>#3 transcript: success</title><text class="label" x="16" y="154" font-size="12.0" text-anchor="start">#3 transcript</text><rect class="bar" x="147.41" y="143" width="599.37" height="14" rx="2" style="fill:#4caf50"><title>task 3 | transcript | vt-127 | success</title></rect><text class="note success" x="784" y="154" font-size="12.0" text-anchor="start">600.89ms · success</text>
+</g>
+<g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="138.00" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="147.00" y="44" font-size="11" text-anchor="middle">1</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-open" x="738.00" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="747.00" y="44" font-size="11" text-anchor="middle">3</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="438.75" y="99" width="18.00" height="18" rx="9"/><text class="digits" x="447.75" y="112" font-size="11" text-anchor="middle">2</text></g>
+</svg>
+</div>
+</details>
+<details class="exact"><summary>Exact numbers</summary>
+<div class="scopes">
 <section id="scope-0" data-scope="await-all" data-outcome="failed">
 <h2>await-all <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 18:42:49.042 &nbsp;|&nbsp; duration: 602.43ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.allUntil</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 19:47:12.847 &nbsp;|&nbsp; duration: 601.52ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.allUntil</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="33" data-task-id="1"><td>1</td><td>thumbnail</td><td>vt-125</td><td>+202.15µs</td><td>152.06ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="33" data-task-id="2"><td>2</td><td>metadata</td><td>vt-126</td><td>+339.05µs</td><td>302.22ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: metadata unreadable</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: metadata unreadable
+<tr data-scope-id="33" data-task-id="1"><td>1</td><td>thumbnail</td><td>vt-125</td><td>+187.83µs</td><td>151.17ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="33" data-task-id="2"><td>2</td><td>metadata</td><td>vt-126</td><td>+349.12µs</td><td>301.16ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: metadata unreadable</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: metadata unreadable
 	at com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$awaitAll$2(GalleryScenarios.java:96)
 	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:487)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="33" data-task-id="3"><td>3</td><td>transcript</td><td>vt-127</td><td>+442.75µs</td><td>601.81ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="33" data-task-id="3"><td>3</td><td>transcript</td><td>vt-127</td><td>+408.64µs</td><td>600.89ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
-<div class="timeline-wrap">
-<svg class="timeline" viewBox="0 0 800 138" xmlns="http://www.w3.org/2000/svg">
-<rect x="0" y="2" width="800" height="18" fill="#1565c0" rx="2">
-<title>await-all | 602.43ms | joiner: Joiner.allUntil</title>
-</rect>
-<svg data-scope-id="33" data-task-id="1" x="0.27" y="32" width="201.93" height="18" overflow="hidden">
-<rect x="0" y="0" width="201.93" height="18" fill="#4caf50" rx="2">
-<title>task 1 | thumbnail | vt-125 | success</title>
-</rect>
-<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#1 thumbnail</text>
-</svg>
-<svg data-scope-id="33" data-task-id="2" x="0.45" y="58" width="401.33" height="18" overflow="hidden">
-<rect x="0" y="0" width="401.33" height="18" fill="#e53935" rx="2">
-<title>task 2 | metadata | vt-126 | failed: java.lang.IllegalStateException: metadata unreadable</title>
-</rect>
-<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#2 metadata</text>
-</svg>
-<svg data-scope-id="33" data-task-id="3" x="0.59" y="84" width="799.18" height="18" overflow="hidden">
-<rect x="0" y="0" width="799.18" height="18" fill="#4caf50" rx="2">
-<title>task 3 | transcript | vt-127 | success</title>
-</rect>
-<text x="4" y="13" class="bar-label" font-size="11" font-family="monospace" pointer-events="none">#3 transcript</text>
-</svg>
-<line x1="0" y1="116" x2="800" y2="116" class="tick"/>
-<line x1="0.00" y1="113" x2="0.00" y2="119" class="tick"/>
-<text x="2.00" y="128" class="tick-label" font-size="8" font-family="monospace">0</text>
-<line x1="132.80" y1="113" x2="132.80" y2="119" class="tick"/>
-<text x="134.80" y="128" class="tick-label" font-size="8" font-family="monospace">+100ms</text>
-<line x1="265.59" y1="113" x2="265.59" y2="119" class="tick"/>
-<text x="267.59" y="128" class="tick-label" font-size="8" font-family="monospace">+200ms</text>
-<line x1="398.39" y1="113" x2="398.39" y2="119" class="tick"/>
-<text x="400.39" y="128" class="tick-label" font-size="8" font-family="monospace">+300ms</text>
-<line x1="531.18" y1="113" x2="531.18" y2="119" class="tick"/>
-<text x="533.18" y="128" class="tick-label" font-size="8" font-family="monospace">+400ms</text>
-<line x1="663.98" y1="113" x2="663.98" y2="119" class="tick"/>
-<text x="665.98" y="128" class="tick-label" font-size="8" font-family="monospace">+500ms</text>
-<line x1="796.78" y1="113" x2="796.78" y2="119" class="tick"/>
-<text x="798.78" y="128" class="tick-label" font-size="8" font-family="monospace">+600ms</text>
-</svg>
-</div>
 </section>
+</div>
+</details>
+</article>
+<button type="button" id="export-json" hidden>Export JSON</button>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":33,"name":"await-all","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.allUntil","openTime":"2026-12-29T19:47:12.847836626Z","closeTime":"2026-12-29T19:47:13.449358445Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"parent":null,"tasks":[{"taskId":1,"taskName":"thumbnail","threadName":"","threadId":125,"forkTime":"2026-12-29T19:47:12.848024454Z","completionTime":"2026-12-29T19:47:12.999195756Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95}},{"taskId":2,"taskName":"metadata","threadName":"","threadId":126,"forkTime":"2026-12-29T19:47:12.848185745Z","completionTime":"2026-12-29T19:47:13.149344645Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"metadata unreadable","stackTrace":"java.lang.IllegalStateException: metadata unreadable\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$awaitAll$2(GalleryScenarios.java:96)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:487)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}},{"taskId":3,"taskName":"transcript","threadName":"","threadId":127,"forkTime":"2026-12-29T19:47:12.848245267Z","completionTime":"2026-12-29T19:47:13.449139763Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-29T19:47:13.449358445Z","kinds":[{"key":"await-all","runs":1,"verdicts":{"succeeded":0,"failed":0,"failedWithoutThrowing":1,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":601521819,"p95":null,"p99":null,"max":601521819},"endedBy":{"setter":0,"deadline":0,"failure":1,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"await-all","joiner":"Joiner.allUntil","instances":1,"p50Nanos":601521819,"threw":0,"ownerCancelled":0,"tasks":[{"label":"thumbnail","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95},"runs":1,"p50Nanos":151171302,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"metadata","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96},"runs":1,"p50Nanos":null,"rootCauses":1,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"transcript","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97},"runs":1,"p50Nanos":600894496,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0}]}],"findings":[{"type":"hiddenFailure","runs":[33],"label":"metadata","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}}]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
-  var search   = document.getElementById('search');
-  var okSuccess  = document.getElementById('show-success');
-  var okFailed   = document.getElementById('show-failed');
-  var okCancelled = document.getElementById('show-cancelled');
-  function update() {
-    var q = search.value.trim().toLowerCase();
-    document.querySelectorAll('section[data-scope]').forEach(function(s) {
-      var nm = s.dataset.scope.toLowerCase();
-      var oc = s.dataset.outcome;
-      var nameOk = !q || nm.indexOf(q) >= 0;
-      var outcomeOk =
-        (oc === 'success'    && okSuccess.checked)   ||
-        (oc === 'failed'     && okFailed.checked)    ||
-        (oc === 'cancelled'  && okCancelled.checked) ||
-        (oc === 'incomplete');
-      s.style.display = (nameOk && outcomeOk) ? '' : 'none';
-    });
-    document.querySelectorAll('details.scope-group').forEach(function(d) {
-      var any = Array.from(d.querySelectorAll('section[data-scope]'))
-        .some(function(s){ return s.style.display !== 'none'; });
-      d.style.display = any ? '' : 'none';
+  var runs = Array.from(document.querySelectorAll('article.run'));
+  var links = Array.from(document.querySelectorAll('nav a'));
+  var first = document.querySelector('article[data-first]');
+  var shown = null;
+  var marked = null;
+  var cameFrom = null;
+  var fromKey = false;
+
+  // ---- which run is shown, and the address
+  function show(run) {
+    shown = run;
+    runs.forEach(function(r) { r.hidden = r !== run; });
+    links.forEach(function(a) {
+      if (a.getAttribute('href') === '#' + run.id) a.setAttribute('aria-current', 'true');
+      else a.removeAttribute('aria-current');
     });
   }
-  search.addEventListener('input', update);
-  okSuccess.addEventListener('change', update);
-  okFailed.addEventListener('change', update);
-  okCancelled.addEventListener('change', update);
+  function named() {
+    var id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { return null; }
+    return id ? document.getElementById(id) : null;
+  }
+  function reveal(el) {
+    for (var d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  }
+  function route(loading) {
+    var el = named();
+    var before = shown;
+    var run = el ? el.closest('article.run') || shown || first : first;
+    show(run);
+    var headline = run.querySelector('.headline');
+    if (!loading && run !== before) focus(headline);
+    if (el && el !== run) {
+      reveal(el);
+      el.scrollIntoView();
+    } else if (el || !loading) {
+      headline.scrollIntoView({block: 'nearest'});
+      if (headline.getBoundingClientRect().top < 0) headline.scrollIntoView();
+    }
+  }
+  function focus(el) {
+    el.setAttribute('tabindex', '-1');
+    el.focus({preventScroll: true});
+  }
 
-  var errorsOnly = document.getElementById('errors-only');
-  if (errorsOnly) errorsOnly.addEventListener('click', function() {
-    okSuccess.checked = false;
-    okFailed.checked = true;
-    okCancelled.checked = true;
-    update();
+  // ---- the steps of a run; 0 is all of them
+  // Scrolls only the box the drawing is in, never the page
+  function sideways(pin) {
+    var box = pin.closest('.cause, .clock-scroll');
+    var around = box.getBoundingClientRect();
+    var at = pin.getBoundingClientRect();
+    if (at.left < around.left || at.right > around.right) {
+      box.scrollLeft += (at.left + at.right - around.left - around.right) / 2;
+    }
+  }
+  function Player(run) {
+    var items = Array.from(run.querySelectorAll('.steps li'));
+    var controls = run.querySelector('.player');
+    var at = 0;
+    function past(el, name) { return at > 0 && Number(el.getAttribute(name)) > at; }
+    function to(step) {
+      at = step;
+      run.querySelectorAll('.cause [data-step]').forEach(function(el) {
+        el.classList.toggle('later', past(el, 'data-step'));
+      });
+      run.querySelectorAll('.cause [data-end-step]').forEach(function(el) {
+        el.classList.toggle('pending', past(el, 'data-end-step'));
+      });
+      run.querySelectorAll('.pin').forEach(function(el) {
+        var current = Number(el.getAttribute('data-step')) === at;
+        el.classList.toggle('current', current);
+        if (current) sideways(el);
+      });
+      items.forEach(function(li, i) {
+        if (i + 1 === at) li.setAttribute('aria-current', 'step');
+        else li.removeAttribute('aria-current');
+      });
+      if (at) reveal(items[at - 1]);
+      if (controls) state();
+    }
+    var all = controls && controls.querySelector('span').textContent;
+    function state() {
+      var off = [at === 1, at === items.length, at === 0];
+      controls.querySelectorAll('button').forEach(function(b, i) {
+        if (off[i]) b.setAttribute('aria-disabled', 'true');
+        else b.removeAttribute('aria-disabled');
+      });
+      controls.querySelector('span').textContent =
+        at ? 'Step ' + at + ' of ' + items.length : all;
+    }
+    if (controls) {
+      var targets = [
+        function() { return at === 0 ? items.length : Math.max(at - 1, 1); },
+        function() { return Math.min(at + 1, items.length); },
+        function() { return 0; }
+      ];
+      controls.querySelectorAll('button').forEach(function(b, i) {
+        b.addEventListener('click', function() { to(targets[i]()); });
+      });
+      state();
+      controls.hidden = false;
+    }
+    this.to = to;
+    this.toItem = function(li) { to(items.indexOf(li) + 1); };
+  }
+  var players = runs.map(function(run) { return new Player(run); });
+
+  // ---- from a task to its row
+  function openRow(from) {
+    var ids = ['data-scope-id', 'data-task-id'].map(function(name) {
+      return '[' + name + '="' + from.getAttribute(name) + '"]';
+    });
+    var row = from.closest('article').querySelector('.exact tr' + ids.join(''));
+    if (!row) return;
+    if (marked) marked.classList.remove('marked');
+    marked = row;
+    cameFrom = from;
+    row.classList.add('marked');
+    reveal(row);
+    focus(row);
+    row.scrollIntoView({block: 'center'});
+  }
+
+  document.addEventListener('click', function(e) {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    var run = e.target.closest('article.run');
+    if (!run) return;
+    var selection = window.getSelection();
+    var selecting = selection && !selection.isCollapsed;
+    if (selecting && !fromKey && !e.target.closest('button')) return;
+    var player = players[runs.indexOf(run)];
+    var pin = e.target.closest('.pin');
+    var item = e.target.closest('.steps li');
+    var task = e.target.closest('.box[data-task-id], .row[data-task-id]');
+    if (pin) player.to(Number(pin.getAttribute('data-step')));
+    else if (item) player.toItem(item);
+    else if (task) openRow(task);
   });
 
-  var exportBtn = document.getElementById('export-json');
-  if (exportBtn) exportBtn.addEventListener('click', function() {
-    var data = document.getElementById('trace-data');
-    if (!data) return;
-    var blob = new Blob([data.textContent], {type: 'application/json'});
-    var url = URL.createObjectURL(blob);
+  document.addEventListener('keydown', function(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey || !(e.target instanceof Element)) return;
+    if ((e.key === 'Enter' || e.key === ' ')
+        && e.target.matches('.box[data-task-id], .row[data-task-id]')) {
+      e.preventDefault(); // Space would scroll the page
+      fromKey = true;
+      e.target.dispatchEvent(new MouseEvent('click',
+        {bubbles: true, cancelable: true, view: window, button: 0, detail: 0}));
+      fromKey = false;
+    } else if (e.key === 'Escape' && marked && marked.contains(e.target)) {
+      reveal(cameFrom);
+      cameFrom.focus();
+    }
+  });
+
+  var exportButton = document.getElementById('export-json');
+  exportButton.addEventListener('click', function() {
+    var data = document.getElementById('trace-data').textContent;
+    var url = URL.createObjectURL(new Blob([data], {type: 'application/json'}));
     var a = document.createElement('a');
     a.href = url;
     a.download = 'scope-tracer-trace.json';
@@ -225,6 +503,10 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   });
+  exportButton.hidden = false;
+  document.body.classList.add('scripted');
+  window.addEventListener('hashchange', function() { route(false); });
+  route(true);
 })();
 </script>
 </body>

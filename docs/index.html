@@ -15,9 +15,6 @@
     :root { --bg: #14161a; --fg: #e8e8e8; --muted: #9aa0a6; --accent: #6ea8fe;
              --card: #1c1f24; --border: #2c3036; --code-bg: #23262b; }
   }
-  /* The iframe's #scope-2 fragment would otherwise scroll this page down to the iframe on
-     load. A scroll-padding taller than the page's own offset keeps this page at the top. */
-  html { scroll-padding-top: 100vh; }
   * { box-sizing: border-box; }
   body {
     font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -57,8 +54,8 @@
   <p class="tagline">
     Visualize Java structured concurrency (<code>StructuredTaskScope</code>) task trees,
     lifetimes, and cancellation propagation. Zero-code-change with a Java agent, or a
-    thin wrapper — either way you get a self-contained HTML report with SVG Gantt
-    timelines, built from a JFR recording. Targets JDK 27+ with <code>--enable-preview</code>.
+    thin wrapper — either way you get a self-contained HTML report
+    that says what happened, built from a JFR recording. Targets JDK 27+ with <code>--enable-preview</code>.
   </p>
 
   <div class="cta">
@@ -67,7 +64,7 @@
     <a class="btn btn-secondary" href="https://github.com/ionut-banu/scope-tracer">Source on GitHub</a>
   </div>
 
-  <iframe class="preview" src="example/order-processing-report.html#scope-2" title="Example scope-tracer report" loading="eager"></iframe>
+  <iframe class="preview" src="example/order-processing-report.html" title="Example scope-tracer report" loading="eager"></iframe>
 
   <div class="badges">
     <img src="https://github.com/ionut-banu/scope-tracer/actions/workflows/ci.yml/badge.svg" alt="CI status"/>
@@ -78,10 +75,11 @@
   <section>
     <h2>What you get</h2>
     <ul class="features">
-      <li>Per-scope Gantt timeline — what ran in parallel, at a glance</li>
-      <li>Nested scopes rendered indented beneath the task that spawned them</li>
-      <li><span class="swatch" style="background:#f59e0b"></span>Critical-path highlighting — the task that determined total scope duration</li>
-      <li><span class="swatch" style="background:#c62828"></span>Failure and <span class="swatch" style="background:#e65100"></span>cancellation propagation, with exception details</li>
+      <li>A headline that says what happened — which task failed and why, or which one the scope waited for</li>
+      <li>The run as a diagram and numbered steps: which task opened which scope, how a <span class="swatch" style="background:#c62828"></span>failure travelled up, and what it <span class="swatch" style="background:#e65100"></span>cancelled</li>
+      <li>The same run on a clock — what ran in parallel, and what kept running after a cancel</li>
+      <li>The exact numbers of every scope and task, with exceptions and stack traces</li>
+      <li>For a recording with more than 12 runs, a list of its scopes with a timeline each, a search and outcome filters</li>
       <li>No server required — the report is a single self-contained HTML file</li>
     </ul>
   </section>

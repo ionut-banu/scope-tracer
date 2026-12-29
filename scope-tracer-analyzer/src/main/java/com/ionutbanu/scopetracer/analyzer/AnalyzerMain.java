@@ -61,9 +61,11 @@ import java.util.List;
  * the HTML report is condensed: a summary, the slowest root scopes and the failed, cancelled and
  * unfinished ones, with no embedded trace; {@value HtmlRenderer#DEFAULT_MAX_SCOPES} when not given.
  * {@code n} is a whole number from 1 (digits only), and {@code unlimited} draws every scope however
- * large the file gets. Anything else is a wrong argument, exit 1. {@code --format=json} always
- * holds every scope and ignores it. A condensed report adds one {@code analyzer: warning:} line
- * that says how many scopes it leaves out, so the exit code never changes.
+ * large the file gets. A recording within the limit that has 1 to 12 runs (a root scope and every
+ * scope under it) gets the run view, one run at a time; one with more runs gets the list of its
+ * scopes ({@link HtmlRenderer}). Anything else is a wrong argument, exit 1. {@code --format=json}
+ * always holds every scope and ignores it. A condensed report adds one {@code analyzer: warning:}
+ * line that says how many scopes it leaves out, so the exit code never changes.
  *
  * <p>Exit codes:
  *

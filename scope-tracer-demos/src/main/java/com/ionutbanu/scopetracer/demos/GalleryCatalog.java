@@ -72,16 +72,18 @@ final class GalleryCatalog {
         "fail-fast",
         "fail-fast: one failure cancels the rest",
         """
-        <code>TracedScope.open(name)</code> uses the JDK's default joiner, which cancels the scope \
-        at the first failure. Look for the red <b>inventory-check</b> row and the two orange \
-        <b>cancelled</b> rows: <b>recommendations</b> and <b>reviews</b> were still running, and \
-        end at the same instant as the failure (the report marks them <code>cancelled ← #n</code>, \
-        pointing at the task that caused it). <b>profile</b> finished before the failure and \
-        stays green.""",
+        <code>TracedScope.open(name)</code> uses the JDK's default joiner, which cancels the \
+        scope at the first failure. The headline names the task that failed, \
+        <b>inventory-check</b>, and what it threw. In the diagram an arrow leads from its red \
+        box to the two tasks it cancelled, <b>recommendations</b> and <b>reviews</b>, both \
+        marked <code>cancelled ← #2</code>, the number of the task that caused it; on the \
+        clock their orange bars end with the red one. <b>profile</b> finished before the \
+        failure and stays green, but its result is lost: <code>join()</code> throws.""",
         """
-        The scope's line names its joiner, <code>joiner: Joiner.awaitAllSuccessfulOrThrow</code>: \
-        that is what tells this report apart from the failure case of \
-        <code>allSuccessfulOrThrow()</code> below, whose tasks would look the same.""",
+        The first step and the diagram name the scope's joiner, \
+        <code>awaitAllSuccessfulOrThrow</code>: that is what tells this report apart from the \
+        failure case of <code>allSuccessfulOrThrow()</code> below, whose tasks would look the \
+        same.""",
         Shape.of(
                 scope(
                     "fail-fast",
@@ -101,10 +103,10 @@ final class GalleryCatalog {
         "all-successful",
         "all-successful: wait for everything, keep the results",
         """
-        <code>Joiner.allSuccessfulOrThrow()</code> waits for every task and returns their results. \
-        Nothing fails, so nothing is cancelled. Look for the gold-outlined <b>critical path</b> \
-        row: the task that finished last, <b>shipping</b>, is what the scope was waiting for, and \
-        the scope's bar ends with it.""",
+        <code>Joiner.allSuccessfulOrThrow()</code> waits for every task and returns their \
+        results. Nothing fails, so nothing is cancelled. The line under the headline names the \
+        task that finished last, <b>shipping</b>: that is what the scope was waiting for. Its \
+        box and its bar have an amber outline, and on the clock the scope's bar ends with it.""",
         """
         The report shows that the scope waited for the slowest task. It does not show that the \
         results were collected: a recording holds events, not values.""",
@@ -123,14 +125,16 @@ final class GalleryCatalog {
         "any-successful",
         "any-successful: the first success wins",
         """
-        <code>Joiner.anySuccessfulOrThrow()</code> returns the first result and cancels the rest. \
-        Look at the order of events: <b>mirror-1</b> fails first and cancels nothing (a failure is \
-        not the answer this joiner is waiting for), then <b>mirror-2</b> succeeds, and only then \
-        are <b>mirror-3</b> and <b>mirror-4</b> cancelled, ending with the success and not with \
-        the failure.""",
+        <code>Joiner.anySuccessfulOrThrow()</code> returns the first result and cancels the \
+        rest. Follow the steps: <b>mirror-1</b> fails first and cancels nothing (a failure is \
+        not the answer this joiner is waiting for), then <b>mirror-2</b> returns, and only \
+        then are <b>mirror-3</b> and <b>mirror-4</b> cancelled. The headline says that the \
+        scope succeeded, although one of its tasks failed.""",
         """
-        Compare with fail-fast above: there a failure cancels the siblings, here a success does. \
-        The report shows who was cancelled and when, not the policy that decided it.""",
+        Compare with fail-fast above: there a failure cancels the siblings, here a success \
+        does. The report can say why, because it knows the JDK's own joiners by name; for a \
+        joiner of your own it says only after which task it cancelled, as in custom-joiner \
+        below.""",
         Shape.of(
                 scope(
                     "any-successful",
@@ -151,15 +155,17 @@ final class GalleryCatalog {
         "await-all: a failure cancels nothing",
         """
         <code>Joiner.allUntil(subtask -> false)</code> never asks to cancel, so it is the one \
-        policy here where a failure leaves the siblings alone. Look for the red \
-        <b>metadata</b> row with <b>no orange row</b> after it: <b>transcript</b> kept running \
-        and succeeded, and the scope lasted until the slowest task. Nothing is cancelled because \
-        the predicate is false for every subtask, so the joiner never cancels the scope; the \
-        failure is just an outcome, reported by the subtask's state.""",
+        policy here where a failure leaves the siblings alone. The headline says that \
+        <b>metadata</b> failed and that <code>join()</code> did not throw. Look for the red \
+        <b>metadata</b> bar on the clock with <b>no orange bar</b> beside it: \
+        <b>transcript</b> kept running and succeeded, and the scope lasted until the slowest \
+        task. Nothing is cancelled because the predicate is false for every subtask, so the \
+        joiner never cancels the scope; the failure is just an outcome, reported by the \
+        subtask's state.""",
         """
-        The report shows the scope outliving the failure, and its line names the joiner, \
-        <code>joiner: Joiner.allUntil</code>. It does not show the predicate: that is code, and \
-        a recording holds events.""",
+        The report shows the scope outliving the failure, and names the joiner, \
+        <code>allUntil</code>. It does not show the predicate: that is code, and a recording \
+        holds events.""",
         Shape.of(
                 scope(
                     "await-all",
@@ -175,16 +181,18 @@ final class GalleryCatalog {
         "custom-joiner",
         "custom-joiner: your own rule for when to stop",
         """
-        A <code>Joiner</code> can be anything; this one is a quorum that cancels the scope once 2 \
-        of 3 replicas have answered. Look for the two green rows and the single orange one: \
-        <b>replica-3</b> is cancelled at the instant <b>replica-2</b> completes, because \
-        <code>onComplete</code> returned <code>true</code>. JDK 27 requires the joiner to \
-        implement <code>timeout()</code> as well.""",
+        A <code>Joiner</code> can be anything; this one is a quorum that cancels the scope \
+        once 2 of 3 replicas have answered. Look for the two green boxes and the single orange \
+        one: the arrow leads from <b>replica-2</b> to <b>replica-3</b>, which is cancelled at \
+        the instant <b>replica-2</b> completes, because <code>onComplete</code> returned \
+        <code>true</code>. JDK 27 requires the joiner to implement <code>timeout()</code> as \
+        well.""",
         """
-        The report shows the cancellation, the task that triggered it, and the joiner's class in \
-        the scope's line (<code>com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</code>, a \
-        local record). It does not show the quorum rule: what a custom joiner decides is its \
-        code, which a recording does not hold.""",
+        The report shows the cancellation, the task that triggered it, and the joiner's class \
+        in the first step \
+        (<code>com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</code>, a local \
+        record). It does not show the quorum rule: what a custom joiner decides is its code, \
+        which a recording does not hold.""",
         Shape.of(
                 scope(
                     "custom-joiner",
@@ -202,14 +210,17 @@ final class GalleryCatalog {
         "timeout",
         "timeout: the scope runs out of time",
         """
-        <code>withTimeout(450 ms)</code> cancels the scope when the time is up, whatever the tasks \
-        are doing. Look for one green row (<b>fast</b>, done before the deadline), two orange \
-        rows, and the scope closing a few milliseconds after 450 ms. In the code, <code>join()</code> \
-        throws an <code>ExecutionException</code> whose cause is \
+        <code>withTimeout(450 ms)</code> cancels the scope when the time is up, whatever the \
+        tasks are doing. The headline says that tasks of <b>timeout</b> were cancelled. Look \
+        for one green box (<b>fast</b>, done before the deadline), two orange ones that no \
+        arrow leads to, and the scope closing a few milliseconds after 450 ms. In the code, \
+        <code>join()</code> throws an <code>ExecutionException</code> whose cause is \
         <code>StructuredTaskScope.CancelledByTimeoutException</code>.""",
         """
-        The report does not mark the timeout itself (issue #66): the orange rows look like any \
-        other cancellation, and it is the scope's length that gives the timeout away.""",
+        The report says that the recording does not say why the tasks were cancelled: \
+        <code>TracedScope</code> records no deadline, because the JDK does not let a wrapper \
+        read it. Here the scope's length is what gives the timeout away. The Java agent does \
+        record it, and its report says that the scope reached its deadline.""",
         Shape.of(scope("timeout", succeeded("fast"), cancelled("slow-1"), cancelled("slow-2")))
             .with(closesBetween("timeout", TIMEOUT_MILLIS - 20, TIMEOUT_MILLIS + 100)),
         GalleryScenarios::timeout);
@@ -220,11 +231,14 @@ final class GalleryCatalog {
         "nested",
         "nested: a scope inside a task inside a scope",
         """
-        A task can open a scope of its own, and the report shows who opened what. Three scopes: \
-        <b>request</b>, <b>checkout</b> (opened by the task <b>handle-checkout</b>) and \
-        <b>payment</b> (opened by <b>take-payment</b>). Each child is indented under the parent \
-        scope, its heading says <code>↳ task n of &lt;parent&gt;</code>, and the row of the task \
-        that opened it carries a <code>↳ &lt;child&gt;</code> link.""",
+        A task can open a scope of its own, and the report shows who opened what. Three \
+        scopes: <b>request</b>, <b>checkout</b> (opened by the task <b>handle-checkout</b>) \
+        and <b>payment</b> (opened by <b>take-payment</b>). In the diagram each scope is drawn \
+        inside the one it belongs to, with an arrow from the task that opened it; on the clock \
+        it is indented under that task. The amber outlines lead down to <b>card-auth</b>, the \
+        task that everything above it waited for. Under "Exact numbers" the heading of a \
+        nested scope says <code>↳ task n of &lt;parent&gt;</code>, and the row of the task \
+        that opened it names the scope: <code>↳ &lt;child&gt;</code>.""",
         """
         Nothing here fails, so this report says nothing about how a failure travels up through \
         the levels; the order-processing section below does.""",
@@ -250,12 +264,12 @@ final class GalleryCatalog {
         "ignores-interrupt",
         "ignores-interrupt: a task that does not stop when asked",
         """
-        Cancelling a scope interrupts its tasks; it cannot make them stop. <b>reserve-stock</b> \
-        fails at once, <b>price-lookup</b> is interrupted and ends with it, but \
-        <b>stubborn</b> swallows the interrupt and works on. Look for the dashed line where the \
-        scope was cancelled, the green <b>stubborn</b> row ending long after it with \
-        <code>returned +… after cancel</code>, and the scope's bar ending with it: \
-        <code>close()</code> waits for every task.""",
+        Cancelling a scope interrupts its tasks; it cannot make them stop. \
+        <b>reserve-stock</b> fails at once, <b>price-lookup</b> is interrupted and ends with \
+        it, but <b>stubborn</b> swallows the interrupt and works on. Look at the clock for the \
+        dashed line where the scope was cancelled, the bar of <b>stubborn</b>, striped from \
+        there on, and the scope's bar ending with it: <code>close()</code> waits for every \
+        task. The line under the headline and a step of its own say how long it kept running.""",
         """
         The report shows that <b>stubborn</b> was running when the scope was cancelled and \
         returned anyway; it does not show why. A task that caught the interrupt and one that \
@@ -278,18 +292,19 @@ final class GalleryCatalog {
         "order-processing",
         "order-processing: a pipeline, one order declined",
         """
-        The order pipeline from <code>OrderProcessingDemo</code>: five orders, each a fulfilment \
-        scope (validation, a nested <b>payment-pipeline</b> scope, a nested \
-        <b>inventory-reservation</b> scope) and, if it succeeded, a dispatch scope. Repeated \
-        scopes are grouped. One order, ORD-002, is declined by its fraud check: open its section \
-        (the page below scrolls to it) to see the failure travel up from <b>fraud-check</b> \
-        through <b>payment-pipeline-002</b> to <b>order-processing-ORD-002</b>, cancel the \
-        inventory branch, and skip the dispatch.""",
+        The order pipeline from <code>OrderProcessingDemo</code>: five orders, each a \
+        fulfilment scope (validation, a nested <b>payment-pipeline</b> scope, a nested \
+        <b>inventory-reservation</b> scope) and, if it succeeded, a dispatch scope. That makes \
+        nine runs, one for each link of the strip at the top. The report opens on the one that \
+        failed, ORD-002, which is declined by its fraud check: step through it to see the \
+        failure travel up from <b>fraud-check</b> through <b>payment-pipeline-002</b> to \
+        <b>order-processing-ORD-002</b> and cancel the inventory branch. The strip has no \
+        dispatch for that order.""",
         """
-        This is the report that the landing page shows. Each scope's line names its joiner, here \
-        the JDK's default, <code>Joiner.awaitAllSuccessfulOrThrow</code>, for every scope. A \
-        recording of a few scopes is easy to read; a real service gives you hundreds, which is \
-        what the filters at the top of the report are for.""",
+        This is the report that the landing page shows. Every scope in it has the JDK's \
+        default joiner, <code>awaitAllSuccessfulOrThrow</code>. A recording of a few runs is \
+        easy to read one at a time; a real service gives you hundreds, and then the report is \
+        a list of scopes with a search and outcome filters instead.""",
         ORDERS_SOURCE,
         "docs/example/order-processing-report.html",
         "../example/order-processing-report.html",

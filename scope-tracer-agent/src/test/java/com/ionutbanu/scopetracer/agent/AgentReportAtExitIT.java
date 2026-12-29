@@ -60,6 +60,21 @@ class AgentReportAtExitIT {
     assertThat(run.agentLines()).containsExactly(ChildJvm.WRITTEN + html);
   }
 
+  /** A program with few runs gets the run view, opening on its first (#417). */
+  @Test
+  void reportOfASmallProgramIsTheRunView(@TempDir Path dir) throws Exception {
+    var run =
+        ChildJvm.run(
+            dir,
+            List.of(javaagent(""), startFlightRecording(dir.resolve("a.jfr"))),
+            "scopes",
+            "at-exit-scope");
+
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(Files.readString(dir.resolve("a.html")))
+        .contains("<article class=\"run\" id=\"run-1\"");
+  }
+
   /**
    * The agent's own recording ({@code record}) holds the {@code ScopeCancelled} of a fail-fast
    * plain scope, and its at-exit report draws the cancel marker (#65): {@code AgentRecording}

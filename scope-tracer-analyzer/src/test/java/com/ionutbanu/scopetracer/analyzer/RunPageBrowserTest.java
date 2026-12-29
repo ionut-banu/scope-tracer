@@ -97,6 +97,8 @@ class RunPageBrowserTest {
             model(
                 scope(1, wide, 0, 90, tasks.toArray(TaskRecord[]::new)),
                 scope(2, wide, 100, 190, ok(1, wide, 101, 150)))));
+    write("narrow.html", render(model(row(1))));
+    write("never.html", render(model(row(6))));
     var equal = IntStream.rangeClosed(1, 8).mapToObj(i -> ok(i, "same", 1, 5));
     write("folded.html", render(model(scope(1, "f", 0, 90, equal.toArray(TaskRecord[]::new)))));
 
@@ -131,6 +133,12 @@ class RunPageBrowserTest {
                 .replace("&quot;", "\"")
                 .replace("&amp;", "&"));
     assertThat(seen.get("error")).as("harness error").isNull();
+  }
+
+  /** A scope whose diagram is a row of {@code boxes} boxes. */
+  private static ScopeRecord row(int boxes) {
+    var tasks = IntStream.rangeClosed(1, boxes).mapToObj(i -> ok(i, "t" + i, 1, 10 * i));
+    return scope(1, "row", 0, 90, tasks.toArray(TaskRecord[]::new));
   }
 
   private static void write(String name, String text) throws Exception {
@@ -536,19 +544,58 @@ class RunPageBrowserTest {
 
   // ── layout and printing ────────────────────────────────────────────────────
 
+  /** A row of four boxes: whole in a window of 1200 px, but not with the steps next to it. */
   @Test
   void theStepsAreBesideTheDiagramOrBelowIt() {
-    assertThat(at("at1200"))
-        .containsEntry("width", 1200L)
-        .containsEntry("fits", true)
-        .containsEntry("stepsRight", true);
-    assertThat(at("at400"))
-        .containsEntry("width", 400L)
-        .containsEntry("fits", true)
-        .containsEntry("stepsBelow", true)
-        .containsEntry("wideTable", true);
+    assertBelow(at("at1200"), 1200);
+    assertThat(at("at1200")).containsEntry("wholeDiagram", true);
+    assertBeside(at("at1440"), 1440);
+    assertBelow(at("at400"), 400);
+    assertThat(at("at400")).containsEntry("wideTable", true).containsEntry("wholeDiagram", false);
     assertThat((Long) at("at400").get("scrollingTables")).isPositive();
     assertThat(at("strip400")).containsEntry("fits", true);
+  }
+
+  @Test
+  void theStepsAreBesideANarrowDiagram() {
+    assertBeside(at("narrow1200"), 1200);
+    assertBeside(at("narrow900"), 900);
+    assertBelow(at("narrow899"), 899);
+  }
+
+  @Test
+  void theStepsAreBelowADiagramThatNeverFitsBesideThem() {
+    assertBelow(at("never1200"), 1200);
+    assertThat(at("never1200")).containsEntry("wholeDiagram", false);
+    assertBelow(at("never2400"), 2400);
+  }
+
+  /** One pixel decides: the steps move below as soon as the diagram would be cut. */
+  @Test
+  void theDiagramIsNeverCutToMakeRoomForTheSteps() {
+    var widths = at("turn");
+    assertThat((Long) widths.get("beside")).isBetween(1201L, 1440L);
+    assertThat(widths).containsEntry("cutBeside", 0L).containsEntry("backAndForth", 0L);
+  }
+
+  private static void assertBeside(Map<String, Object> layout, int width) {
+    assertThat(layout)
+        .containsEntry("width", (long) width)
+        .containsEntry("fits", true)
+        .containsEntry("wholeDiagram", true)
+        .containsEntry("stepsRight", true)
+        .containsEntry("stepsBelow", false)
+        .containsEntry("staysInView", true);
+  }
+
+  private static void assertBelow(Map<String, Object> layout, int width) {
+    assertThat(layout)
+        .containsEntry("width", (long) width)
+        .containsEntry("fits", true)
+        .containsEntry("stepsRight", false)
+        .containsEntry("stepsBelow", true)
+        .containsEntry("staysInView", false);
+    if (width >= 900) assertThat(layout).containsEntry("stepsFullWidth", true);
   }
 
   @Test
