@@ -35,6 +35,9 @@ import java.util.Objects;
  *       "openTime": "2026-01-01T00:00:00Z", "closeTime": "..." | null, "cancelTime": "..." | null,
  *       "cancelCause": "joiner" | "owner-interrupted" | "close" | "timeout" | "..." | null,
  *       "timeoutNanos": 5000000000 | 0 | null,
+ *       "joinOutcome": "returned" | "threw" | "interrupted" | "not-called" | null,
+ *       "joinExceptionType": "java.util.concurrent.ExecutionException" | null,
+ *       "joinTimedOut": true | false | null,
  *       "parent": { "parentScopeId": 0, "scopeName": "...", "taskId": 7 } | null,
  *       "tasks": [
  *         {
@@ -198,6 +201,15 @@ import java.util.Objects;
  * the timeout the scope was opened with in nanoseconds, {@code 0} for a zero or negative one (which
  * the JDK accepts), and {@code null} when none was recorded: no timeout, a producer that cannot
  * read it ({@code TracedScope}), or a recording made before the field existed.
+ *
+ * <p>{@code joinOutcome}, {@code joinExceptionType} and {@code joinTimedOut} are {@link
+ * ScopeRecord#join()} (#399), right after {@code timeoutNanos}: what the owner's {@code join()}
+ * did, the binary class name of what it threw when it {@code threw}, and whether it found the
+ * scope's deadline passed. All three are {@code null} when the recording does not say what {@code
+ * join()} did: one made before the fields existed, a value this version does not know, or a scope
+ * with no {@code ScopeClosed}. The verdicts, {@code endedBy}, {@code findings} and the shape's
+ * {@code threw} in {@code kinds} follow the recorded fact, and an inference only where there is
+ * none.
  *
  * <p>{@code closeTime} is {@code null} for a scope with no {@code ScopeClosed} event, and {@code
  * completionTime} and {@code outcome} are both {@code null} for a task with no completion event
@@ -577,6 +589,12 @@ public final class TraceModelJson {
     field(sb, "cancelCause", scope.cancelCause());
     sb.append(',');
     fieldNullable(sb, "timeoutNanos", scope.timeout() == null ? null : scope.timeout().toNanos());
+    sb.append(',');
+    var join = scope.join();
+    field(sb, "joinOutcome", join == null ? null : join.outcome());
+    sb.append(',');
+    field(sb, "joinExceptionType", join == null ? null : join.exceptionType());
+    sb.append(",\"joinTimedOut\":").append(join == null ? null : join.timedOut());
     sb.append(',');
     sb.append("\"parent\":");
     if (scope.parent() == null) {

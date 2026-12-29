@@ -19,6 +19,10 @@ import java.util.function.Consumer;
  * {@link #recordCancel(String)}, so the first cause to reach the guard wins, on whatever thread,
  * and a later one emits nothing.
  *
+ * <p>And it tells the scope's {@link JoinRecord} when the JDK calls {@code result()} or {@code
+ * timeout()}, which is when a {@code join()} is complete, and the only sign a {@code TracedScope}
+ * has that the deadline passed (#399).
+ *
  * <p>It is declared on the raw {@code Joiner} so that it overrides the JDK's methods by their
  * erasure: what it forwards does not depend on the type arguments or the {@code throws} clauses of
  * the running JDK's {@code Joiner}, and {@code TracedScopeCancelTest} checks by reflection that it
@@ -34,6 +38,7 @@ final class CancelRecordingJoiner implements Joiner {
   private final String scopeName;
   private final Consumer<ScopeCancelledEvent> commit;
   private final AtomicBoolean emitted = new AtomicBoolean();
+  private final JoinRecord join = new JoinRecord();
 
   /** Set once the {@code TracedScope} has its id; {@code 0} until then, which emits nothing. */
   private volatile long scopeId;
@@ -55,6 +60,11 @@ final class CancelRecordingJoiner implements Joiner {
     this.scopeId = scopeId;
   }
 
+  /** What the owner's {@code join()} calls did. Owner thread only. */
+  JoinRecord join() {
+    return join;
+  }
+
   @Override
   public boolean onFork(Subtask subtask) {
     boolean cancel = delegate.onFork(subtask);
@@ -71,19 +81,25 @@ final class CancelRecordingJoiner implements Joiner {
 
   @Override
   public Object result() {
+    join.answering(false);
     try {
       return delegate.result();
     } catch (Throwable t) {
       throw CancelRecordingJoiner.<RuntimeException>rethrow(t);
+    } finally {
+      join.answered();
     }
   }
 
   @Override
   public Object timeout() {
+    join.answering(true);
     try {
       return delegate.timeout();
     } catch (Throwable t) {
       throw CancelRecordingJoiner.<RuntimeException>rethrow(t);
+    } finally {
+      join.answered();
     }
   }
 

@@ -211,16 +211,16 @@ final class GalleryCatalog {
         "timeout: the scope runs out of time",
         """
         <code>withTimeout(450 ms)</code> cancels the scope when the time is up, whatever the \
-        tasks are doing. The headline says that tasks of <b>timeout</b> were cancelled. Look \
-        for one green box (<b>fast</b>, done before the deadline), two orange ones that no \
-        arrow leads to, and the scope closing a few milliseconds after 450 ms. In the code, \
-        <code>join()</code> throws an <code>ExecutionException</code> whose cause is \
+        tasks are doing. The headline says that <b>timeout</b> reached its deadline. Look for \
+        one green box (<b>fast</b>, done before the deadline) and two orange ones that no arrow \
+        leads to: no task ended them, the deadline did. In the code, <code>join()</code> throws \
+        an <code>ExecutionException</code> whose cause is \
         <code>StructuredTaskScope.CancelledByTimeoutException</code>.""",
         """
-        The report says that the recording does not say why the tasks were cancelled: \
-        <code>TracedScope</code> records no deadline, because the JDK does not let a wrapper \
-        read it. Here the scope's length is what gives the timeout away. The Java agent does \
-        record it, and its report says that the scope reached its deadline.""",
+        The report names the deadline, but not when it was: <code>TracedScope</code> learns of \
+        it only from <code>join()</code>, because the JDK does not let a wrapper read the \
+        timeout. Only the Java agent records the moment, and its report marks it on the \
+        clock.""",
         Shape.of(scope("timeout", succeeded("fast"), cancelled("slow-1"), cancelled("slow-2")))
             .with(closesBetween("timeout", TIMEOUT_MILLIS - 20, TIMEOUT_MILLIS + 100)),
         GalleryScenarios::timeout);

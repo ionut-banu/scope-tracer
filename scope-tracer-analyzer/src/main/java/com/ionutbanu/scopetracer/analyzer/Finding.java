@@ -14,9 +14,10 @@ import java.util.Objects;
 
 /**
  * Something that went differently in one kind of run ({@link KindSummary}). The limits of {@link
- * JoinThrow} and {@link RunFacts} apply to every finding. {@code TracedScope} records no timeout,
- * so a traced scope that timed out is never in {@link HitDeadline}, and its run can be in a {@link
- * FailedSameWay} that names a task which failed before the deadline.
+ * JoinThrow} and {@link RunFacts} apply to every finding. In a recording made before {@code
+ * ScopeClosed} said what {@code join()} did (#399), a {@code TracedScope} that timed out is never
+ * in {@link HitDeadline}, and its run can be in a {@link FailedSameWay} that names a task which
+ * failed before the deadline.
  *
  * <p>In every finding about a task, {@code label} is made by {@link RepeatedScopeStats#label} from
  * the tasks the finding is about, and {@code callSite} is the one the task key is made from, {@code
@@ -86,7 +87,8 @@ sealed interface Finding {
    *
    * @param timeout the timeout of those scopes, {@code null} unless all have the same known one.
    * @param stillRunningTaskKey the key with the most tasks still running at the deadline; this and
-   *     the next two are {@code null} when no task was.
+   *     the next two are {@code null} when no task was, or the recording does not say when the
+   *     deadline passed ({@code TracedScope}).
    * @param stillRunningCount how many tasks of that key were.
    */
   record HitDeadline(

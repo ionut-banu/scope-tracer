@@ -3,6 +3,7 @@ package com.ionutbanu.scopetracer.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.List;
@@ -69,13 +70,14 @@ class CloseCancelTest {
     assertThat(threw.closeCause()).isNull();
   }
 
-  /** The interrupted join stays incomplete; the JDK's later {@code join()} throws ISE. */
+  /** The interrupted join stays incomplete until a later one completes (#399). */
   @Test
-  void anInterruptedJoinIsOwnerInterruptedWhateverFollows() {
+  void anInterruptedJoinIsOwnerInterruptedUntilALaterOneCompletes() {
     var s = state();
     s.onJoinExit(new InterruptedException());
-    s.onJoinExit(new IllegalStateException("Already joined or scope is closed"));
     assertThat(s.closeCause()).isEqualTo("owner-interrupted");
+    s.onJoinExit(null);
+    assertThat(s.closeCause()).isNull();
   }
 
   @Test
@@ -85,6 +87,54 @@ class CloseCancelTest {
     other.join();
     assertThat(s.onOwnerThread()).isTrue();
     assertThat(s.closeCause()).isEqualTo("close");
+    assertThat(s.join().outcome()).isEqualTo("not-called");
+  }
+
+  // --- ScopeClosed's join fields (#399) ---
+
+  @Test
+  void theJoinFieldsAreWrittenFromTheScopesState() {
+    var s = state();
+    s.join().answering(true);
+    s.join().answered();
+    s.onJoinExit(new IllegalStateException("late"));
+    var event = new ScopeClosedEvent();
+    CloseCancel.joinFields(event, s, true);
+    assertThat(event.joinOutcome).isEqualTo("threw");
+    assertThat(event.joinExceptionType).isEqualTo("java.lang.IllegalStateException");
+    assertThat(event.joinTimedOut).isTrue();
+  }
+
+  /** Without the {@code join()} advice a completed join looks like none: not known, not that. */
+  @Test
+  void withoutTheJoinHookTheOutcomeIsNullNeverNotCalled() {
+    var event = new ScopeClosedEvent();
+    CloseCancel.joinFields(event, state(), false);
+    assertThat(event.joinOutcome).isNull();
+    assertThat(event.joinExceptionType).isNull();
+    assertThat(event.joinTimedOut).isFalse();
+  }
+
+  /** Without the constructor advice the joiner is the application's own: no deadline is seen. */
+  @Test
+  void withoutTheForwardingJoinerTheDeadlineIsNotSeen() {
+    var s = state();
+    s.onJoinExit(new java.util.concurrent.ExecutionException(new IllegalStateException()));
+    var event = new ScopeClosedEvent();
+    CloseCancel.joinFields(event, s, true);
+    assertThat(event.joinOutcome).isEqualTo("threw");
+    assertThat(event.joinTimedOut).isFalse();
+  }
+
+  @Test
+  void joinFieldsNeverThrows() {
+    assertThatCode(
+            () -> {
+              CloseCancel.joinFields(null, state(), true);
+              CloseCancel.joinFields(new ScopeClosedEvent(), null, true);
+              CloseCancel.joinFields("not an event", state());
+            })
+        .doesNotThrowAnyException();
   }
 
   // --- CloseCancel ---

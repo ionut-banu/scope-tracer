@@ -176,7 +176,8 @@ class TraceModelJsonTest {
     assertThat(json)
         .contains(
             "\"openTime\":\"2024-01-01T10:00:00Z\",\"closeTime\":\"2024-01-01T10:00:00.020Z\","
-                + "\"cancelTime\":null,\"cancelCause\":null,\"timeoutNanos\":null,\"parent\":null,");
+                + "\"cancelTime\":null,\"cancelCause\":null,\"timeoutNanos\":null,"
+                + "\"joinOutcome\":null,\"joinExceptionType\":null,\"joinTimedOut\":null,\"parent\":null,");
   }
 
   @Test
@@ -192,10 +193,12 @@ class TraceModelJsonTest {
     assertThat(json)
         .contains(
             "\"closeTime\":\"2024-01-01T10:00:00.020Z\",\"cancelTime\":\"2024-01-01T10:00:00.015Z\","
-                + "\"cancelCause\":null,\"timeoutNanos\":null,\"parent\":null,")
+                + "\"cancelCause\":null,\"timeoutNanos\":null,"
+                + "\"joinOutcome\":null,\"joinExceptionType\":null,\"joinTimedOut\":null,\"parent\":null,")
         .contains(
             "\"closeTime\":null,\"cancelTime\":\"2024-01-01T10:00:00.010Z\",\"cancelCause\":null,"
-                + "\"timeoutNanos\":null,\"parent\":null,");
+                + "\"timeoutNanos\":null,"
+                + "\"joinOutcome\":null,\"joinExceptionType\":null,\"joinTimedOut\":null,\"parent\":null,");
   }
 
   // ── recordingEnd (#251) ────────────────────────────────────────────────────

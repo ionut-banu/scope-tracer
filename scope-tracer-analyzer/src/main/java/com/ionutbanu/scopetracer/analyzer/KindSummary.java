@@ -98,8 +98,7 @@ record KindSummary(
    * @param joiner the most common joiner, the first by name on a tie; {@code null} when unknown.
    * @param instances how many scopes there are.
    * @param p50Nanos open to close over the scopes that closed; {@code null} when none did.
-   * @param threw scopes whose {@code join()} threw for a failed task, or for having forked none
-   *     ({@link JoinThrow#YES}).
+   * @param threw scopes whose {@code join()} threw ({@link JoinThrow#YES}).
    * @param ownerCancelled scopes the owner's {@code close()} cancelled.
    * @param tasks by median fork offset from the scope's open, then task key.
    */
@@ -250,7 +249,7 @@ record KindSummary(
       if (scope.joiner() != null) joiners.merge(scope.joiner(), 1, Integer::sum);
       if (scope.closeTime() != null) durations.add(nanos(scope.openTime(), scope.closeTime()));
       if (JoinThrow.of(run, scope) == JoinThrow.YES) threw++;
-      if (JoinThrow.ownerEnded(scope)) ownerCancelled++;
+      if (JoinThrow.closeCancelled(scope)) ownerCancelled++;
       var setter = RunFacts.setter(run, scope);
       for (var task : scope.tasks()) {
         if (scope.neverStarted(task)) continue;

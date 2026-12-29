@@ -109,7 +109,7 @@ user-facing and is kept exact; this section does not repeat it.
 | `TaskSucceededEvent` | task returns normally | same as fork |
 | `TaskFailedEvent` | task throws anything else: an exception, an `Error`, or its own `InterruptedException` in a scope not cancelled (#91) | same as fork |
 | `TaskCancelledEvent` | task throws `InterruptedException` after its scope was cancelled | same as fork |
-| `ScopeClosedEvent` | `close()`, after all task threads finish | 0 |
+| `ScopeClosedEvent` | `close()`, after all task threads finish; says what the owner's `join()` did (`joinOutcome`, `joinExceptionType`, `joinTimedOut`, #399) | 0 |
 | `ScopeCancelledEvent` | the scope is cancelled, with its `cause`: `joiner` at the first `true` from `onFork` or `onComplete`, on the thread that called it; `owner-interrupted` or `close` at `close()` entry on the owner thread, when the JDK cancels there; `timeout` when the JDK's timer fires (agent only, #66) | 0 |
 
 All seven extend `jdk.jfr.Event` and implement the sealed interface
@@ -150,6 +150,31 @@ reaches the application: the field is `null` and the event is still
 emitted. The field is nullable and absent in recordings made before
 it; readers use `hasField`.
 
+`ScopeClosedEvent` says what the owner's `join()` did (#399), with the
+same values from both producers:
+
+- `joinOutcome`: `returned`, `threw`, `interrupted` or `not-called`;
+  `null` when the producer does not know.
+- `joinExceptionType`: the binary class name of what `join()` threw
+  when `joinOutcome` is `threw`, else `null`. No message, stack trace
+  or cause: the message of a JDK joiner's `ExecutionException` repeats
+  its cause, which is the application's data.
+- `joinTimedOut`: the JDK called the joiner's `timeout()`, which it
+  does only from a `join()` that found the scope's deadline passed,
+  whether that `join()` then returned or threw. `false` makes no claim.
+
+Only the owner's calls count: a `join()` from another thread changes
+nothing. A `join()` that returned, or threw anything but
+`InterruptedException`, is final, and a later call (the JDK's
+`IllegalStateException`) changes nothing. `InterruptedException` gives
+`interrupted` until a later `join()` completes and replaces it. One
+thrown once the JDK has called the joiner's `result()` or `timeout()`
+is `threw`: the JDK's join is complete by then and `close()` cancels
+nothing. A scope closed from inside its own joiner's `result()` or
+`timeout()` has `null`, as that `join()` has not ended. The fields are
+absent in recordings made before them; readers use `hasField`, and
+treat a `joinOutcome` that is `null`, blank or unknown as not recorded.
+
 `ScopeCancelledEvent` (#65) is emitted at most once per `scopeId`,
 before the JDK interrupts the remaining tasks, so at or before every
 `TaskCancelledEvent` the cancellation caused. A task that ended by its
@@ -160,8 +185,10 @@ says which of four cancellations it records:
 
 - `joiner`: the joiner asked for it, the first `true` from `onFork` or
   `onComplete`, committed on the thread that called it (#65).
-- `owner-interrupted`: the owner's last `join()` threw
-  `InterruptedException`. The JDK does not cancel the scope then: the
+- `owner-interrupted`: the owner's `join()` threw
+  `InterruptedException`, and no later one completed (#399: a second
+  `join()` waits and returns as if the first had not been called). The
+  JDK does not cancel the scope at the interrupt: the
   tasks keep running, `isCancelled()` is still `false`, and the JDK
   cancels the scope in `close()`, on the owner thread, before it
   interrupts the tasks (measured on JDK 27.0.1, rows (a) and (b2) of
@@ -195,13 +222,13 @@ says which of four cancellations it records:
 
 `owner-interrupted` and `close` follow the JDK's own flag: they are
 emitted exactly when `isCancelled()` is `false` at `close()` entry and
-`true` after it, so a `close()` after a `join()` that returned emits
-nothing (row (d)), and so does a scope that its joiner or a timeout
-had already cancelled. A `close()` from a thread that is not the owner
+`true` after it, so a `close()` after a `join()` that completed emits
+nothing (row (d)), an interrupted one before it or not, and so does a
+scope that its joiner or a timeout had already cancelled. A `close()` from a thread that is not the owner
 (which the JDK refuses), a second `close()`, and a `join()` called
 from another thread change nothing. Whichever cause reaches the
 scope's once-guard first is the scope's one event, whatever thread it
-is on; a later one emits nothing. A timeout (#66) is the cause `timeout`: the agent commits it on the JDK's timer thread, at the entry of the timer's callback and before the JDK interrupts the tasks, when the scope is not yet cancelled; a zero or negative timeout can fire before `open` returns, and then the agent commits it on the owner thread right after `ScopeOpened`. `TracedScope` emits nothing for a timeout (decision A of #66, in `decisions.md`), nor
+is on; a later one emits nothing. A timeout (#66) is the cause `timeout`: the agent commits it on the JDK's timer thread, at the entry of the timer's callback and before the JDK interrupts the tasks, when the scope is not yet cancelled; a zero or negative timeout can fire before `open` returns, and then the agent commits it on the owner thread right after `ScopeOpened`. `TracedScope` emits no `ScopeCancelled` for a timeout (decision A of #66, in `decisions.md`; its `ScopeClosed` has `joinTimedOut` when `join()` found the deadline passed, #399), nor
 does a joiner method that throws (the JDK does not call `onComplete`
 once a scope is cancelled). The event is not inferred from the other
 events: a failure that cancels (the default joiner) cannot be told
@@ -471,17 +498,21 @@ running JDK's `Joiner` has a non-static method it does not override.
 of a plain scope.
 
 `TracedScope` remembers its opening thread as the owner (#250). On
-the owner, `join()` records that it was called and, when it throws
-`InterruptedException`, that it was interrupted, then rethrows the
-JDK's own exception object; from any other thread it only delegates.
+the owner, `join()` records in the scope's `JoinRecord` whether it
+returned or threw, by the rule of §2 (#399), then returns the JDK's
+own result or rethrows its own exception object; the forwarding joiner
+tells the same record when the JDK calls `result()` or `timeout()`.
+The record holds a state, two strings and a flag, and never the
+exception, its class or the result. From any other thread `join()`
+only delegates.
 `close()` on the owner, the first time, takes the cause before it
-delegates: `owner-interrupted` when the last `join()` was interrupted,
-`close` when `join()` was never called, none after a `join()` that
-completed; with a cause and `isCancelled()` `false`, it emits
-`ScopeCancelledEvent` through the same once-guard as the joiner, so
-the first cause wins. Then it delegates, and emits `ScopeClosedEvent`
-whether the JDK's `close()` returns or throws (row (c) throws
-`IllegalStateException`). A second `close()` delegates and emits
+delegates: `owner-interrupted` when `join()` was interrupted and no
+later one completed, `close` when `join()` was never called, none
+after a `join()` that completed; with a cause and `isCancelled()`
+`false`, it emits `ScopeCancelledEvent` through the same once-guard as
+the joiner, so the first cause wins. Then it delegates, and emits
+`ScopeClosedEvent`, with the record's three values, whether the JDK's
+`close()` returns or throws (row (c) throws `IllegalStateException`). A second `close()` delegates and emits
 nothing, and `close()` from another thread only delegates (the JDK
 throws `WrongThreadException`) and leaves the scope as it was, so the
 owner's later `close()` still cancels its tasks and closes it; a
@@ -519,7 +550,7 @@ gives both. No usable frame leaves the three fields null / `0`.
   `ScopeOpened` event's `joiner`, read behind `hasField`, `null` when
   the field is absent, `null`, empty or blank (#156), and, last,
   `cancelCause` (#250), the `cause` of that earliest `ScopeCancelled`
-  verbatim, and, last of all, `timeout` (#66), a `Duration`: the `ScopeOpened` event's `timeoutNanos` read behind `hasField`, `null` when the field is absent or `0`, `Duration.ZERO` for `-1`; the twelve-argument constructor stays and gives `null`. `cancelCause`: `joiner` when the event has no `cause` field (read behind
+  verbatim, and, last of all, `timeout` (#66), a `Duration`: the `ScopeOpened` event's `timeoutNanos` read behind `hasField`, `null` when the field is absent or `0`, `Duration.ZERO` for `-1`; the twelve-argument constructor stays and gives `null`. After it, `join` (#399), a `JoinFact(outcome, exceptionType, timedOut)` from the three fields of `ScopeClosed`, each read behind `hasField`: `null` when `joinOutcome` is absent, `null`, blank or unknown, and for a scope with no `ScopeClosed`; the thirteen-argument constructor stays and gives `null`. `cancelCause`: `joiner` when the event has no `cause` field (read behind
   `hasField`; a `null` value reads the same), `null` when the scope
   has no `cancelTime`. An unknown, empty or blank value is kept as it
   is. The eight-, nine-, ten- and eleven-argument constructors stay
@@ -678,7 +709,9 @@ the critical stroke do, and the light fills stay unchanged by decision
 completion time, the latest-completing task is outlined amber (`#d97706`)
 and its row reads `← critical path +Xms`; the run view outlines its box
 as well and says "finished last". Any failure, cancellation or
-missing data turns highlighting off for that scope.
+missing data turns highlighting off for that scope, and so does a
+recorded `join()` that found the deadline passed, was interrupted or
+was never called (#399): it did not wait for the last task.
 **Cancellation (#65):** a scope with a `cancelTime` `C` gets, in its
 metadata line, `cancelled: +<C - open>` and, when it has a close,
 `closed <close - C> later`; a dashed vertical `<line
@@ -816,7 +849,10 @@ task; else success when it is an answered `anySuccessfulOrThrow` scope
 cancelled; else failed if any task failed, else cancelled if any task was
 cancelled, else success if every task succeeded; else, when it has a
 `cancelTime` and every task that did not succeed never started
-(`neverStarted`), cancelled; else incomplete. A group whose instances were opened with
+(`neverStarted`), cancelled; else incomplete. What would be a success
+is failed when the recording says that `join()` threw or found the
+deadline passed, and cancelled when it says that `join()` was
+interrupted or never called (#399). A group whose instances were opened with
 two or more different joiners (#278) gets one more line, `joiners:`
 and each joiner with `×` its instances, most instances first, then by
 name; the group is not split by joiner, so its numbers, `repeatedScopes`
@@ -897,7 +933,7 @@ threshold, or `slowCancelNanos`. Every scope object has `joiner` right after `ow
 a string or `null`, always written (#156), and `cancelTime` right
 after `closeTime`, an ISO-8601 instant or `null` (#65), then
 `cancelCause` right after `cancelTime`, a string or `null`, always
-written and escaped like every other string (#250), then `timeoutNanos` right after `cancelCause`, a number or `null` (#66): `null` when the recording has no timeout for the scope, `0` for a zero or negative one, otherwise the timeout in nanoseconds. After `scopes` it always writes `missing`, the six
+written and escaped like every other string (#250), then `timeoutNanos` right after `cancelCause`, a number or `null` (#66): `null` when the recording has no timeout for the scope, `0` for a zero or negative one, otherwise the timeout in nanoseconds; then `joinOutcome` and `joinExceptionType`, strings or `null`, and `joinTimedOut`, a boolean or `null`, all three `null` when `joinOutcome` is not recorded (#399). After `scopes` it always writes `missing`, the six
 `MissingEvents` counts as numbers in the order above (counts, not
 sentences: the plugin words them itself). After `missing` it always
 writes `repeatedScopes` (#263): `[]` when the recording has no group,
@@ -941,6 +977,37 @@ both `null` for the root only, `key`, `joiner`, `instances`,
 `setterEligible`, `stuck`. A scope whose opening task is not recorded
 is in no entry; its run still counts.
 
+**What `join()` did (#368, #399):** `JoinThrow` says whether a scope's
+`join()` threw: what `joinOutcome` says where it is recorded, `threw`
+yes and any other value no. Only where it is not, in an older
+recording, is it inferred: from a named JDK joiner's rule, else for a
+nested scope from its parent task, else unknown. `RunVerdict` is, in
+this order: unfinished; timed out, when the cancel's cause is
+`timeout` or `joinTimedOut` is `true`; cancelled, when the cause is
+`owner-interrupted` or `close` or `joinOutcome` is `interrupted` or
+`not-called`; failed, when `join()` is recorded to have thrown, with a
+failed task or without; then by the tasks. "Task failed"
+(`FAILED_THROW_UNKNOWN`) is left for scopes with no recorded
+`join()`, and an `anySuccessfulOrThrow` scope got its answer only when
+its `join()` returned it.
+
+A scope whose `join()` threw with no failed task to blame (its
+joiner's own `result()` threw) has no root cause, nor has a run whose
+failure came up from it: the words name the scope and the exception's
+simple class name instead ("R failed because join() threw E"). A
+nested scope whose `join()` is recorded as returned explains no
+failure of the task that opened it, even after a deadline. A deadline
+known from `joinTimedOut` alone, which is all a `TracedScope` records,
+has the verdict, the words and the effect on the root cause (#375,
+#387) of a recorded `timeout`, but no time: the report says "The
+recording does not say when that was." and draws no marker, and
+`hitDeadline` has a `null` `timeoutNanos`. A `join()` that was
+interrupted or never called without a cancel event (the joiner or a
+deadline had cancelled the scope first) reads cancelled, with the
+words of `owner-interrupted` or `close`. Not told apart: a parent task
+that rethrew the exception of a scope inside it, and one that caught
+it and failed for a reason of its own.
+
 **A scope that forked nothing (#397):** `join()` of an
 `anySuccessfulOrThrow` scope with no tasks has no result to return and
 throws. So a closed scope whose joiner is exactly
@@ -958,8 +1025,9 @@ reads an empty scope as incomplete. Known limits: a successful scope
 whose `TaskForked` was dropped still has its cancel and stays
 succeeded, so both events must be dropped to misread it; a scope
 closed without `join()` whose `ScopeCancelled` was dropped reads
-failed; a parent that catches the exception and later fails for its
-own reason is taken to have rethrown, as with other named joiners.
+failed in a recording without `joinOutcome`; a parent that catches the
+exception and later fails for its own reason is taken to have
+rethrown, as with other named joiners.
 
 A finding is `type`, `runs` (the root `scopeId`s) and the keys of its
 type:
@@ -1470,9 +1538,9 @@ or SLF4J version, is the same with the agent as without.
 - `ScopeCancelled` with `cause` `owner-interrupted` or `close` (#250),
   by the same rule as core, from two more points of
   `StructuredTaskScopeImpl`: `JoinAdvice` on `join()` exit records, on
-  the owner thread only, whether the join completed (returned or threw
-  anything else) or threw `InterruptedException` (the exception type
-  is checked with `instanceof`, which names no preview API); a
+  the owner thread only, what the `join()` did, in the agent's own copy
+  of core's `JoinRecord` (the exception type is checked with
+  `instanceof`, which names no preview API); a
   `close()` enter advice in `ScopeCloseAdvice` calls `CloseCancel`,
   which emits when the scope is traced and bound, the call is on the
   owner thread, the join outcome gives a cause, the JDK's
@@ -1481,9 +1549,16 @@ or SLF4J version, is the same with the agent as without.
   and the scope's once-guard in `ScopeState`, shared with the joiner's
   handler, is still free. The `close()` exit advice acts only on the
   owner thread, so a `close()` the JDK refuses from another thread
-  leaves the scope's state in place. When `join()` or `isCancelled()`
-  is not found on the running JDK, the scope is still traced, no
-  `owner-interrupted` or `close` event is emitted, and the matcher-miss
+  leaves the scope's state in place. It writes the record's three
+  values on `ScopeClosed` (#399); that the JDK called `result()` or
+  `timeout()` comes from the joiner's handler, so `joinTimedOut` is
+  `false` when the constructor advice did not run. `ProducerJoinOutcomeIT`
+  runs one program under the agent, under `TracedScope` and plain, and
+  requires the same three values per scope from both producers and the
+  same results, exceptions and threads in all three. When `join()` or
+  `isCancelled()` is not found on the running JDK, the scope is still traced, no
+  `owner-interrupted` or `close` event is emitted, `joinOutcome` is
+  `null` when it was `join()`, never `not-called`, and the matcher-miss
   warning (#130) names `join()` or `isCancelled()`.
 - `ScopeOpened.timeoutNanos` and `ScopeCancelled` with cause `timeout`
   (#66), from two more private methods of `StructuredTaskScopeImpl`
@@ -1815,7 +1890,7 @@ is a failed analysis saying so, not an empty trace.
   and `stopped`, `returned` or `threw +<ms>ms after cancel` after its
   outcome (`AfterCancel` in `:model`, from the scope's `cancelTime`,
   which `TraceModelJsonParser` maps onto `PluginScopeRecord`, `null`
-  for a JSON without the key, its `timeoutNanos` (#66), a nullable number mapped by name onto `PluginScopeRecord`, `null` for a JSON without the key, and its `cancelCause`, mapped by name,
+  for a JSON without the key, its `timeoutNanos` (#66), a nullable number mapped by name onto `PluginScopeRecord`, `null` for a JSON without the key, its `joinOutcome`, `joinExceptionType` and `joinTimedOut` (#399) likewise, shown nowhere, and its `cancelCause`, mapped by name,
   `joiner` for a scope with a `cancelTime` and no `cancelCause`, JSON
   from an analyzer older than the key; milliseconds as
   `Duration.toMillis()`, #65). A task running longer than

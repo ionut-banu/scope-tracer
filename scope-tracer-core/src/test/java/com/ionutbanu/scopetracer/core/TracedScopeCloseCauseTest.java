@@ -468,13 +468,36 @@ class TracedScopeCloseCauseTest {
                 + " cancelled=false/false interrupted=0");
   }
 
-  // --- the once-guard and the cause table ---
+  // --- a retried join, and the once-guard ---
 
+  /** A retried {@code join()} (#399): the first was interrupted, the second returned. */
   @Test
-  void closeCauseIsOwnerInterruptedOrCloseOrNothing() {
-    assertThat(TracedScope.closeCause(false, false)).isEqualTo("close");
-    assertThat(TracedScope.closeCause(true, true)).isEqualTo("owner-interrupted");
-    assertThat(TracedScope.closeCause(true, false)).isNull();
+  void anInterruptedJoinFollowedByOneThatReturnsGetsNoCause() throws Exception {
+    var name = "cause-retry";
+    var flags = new AtomicReference<Flags>();
+    var events =
+        capture(
+            name,
+            () -> {
+              var release = new CountDownLatch(1);
+              var scope = TracedScope.open(name);
+              scope.fork(
+                  () -> {
+                    release.await();
+                    return "a";
+                  });
+              Thread.currentThread().interrupt();
+              assertThatThrownBy(scope::join).isInstanceOf(InterruptedException.class);
+              release.countDown();
+              scope.join();
+              flags.set(closeAndRead(scope));
+            });
+
+    assertThat(flags.get().after()).isFalse();
+    assertThat(ofType(events, SCOPE_CANCELLED)).isEmpty();
+    assertThat(ofType(events, SCOPE_CLOSED))
+        .singleElement()
+        .satisfies(e -> assertThat(e.getString("joinOutcome")).isEqualTo("returned"));
   }
 
   /** A joiner {@code true} after a close cause, and a close cause after a joiner's: one event. */

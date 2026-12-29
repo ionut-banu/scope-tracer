@@ -16,8 +16,8 @@ import java.util.List;
  * scope's exception and then fails for its own reason reads as {@link StepKind#RETHROWN}. A dropped
  * completion, fork or cancel event can remove a step or leave {@link Step#afterCancel} false. A
  * recording made before {@code ScopeCancelled} (0.7.0) has no cancel steps and cannot show that a
- * failure came after a cancel. {@code TracedScope} records no timeout, so a traced scope that timed
- * out has no {@link StepKind#CANCELLED} step for the deadline.
+ * failure came after a cancel. {@code TracedScope} records no cancel for a timeout, so a traced
+ * scope that timed out has no {@link StepKind#CANCELLED} step for the deadline.
  */
 final class RunStory {
 
@@ -32,8 +32,9 @@ final class RunStory {
     CANCELLED,
     /**
      * A task failed because a scope it opened did; the cause is that scope and its earliest failure
-     * from before its cancel. No task is named where the scope's deadline cancelled it ({@code
-     * timeout}), even if one of its tasks had already failed, or where it forked none.
+     * from before its cancel. No task is named where the scope reached its deadline, even if one of
+     * its tasks had already failed, where it forked none, or where its {@code join()} threw with no
+     * failed task.
      */
     RETHROWN,
     /** A task kept running after its scope was cancelled ({@link RunFacts#stuck}). */

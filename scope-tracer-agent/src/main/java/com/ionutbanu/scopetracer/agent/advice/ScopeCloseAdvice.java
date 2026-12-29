@@ -15,7 +15,8 @@ import net.bytebuddy.asm.Advice;
  * <p>After the method body, whether it returned or threw, on the owner thread:
  *
  * <ol>
- *   <li>Emits a {@code ScopeClosedEvent} JFR event.
+ *   <li>Emits a {@code ScopeClosedEvent} JFR event, which says what the owner's {@code join()} did
+ *       ({@link CloseCancel#joinFields}, #399).
  *   <li>Removes the scope's {@link com.ionutbanu.scopetracer.agent.ScopeState} from {@link
  *       AgentState#SCOPE_STATES}, so a second {@code close()} does nothing.
  * </ol>
@@ -55,6 +56,7 @@ public final class ScopeCloseAdvice {
     event.scopeName = state.name();
     event.taskId = 0L;
     event.threadName = Thread.currentThread().getName();
+    CloseCancel.joinFields(event, state);
     event.commit();
   }
 }

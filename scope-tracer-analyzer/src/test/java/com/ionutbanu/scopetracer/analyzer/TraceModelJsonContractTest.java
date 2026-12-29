@@ -203,6 +203,29 @@ import org.junit.jupiter.params.provider.ValueSource;
  *       scope-tracer-agent-0.8.0-SNAPSHOT-agent.jar} built from commit {@code 9465401} (SHA-1
  *       {@code 7b75a086edae1194831a4760e374f75a050dce3a}). Regenerating the goldens (above) then
  *       added {@code contract/v0.8.0-findings.json}.
+ *   <li>{@code recordings/v0.8.0-join-outcome.jfr} (#399): made with this branch's agent fat-jar,
+ *       the first whose {@code ScopeClosed} events say what {@code join()} did. The program is
+ *       {@code recordings/v0.8.0-join-outcome.java.txt} (class {@code
+ *       com.acme.joinoutcome.JoinOutcomeFixture}, plain scopes, latches only, every scope opened on
+ *       {@code main}): one scope for each way {@code join()} can end, as its Javadoc lists them.
+ *       Recorded on a JDK 27 from the repository root, after {@code mvn -q -DskipTests package},
+ *       with {@code JAVA_TOOL_OPTIONS} and {@code _JAVA_OPTIONS} unset:
+ *       <pre>{@code
+ * mkdir -p /tmp/v080j/classes
+ * cp scope-tracer-analyzer/src/test/resources/recordings/v0.8.0-join-outcome.java.txt \
+ *     /tmp/v080j/JoinOutcomeFixture.java
+ * javac --release 27 --enable-preview -d /tmp/v080j/classes /tmp/v080j/JoinOutcomeFixture.java
+ * java -javaagent:scope-tracer-agent/target/scope-tracer-agent-0.8.0-SNAPSHOT-agent.jar=html=false \
+ *     --enable-preview -XX:StartFlightRecording=filename=/tmp/v080j/full.jfr,dumponexit=true \
+ *     -cp /tmp/v080j/classes com.acme.joinoutcome.JoinOutcomeFixture
+ * jfr scrub --include-events 'com.ionutbanu.scopetracer.*' /tmp/v080j/full.jfr \
+ *     scope-tracer-analyzer/src/test/resources/recordings/v0.8.0-join-outcome.jfr
+ * }</pre>
+ *       It was recorded on Temurin 27.0.1.1+4 with the {@code
+ *       scope-tracer-agent-0.8.0-SNAPSHOT-agent.jar} of the change that added the fields, on top of
+ *       commit {@code a2f24af}. Regenerating the goldens (above) then added {@code
+ *       contract/v0.8.0-join-outcome.json}; the three keys, {@code null}, in the other eight were
+ *       added by regenerating them in the same change.
  * </ul>
  */
 class TraceModelJsonContractTest {
@@ -232,7 +255,8 @@ class TraceModelJsonContractTest {
         "v0.7.0-repeated",
         "v0.7.0-joiners",
         "v0.7.0-cancel-cause",
-        "v0.8.0-findings"
+        "v0.8.0-findings",
+        "v0.8.0-join-outcome"
       })
   void analyzerJsonIsTheGoldenFile(String fixture) throws Exception {
     String json =

@@ -241,7 +241,9 @@ class HtmlRendererJoinerRecordingTest {
                         s.cancelTime(),
                         s.cancelThreadId(),
                         RunVerdict.answered(s) ? s.joiner() : null,
-                        s.cancelCause()))
+                        s.cancelCause(),
+                        s.timeout(),
+                        s.join()))
             .toList();
     String without =
         ClassicReport.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));

@@ -162,6 +162,19 @@ class GalleryTest {
             org.assertj.core.groups.Tuple.tuple("payment", "checkout", "take-payment"));
   }
 
+  /** The text beside the report says that it names the deadline, and not when it was (#399). */
+  @Test
+  void theTimeoutReportNamesTheDeadline() throws Exception {
+    var html = read("docs/gallery/reports/timeout.html");
+    int headline = html.indexOf("<h2 class=\"headline\">");
+
+    assertThat(html.substring(headline, html.indexOf("</h2>", headline)))
+        .contains("timeout</b> reached its deadline");
+    assertThat(html)
+        .contains("The recording does not say when that was.")
+        .doesNotContain("does not say why");
+  }
+
   @Test
   void theOrderReportHasNineRootScopesAndOneDeclinedOrder() throws Exception {
     var html = read("docs/example/order-processing-report.html");

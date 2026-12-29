@@ -170,25 +170,44 @@ final class RunWords {
   }
 
   private String failedHeadline() {
-    String r = scope(run.root());
+    var root = run.root();
+    String r = scope(root);
     var cause = RunFacts.rootCause(run);
     if (cause.isPresent()) {
       return r + " failed because " + task(cause.get()) + " threw " + thrown(cause.get().task());
     }
+    if (JoinThrow.threwItself(root)) return r + " failed because join() " + joinThrew(root);
     return threwItselfBelow()
         .map(
             s ->
                 r
                     + " failed because "
+                    + (JoinThrow.threwItself(s) ? "join() of " : "")
                     + scope(s)
                     + ", a scope inside it, "
-                    + (JoinThrow.threwEmpty(s) ? "forked no tasks" : "reached " + deadline(s)))
+                    + howItThrew(s))
         .orElse(r + " failed");
+  }
+
+  /** What a scope that threw with no task to blame did, after its name. */
+  private static String howItThrew(ScopeRecord scope) {
+    if (JoinThrow.threwItself(scope)) return joinThrew(scope);
+    return JoinThrow.threwEmpty(scope) ? "forked no tasks" : "reached " + deadline(scope);
+  }
+
+  /** {@code threw E}, the class {@code join()} threw, or {@code threw} where it is not recorded. */
+  private static String joinThrew(ScopeRecord scope) {
+    String type = scope.join().exceptionType();
+    return type == null ? "threw" : "threw " + simpleName(type);
+  }
+
+  private static boolean hasFailedTask(ScopeRecord scope) {
+    return scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed);
   }
 
   /**
    * The scope that the walk of {@link RunFacts#rootCause} stops at because it threw with no task to
-   * blame: at its deadline, or with no tasks forked.
+   * blame: at its deadline, with no tasks forked, or with no failed task.
    */
   private Optional<ScopeRecord> threwItselfBelow() {
     var scope = run.root();
@@ -197,8 +216,9 @@ final class RunWords {
       var next = RunFacts.explaining(run, new ScopeTask(scope, failure.get()));
       if (next.isEmpty()) break;
       scope = next.get();
-      if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())
-          || JoinThrow.threwEmpty(scope)) {
+      if (JoinThrow.deadlinePassed(scope)
+          || JoinThrow.threwEmpty(scope)
+          || JoinThrow.threwItself(scope)) {
         return Optional.of(scope);
       }
       if (JoinThrow.of(run, scope) == JoinThrow.UNKNOWN) break;
@@ -253,6 +273,12 @@ final class RunWords {
                   () -> {
                     if (JoinThrow.threwEmpty(root)) {
                       out.add("It forked no tasks, so join() had no result to return and threw.");
+                    } else if (JoinThrow.threwItself(root)) {
+                      out.add(
+                          (hasFailedTask(root) ? "join()" : "No task of " + r + " failed; join()")
+                              + " itself "
+                              + joinThrew(root)
+                              + ".");
                     } else if (threwItselfBelow().isEmpty()) {
                       out.add("The recording does not say which failure caused it.");
                     }
@@ -270,6 +296,12 @@ final class RunWords {
         out.add("The recording does not say whether join() threw.");
       }
       case TIMED_OUT -> {
+        if (!ScopeCancelledEvent.CAUSE_TIMEOUT.equals(root.cancelCause())) {
+          out.add(
+              "join() found that the deadline had passed. The recording does not say when that"
+                  + " was.");
+          return;
+        }
         var running =
             root.tasks().stream()
                 .filter(t -> SlowCancel.note(root, t, context) != null)
@@ -280,6 +312,7 @@ final class RunWords {
       case CANCELLED ->
           out.add(
               ScopeCancelledEvent.CAUSE_CLOSE.equals(root.cancelCause())
+                      || root.join() != null && root.join().notCalled()
                   ? "It was closed before join()."
                   : "Its owner was interrupted.");
       case CANCELLED_CAUSE_UNKNOWN -> {
@@ -549,11 +582,20 @@ final class RunWords {
     String throwsIn = ", so join() inside " + t + " throws and " + t + " fails";
     String sentence;
     String too = " too";
-    if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) {
+    if (JoinThrow.deadlinePassed(scope)) {
       sentence = scope(scope) + " reached its deadline" + throwsIn;
       too = "";
     } else if (JoinThrow.threwEmpty(scope)) {
       sentence = scope(scope) + " forked no tasks" + throwsIn;
+      too = "";
+    } else if (JoinThrow.threwItself(scope)) {
+      sentence =
+          "join() of "
+              + scope(scope)
+              + " "
+              + joinThrew(scope)
+              + (hasFailedTask(scope) ? "" : " with no failed task")
+              + throwsIn;
       too = "";
     } else if (JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())) {
       sentence = "No task of " + scope(scope) + " succeeded" + throwsIn;
@@ -760,6 +802,11 @@ final class RunWords {
     String type =
         task.outcome() instanceof TaskOutcome.Failed failed ? failed.exceptionType() : null;
     if (type == null || type.isBlank()) return "an exception";
+    return simpleName(type);
+  }
+
+  /** A binary class name after its last dot, escaped. */
+  private static String simpleName(String type) {
     return escape(type.substring(type.lastIndexOf('.') + 1));
   }
 

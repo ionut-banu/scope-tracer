@@ -3,7 +3,6 @@ package com.ionutbanu.scopetracer.analyzer;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
-import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -19,14 +18,15 @@ import java.util.function.BinaryOperator;
  * tasks kept running after a cancel (stuck), and which failure started it all (the root cause).
  * Scopes passed in are those of the run.
  *
- * <p>Limits. The search for the root cause rests on {@link JoinThrow}'s inference: a parent that
- * catches a nested scope's exception and then fails for its own reason is taken to have rethrown,
- * so the root cause is looked for in the child. A dropped completion, fork or cancel event can hide
- * a stuck task, a setter or a failure. A recording made before {@code ScopeCancelled} (0.7.0) has
- * no stuck tasks and cannot show that a failure came after a cancel. {@code TracedScope} records no
- * timeout, so a traced scope that timed out is never {@link EndedBy#DEADLINE}, a parent that
- * rethrew its timeout is named as the root cause, and a traced scope, root or nested, that timed
- * out after one of its tasks failed can still have that task named.
+ * <p>Limits. The search for the root cause rests on {@link JoinThrow}: a parent that catches a
+ * nested scope's exception and then fails for its own reason is taken to have rethrown, so the root
+ * cause is looked for in the child. A dropped completion, fork or cancel event can hide a stuck
+ * task, a setter or a failure. A recording made before {@code ScopeCancelled} (0.7.0) has no stuck
+ * tasks and cannot show that a failure came after a cancel. In one made before {@code ScopeClosed}
+ * said what {@code join()} did (#399), a {@code TracedScope} that timed out is never {@link
+ * EndedBy#DEADLINE}, a parent that rethrew its timeout is named as the root cause, and a traced
+ * scope, root or nested, that timed out after one of its tasks failed can still have that task
+ * named.
  */
 final class RunFacts {
 
@@ -146,22 +146,22 @@ final class RunFacts {
    * blamed, when a mirror failed while another answered, and when the recording cannot tell the
    * cause from a task that only rethrew.
    *
-   * <p>Also empty when a nested scope on the way down ({@link #explaining}) was cancelled by its
-   * deadline ({@code timeout}), whatever failures it holds and whenever they completed: the
-   * deadline is what its opener rethrew.
+   * <p>Also empty when a nested scope on the way down ({@link #explaining}) threw with no failed
+   * task, or reached its deadline ({@link JoinThrow#deadlinePassed}), whatever failures it holds
+   * and whenever they completed: the deadline is what its opener rethrew.
    *
-   * <p>Also empty when the root's own deadline cancelled it, whatever failures it or any scope
+   * <p>Also empty when the root itself reached its deadline, whatever failures it or any scope
    * below it holds and whenever they completed, whether or not the root closed and whether or not a
    * task rethrew. The exception is a root {@code Joiner.allUntil}: its {@code join()} returns on
    * timeout, so the deadline is not a failure of the run and its earliest failure is still named. A
    * custom joiner counts as having hit its deadline whether its {@code timeout()} threw or
-   * returned, because the recording cannot tell the two apart.
+   * returned.
    */
   static Optional<ScopeTask> rootCause(Run run) {
     var root = run.root();
     var failure = earliestBlamable(root);
     if (failure.isEmpty()
-        || deadlinePassed(root) && !ALL_UNTIL.equals(root.joiner())
+        || JoinThrow.deadlinePassed(root) && !ALL_UNTIL.equals(root.joiner())
         || JoinThrow.ANY_SUCCESSFUL.equals(root.joiner())
             && JoinThrow.of(run, root) == JoinThrow.NO) {
       return Optional.empty();
@@ -181,14 +181,17 @@ final class RunFacts {
 
   /**
    * The failure in {@code scope} that the task which rethrew its {@code join()} passed on: its
-   * {@link #earliestBlamable}, but none where the scope's deadline cancelled it.
+   * {@link #earliestBlamable}, but none where the scope reached its deadline.
    */
   static Optional<TaskRecord> rethrownFailure(ScopeRecord scope) {
-    if (deadlinePassed(scope)) return Optional.empty();
+    if (JoinThrow.deadlinePassed(scope)) return Optional.empty();
     return earliestBlamable(scope);
   }
 
-  /** The scope {@code failed} opened that explains its failure: of several, the last to close. */
+  /**
+   * The scope {@code failed} opened that explains its failure: of several, the last to close. Where
+   * the recording says what {@code join()} did, only one that threw explains anything.
+   */
   static Optional<ScopeRecord> explaining(Run run, ScopeTask failed) {
     ScopeRecord last = null;
     for (var scope : run.children(failed.scope(), failed.task())) {
@@ -202,21 +205,18 @@ final class RunFacts {
     return Optional.ofNullable(last);
   }
 
-  /** Whether the scope's own deadline cancelled it. */
-  private static boolean deadlinePassed(ScopeRecord scope) {
-    return ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause());
-  }
-
   private static Instant closedAt(ScopeRecord scope) {
     return scope.closeTime() == null ? Instant.MAX : scope.closeTime();
   }
 
   /**
-   * Whether {@code parent}, a failed task, rethrew the deadline of {@code scope}: {@code join()} of
-   * {@code Joiner.allUntil} returns on timeout instead.
+   * Whether {@code parent}, a failed task, is taken to have rethrown the deadline of {@code scope},
+   * whose recording does not say what {@code join()} did: that of {@code Joiner.allUntil} returns
+   * on timeout instead.
    */
   private static boolean timedOut(ScopeRecord scope, TaskRecord parent) {
-    return deadlinePassed(scope)
+    return scope.join() == null
+        && JoinThrow.deadlinePassed(scope)
         && !ALL_UNTIL.equals(scope.joiner())
         && scope.closeTime() != null
         && parent.completionTime() != null

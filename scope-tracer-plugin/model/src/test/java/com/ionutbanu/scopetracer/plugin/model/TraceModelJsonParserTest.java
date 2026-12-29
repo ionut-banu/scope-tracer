@@ -2,6 +2,7 @@ package com.ionutbanu.scopetracer.plugin.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.google.gson.JsonParseException;
 import java.time.Instant;
@@ -309,6 +310,54 @@ class TraceModelJsonParserTest {
     assertThat(model.scopes())
         .extracting(PluginScopeRecord::timeoutNanos)
         .containsExactly(2_000_000_000L, 0L, null, null);
+  }
+
+  /** The three {@code join()} keys (#399): values, {@code null}, and JSON without them. */
+  @Test
+  void theJoinKeysMapByNameAndAreNullWhenAbsent() {
+    var scopes =
+        TraceModelJsonParser.parse(
+                """
+                {"scopes":[
+                 {"scopeId":1,"name":"a","timeoutNanos":null,"joinOutcome":"threw",
+                  "joinExceptionType":"com.acme.Missing","joinTimedOut":true,"tasks":[]},
+                 {"scopeId":2,"name":"b","timeoutNanos":null,"joinOutcome":"returned",
+                  "joinExceptionType":null,"joinTimedOut":false,"tasks":[]},
+                 {"scopeId":3,"name":"c","timeoutNanos":null,"joinOutcome":null,
+                  "joinExceptionType":null,"joinTimedOut":null,"tasks":[]},
+                 {"scopeId":4,"name":"d","tasks":[]}
+                ]}
+                """)
+            .scopes();
+
+    assertThat(scopes)
+        .extracting(
+            PluginScopeRecord::joinOutcome,
+            PluginScopeRecord::joinExceptionType,
+            PluginScopeRecord::joinTimedOut)
+        .containsExactly(
+            tuple("threw", "com.acme.Missing", true),
+            tuple("returned", null, false),
+            tuple(null, null, null),
+            tuple(null, null, null));
+  }
+
+  /** The cause filled in for JSON from before #250 leaves the other components as they were. */
+  @Test
+  void aFilledInCancelCauseKeepsTheJoinKeys() {
+    var scope =
+        TraceModelJsonParser.parse(
+                """
+                {"scopes":[{"scopeId":1,"name":"a","cancelTime":"2026-01-01T00:00:00Z",
+                  "joinOutcome":"threw","joinExceptionType":"X","joinTimedOut":false,"tasks":[]}]}
+                """)
+            .scopes()
+            .get(0);
+
+    assertThat(scope.cancelCause()).isEqualTo("joiner");
+    assertThat(scope.joinOutcome()).isEqualTo("threw");
+    assertThat(scope.joinExceptionType()).isEqualTo("X");
+    assertThat(scope.joinTimedOut()).isFalse();
   }
 
   /** {@code cancelCause} (#250): each value maps onto the record verbatim, known or not. */
