@@ -15,7 +15,7 @@ import java.util.List;
  * @param joiner the most common joiner, or {@code null} when unknown
  * @param instances how many scopes there are, over all runs
  * @param p50Nanos their median duration, or {@code null} when none closed
- * @param threw scopes whose {@code join()} threw for a failed task
+ * @param threw scopes whose {@code join()} threw for a failed task, or for having forked none
  * @param ownerCancelled scopes that their owner's {@code close()} cancelled
  * @param tasks the merged tasks, in the analyzer's order
  */

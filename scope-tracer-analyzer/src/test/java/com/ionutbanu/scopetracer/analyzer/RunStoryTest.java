@@ -660,4 +660,14 @@ class RunStoryTest {
       assertThat(scope.get().tasks()).anyMatch(t -> t.taskId() == taskId);
     }
   }
+
+  @Test
+  void anEmptyAnySuccessfulScopeIsRethrownNamingNoTask() {
+    assertThat(
+            failures(
+                s(1).of(failed(1, 90)),
+                s(2).under(1, 1).close(80).of(failed(1, 70)),
+                s(3).under(2, 1).joiner("Joiner.anySuccessfulOrThrow").close(50).of()))
+        .containsExactly("RETHROWN 2:1 3:- @70", "RETHROWN 1:1 2:1 @90");
+  }
 }

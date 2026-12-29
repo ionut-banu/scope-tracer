@@ -1252,4 +1252,58 @@ class RunWordsTest {
       }
     }
   }
+
+  // ── an empty anySuccessfulOrThrow scope (#397) ─────────────────────────────
+
+  @Test
+  void anEmptyAnySuccessfulRootFailed() {
+    var told = told(s(1).joiner(ANY).of());
+
+    assertThat(told.headline()).isEqualTo("s1 failed");
+    assertThat(told.lede())
+        .isEqualTo("It forked no tasks, so join() had no result to return and threw.");
+    assertThat(told.step(StepKind.CLOSED, 1)).isEqualTo("s1 closes after 1.000s. join() threw.");
+  }
+
+  @Test
+  void anEmptyAnySuccessfulScopeBelowFailedTheRun() {
+    var told =
+        told(
+            s(1).joiner(AWAIT_ALL).of(failed(1, 30)),
+            s(2).joiner(ANY).under(1, 1).open(2).close(25).of());
+
+    assertThat(told.headline())
+        .isEqualTo("s1 failed because s2, a scope inside it, forked no tasks");
+    assertThat(told.lede()).isEmpty();
+    assertThat(told.step(StepKind.RETHROWN, 1))
+        .isEqualTo("s2 forked no tasks, so join() inside t1 throws and t1 fails.");
+  }
+
+  @Test
+  void anEmptyAnySuccessfulScopeTwoLevelsDownWithASharedName() {
+    var told =
+        told(
+            s(1).name("a").joiner(AWAIT_ALL).of(failed(1, 90)),
+            s(2).name("b").joiner(AWAIT_ALL).under(1, 1).close(80).of(failed(1, 70)),
+            s(3).name("b").joiner(ANY).under(2, 1).close(50).of());
+
+    assertThat(told.headline())
+        .isEqualTo("a failed because b (2), a scope inside it, forked no tasks");
+    assertThat(told.all(StepKind.RETHROWN))
+        .first()
+        .isEqualTo("b (2) forked no tasks, so join() inside t1 throws and t1 fails.");
+  }
+
+  @Test
+  void anEmptyAnySuccessfulScopeRethrownAfterTheParentsCancel() {
+    var told =
+        told(
+            s(1).cancel(28, JOINER).of(failed(1, 30)),
+            s(2).joiner(ANY).under(1, 1).open(2).close(25).of());
+
+    assertThat(told.step(StepKind.RETHROWN, 1))
+        .isEqualTo(
+            "s2 forked no tasks, so join() inside t1 throws and t1 fails after s1 was cancelled,"
+                + " so s1 ignores it.");
+  }
 }

@@ -3344,3 +3344,17 @@ describe it.
 - **D13, the row carries the ids**, not the bar, so that a click on the
   label or the note finds them too. There is no `data-end-step`: rows
   and bars are there whatever step is shown.
+
+## 2026-12-28 - An empty `anySuccessfulOrThrow` scope failed (#397)
+
+Such a scope read as succeeded, although its `join()` throws. The
+maintainer decided that it stops counting as succeeded. That it counts
+as `FAILED`, and the rest, was the team's choice: an existing value,
+so no new JSON key or value. `scopeOutcome` already read it as
+incomplete and is unchanged.
+
+Limits, not fixed: a success is misread only if both its `TaskForked`
+and its cancel are dropped; without `join()`, a dropped
+`ScopeCancelled` reads as `FAILED`; a parent that catches the
+exception and fails later for its own reason is taken to have
+rethrown.

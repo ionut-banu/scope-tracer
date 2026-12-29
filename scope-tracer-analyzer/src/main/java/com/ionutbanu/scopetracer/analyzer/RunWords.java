@@ -175,20 +175,32 @@ final class RunWords {
     if (cause.isPresent()) {
       return r + " failed because " + task(cause.get()) + " threw " + thrown(cause.get().task());
     }
-    return timedOutBelow()
-        .map(s -> r + " failed because " + scope(s) + ", a scope inside it, reached " + deadline(s))
+    return threwItselfBelow()
+        .map(
+            s ->
+                r
+                    + " failed because "
+                    + scope(s)
+                    + ", a scope inside it, "
+                    + (JoinThrow.threwEmpty(s) ? "forked no tasks" : "reached " + deadline(s)))
         .orElse(r + " failed");
   }
 
-  /** The scope with a deadline that the walk of {@link RunFacts#rootCause} stops at. */
-  private Optional<ScopeRecord> timedOutBelow() {
+  /**
+   * The scope that the walk of {@link RunFacts#rootCause} stops at because it threw with no task to
+   * blame: at its deadline, or with no tasks forked.
+   */
+  private Optional<ScopeRecord> threwItselfBelow() {
     var scope = run.root();
     var failure = RunFacts.earliestBlamable(scope);
     while (failure.isPresent()) {
       var next = RunFacts.explaining(run, new ScopeTask(scope, failure.get()));
       if (next.isEmpty()) break;
       scope = next.get();
-      if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return Optional.of(scope);
+      if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())
+          || JoinThrow.threwEmpty(scope)) {
+        return Optional.of(scope);
+      }
       if (JoinThrow.of(run, scope) == JoinThrow.UNKNOWN) break;
       failure = RunFacts.rethrownFailure(scope);
     }
@@ -239,7 +251,9 @@ final class RunWords {
               .ifPresentOrElse(
                   cause -> startedIn(cause, out),
                   () -> {
-                    if (timedOutBelow().isEmpty()) {
+                    if (JoinThrow.threwEmpty(root)) {
+                      out.add("It forked no tasks, so join() had no result to return and threw.");
+                    } else if (threwItselfBelow().isEmpty()) {
                       out.add("The recording does not say which failure caused it.");
                     }
                   });
@@ -537,6 +551,9 @@ final class RunWords {
     String too = " too";
     if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) {
       sentence = scope(scope) + " reached its deadline" + throwsIn;
+      too = "";
+    } else if (JoinThrow.threwEmpty(scope)) {
+      sentence = scope(scope) + " forked no tasks" + throwsIn;
       too = "";
     } else if (JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())) {
       sentence = "No task of " + scope(scope) + " succeeded" + throwsIn;
