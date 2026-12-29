@@ -84,6 +84,11 @@ class RunPageBrowserTest {
     runs = new TraceModel(scopes);
     write("runs.html", render(runs));
 
+    var twelve =
+        IntStream.rangeClosed(1, RunPage.MAX_RUNS)
+            .mapToObj(i -> scope(i, "order-" + i, i, i + 50, ok(1, "a", i + 1, i + 20)));
+    write("twelve.html", render(new TraceModel(twelve.toList())));
+
     var wide = "w".repeat(200);
     var tasks = IntStream.rangeClosed(1, 4).mapToObj(i -> ok(i, wide + i, 1, 5 * i));
     write(
@@ -248,6 +253,38 @@ class RunPageBrowserTest {
           .containsEntry("focus", "headline run-" + n)
           .containsEntry("openExact", 0L);
     }
+  }
+
+  /** Too low for the headline to be there without the script's scroll. */
+  @Test
+  void theScriptItselfScrollsToTheHeadline() {
+    var seen = at("tooLow");
+    assertThat((Long) seen.get("scrolled")).isPositive();
+    assertThat((Long) seen.get("top")).isBetween(-1L, (Long) seen.get("height") - 1);
+  }
+
+  @Test
+  void aHeadlineScrolledToInASmallWindowHasRoomBelowIt() {
+    var seen = at("smallWindow");
+    assertThat((Long) seen.get("scrolled")).isPositive();
+    assertThat((Long) seen.get("top")).isNotNegative();
+    assertThat((Long) seen.get("bottom")).isLessThanOrEqualTo((Long) seen.get("height") / 2 + 1);
+  }
+
+  @Test
+  void aHeadlineThatIsWellSeenDoesNotMove() {
+    assertThat(at("wellSeen")).containsEntry("scrolled", 0L);
+  }
+
+  @Test
+  void theWholeOfAClockTaskRowTakesTheClick() {
+    var seen = at("wholeRow");
+    assertThat((Long) seen.get("points")).isGreaterThan(500);
+    assertThat(seen)
+        .containsEntry("missed", 0L)
+        .containsEntry("notPointers", 0L)
+        .containsEntry("hiddenNumbers", 0L);
+    assertThat((String) seen.get("marked")).startsWith("marked ");
   }
 
   @Test

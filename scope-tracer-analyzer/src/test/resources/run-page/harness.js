@@ -196,6 +196,53 @@
     win.dispatchEvent(new win.HashChangeEvent('hashchange'));
     out.byTheScript = look(target('#scope-3'));
 
+    // ── the script's own scroll to a headline. Chrome scrolls to a fragment by itself too, when
+    // a script changes it, so that is undone and the page is told of the change once more
+    async function scrolledByTheScript(page, n, width, height) {
+      await open(page, '', width, height);
+      await go(function () { win.location.hash = '#run-' + n; });
+      win.scrollTo(0, 0);
+      win.dispatchEvent(new win.HashChangeEvent('hashchange'));
+      var r = one('.headline', run(n)).getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, height: win.innerHeight, scrolled: win.scrollY };
+    }
+    out.tooLow = await scrolledByTheScript('runs.html', 4, 400, 100);
+    out.smallWindow = await scrolledByTheScript('twelve.html', 12, 400, 500);
+    out.wellSeen = await scrolledByTheScript('runs.html', 4, 1200, 700);
+
+    // ── the whole of a task row of the clock takes the click, and the numbers still do
+    await open('runs.html');
+    var points = 0;
+    var missed = 0;
+    var notPointers = 0;
+    var blank;
+    all('.clock .row.task', run(2)).forEach(function (r) {
+      one('.bar', r).scrollIntoView({ block: 'center' });
+      var svg = r.closest('svg').getBoundingClientRect();
+      var box = r.closest('.clock-scroll').getBoundingClientRect();
+      var bar = one('.bar', r).getBoundingClientRect();
+      var label = one('.label', r).getBoundingClientRect();
+      [label.top + label.height / 2, bar.bottom + 3].forEach(function (y) {
+        var to = Math.min(svg.right, box.right) - 8;
+        for (var x = Math.max(svg.left, box.left) + 8; x < to; x += 7) {
+          var hit = doc.elementFromPoint(x, y);
+          points++;
+          if (!hit || hit.closest('.row') !== r) missed++;
+          else if (win.getComputedStyle(hit).cursor !== 'pointer') notPointers++;
+        }
+      });
+      blank = doc.elementFromPoint(Math.min(svg.right, box.right) - 8, bar.bottom + 3);
+    });
+    click(blank);
+    var hiddenNumbers = all('.clock .pin', run(2)).filter(function (pin) {
+      pin.scrollIntoView({ block: 'center', inline: 'center' });
+      var at = one('rect', pin).getBoundingClientRect();
+      var hit = doc.elementFromPoint(at.left + at.width / 2, at.top + 2);
+      return !hit || hit.closest('.pin') !== pin;
+    }).length;
+    out.wholeRow = { points: points, missed: missed, notPointers: notPointers,
+      marked: all('.marked').map(name).join(), hiddenNumbers: hiddenNumbers };
+
     // ── the strip, Back and Forward
     await open('runs.html');
     var walk = [look()];

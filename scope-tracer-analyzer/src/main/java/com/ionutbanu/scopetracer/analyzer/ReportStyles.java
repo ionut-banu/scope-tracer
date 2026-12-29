@@ -136,6 +136,7 @@ final class ReportStyles {
       .headline, .lede, .steps, .player, .more-steps > summary { font-family: system-ui, sans-serif; }
       .headline { font-size: 1.4rem; line-height: 1.3; max-width: 55rem; margin: 1rem 0 0.4rem; border: 0; padding: 0; }
       .headline b { font-weight: inherit; }
+      .headline { scroll-margin-bottom: 50vh; }
       .lede { color: var(--muted); line-height: 1.5; max-width: 55rem; margin: 0 0 1rem; }
       .task { font-family: monospace; }
       .story { margin-bottom: 1.5rem; }

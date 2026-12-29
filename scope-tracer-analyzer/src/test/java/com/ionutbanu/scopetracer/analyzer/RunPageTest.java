@@ -444,6 +444,12 @@ class RunPageTest {
             good(1, "a"),
             good(2, "b"),
             scope(8, "loop", 0, 90_000, new ScopeRecord.ParentRef(8, "loop", 1))));
+    // a scope whose parent is not in the recording is a root of its own
+    models.add(
+        model(
+            good(1, "a"),
+            good(2, "b"),
+            scope(3, "orphan", 3000, 3900, new ScopeRecord.ParentRef(99, "gone", 1))));
     int several = 0;
     for (var model : models) {
       if (Run.of(model).size() < 2) continue;

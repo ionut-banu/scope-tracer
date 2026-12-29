@@ -3383,7 +3383,8 @@ does not describe it.
 - **D5, the address**: `#run-N` shows that run; the id of something
   in a run shows its run, opens what is closed around it and scrolls
   to it; the id of something outside every run leaves the run; and
-  anything else shows the first run. The fragment is only looked up as
+  anything else, or no fragment, shows the run of D4 (`data-first`),
+  which need not be run 1. The fragment is only looked up as
   an id. The script never writes the address, so Back and Forward walk
   the runs that were chosen. When the address changes to another run
   the focus goes to its headline, at load it stays.

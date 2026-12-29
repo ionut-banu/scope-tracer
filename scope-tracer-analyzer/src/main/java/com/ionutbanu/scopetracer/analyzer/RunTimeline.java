@@ -62,6 +62,7 @@ final class RunTimeline {
       .clock .tick-label { fill: var(--muted); }
       .clock .scope > .label { font-weight: bold; }
       .clock .hatch { fill: url(#clock-hatch); pointer-events: none; }
+      .clock .hit { fill: none; pointer-events: all; }
       .clock .cancel-marker { stroke: var(--cancel-line); stroke-width: 2; stroke-dasharray: 4 2; }
       .clock .deadline-marker { stroke: var(--deadline-line); stroke-width: 2; }
       .clock .note.failed { fill: var(--failed-text); }
@@ -180,6 +181,7 @@ final class RunTimeline {
     int pinWidth;
     int trackX;
     int noteX;
+    int width;
 
     Drawing(
         StringBuilder sb, Run run, List<Step> steps, RunWords words, SlowCancel.Context context) {
@@ -351,7 +353,7 @@ final class RunTimeline {
     void write() {
       double notes = 0;
       for (var row : rows) notes = Math.max(notes, SvgText.width(row.note, FONT));
-      int width = noteX + (int) Math.ceil(notes) + MARGIN;
+      width = noteX + (int) Math.ceil(notes) + MARGIN;
       var last = rows.get(rows.size() - 1);
       int height = last.y + last.height() + MARGIN;
       boolean open = rows.size() <= MAX_OPEN_ROWS;
@@ -432,6 +434,10 @@ final class RunTimeline {
           .append("\" data-task-id=\"")
           .append(task.taskId())
           .append("\" role=\"button\" tabindex=\"0\">");
+      // The whole row takes the click, not only what is painted in it; first, so it covers nothing.
+      // Inside the margins, where the focus ring around it shows
+      writeRect("hit", MARGIN, row.y, width - 2 * MARGIN, row.height());
+      sb.append("/>");
       writeLabel(row);
       var fork = task.forkTime();
       double width =
