@@ -3631,3 +3631,48 @@ The maintainer decided that the event says it, after two scopes whose
   one of the values. It is given from 20 runs, since under that it is
   the slowest one. What the slowest runs have in common is said by
   their finding only, not again under "What sets the time?".
+
+## 2026-12-30 - The shape of a kind of run (#429)
+
+- **D1, one layout for two drawings**: `ScopeLayout` places the scopes,
+  the boxes and the arrows between them for the cause diagram and for
+  `ShapeDiagram`. The size of a box, the room for headers, pins and
+  the line of the cancels, and the words at the arrows are given to it.
+  Nothing calls `ShapeDiagram` yet; the page of the overview will.
+- **D2, `KindSummary` has three new counts**: how many tasks of a fork
+  point failed, and in how many runs a fork point and a scope are.
+  `rootCauses` could not stand in for the first: in a recording of 400
+  orders one fork point failed 31 times and was the root cause of 2
+  runs. The JSON does not have them.
+- **D3, a box has at most two facts**, the first that apply of: fails,
+  ignored a cancel, sets the time, cancelled. Setting the time is left
+  out below 20% of the scopes that have a setter. Counts under a base
+  of 20 and percentages from there, as in the sentences (#425); a base
+  of 1 is "once", not "1 of 1 times".
+- **D4, the verb is the joiner's**: "answers first" for
+  `anySuccessfulOrThrow`, "finishes last" for the two that wait for all
+  to succeed, and "ends the wait" for any other or an unknown one,
+  where the setter may be either. When any `anySuccessfulOrThrow` scope
+  of the recording has several tasks and a setter but no cancel event,
+  nested ones included, no such scope says who answered: the recording
+  is an older one, and its setter is only the last to finish.
+- **D5, a box has one colour**, of the first that applies: a run's root
+  cause was here, it ignored a cancel, it set the time in more than
+  half of the scopes that have a setter. The last needs a second fork
+  point in the scope, as the only one always sets the time. A task
+  that only rethrew a nested failure is not marked. A line of the box
+  says the same in words. Scopes are neutral: their line, or the word
+  at the arrow, says that `join()` threw.
+- **D6, the caption says whether every run has the shape**, and only
+  then says "Every run". Otherwise each box and scope that is not in
+  every run says how many it is in. The time of a box is the median of
+  the tasks that succeeded, and the caption says so.
+- **D7, left out of the prototype**: "always returns" and "another
+  answers", which the counts do not show; "cancelled with it" at an
+  arrow; the red outline of a scope from 5% failed; and scaling a wide
+  drawing down, which scrolls instead.
+- **D8, a label is cut before the suffix** that tells it from another,
+  and a box is wide enough for that suffix. Names that are the same
+  only once cut get a number. A fork point reached on two paths has a
+  box in each place with the same label, as it is one place in the
+  code.

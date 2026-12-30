@@ -71,8 +71,10 @@ record KindSummary(
    *     (unnamed)}.
    * @param callSite the call site the key is made from, {@code null} when the key is not.
    * @param runs how many tasks there are, which can exceed the number of runs.
+   * @param inRuns runs that have at least one.
    * @param p50Nanos fork to completion over the tasks that succeeded; {@code null} when none did.
    * @param rootCauses runs whose root cause is one of these tasks.
+   * @param failed tasks whose outcome is {@link TaskOutcome.Failed}, whatever came of it.
    * @param setterCount tasks that are the setter of their scope instance.
    * @param setterEligible tasks whose scope instance has a setter.
    * @param stuck tasks in {@link RunFacts#stuck}.
@@ -83,8 +85,10 @@ record KindSummary(
       String label,
       CallSite callSite,
       int runs,
+      int inRuns,
       Long p50Nanos,
       int rootCauses,
+      int failed,
       int cancelled,
       int setterCount,
       int setterEligible,
@@ -97,6 +101,7 @@ record KindSummary(
    * @param key the group key of the scopes' own name.
    * @param joiner the most common joiner, the first by name on a tie; {@code null} when unknown.
    * @param instances how many scopes there are.
+   * @param inRuns runs that have at least one.
    * @param p50Nanos open to close over the scopes that closed; {@code null} when none did.
    * @param threw scopes whose {@code join()} threw ({@link JoinThrow#YES}).
    * @param ownerCancelled scopes the owner's {@code close()} cancelled.
@@ -106,6 +111,7 @@ record KindSummary(
       String key,
       String joiner,
       int instances,
+      int inRuns,
       Long p50Nanos,
       int threw,
       int ownerCancelled,
@@ -236,8 +242,13 @@ record KindSummary(
     final List<Long> durations = new ArrayList<>();
     final List<Long> openOffsets = new ArrayList<>();
     int instances;
+    int inRuns;
     int threw;
     int ownerCancelled;
+
+    /** The run counted last; they come one after the other. */
+    Run lastRun;
+
     ShapeScope built;
 
     ScopeNode(String key) {
@@ -246,6 +257,8 @@ record KindSummary(
 
     void add(Run run, ScopeRecord scope, TaskId cause, Set<TaskId> stuck) {
       instances++;
+      if (run != lastRun) inRuns++;
+      lastRun = run;
       if (scope.joiner() != null) joiners.merge(scope.joiner(), 1, Integer::sum);
       if (scope.closeTime() != null) durations.add(nanos(scope.openTime(), scope.closeTime()));
       if (JoinThrow.of(run, scope) == JoinThrow.YES) threw++;
@@ -260,6 +273,9 @@ record KindSummary(
         if (task.outcome() instanceof TaskOutcome.Success && task.completionTime() != null) {
           node.succeeded.add(nanos(task.forkTime(), task.completionTime()));
         }
+        if (run != node.lastRun) node.inRuns++;
+        node.lastRun = run;
+        if (task.outcome() instanceof TaskOutcome.Failed) node.failed++;
         if (task.outcome() instanceof TaskOutcome.Cancelled) node.cancelled++;
         if (id.equals(cause)) node.rootCauses++;
         if (stuck.contains(id)) node.stuck++;
@@ -285,7 +301,8 @@ record KindSummary(
               .map(Map.Entry::getKey)
               .orElse(null);
       built =
-          new ShapeScope(key, joiner, instances, median(durations), threw, ownerCancelled, rows);
+          new ShapeScope(
+              key, joiner, instances, inRuns, median(durations), threw, ownerCancelled, rows);
     }
   }
 
@@ -296,7 +313,10 @@ record KindSummary(
     final List<Long> forkOffsets = new ArrayList<>();
     final List<Long> succeeded = new ArrayList<>();
     final Map<String, ScopeNode> children = new HashMap<>();
+    int inRuns;
+    Run lastRun;
     int rootCauses;
+    int failed;
     int cancelled;
     int setterCount;
     int setterEligible;
@@ -316,8 +336,10 @@ record KindSummary(
           RepeatedScopeStats.label(tasks),
           tasks.get(0).callSite(),
           tasks.size(),
+          inRuns,
           median(succeeded),
           rootCauses,
+          failed,
           cancelled,
           setterCount,
           setterEligible,

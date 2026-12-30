@@ -1089,6 +1089,95 @@ class OverviewWordsTest {
                 + " in a kept running after a cancel in 1 run.");
   }
 
+  // ── the shape ──────────────────────────────────────────────────────────────
+
+  /** The labels of the drawing for a width of 26 characters. */
+  private static List<String> drawn(TaskRecord... tasks) {
+    var told = told(s(1).of(tasks));
+    int font = 10;
+    return told.words().labels(told.kind(), 26 * 6, font).values().stream()
+        .map(OverviewWords.Label::text)
+        .toList();
+  }
+
+  @Test
+  void theDrawingAndTheSentencesHaveOneLabelForAForkPoint() {
+    var told =
+        told(
+            s(1).of(
+                    named(1, "load", site("com.acme.Shop", "run", 3)),
+                    named(2, "load", site("com.acme.Shop", "run", 4)),
+                    named(3, null, site("com.acme.Shop", "go", 5))));
+
+    var labels = told.words().labels(told.kind()).values();
+    assertThat(labels)
+        .extracting(OverviewWords.Label::text)
+        .containsExactlyInAnyOrder("load (Shop#run:3)", "load (Shop#run:4)", "go:5");
+    assertThat(labels).anyMatch(label -> told.time().startsWith(label.text() + " finished last"));
+    assertThat(labels)
+        .extracting(OverviewWords.Label::full)
+        .containsExactlyInAnyOrder("load", "load", "com.acme.Shop#go:5");
+  }
+
+  @Test
+  void aLabelIsCutBeforeWhatTellsItApart() {
+    var shop = "com.acme.Shop";
+    assertThat(
+            drawn(
+                named(1, "load-the-whole-shop", site(shop, "run", 3)),
+                named(2, "load-the-whole-shop", site(shop, "run", 4))))
+        .containsExactly("load-the-who… (Shop#run:3)", "load-the-who… (Shop#run:4)");
+    // Different names, the same once cut
+    assertThat(drawn(named(1, "x".repeat(40) + "a", null), named(2, "x".repeat(40) + "b", null)))
+        .containsExactly("x".repeat(21) + "… (1)", "x".repeat(21) + "… (2)");
+  }
+
+  /** A number never makes the text another fork point already has. */
+  @Test
+  void aNumberThatIsTakenIsPassedOver() {
+    assertThat(
+            drawn(
+                named(1, "load", site("com.acme.Shop", "go", 3)),
+                named(2, "load", site("org.acme.Shop", "go", 3)),
+                named(3, "load (Shop#go:3) (1)", null)))
+        .containsExactlyInAnyOrder(
+            "load (Shop#go:3) (1)", "load (Shop#go:3) (2)", "load (Shop#go:3) (3)");
+  }
+
+  @Test
+  void theLinesOfTheShape() {
+    var told =
+        told(
+            many(
+                25,
+                1,
+                i ->
+                    i <= 2
+                        ? failedRun(i)
+                        : s(i).joiner(AWAIT_ALL).of(ok(1, 1, 0, 5), ok(2, 2, 0, 9))));
+    var kind = told.kind();
+    var shape = kind.shape();
+
+    assertThat(OverviewWords.shapeName(kind)).isEqualTo("Shape of the runs of a");
+    assertThat(OverviewWords.scopeName(shape)).isEqualTo("a");
+    assertThat(OverviewWords.scopeLines(kind, shape))
+        .containsExactly("usually 1.000s", "join() threw in 8%");
+    assertThat(told.words().boxLines(kind, shape, shape.tasks().get(0)))
+        .containsExactly(
+            new OverviewWords.Line("about", "usually 5.00ms"),
+            new OverviewWords.Line("failed", "fails in 8%"));
+    assertThat(told.words().boxLines(kind, shape, shape.tasks().get(1)))
+        .containsExactly(
+            new OverviewWords.Line("about", "usually 9.00ms"),
+            new OverviewWords.Line("about", "in 23 of 25 runs"),
+            new OverviewWords.Line("critical", "finishes last in 100%"));
+    assertThat(OverviewWords.caption(kind))
+        .isEqualTo(
+            "Not every run of <b class=\"kind\">a</b> has all of this: what is not in every run"
+                + " says how many it is in. Each box is one fork point in the code. Its time is the"
+                + " median of the tasks that succeeded.");
+  }
+
   @Test
   void longNamesAreCutAtSixtyCodePoints() {
     String sixty = "n".repeat(60);

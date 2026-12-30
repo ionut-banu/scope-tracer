@@ -3,6 +3,8 @@ package com.ionutbanu.scopetracer.analyzer;
 import static com.ionutbanu.scopetracer.analyzer.ReportFormat.escape;
 
 import com.ionutbanu.scopetracer.analyzer.CancelFacts.Cause;
+import com.ionutbanu.scopetracer.analyzer.KindSummary.ShapeScope;
+import com.ionutbanu.scopetracer.analyzer.KindSummary.ShapeTask;
 import com.ionutbanu.scopetracer.analyzer.KindSummary.Share;
 import com.ionutbanu.scopetracer.analyzer.RunFacts.EndedBy;
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
@@ -22,21 +24,23 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BinaryOperator;
+import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
  * The words for a recording with many runs: a headline and a lede, and for each kind of run its
  * flags, a summary line, what sets its time, whether cancelling worked, and one sentence for each
- * {@link Finding}. Every number is one of {@link RecordingSummary}, {@link KindSummary}, {@link
- * Finding} or {@link CancelFacts}, so the limits are theirs.
+ * {@link Finding}; and the lines of {@link ShapeDiagram}. Every number is one of {@link
+ * RecordingSummary}, {@link KindSummary}, {@link Finding} or {@link CancelFacts}, so the limits are
+ * theirs.
  *
  * <p>A run can be in several findings, so no two counts are ever added.
  *
  * <p>Everything returned is escaped HTML, with kinds in {@code <b class="kind">}, tasks in {@code
- * <b class="task">} and scopes in {@code <b class="scope">}. The findings and kinds passed in are
- * those of the summary.
+ * <b class="task">} and scopes in {@code <b class="scope">}, but for the lines of the drawing,
+ * which are plain text. The findings and kinds passed in are those of the summary.
  *
  * <pre>{@code
  * var words = new OverviewWords(RecordingSummary.of(model, threshold), context);
@@ -54,6 +58,31 @@ final class OverviewWords {
   record Flag(String css, String text) {}
 
   /**
+   * One line of a box, unescaped.
+   *
+   * @param css the class that colours it, and the box too for some.
+   */
+  record Line(String css, String text) {}
+
+  /**
+   * What a fork point is called in its kind, unescaped.
+   *
+   * @param name cut at {@link #MAX_NAME}.
+   * @param suffix what tells it from another of that name, or nothing.
+   * @param full the name uncut.
+   */
+  record Label(String name, String suffix, String full) {
+
+    String text() {
+      return name + suffix;
+    }
+
+    private Label and(String more) {
+      return new Label(name, suffix + more, full);
+    }
+  }
+
+  /**
    * What the tasks of one task key are called in every sentence about their kind.
    *
    * @param name their one name, or their call site where they have several or none.
@@ -62,7 +91,15 @@ final class OverviewWords {
    */
   private record ForkPoint(String name, String full, String site) {}
 
+  /** The word at the arrow from a box to a scope. */
+  static final String OPENS = "opens";
+
+  static final String SHAPE_TOO_LARGE =
+      "This shape is too large to draw: it has more than 40 fork points or more than 40 scopes.";
+
   private static final String UNNAMED = "(unnamed)";
+  private static final String AWAIT_ALL_SUCCESSFUL = "Joiner.awaitAllSuccessfulOrThrow";
+  private static final String ALL_SUCCESSFUL = "Joiner.allSuccessfulOrThrow";
 
   /** The smallest number of runs a share is given for as a percentage. */
   private static final int PERCENT_FROM = 20;
@@ -71,6 +108,7 @@ final class OverviewWords {
   private static final int MAX_NAME = 60;
   private static final int MAX_STUCK = 3;
   private static final int MAX_TIMES = 4;
+  private static final int MAX_FACTS = 2;
 
   private final RecordingSummary summary;
   private final SlowCancel.Context context;
@@ -79,8 +117,11 @@ final class OverviewWords {
   /** By the root's {@code scopeId}, as findings name them. */
   private final Map<Long, Run> runs = new HashMap<>();
 
-  /** Task labels as HTML by kind key then task key, filled when a kind is first asked for. */
-  private final Map<String, Map<String, String>> labels = new HashMap<>();
+  /** Task labels by kind key then task key, filled when a kind is first asked for. */
+  private final Map<String, Map<String, Label>> labels = new HashMap<>();
+
+  /** Whether some scope does not say which answer it took. */
+  private final boolean answersUnknown;
 
   OverviewWords(RecordingSummary summary, SlowCancel.Context context) {
     this.summary = summary;
@@ -89,6 +130,12 @@ final class OverviewWords {
       kinds.put(kind.key(), kind);
       for (var run : kind.runs()) runs.put(run.root().scopeId(), run);
     }
+    answersUnknown =
+        runs.values().stream()
+            .anyMatch(
+                run ->
+                    run.scopes().stream()
+                        .anyMatch(s -> answerUnknown(s) && RunFacts.setter(run, s).isPresent()));
   }
 
   // ── the recording ──────────────────────────────────────────────────────────
@@ -276,9 +323,7 @@ final class OverviewWords {
             .toList();
     if (shares.isEmpty()) {
       sentences.add("No run's time can be put down to one task.");
-    } else if (roots.stream()
-        .anyMatch(r -> anySuccessful(r) && r.tasks().size() > 1 && r.cancelTime() == null)) {
-      // The setter is then only the last to finish
+    } else if (roots.stream().anyMatch(OverviewWords::answerUnknown)) {
       sentences.add(
           "The recording holds no cancel event, so it does not say which answer join() took.");
     } else {
@@ -296,6 +341,11 @@ final class OverviewWords {
 
   private static boolean anySuccessful(ScopeRecord scope) {
     return JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner());
+  }
+
+  /** Whether the setter of {@code scope}, if it has one, is only the last to finish. */
+  private static boolean answerUnknown(ScopeRecord scope) {
+    return anySuccessful(scope) && scope.tasks().size() > 1 && scope.cancelTime() == null;
   }
 
   /**
@@ -491,6 +541,128 @@ final class OverviewWords {
       case CLOSE -> "by close() before join()";
       case OTHER -> "for a reason this version does not know";
     };
+  }
+
+  // ── the shape ──────────────────────────────────────────────────────────────
+
+  /** What the drawing of {@code kind} is called. */
+  static String shapeName(KindSummary kind) {
+    return "Shape of the runs of " + scopeName(kind.shape());
+  }
+
+  static String scopeName(ShapeScope scope) {
+    return scope.key().isBlank() ? UNNAMED : scope.key();
+  }
+
+  /** The lines of a scope of {@code kind} under its name and its joiner. */
+  static List<String> scopeLines(KindSummary kind, ShapeScope scope) {
+    var lines = new ArrayList<String>();
+    lines.add(time(scope.instances(), scope.p50Nanos(), "no end recorded"));
+    if (scope == kind.shape() && scope.threw() > 0) lines.add(joinThrew(scope));
+    int runs = kind.runs().size();
+    if (scope.instances() > scope.inRuns()) {
+      lines.add(number(scope.instances()) + " times " + inRuns(scope.inRuns(), runs));
+    } else if (scope.inRuns() < runs) {
+      lines.add(inRuns(scope.inRuns(), runs));
+    }
+    return lines;
+  }
+
+  static String joinThrew(ShapeScope scope) {
+    return "join() threw " + rate(scope.threw(), scope.instances());
+  }
+
+  /** The lines of the box of {@code task}, a fork point of {@code scope}, under its label. */
+  List<Line> boxLines(KindSummary kind, ShapeScope scope, ShapeTask task) {
+    var lines = new ArrayList<Line>();
+    lines.add(new Line("about", time(task.runs(), task.p50Nanos(), "no success recorded")));
+    int runs = kind.runs().size();
+    if (task.runs() > task.inRuns()) {
+      lines.add(new Line("about", count(task.runs(), "task") + " " + inRuns(task.inRuns(), runs)));
+    } else if (task.inRuns() < runs) {
+      lines.add(new Line("about", inRuns(task.inRuns(), runs)));
+    } else if (inSomeScopes(scope, task, runs)) {
+      lines.add(
+          new Line(
+              "about", "in " + number(task.runs()) + " of " + count(scope.instances(), "scope")));
+    }
+
+    var facts = new ArrayList<Line>();
+    if (task.failed() > 0) {
+      facts.add(new Line("failed", "fails " + rate(task.failed(), task.runs())));
+    }
+    if (task.stuck() > 0) {
+      String times = task.stuck() == 1 ? "once" : number(task.stuck()) + " times";
+      facts.add(new Line("ignored", "ignored a cancel " + times));
+    }
+    // A setter of fewer than a fifth of the scopes is not worth a line
+    if (task.setterCount() > 0
+        && 5L * task.setterCount() >= task.setterEligible()
+        && !(answersUnknown && JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner()))) {
+      String rate = rate(task.setterCount(), task.setterEligible());
+      facts.add(new Line("critical", setsTheTime(scope.joiner()) + " " + rate));
+    }
+    if (task.cancelled() > 0) {
+      facts.add(new Line("cancelled", "cancelled " + rate(task.cancelled(), task.runs())));
+    }
+    lines.addAll(facts.subList(0, Math.min(MAX_FACTS, facts.size())));
+    return lines;
+  }
+
+  /** Whether every run has {@code task} once, and still not every instance of {@code scope}. */
+  private static boolean inSomeScopes(ShapeScope scope, ShapeTask task, int runs) {
+    return task.runs() == runs && task.inRuns() == runs && task.runs() < scope.instances();
+  }
+
+  private static String setsTheTime(String joiner) {
+    return switch (joiner) {
+      case JoinThrow.ANY_SUCCESSFUL -> "answers first";
+      case AWAIT_ALL_SUCCESSFUL, ALL_SUCCESSFUL -> "finishes last";
+      case null, default -> "ends the wait";
+    };
+  }
+
+  /** The median of {@code n} times, or {@code none} when there is none. */
+  private static String time(int n, Long p50Nanos, String none) {
+    return p50Nanos == null ? none : (n == 1 ? "took " : "usually ") + duration(p50Nanos);
+  }
+
+  private static String inRuns(int n, int of) {
+    return "in " + (n == of ? "" : number(n) + " of ") + runs(of);
+  }
+
+  private static String rate(int n, int of) {
+    if (of == 1) return "once";
+    return of < PERCENT_FROM ? number(n) + " of " + number(of) + " times" : "in " + percent(n, of);
+  }
+
+  /** The caption of a shape that is drawn, so not a deep one. */
+  static String caption(KindSummary kind) {
+    String name = SvgText.clean(kind(kind.key()));
+    String which;
+    if (kind.runs().size() == 1) {
+      which = "The shape of the one run of " + name + ".";
+    } else if (inEveryRun(kind.shape(), kind.runs().size())) {
+      which = "Every run of " + name + " has this shape.";
+    } else {
+      which =
+          "Not every run of "
+              + name
+              + " has all of this: what is not in every run says how many it is in.";
+    }
+    return which
+        + " Each box is one fork point in the code. Its time is the median of the tasks that"
+        + " succeeded.";
+  }
+
+  private static boolean inEveryRun(ShapeScope scope, int runs) {
+    return scope.inRuns() == runs
+        && scope.tasks().stream()
+            .allMatch(
+                t ->
+                    t.inRuns() == runs
+                        && !inSomeScopes(scope, t, runs)
+                        && t.children().stream().allMatch(c -> inEveryRun(c, runs)));
   }
 
   // ── findings ───────────────────────────────────────────────────────────────
@@ -698,7 +870,27 @@ final class OverviewWords {
   }
 
   private String task(String kind, String taskKey) {
-    return labels.computeIfAbsent(kind, k -> labelsOf(kinds.get(k))).get(taskKey);
+    var label = labels(kinds.get(kind)).get(taskKey);
+    return bold("task", label.text(), label.full());
+  }
+
+  /** The labels of the fork points of {@code kind} by task key, no two with the same text. */
+  Map<String, Label> labels(KindSummary kind) {
+    return labels.computeIfAbsent(kind.key(), k -> labelsOf(kind));
+  }
+
+  /**
+   * {@link #labels} cut to {@code width} pixels in {@code font}, still no two the same. Only the
+   * name is cut, so there has to be room for a suffix and a number after it.
+   */
+  Map<String, Label> labels(KindSummary kind, int width, double font) {
+    return numbered(
+        labels(kind),
+        label -> {
+          String suffix = SvgText.clean(label.suffix());
+          int room = SvgText.characters(width - (int) SvgText.width(suffix, font), font);
+          return new Label(SvgText.cut(SvgText.clean(label.name()), room), suffix, label.full());
+        });
   }
 
   private static String bold(String css, String shown, String full) {
@@ -713,29 +905,49 @@ final class OverviewWords {
         : name.substring(0, name.offsetByCodePoints(0, MAX_NAME - 1)) + "…";
   }
 
-  private static Map<String, String> labelsOf(KindSummary kind) {
+  private static Map<String, Label> labelsOf(KindSummary kind) {
     var points = forkPoints(kind);
-    var shown = new LinkedHashMap<String, String>();
-    points.forEach((key, point) -> shown.put(key, cut(RunWords.shortened(point.name()))));
-    tellApart(shown, (key, label) -> cut(points.get(key).name()));
+    var shown = new LinkedHashMap<String, Label>();
+    points.forEach(
+        (key, point) ->
+            shown.put(key, new Label(cut(RunWords.shortened(point.name())), "", point.full())));
+    tellApart(shown, (key, label) -> new Label(cut(points.get(key).name()), "", label.full()));
     tellApart(
         shown,
         (key, label) -> {
           var point = points.get(key);
           boolean said = point.site() == null || point.site().equals(point.name());
-          return said ? label : label + " (" + point.site() + ")";
+          return said ? label : label.and(" (" + point.site() + ")");
         });
+    return numbered(shown, UnaryOperator.identity());
+  }
+
+  /** {@code labels} after {@code fit}, with a number where that leaves several with one text. */
+  private static Map<String, Label> numbered(Map<String, Label> labels, UnaryOperator<Label> fit) {
+    var shown = new LinkedHashMap<>(labels);
+    shown.replaceAll((key, label) -> fit.apply(label));
+    var taken = new HashSet<String>();
+    for (var label : shown.values()) taken.add(label.text());
     var seen = new HashMap<String, Integer>();
-    tellApart(shown, (key, label) -> label + " (" + seen.merge(label, 1, Integer::sum) + ")");
-    shown.replaceAll((key, label) -> bold("task", label, points.get(key).full()));
+    tellApart(
+        shown,
+        (key, label) -> {
+          Label numbered;
+          do {
+            int n = seen.merge(label.text(), 1, Integer::sum);
+            numbered = fit.apply(labels.get(key).and(" (" + n + ")"));
+          } while (!taken.add(numbered.text()));
+          return numbered;
+        });
     return shown;
   }
 
   /** Replaces every label that several task keys share by {@code longer} of the key and it. */
-  private static void tellApart(Map<String, String> shown, BinaryOperator<String> longer) {
+  private static void tellApart(Map<String, Label> shown, BiFunction<String, Label, Label> longer) {
     var total = new HashMap<String, Integer>();
-    for (var label : shown.values()) total.merge(label, 1, Integer::sum);
-    shown.replaceAll((key, label) -> total.get(label) == 1 ? label : longer.apply(key, label));
+    for (var label : shown.values()) total.merge(label.text(), 1, Integer::sum);
+    shown.replaceAll(
+        (key, label) -> total.get(label.text()) == 1 ? label : longer.apply(key, label));
   }
 
   /** By task key: those of the shape depth-first, then those that are in no part of it. */

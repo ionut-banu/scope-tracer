@@ -5,7 +5,8 @@ import java.util.List;
 
 /**
  * Where the scopes and boxes of a drawing are, and the lines of the arrows between a box and the
- * scopes opened from it, for {@link CauseDiagram}.
+ * scopes opened from it. {@link CauseDiagram} draws one run with it, {@link ShapeDiagram} a kind of
+ * run.
  *
  * <p>The root lays its boxes out in a row, a scope under it in a column, and so on by turns; the
  * scopes opened from a box are below it in a row and to the right of it in a column. Every
@@ -29,12 +30,12 @@ record ScopeLayout(int boxWidth, int boxHeight, int wordGap, int opensAfterThrow
   // Under a box in a row: what the arrows to and from one child scope take
   private static final int BELOW = 58;
   private static final int BELOW_WORD = 32;
-  private static final int RAILS = 36; // left of the children, for those after the first
-  private static final int THROWS_X = 16;
+  static final int RAILS = 36; // left of the children, for those after the first
+  static final int THROWS_X = 16;
 
   // Right of a box in a column: the same
   private static final int BESIDE_WORD = 18;
-  private static final int BESIDE_THROWS_WORD = 12;
+  static final int BESIDE_THROWS_WORD = 12;
   private static final int OPENS_Y = 14;
   private static final int THROWS_Y = 36;
 
