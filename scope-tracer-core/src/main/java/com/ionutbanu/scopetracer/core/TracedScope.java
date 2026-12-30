@@ -1,6 +1,5 @@
 package com.ionutbanu.scopetracer.core;
 
-import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import com.ionutbanu.scopetracer.core.events.ScopeOpenedEvent;
 import com.ionutbanu.scopetracer.core.events.TaskCancelledEvent;
@@ -36,11 +35,12 @@ import java.util.function.UnaryOperator;
  * that called the joiner, the first time the joiner's {@code onFork} or {@code onComplete} returns
  * {@code true}; {@code owner-interrupted} or {@code close} at {@link #close()} entry, on the owner
  * thread, when the JDK is about to cancel the scope there because {@code join()} threw {@code
- * InterruptedException} or was never called. A scope cancelled by its timeout has none. The joiner
- * given to {@code open} is called through a forwarding joiner that returns and throws exactly what
- * it does. "Scope opened" also names that joiner in its {@code joiner} field: {@code
- * Joiner.<factory>} for one of the JDK's own ({@code Joiner.awaitAllSuccessfulOrThrow} for the
- * factories that take none), otherwise its binary class name. Every event carries:
+ * InterruptedException} (and no later one completed) or was never called. A scope cancelled by its
+ * timeout has none. "Scope closed" says what the owner's {@code join()} did. The joiner given to
+ * {@code open} is called through a forwarding joiner that returns and throws exactly what it does.
+ * "Scope opened" also names that joiner in its {@code joiner} field: {@code Joiner.<factory>} for
+ * one of the JDK's own ({@code Joiner.awaitAllSuccessfulOrThrow} for the factories that take none),
+ * otherwise its binary class name. Every event carries:
  *
  * <ul>
  *   <li>{@code scopeId} — a globally unique monotonic id per scope instance; the primary key used
@@ -145,11 +145,8 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
   /** The thread that opened the scope, its owner: the only one whose join and close count. */
   private final Thread owner;
 
-  /** Owner-only state (#250): set by the owner's {@link #join()} and {@link #close()}. */
+  /** Set by the owner's {@link #close()}. */
   private volatile boolean closed;
-
-  private volatile boolean joinCalled;
-  private volatile boolean joinInterrupted;
 
   // ---- Static factories: StructuredTaskScope's four, each with a leading name -------------
 
@@ -631,14 +628,16 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
   public R join() throws R_X, InterruptedException {
     // Only the owner's join counts: from any other thread the JDK throws WrongThreadException.
     if (Thread.currentThread() != owner) return scope.join();
-    joinCalled = true;
+    R result;
     try {
-      return scope.join();
-    } catch (InterruptedException e) {
-      // the JDK cancels the scope in close(), not here: close() records it (#250)
-      joinInterrupted = true;
-      throw e;
+      result = scope.join();
+    } catch (Throwable t) {
+      // recorded on ScopeClosed (#399), and when interrupted it is close() that cancels (#250)
+      recording.join().joinEnded(t);
+      throw t;
     }
+    recording.join().joinEnded(null);
+    return result;
   }
 
   /**
@@ -666,13 +665,15 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
    * StructuredTaskScope#close()}: it returns, or throws the JDK's own exception, exactly as the
    * plain scope's {@code close()} does. Emits a "scope closed" JFR event after all subtasks have
    * terminated, also when the JDK's {@code close()} throws ({@code IllegalStateException} when the
-   * owner forked and did not join).
+   * owner forked and did not join). The event says what the owner's {@link #join()} did: returned,
+   * threw and which exception class, was interrupted or was never called, and whether it found the
+   * scope's deadline passed (#399).
    *
    * <p>When the JDK is about to cancel the scope here, it first emits a "scope cancelled" event on
    * the owner thread (#250): the scope is not cancelled yet and its owner's {@link #join()} threw
-   * {@code InterruptedException} (cause {@code owner-interrupted}), or {@code join()} was never
-   * called (cause {@code close}). Nothing for a scope already cancelled, after a {@code join()}
-   * that completed, or when another cause was recorded first.
+   * {@code InterruptedException} and no later one completed (cause {@code owner-interrupted}), or
+   * {@code join()} was never called (cause {@code close}). Nothing for a scope already cancelled,
+   * after a {@code join()} that completed, or when another cause was recorded first.
    *
    * <p>Idempotent on the owner thread: subsequent calls are no-ops and emit no further events. From
    * any other thread it only delegates, and the JDK throws {@code WrongThreadException}.
@@ -705,6 +706,9 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
       event.scopeName = name;
       event.taskId = 0L;
       event.threadName = Thread.currentThread().getName();
+      event.joinOutcome = recording.join().outcome();
+      event.joinExceptionType = recording.join().exceptionType();
+      event.joinTimedOut = recording.join().timedOut();
       event.commit();
     }
   }
@@ -713,28 +717,16 @@ public final class TracedScope<T, R, R_X extends Throwable> implements AutoClose
    * At {@code close()} entry, on the owner thread, before the JDK's own {@code close()}: emits
    * {@code ScopeCancelled} when the JDK is about to cancel the scope, which it does when {@code
    * join()} did not complete, here when it threw {@code InterruptedException} or was never called
-   * (#250). The scope's own {@code isCancelled()} decides that it is not cancelled yet; a failure
-   * loses the event and changes nothing else.
+   * (#250; {@link JoinRecord#closeCause()}). The scope's own {@code isCancelled()} decides that it
+   * is not cancelled yet; a failure loses the event and changes nothing else.
    */
   private void recordCloseCancel() {
     try {
-      String cause = closeCause(joinCalled, joinInterrupted);
+      String cause = recording.join().closeCause();
       if (cause == null || scope.isCancelled()) return;
       recording.recordCancel(cause);
     } catch (Throwable ignored) {
       // a tracer failure loses the event; close() goes on unchanged
     }
-  }
-
-  /**
-   * The cause a {@code close()} would cancel the scope for, given its owner's joins: {@code
-   * owner-interrupted} when a {@code join()} threw {@code InterruptedException} (a later one throws
-   * {@code IllegalStateException} and the join stays incomplete), {@code close} when none was
-   * called, {@code null} when one completed, by returning or throwing the joiner's outcome.
-   */
-  static String closeCause(boolean joinCalled, boolean joinInterrupted) {
-    if (joinInterrupted) return ScopeCancelledEvent.CAUSE_OWNER_INTERRUPTED;
-    if (!joinCalled) return ScopeCancelledEvent.CAUSE_CLOSE;
-    return null;
   }
 }

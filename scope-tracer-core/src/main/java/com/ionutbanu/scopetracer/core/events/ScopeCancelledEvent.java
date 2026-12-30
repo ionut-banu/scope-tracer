@@ -16,9 +16,10 @@ import jdk.jfr.Name;
  *       returned to the JDK, on the thread that called the joiner. A joiner method that throws
  *       emits nothing.
  *   <li>{@value #CAUSE_OWNER_INTERRUPTED} (#250): the JDK cancels the scope in {@code close()}
- *       because the owner's {@code join()} threw {@code InterruptedException}. Committed at {@code
- *       close()} entry, on the owner thread, before the JDK's {@code close()} runs: that is where
- *       the JDK cancels, not at the owner's interrupt, after which the tasks run on uncancelled.
+ *       because the owner's {@code join()} threw {@code InterruptedException} and no later {@code
+ *       join()} completed. Committed at {@code close()} entry, on the owner thread, before the
+ *       JDK's {@code close()} runs: that is where the JDK cancels, not at the owner's interrupt,
+ *       after which the tasks run on uncancelled.
  *   <li>{@value #CAUSE_CLOSE} (#250): the JDK cancels the scope in {@code close()} because {@code
  *       join()} was never called. Committed at {@code close()} entry, on the owner thread.
  *   <li>{@value #CAUSE_TIMEOUT} (#66): the scope's timeout expired and the JDK's timer cancelled
@@ -56,7 +57,7 @@ public final class ScopeCancelledEvent extends Event implements TracedScopeEvent
 
   /**
    * {@link #cause}: the JDK cancelled the scope in {@code close()} after the owner's {@code join()}
-   * threw {@code InterruptedException} (#250).
+   * threw {@code InterruptedException} and no later one completed (#250).
    */
   public static final String CAUSE_OWNER_INTERRUPTED = "owner-interrupted";
 

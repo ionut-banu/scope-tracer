@@ -132,7 +132,8 @@ with the metadata line, the task table and a timeline:
   fork offset from scope open, duration, and outcome. Failed tasks show the exception
   type. Tasks that opened a nested scope show the child scope name. In all-success scopes
   the slowest task is
-  annotated `← critical path +Xms`. In a cancelled scope, each task still running at the
+  annotated `← critical path +Xms`, unless the recording says that `join()` did not wait for
+  it (a deadline, an interrupt, or no `join()`). In a cancelled scope, each task still running at the
   cancellation says how it ended and when: `stopped`, `returned` or `threw +Xms after
   cancel` — a task that swallowed the interrupt and returned reads `returned`, not as an
   ordinary success.
@@ -228,7 +229,9 @@ Checkout checkout(Cart cart) throws ExecutionException, InterruptedException {
 
 `TracedScope` emits seven JFR events at every lifecycle moment (scope opened/closed, task
 forked/succeeded/failed/cancelled, and the scope cancelled: by its joiner, or by `close()`
-after an interrupted `join()` or without one). No other
+after an interrupted `join()` that was not tried again, or without one). "Scope closed" says
+what `join()` did: returned, threw and which exception class, was interrupted or never called,
+and whether it found the scope's deadline passed. No other
 configuration is required.
 
 ### Run under a JFR recording, then the analyzer

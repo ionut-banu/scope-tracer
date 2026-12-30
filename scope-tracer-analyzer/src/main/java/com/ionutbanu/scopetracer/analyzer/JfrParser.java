@@ -2,6 +2,7 @@ package com.ionutbanu.scopetracer.analyzer;
 
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
 import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
+import com.ionutbanu.scopetracer.analyzer.model.JoinFact;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
@@ -141,6 +142,7 @@ public final class JfrParser {
     // The task a ScopeOpened names as its opener (#241): {parentScopeId, parentTaskId}.
     var scopeOpeners = new HashMap<Long, long[]>();
     var scopeCloses = new HashMap<Long, Instant>();
+    var scopeJoins = new HashMap<Long, JoinFact>();
     var scopeCancels = new HashMap<Long, CancelData>();
     var forks = new HashMap<Long, Map<Long, ForkData>>();
     var completions = new HashMap<Long, Map<Long, CompletionData>>();
@@ -245,7 +247,10 @@ public final class JfrParser {
                       taskId,
                       new CompletionData(
                           time, new TaskOutcome.Cancelled(), threadName, javaThreadId));
-          case SCOPE_CLOSED -> scopeCloses.put(scopeId, time);
+          case SCOPE_CLOSED -> {
+            scopeCloses.put(scopeId, time);
+            scopeJoins.put(scopeId, readJoin(event));
+          }
           // At most one per scope from either producer; the earliest wins if a file has more, and
           // its thread with it. A null thread is an unknown one.
           case SCOPE_CANCELLED ->
@@ -313,7 +318,8 @@ public final class JfrParser {
               cancel != null ? cancel.threadId() : null,
               scopeJoiners.get(scopeId),
               cancel != null ? cancel.cause() : null,
-              scopeTimeouts.get(scopeId)));
+              scopeTimeouts.get(scopeId),
+              scopeJoins.get(scopeId)));
     }
     scopes.sort(Comparator.comparing(ScopeRecord::openTime));
 
@@ -512,6 +518,17 @@ public final class JfrParser {
   private record ForkData(Instant forkTime, String taskName, CallSite callSite) {}
 
   private record CancelData(Instant cancelTime, Long threadId, String cause) {}
+
+  /**
+   * What a {@code ScopeClosed} says {@code join()} did, or {@code null}. The fields were added in
+   * #399; older recordings have none of them. {@code hasField} is required.
+   */
+  private static JoinFact readJoin(RecordedEvent event) {
+    return JoinFact.read(
+        event.hasField("joinOutcome") ? event.getString("joinOutcome") : null,
+        event.hasField("joinExceptionType") ? event.getString("joinExceptionType") : null,
+        event.hasField("joinTimedOut") && event.getBoolean("joinTimedOut"));
+  }
 
   /** The event's {@code cause}, or {@code null} when it has no such field. */
   private static String cancelCause(RecordedEvent event) {

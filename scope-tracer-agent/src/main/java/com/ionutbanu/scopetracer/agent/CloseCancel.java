@@ -1,5 +1,6 @@
 package com.ionutbanu.scopetracer.agent;
 
+import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import java.lang.reflect.Method;
 
 /**
@@ -10,6 +11,9 @@ import java.lang.reflect.Method;
  * ScopeCancelled} with the reason {@link ScopeState#closeCause()} gives, when the scope's own
  * {@code isCancelled()} is still {@code false} and its once-guard was not taken by another cause.
  * The same rule as {@code TracedScope.close()}, so a recording does not say which producer made it.
+ *
+ * <p>At {@code close()} exit it also puts what the owner's {@code join()} did on {@code
+ * ScopeClosed} (#399).
  *
  * <p>{@code isCancelled()} is the public method of {@code java.util.concurrent.StructuredTaskScope}
  * found by name once, when this class is first used, so no agent class names a preview API. On a
@@ -56,6 +60,33 @@ public final class CloseCancel {
    */
   public static void atCloseEntry(Object scope, ScopeState state) {
     atCloseEntry(scope, state, IS_CANCELLED, joinHooked);
+  }
+
+  /**
+   * At {@code close()} exit: writes what the owner's {@code join()} did (#399) on {@code closed}, a
+   * {@code ScopeClosedEvent}. Typed {@code Object}, as nothing the advice links to names an event
+   * in its signature.
+   */
+  public static void joinFields(Object closed, ScopeState state) {
+    joinFields(closed, state, joinHooked);
+  }
+
+  /**
+   * {@link #joinFields(Object, ScopeState)} with the hook given; tests pass a missing one. Without
+   * the {@code join()} advice a {@code join()} that completed would look like none, so {@code
+   * joinOutcome} stays {@code null}, never {@code not-called}; {@code joinTimedOut} comes from the
+   * joiner and is written all the same.
+   */
+  static void joinFields(Object closed, ScopeState state, boolean joinHooked) {
+    try {
+      var event = (ScopeClosedEvent) closed;
+      event.joinTimedOut = state.join().timedOut();
+      if (!joinHooked) return;
+      event.joinExceptionType = state.join().exceptionType();
+      event.joinOutcome = state.join().outcome();
+    } catch (Throwable ignored) {
+      // a tracer failure loses the fields; the event is committed all the same
+    }
   }
 
   /**

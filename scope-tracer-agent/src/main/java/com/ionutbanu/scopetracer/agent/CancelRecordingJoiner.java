@@ -102,11 +102,19 @@ public final class CancelRecordingJoiner implements InvocationHandler {
         default -> delegate.toString();
       };
     }
+    // result() and timeout() end the owner's join(), and a call to timeout() is what says that the
+    // deadline had passed (#399). Told to the scope's state, if it was captured.
+    ScopeState s = state;
+    boolean timeout = method.getName().equals("timeout");
+    boolean answers = s != null && (timeout || method.getName().equals("result"));
     Object answer;
+    if (answers) s.join().answering(timeout);
     try {
       answer = method.invoke(delegate, args);
     } catch (InvocationTargetException e) {
       throw e.getCause();
+    } finally {
+      if (answers) s.join().answered();
     }
     if (Boolean.TRUE.equals(answer)
         && (method.getName().equals("onFork") || method.getName().equals("onComplete"))) {

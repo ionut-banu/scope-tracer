@@ -1,0 +1,165 @@
+package com.acme.joinoutcome;
+
+import java.time.Duration;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.StructuredTaskScope;
+import java.util.concurrent.StructuredTaskScope.Joiner;
+
+/**
+ * The program of recordings/v0.8.0-join-outcome.jfr (#399): plain StructuredTaskScopes, recorded
+ * with the agent, one scope per way the owner's join() can end. Latches only, no Thread.sleep.
+ * Each task is a named Callable class, so the agent names it by its simple class name. Every scope
+ * is opened on the main thread.
+ *
+ * <ul>
+ *   <li>returned (default joiner): Answers returns, join() returns.
+ *   <li>task-failed (default joiner): Fails throws, so join() throws ExecutionException.
+ *   <li>no-quorum (a joiner of the program's own): Answers returns, and the joiner's result()
+ *       throws IllegalStateException, which join() throws. No task failed.
+ *   <li>deadline (default joiner, 20 ms timeout): Ignores returns once it is interrupted; join()
+ *       throws ExecutionException. Cause timeout.
+ *   <li>partial (allUntil, 20 ms timeout): the same task, and join() returns at the deadline.
+ *   <li>interrupted (default joiner): main is interrupted before join(), which throws
+ *       InterruptedException; close() cancels the scope. Cause owner-interrupted.
+ *   <li>retried (default joiner): the same, and a second join() waits and returns. No cause.
+ *   <li>not-joined (default joiner, no task): closed without join(). Cause close.
+ * </ul>
+ */
+public class JoinOutcomeFixture {
+
+  static final class Answers implements Callable<String> {
+    @Override
+    public String call() {
+      return "answer";
+    }
+  }
+
+  static final class Fails implements Callable<String> {
+    @Override
+    public String call() {
+      throw new IllegalArgumentException("task failure");
+    }
+  }
+
+  /** Returns once it is interrupted. */
+  static final class Ignores implements Callable<String> {
+    @Override
+    public String call() {
+      try {
+        new CountDownLatch(1).await();
+      } catch (InterruptedException ignored) {
+        // returns all the same
+      }
+      return "ignored";
+    }
+  }
+
+  static final class Waits implements Callable<String> {
+    private final CountDownLatch release;
+
+    Waits(CountDownLatch release) {
+      this.release = release;
+    }
+
+    @Override
+    public String call() throws Exception {
+      release.await();
+      return "waited";
+    }
+  }
+
+  static final class Quorum implements Joiner<String, String, IllegalStateException> {
+    @Override
+    public String result() {
+      throw new IllegalStateException("one answer is missing");
+    }
+
+    @Override
+    public String timeout() {
+      return result();
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>awaitAllSuccessfulOrThrow(), cf -> cf.withName("returned"))) {
+      scope.fork(new Answers());
+      scope.join();
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>awaitAllSuccessfulOrThrow(), cf -> cf.withName("task-failed"))) {
+      scope.fork(new Fails());
+      scope.join();
+      throw new AssertionError("join() returned");
+    } catch (ExecutionException expected) {
+      // Fails failed
+    }
+
+    try (var scope = StructuredTaskScope.open(new Quorum(), cf -> cf.withName("no-quorum"))) {
+      scope.fork(new Answers());
+      scope.join();
+      throw new AssertionError("join() returned");
+    } catch (IllegalStateException expected) {
+      // thrown by the joiner's result()
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>awaitAllSuccessfulOrThrow(),
+            cf -> cf.withName("deadline").withTimeout(Duration.ofMillis(20)))) {
+      scope.fork(new Ignores());
+      scope.join();
+      throw new AssertionError("join() returned");
+    } catch (ExecutionException expected) {
+      // caused by CancelledByTimeoutException
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>allUntil(subtask -> false),
+            cf -> cf.withName("partial").withTimeout(Duration.ofMillis(20)))) {
+      scope.fork(new Ignores());
+      scope.join();
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>awaitAllSuccessfulOrThrow(), cf -> cf.withName("interrupted"))) {
+      scope.fork(new Waits(new CountDownLatch(1)));
+      Thread.currentThread().interrupt();
+      try {
+        scope.join();
+        throw new AssertionError("join() returned");
+      } catch (InterruptedException expected) {
+        // the scope is not cancelled yet: close() cancels it
+      }
+    }
+
+    var release = new CountDownLatch(1);
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>awaitAllSuccessfulOrThrow(), cf -> cf.withName("retried"))) {
+      scope.fork(new Waits(release));
+      Thread.currentThread().interrupt();
+      try {
+        scope.join();
+        throw new AssertionError("join() returned");
+      } catch (InterruptedException expected) {
+        // tried again below
+      }
+      release.countDown();
+      scope.join();
+    }
+
+    try (var scope =
+        StructuredTaskScope.open(
+            Joiner.<String>awaitAllSuccessfulOrThrow(), cf -> cf.withName("not-joined"))) {
+      // no task, no join()
+    }
+  }
+}

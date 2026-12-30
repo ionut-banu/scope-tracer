@@ -119,12 +119,16 @@ public final class HtmlRenderer {
    * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
    * scope where every task succeeded and has a completion time, and never of a scope its joiner
    * cancelled (the last task to finish there is not what the scope waited for) or one with no
-   * {@code ScopeClosed}, where missing data turns highlighting off.
+   * {@code ScopeClosed}, where missing data turns highlighting off. Nor of one whose {@code join()}
+   * found the deadline passed, was interrupted or was never called (#399): it did not wait for the
+   * last task.
    */
   static long criticalTaskId(ScopeRecord scope) {
     boolean allSucceeded =
         scope.closeTime() != null
             && scope.cancelTime() == null
+            && !JoinThrow.deadlinePassed(scope)
+            && !JoinThrow.ownerEnded(scope)
             && !scope.tasks().isEmpty()
             && scope.tasks().stream()
                 .allMatch(
@@ -237,8 +241,20 @@ public final class HtmlRenderer {
    * success} when every task succeeded. A closed scope with a {@code cancelTime} whose every
    * non-success task never started ({@link ScopeRecord#neverStarted(TaskRecord)}) is {@code
    * cancelled}; any other task without an outcome leaves it {@code incomplete}.
+   *
+   * <p>Never {@code success} against what the recording says {@code join()} did (#399): such a
+   * scope is {@code failed} when it threw or found the deadline passed, and {@code cancelled} when
+   * it was interrupted or never called.
    */
   static String scopeOutcome(ScopeRecord scope) {
+    String outcome = outcomeOfTasks(scope);
+    var join = scope.join();
+    if (join == null || !"success".equals(outcome)) return outcome;
+    if (join.threw() || join.timedOut()) return "failed";
+    return join.incomplete() ? "cancelled" : outcome;
+  }
+
+  private static String outcomeOfTasks(ScopeRecord scope) {
     if (scope.closeTime() == null || scope.tasks().isEmpty()) return "incomplete";
     if (RunVerdict.answered(scope)) return "success";
     if (scope.tasks().stream().anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed))

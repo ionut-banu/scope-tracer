@@ -173,8 +173,8 @@ class ScopeTimeoutTest {
     var plain = TraceModelJson.toJson(new TraceModel(List.of(scope(null, 100))));
     var zero = TraceModelJson.toJson(new TraceModel(List.of(scope(Duration.ZERO, 100))));
 
-    assertThat(timed).contains("\"cancelCause\":null,\"timeoutNanos\":50000000,\"parent\":");
-    assertThat(plain).contains("\"cancelCause\":null,\"timeoutNanos\":null,\"parent\":");
+    assertThat(timed).contains("\"cancelCause\":null,\"timeoutNanos\":50000000,\"joinOutcome\":");
+    assertThat(plain).contains("\"cancelCause\":null,\"timeoutNanos\":null,\"joinOutcome\":");
     assertThat(zero).contains("\"timeoutNanos\":0,");
   }
 

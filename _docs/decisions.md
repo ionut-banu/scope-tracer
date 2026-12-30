@@ -3523,3 +3523,47 @@ does not describe it.
   (1120 px), as `fail-fast` was 16 px too wide for its frame even with
   the steps below. The README image stays at 1440 px, where the four
   boxes and the steps are side by side.
+
+## 2026-12-29 - The recording says what `join()` did (#399)
+
+The maintainer decided that the event says it, after two scopes whose
+`join()` threw read as succeeded. The fields and rules are the team's.
+
+- **D1, three fields on `ScopeClosed`**: `joinOutcome`,
+  `joinExceptionType` and `joinTimedOut`. Not a new event: a scope has
+  one answer, known at its close, and a new type would break every
+  exhaustive `switch`. No message: that of a JDK joiner's
+  `ExecutionException` repeats its cause, which can hold application
+  data. Not the cause's class either: a task or a joiner can throw
+  `CancelledByTimeoutException` itself, so it does not prove a
+  deadline, and `joinTimedOut` does. The class of the exception is
+  kept because nothing else says what happened when `join()` threw and
+  no task failed.
+- **D2, which `join()` counts**: the owner's first that completed, by
+  returning or by throwing anything but `InterruptedException`. An
+  interrupted one counts until a later one completes. This supersedes
+  the rule of #250, in the agent's code and in the event docs, that an
+  interrupted join stays incomplete: on JDK 27.0.1.1 a second `join()`
+  waits and returns, and `close()` then cancels nothing, yet both
+  producers recorded `owner-interrupted`. An `InterruptedException`
+  from the joiner's own `result()` or `timeout()` is `threw`, as the
+  JDK's join is complete by then.
+- **D3, a `TracedScope` deadline** is named from the JDK having called
+  the joiner's `timeout()`, which only a `join()` that found the
+  deadline passed does. There is still no `ScopeCancelled` and no
+  duration for it, so #66 and #350 stand, and the report says that it
+  does not know when the deadline was. It narrows two limits noted
+  with #375 and #387: a traced scope's deadline now clears the root
+  cause as the agent's does, and a nested scope whose `join()`
+  returned at its deadline no longer passes for the one that threw. A
+  root scope whose custom joiner returns from `timeout()` still has no
+  root cause.
+- **D4, the recorded fact replaces the inference** of #368 wherever
+  there is one, also where the two disagree. A recording without the
+  fields, or with a value this version does not know, keeps the
+  inference, so its report does not change.
+- **D5, an interrupted or missing `join()` reads "cancelled"** even
+  with no cancel event for it, which is so when the joiner or a
+  `TracedScope`'s deadline had cancelled the scope first: nobody got
+  its result, so it did not succeed. No new verdict: the words already
+  say which of the two it was.

@@ -3,27 +3,28 @@ package com.ionutbanu.scopetracer.analyzer;
 import com.ionutbanu.scopetracer.analyzer.model.CancelCause;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
-import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
 import java.util.function.Supplier;
 
 /**
  * How one scope ended, from its own tasks and cancel; nested scopes have verdicts of their own. A
  * run's verdict is its root's.
  *
- * <p>{@code TracedScope} records no timeout, so a traced scope that timed out reads {@link
+ * <p>What the recording says {@code join()} did (#399) is used where it says it. A recording made
+ * before that has no sign of a {@code TracedScope}'s deadline: such a scope reads {@link
  * #CANCELLED_CAUSE_UNKNOWN} when its tasks were cancelled, and {@link #SUCCEEDED} or a failed
- * verdict when none were. The limits of {@link JoinThrow} apply to the failed verdicts.
+ * verdict when none were; and the limits of {@link JoinThrow} apply to its failed verdicts.
  */
 enum RunVerdict {
   SUCCEEDED,
-  /** A task failed and {@code join()} threw, or it {@link JoinThrow#threwEmpty threw with none}. */
+  /** {@code join()} threw, whether or not a task failed. */
   FAILED,
   /** A task failed and {@code join()} did not throw. */
   FAILED_WITHOUT_THROWING,
-  /** A task failed; the recording does not say whether {@code join()} threw. */
+  /** A task failed; the recording does not say whether {@code join()} threw: an older one. */
   FAILED_THROW_UNKNOWN,
+  /** The scope reached its deadline, whether {@code join()} then returned or threw. */
   TIMED_OUT,
-  /** The owner's {@code close()} cancelled the scope. */
+  /** No {@code join()} completed: its owner was interrupted, or closed the scope without one. */
   CANCELLED,
   CANCELLED_CAUSE_UNKNOWN,
   UNFINISHED;
@@ -49,9 +50,9 @@ enum RunVerdict {
             .anyMatch(t -> t.completionTime() == null && !scope.neverStarted(t))) {
       return UNFINISHED;
     }
-    if (ScopeCancelledEvent.CAUSE_TIMEOUT.equals(scope.cancelCause())) return TIMED_OUT;
+    if (JoinThrow.deadlinePassed(scope)) return TIMED_OUT;
     if (JoinThrow.ownerEnded(scope)) return CANCELLED;
-    if (JoinThrow.threwEmpty(scope)) return FAILED;
+    if (JoinThrow.threwEmpty(scope) || scope.join() != null && scope.join().threw()) return FAILED;
     if (JoinThrow.hasCountedFailure(scope)) {
       return switch (joinThrow.get()) {
         case YES -> FAILED;

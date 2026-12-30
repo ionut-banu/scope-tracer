@@ -60,6 +60,9 @@ class AnalyzerJsonContractTest {
           "scopes[].cancelTime",
           "scopes[].cancelCause",
           "scopes[].timeoutNanos",
+          "scopes[].joinOutcome",
+          "scopes[].joinExceptionType",
+          "scopes[].joinTimedOut",
           "scopes[].parent",
           "scopes[].parent.parentScopeId",
           "scopes[].parent.scopeName",
@@ -220,6 +223,7 @@ class AnalyzerJsonContractTest {
   private static final Set<Json> NUMBER = EnumSet.of(Json.NUMBER);
   private static final Set<Json> NUMBER_OR_NULL = EnumSet.of(Json.NUMBER, Json.NULL);
   private static final Set<Json> STRING_OR_NULL = EnumSet.of(Json.STRING, Json.NULL);
+  private static final Set<Json> BOOLEAN_OR_NULL = EnumSet.of(Json.BOOLEAN, Json.NULL);
   private static final Set<Json> OBJECT_OR_NULL = EnumSet.of(Json.OBJECT, Json.NULL);
 
   /**
@@ -241,6 +245,9 @@ class AnalyzerJsonContractTest {
           Map.entry("scopes[].cancelTime", STRING_OR_NULL),
           Map.entry("scopes[].cancelCause", STRING_OR_NULL),
           Map.entry("scopes[].timeoutNanos", NUMBER_OR_NULL),
+          Map.entry("scopes[].joinOutcome", STRING_OR_NULL),
+          Map.entry("scopes[].joinExceptionType", STRING_OR_NULL),
+          Map.entry("scopes[].joinTimedOut", BOOLEAN_OR_NULL),
           Map.entry("scopes[].parent", OBJECT_OR_NULL),
           Map.entry("scopes[].parent.parentScopeId", NUMBER),
           Map.entry("scopes[].parent.scopeName", STRING),
@@ -394,8 +401,8 @@ class AnalyzerJsonContractTest {
   /**
    * The goldens that have a value test in this class: {@code v0.1.0}, {@code v0.2.0}, {@code
    * v0.6.0}, {@code v0.7.0-cancelled}, {@code v0.7.0-repeated}, {@code v0.7.0-joiners}, {@code
-   * v0.7.0-cancel-cause}, {@code v0.8.0-findings}. A golden in the directory that is not listed
-   * fails {@link #everyGoldenHasAValueTest}.
+   * v0.7.0-cancel-cause}, {@code v0.8.0-findings}, {@code v0.8.0-join-outcome}. A golden in the
+   * directory that is not listed fails {@link #everyGoldenHasAValueTest}.
    */
   private static final Set<String> GOLDENS_WITH_A_VALUE_TEST =
       Set.of(
@@ -406,7 +413,8 @@ class AnalyzerJsonContractTest {
           "v0.7.0-repeated",
           "v0.7.0-joiners",
           "v0.7.0-cancel-cause",
-          "v0.8.0-findings");
+          "v0.8.0-findings",
+          "v0.8.0-join-outcome");
 
   @Test
   void v010GoldenParsesToItsValues() throws IOException {
@@ -1340,6 +1348,67 @@ class AnalyzerJsonContractTest {
   }
 
   /**
+   * The first fixture whose {@code ScopeClosed} events say what {@code join()} did (#399), {@code
+   * recordings/v0.8.0-join-outcome.java.txt} in the analyzer's test resources: one scope for each
+   * way it can end. Every older golden has the three keys with {@code null}.
+   */
+  @Test
+  void v080JoinOutcomeGoldenParsesEveryScopesJoin() throws IOException {
+    var golden = "v0.8.0-join-outcome";
+    var model = parse(golden);
+    var raw = JsonParser.parseString(read(golden)).getAsJsonObject().getAsJsonArray("scopes");
+
+    assertThat(model.scopes())
+        .extracting(
+            PluginScopeRecord::name,
+            PluginScopeRecord::joinOutcome,
+            PluginScopeRecord::joinExceptionType,
+            PluginScopeRecord::joinTimedOut)
+        .containsExactly(
+            tuple("returned", "returned", null, false),
+            tuple("task-failed", "threw", "java.util.concurrent.ExecutionException", false),
+            tuple("no-quorum", "threw", "java.lang.IllegalStateException", false),
+            tuple("deadline", "threw", "java.util.concurrent.ExecutionException", true),
+            tuple("partial", "returned", null, true),
+            tuple("interrupted", "interrupted", null, false),
+            tuple("retried", "returned", null, false),
+            tuple("not-joined", "not-called", null, false));
+    for (int i = 0; i < raw.size(); i++) {
+      var scope = model.scopes().get(i);
+      var json = raw.get(i).getAsJsonObject();
+      assertThat(scope.scopeId()).isEqualTo(json.get("scopeId").getAsLong());
+      assertThat(scope.cancelCause()).isEqualTo(stringOrNull(json.get("cancelCause")));
+      assertThat(scope.timeoutNanos()).isEqualTo(longOrNull(json.get("timeoutNanos")));
+    }
+    assertThat(model.missing()).isEqualTo(NOTHING_MISSING);
+
+    assertKindsAreTheGoldens(model, golden);
+    assertThat(model.kinds())
+        .extracting(PluginKind::key, PluginKind::verdicts)
+        .containsExactlyInAnyOrder(
+            tuple("returned", verdicts(Map.of("succeeded", 1))),
+            tuple("task-failed", verdicts(Map.of("failed", 1))),
+            tuple("no-quorum", verdicts(Map.of("failed", 1))),
+            tuple("deadline", verdicts(Map.of("timedOut", 1))),
+            tuple("partial", verdicts(Map.of("timedOut", 1))),
+            tuple("interrupted", verdicts(Map.of("cancelled", 1))),
+            tuple("retried", verdicts(Map.of("succeeded", 1))),
+            tuple("not-joined", verdicts(Map.of("cancelled", 1))));
+
+    for (var older : GOLDENS_WITH_A_VALUE_TEST) {
+      if (older.equals(golden)) continue;
+      assertThat(parse(older).scopes())
+          .as(older)
+          .allSatisfy(
+              s -> {
+                assertThat(s.joinOutcome()).isNull();
+                assertThat(s.joinExceptionType()).isNull();
+                assertThat(s.joinTimedOut()).isNull();
+              });
+    }
+  }
+
+  /**
    * The first fixture with many runs, {@code recordings/v0.8.0-findings.java.txt} in the analyzer's
    * test resources: 30 {@code order} runs (nested {@code payment} and {@code inventory}; six fail
    * in {@code payment}), 30 {@code quote} races, 30 {@code ship} runs with a 50 ms timeout that
@@ -1724,7 +1793,10 @@ class AnalyzerJsonContractTest {
         instantOrNull(raw.get("cancelTime")),
         stringOrNull(raw.get("joiner")),
         stringOrNull(raw.get("cancelCause")),
-        longOrNull(raw.get("timeoutNanos")));
+        longOrNull(raw.get("timeoutNanos")),
+        stringOrNull(raw.get("joinOutcome")),
+        stringOrNull(raw.get("joinExceptionType")),
+        raw.get("joinTimedOut").isJsonNull() ? null : raw.get("joinTimedOut").getAsBoolean());
   }
 
   private static PluginTaskRecord taskRecord(JsonObject raw) {

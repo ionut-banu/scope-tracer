@@ -10,8 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * Represents one {@code TracedScope} lifetime as reconstructed from JFR events.
  *
  * <p>The shorter constructors are the compatibility surface for code written against an earlier
- * version, which leave out the components added since (each defaults to {@code null}). A component
- * added from now on does not get another one: build the record with the canonical constructor.
+ * version, which leave out the components added since (each defaults to {@code null}).
  *
  * @param scopeId globally unique monotonic ID; mirrors the {@code scopeId} stamped on every JFR
  *     event by this scope. Used as the primary key for parent-child lookup — it is unambiguous even
@@ -51,6 +50,9 @@ import java.util.concurrent.atomic.AtomicReference;
  *     that cannot read it, a recording from before the field, or {@code 0}), {@link Duration#ZERO}
  *     for {@code -1} (a zero or negative timeout, which the JDK accepts), otherwise the configured
  *     duration.
+ * @param join what the owner's {@code join()} did, as the scope's {@code ScopeClosed} event says
+ *     (#399). {@code null} when it is not recorded: a recording made before those fields, a
+ *     producer that did not know, or a scope with no {@code closeTime}.
  */
 public record ScopeRecord(
     long scopeId,
@@ -65,7 +67,8 @@ public record ScopeRecord(
     Long cancelThreadId,
     String joiner,
     String cancelCause,
-    Duration timeout) {
+    Duration timeout,
+    JoinFact join) {
 
   /**
    * The answer of {@link #findCancellingFork()} for the scope last asked about. That method reads
@@ -79,6 +82,47 @@ public record ScopeRecord(
       new AtomicReference<>();
 
   private record CancellingFork(WeakReference<ScopeRecord> scope, TaskRecord fork) {}
+
+  /**
+   * A scope whose {@code join} is not recorded: the components before {@code join} was added, which
+   * every caller written before it still uses. {@code join} is {@code null}.
+   *
+   * <pre>{@code
+   * var scope =
+   *     new ScopeRecord(
+   *         1, "checkout", "main", 1, open, close, tasks, null, null, null, joiner, null, timeout);
+   * }</pre>
+   */
+  public ScopeRecord(
+      long scopeId,
+      String name,
+      String ownerThreadName,
+      long ownerThreadId,
+      Instant openTime,
+      Instant closeTime,
+      List<TaskRecord> tasks,
+      ParentRef parent,
+      Instant cancelTime,
+      Long cancelThreadId,
+      String joiner,
+      String cancelCause,
+      Duration timeout) {
+    this(
+        scopeId,
+        name,
+        ownerThreadName,
+        ownerThreadId,
+        openTime,
+        closeTime,
+        tasks,
+        parent,
+        cancelTime,
+        cancelThreadId,
+        joiner,
+        cancelCause,
+        timeout,
+        null);
+  }
 
   /**
    * A scope whose timeout is not given: the components before {@code timeout} was added, which
