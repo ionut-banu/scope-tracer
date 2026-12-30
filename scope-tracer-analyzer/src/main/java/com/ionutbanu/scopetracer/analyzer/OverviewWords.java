@@ -6,6 +6,7 @@ import com.ionutbanu.scopetracer.analyzer.CancelFacts.Cause;
 import com.ionutbanu.scopetracer.analyzer.KindSummary.ShapeScope;
 import com.ionutbanu.scopetracer.analyzer.KindSummary.ShapeTask;
 import com.ionutbanu.scopetracer.analyzer.KindSummary.Share;
+import com.ionutbanu.scopetracer.analyzer.RepeatedScopeStats.Percentiles;
 import com.ionutbanu.scopetracer.analyzer.RunFacts.EndedBy;
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -32,15 +33,15 @@ import java.util.stream.Stream;
 /**
  * The words for a recording with many runs: a headline and a lede, and for each kind of run its
  * flags, a summary line, what sets its time, whether cancelling worked, and one sentence for each
- * {@link Finding}; and the lines of {@link ShapeDiagram}. Every number is one of {@link
- * RecordingSummary}, {@link KindSummary}, {@link Finding} or {@link CancelFacts}, so the limits are
- * theirs.
+ * {@link Finding}; and the texts of {@link ShapeDiagram} and {@link DurationHistogram}. Every
+ * number is one of {@link RecordingSummary}, {@link KindSummary}, {@link Finding} or {@link
+ * CancelFacts}, so the limits are theirs.
  *
  * <p>A run can be in several findings, so no two counts are ever added.
  *
  * <p>Everything returned is escaped HTML, with kinds in {@code <b class="kind">}, tasks in {@code
- * <b class="task">} and scopes in {@code <b class="scope">}, but for the lines of the drawing,
- * which are plain text. The findings and kinds passed in are those of the summary.
+ * <b class="task">} and scopes in {@code <b class="scope">}, but for the texts inside the drawings,
+ * which are plain. The findings and kinds passed in are those of the summary.
  *
  * <pre>{@code
  * var words = new OverviewWords(RecordingSummary.of(model, threshold), context);
@@ -94,10 +95,14 @@ final class OverviewWords {
   /** The word at the arrow from a box to a scope. */
   static final String OPENS = "opens";
 
+  /** Under the last bar of a cut axis. */
+  static final String LONGER = "longer";
+
   static final String SHAPE_TOO_LARGE =
       "This shape is too large to draw: it has more than 40 fork points or more than 40 scopes.";
 
   private static final String UNNAMED = "(unnamed)";
+  private static final String IGNORED_A_CANCEL = "ignored a cancel";
   private static final String AWAIT_ALL_SUCCESSFUL = "Joiner.awaitAllSuccessfulOrThrow";
   private static final String ALL_SUCCESSFUL = "Joiner.allSuccessfulOrThrow";
 
@@ -224,15 +229,14 @@ final class OverviewWords {
 
   /** The flags of {@code kind} in the index table; never empty. */
   List<Flag> standsOut(KindSummary kind) {
-    var ignored = new HashSet<Long>();
     var late = new HashSet<Long>();
     var hidden = new HashSet<Long>();
     for (var finding : summary.findings().get(kind.key())) {
       switch (finding) {
-        case Finding.IgnoredCancel f -> ignored.addAll(f.runs());
         case Finding.HitDeadline f -> late.addAll(f.runs());
         case Finding.HiddenFailure f -> hidden.addAll(f.runs());
-        // The verdicts count the runs of the first two
+        // ignoredCancel has the runs of the first, the verdicts those of the next two
+        case Finding.IgnoredCancel f -> {}
         case Finding.FailedSameWay f -> {}
         case Finding.Unfinished f -> {}
         case Finding.Slowest f -> {}
@@ -242,7 +246,7 @@ final class OverviewWords {
     var flags = new ArrayList<Flag>();
     flag(flags, "f-fail", kind, RunVerdict.FAILED);
     flag(flags, "f-fail", kind, RunVerdict.FAILED_THROW_UNKNOWN);
-    flag(flags, "f-warn", ignored.size(), "ignored a cancel");
+    flag(flags, "f-warn", ignoredCancel(kind).size(), IGNORED_A_CANCEL);
     flag(flags, "f-cancel", late.size(), "hit a deadline");
     flag(flags, "f-cancel", hidden.size(), ended(RunVerdict.FAILED_WITHOUT_THROWING));
     flag(flags, "f-cancel", kind, RunVerdict.UNFINISHED);
@@ -257,6 +261,20 @@ final class OverviewWords {
 
   private static void flag(List<Flag> flags, String css, int n, String text) {
     if (n > 0) flags.add(new Flag(css, number(n) + " " + text));
+  }
+
+  /** The root {@code scopeId}s of the runs in which a task kept running after a cancel. */
+  Set<Long> ignoredCancel(KindSummary kind) {
+    var runs = new HashSet<Long>();
+    for (var finding : ignoredCancels(kind)) runs.addAll(finding.runs());
+    return runs;
+  }
+
+  private List<Finding.IgnoredCancel> ignoredCancels(KindSummary kind) {
+    return summary.findings().get(kind.key()).stream()
+        .filter(Finding.IgnoredCancel.class::isInstance)
+        .map(Finding.IgnoredCancel.class::cast)
+        .toList();
   }
 
   /** How the runs of {@code kind} ended and how long they took. */
@@ -284,7 +302,7 @@ final class OverviewWords {
         + duration(d.p50())
         + (d.n() < CancelFacts.P95_FROM
             ? "; the slowest took "
-            : "; 95% took at most " + duration(d.p95()) + ", the slowest ")
+            : "; " + mostTook(d.p95()) + ", the slowest ")
         + duration(d.max())
         + "."
         + (d.n() == n ? "" : " These times are of the " + runs(d.n()) + " with a recorded end.");
@@ -292,7 +310,7 @@ final class OverviewWords {
 
   /** {@code 392 succeeded, 5 failed}, most runs first. */
   private static String counts(Map<RunVerdict, Integer> verdicts) {
-    // Both maps passed in are in the order of the enum, which a stable sort keeps on a tie
+    // The maps passed in are in the order of the enum, which a stable sort keeps on a tie
     return String.join(
         ", ",
         verdicts.entrySet().stream()
@@ -308,6 +326,88 @@ final class OverviewWords {
       case SUCCEEDED, FAILED, TIMED_OUT, CANCELLED, UNFINISHED -> word;
       case FAILED_WITHOUT_THROWING, CANCELLED_CAUSE_UNKNOWN -> "with " + word;
       case FAILED_THROW_UNKNOWN -> "with a " + word;
+    };
+  }
+
+  // ── how long the runs took ─────────────────────────────────────────────────
+
+  /**
+   * What the drawing of the times of a kind is called.
+   *
+   * @param took of its runs with a recorded end, of which there are two or more.
+   */
+  static String timesName(String key, Percentiles took) {
+    return "How long "
+        + runs(took.n())
+        + " of "
+        + (key.isBlank() ? UNNAMED : cut(key))
+        + " took: "
+        + usually(took.p50())
+        + (took.p95() == null ? "" : ", " + mostTook(took.p95()))
+        + ", the slowest "
+        + duration(took.max())
+        + ".";
+  }
+
+  static String usually(long p50Nanos) {
+    return "usually " + duration(p50Nanos);
+  }
+
+  static String mostTook(long p95Nanos) {
+    return "95% took at most " + duration(p95Nanos);
+  }
+
+  /**
+   * What a bar says of its runs.
+   *
+   * @param verdicts of the runs, in the order of the enum.
+   * @param ignored how many of them ignored a cancel.
+   */
+  static String bar(long fromNanos, long toNanos, Map<RunVerdict, Integer> verdicts, int ignored) {
+    return took(fromNanos, verdicts)
+        + " and under "
+        + ReportFormat.formatAxisLabel(toNanos)
+        + outcomes(verdicts, ignored);
+  }
+
+  /** {@link #bar} for the last bar of a cut axis, which has no upper edge. */
+  static String lastBar(
+      long fromNanos, long slowestNanos, Map<RunVerdict, Integer> verdicts, int ignored) {
+    return took(fromNanos, verdicts)
+        + ", the slowest "
+        + duration(slowestNanos)
+        + outcomes(verdicts, ignored);
+  }
+
+  private static String took(long fromNanos, Map<RunVerdict, Integer> verdicts) {
+    int n = verdicts.values().stream().mapToInt(Integer::intValue).sum();
+    return runs(n) + " took " + ReportFormat.formatAxisLabel(fromNanos) + " or more";
+  }
+
+  private static String outcomes(Map<RunVerdict, Integer> verdicts, int ignored) {
+    return ": "
+        + counts(verdicts)
+        + (ignored == 0 ? "" : "; " + number(ignored) + " " + IGNORED_A_CANCEL)
+        + ".";
+  }
+
+  /**
+   * What a bar of {@code runs} runs opens.
+   *
+   * @param held whether the page holds any of them.
+   * @param slowest whether it holds the slowest.
+   */
+  static String opens(int runs, boolean held, boolean slowest) {
+    if (!held) return runs == 1 ? "It is not in this page." : "None of them is in this page.";
+    return slowest ? "Opens the slowest." : "Opens the slowest that is in this page.";
+  }
+
+  /** What a part of a bar stands for. */
+  static String outcome(DurationHistogram.Outcome outcome) {
+    return switch (outcome) {
+      case IGNORED_CANCEL -> IGNORED_A_CANCEL;
+      case NOT_SUCCEEDED -> "did not succeed";
+      case SUCCEEDED -> ended(RunVerdict.SUCCEEDED);
     };
   }
 
@@ -443,11 +543,7 @@ final class OverviewWords {
   }
 
   private void recordedCancels(KindSummary kind, CancelFacts facts, List<String> out) {
-    var stuck =
-        summary.findings().get(kind.key()).stream()
-            .filter(Finding.IgnoredCancel.class::isInstance)
-            .map(Finding.IgnoredCancel.class::cast)
-            .toList();
+    var stuck = ignoredCancels(kind);
     if (!stuck.isEmpty()) out.add("Not always.");
     String in = outOf(facts.cancelledRuns(), kind.runs().size());
     if (facts.onPurpose()) {
