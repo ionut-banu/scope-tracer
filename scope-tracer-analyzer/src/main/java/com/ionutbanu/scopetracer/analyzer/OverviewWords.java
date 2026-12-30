@@ -33,9 +33,10 @@ import java.util.stream.Stream;
 /**
  * The words for a recording with many runs: a headline and a lede, and for each kind of run its
  * flags, a summary line, what sets its time, whether cancelling worked, and one sentence for each
- * {@link Finding}; and the texts of {@link ShapeDiagram} and {@link DurationHistogram}. Every
- * number is one of {@link RecordingSummary}, {@link KindSummary}, {@link Finding} or {@link
- * CancelFacts}, so the limits are theirs.
+ * {@link Finding}; the texts of {@link ShapeDiagram} and {@link DurationHistogram}; and the
+ * headings, lists and controls of {@link OverviewPage}. Every number is one of {@link
+ * RecordingSummary}, {@link KindSummary}, {@link Finding} or {@link CancelFacts}, so the limits are
+ * theirs.
  *
  * <p>A run can be in several findings, so no two counts are ever added.
  *
@@ -101,6 +102,40 @@ final class OverviewWords {
   static final String SHAPE_TOO_LARGE =
       "This shape is too large to draw: it has more than 40 fork points or more than 40 scopes.";
 
+  // The headings and controls of the page
+  static final List<String> COLUMNS =
+      List.of("Kind of run", "Runs", "Usually", "95% took at most", "What stands out");
+  static final String SETS_THE_TIME = "What sets the time?";
+  static final String CANCELLING = "Did cancelling work?";
+  static final String WENT_DIFFERENTLY = "Runs that went differently";
+  static final String ALL_RUNS = "All runs";
+
+  /** After {@link #listsOf}. */
+  static final String LIST_OF_ALL = "all runs";
+
+  static final String EXACT_NUMBERS = "Exact numbers";
+
+  /** What is closed of a kind with no problem, where there are many kinds. */
+  static final String REST_OF_KIND = "Times, shape and runs";
+
+  static final String FIND = "Find a kind or run";
+  static final String NOT_FOUND = "No kind or run has that name.";
+  static final String EXPORT = "Export JSON";
+
+  /** What the bar above an open run is called. */
+  static final String RUNS = "Runs";
+
+  static final String PREVIOUS = "Previous run";
+  static final String NEXT = "Next run";
+
+  /**
+   * The place of a run in its list. The script writes the numbers, and shows the last part when the
+   * page does not hold some runs of the list.
+   */
+  static final String POSITION =
+      "Run <b></b> of <b></b><span hidden>, <b></b> more not in this page</span>";
+
+  private static final String NONE = "—";
   private static final String UNNAMED = "(unnamed)";
   private static final String IGNORED_A_CANCEL = "ignored a cancel";
   private static final String AWAIT_ALL_SUCCESSFUL = "Joiner.awaitAllSuccessfulOrThrow";
@@ -225,7 +260,48 @@ final class OverviewWords {
     };
   }
 
+  /**
+   * Why the page does not hold every run.
+   *
+   * @param held how many it holds.
+   */
+  String condensed(int scopes, int limit, int held) {
+    String all = number(runs.size());
+    return "<strong>This report is condensed.</strong> The recording has "
+        + number(scopes)
+        + " scopes, more than the limit of "
+        + number(limit)
+        + ", so this page holds "
+        + number(held)
+        + " of its "
+        + all
+        + " runs: up to "
+        + RunSelection.PROBLEMS
+        + " of those that failed, ignored a cancel, hit a deadline, hid a failure or were not shown"
+        + " finishing, then up to "
+        + RunSelection.SLOWEST
+        + " others, the slowest of each kind. The counts and times on this page are of all "
+        + all
+        + " runs. Run the analyzer on the .jfr with <code>--max-scopes=unlimited</code> for every"
+        + " run, or with <code>--format=json</code> for the data.";
+  }
+
   // ── a kind ─────────────────────────────────────────────────────────────────
+
+  static String kindName(KindSummary kind) {
+    return kind(kind.key());
+  }
+
+  /** The median in the index table. */
+  static String usual(Percentiles took) {
+    if (took.n() == 0) return NONE;
+    return (took.n() == 1 ? "took " : "") + duration(took.p50());
+  }
+
+  /** The 95th percentile in the index table. */
+  static String most(Percentiles took) {
+    return took.n() < CancelFacts.P95_FROM ? NONE : duration(took.p95());
+  }
 
   /** The flags of {@code kind} in the index table; never empty. */
   List<Flag> standsOut(KindSummary kind) {
@@ -358,7 +434,8 @@ final class OverviewWords {
   }
 
   /**
-   * What a bar says of its runs.
+   * What a bar says of its runs. The page's script calls the list of them what is between the noun
+   * and the first colon or comma, and takes the number at the start for how many there are.
    *
    * @param verdicts of the runs, in the order of the enum.
    * @param ignored how many of them ignored a cancel.
@@ -408,6 +485,78 @@ final class OverviewWords {
       case IGNORED_CANCEL -> IGNORED_A_CANCEL;
       case NOT_SUCCEEDED -> "did not succeed";
       case SUCCEEDED -> ended(RunVerdict.SUCCEEDED);
+    };
+  }
+
+  // ── the lists of runs ──────────────────────────────────────────────────────
+
+  /** A run in a list. */
+  static String run(Run run) {
+    return "#"
+        + run.number()
+        + ", "
+        + run.duration().map(OverviewWords::duration).orElse("no recorded end");
+  }
+
+  /** {@link #run}, with how it ended unless it succeeded. */
+  static String runAndVerdict(Run run) {
+    var verdict = RunVerdict.of(run, run.root());
+    return run(run) + (verdict == RunVerdict.SUCCEEDED ? "" : ", " + RunWords.verdict(verdict));
+  }
+
+  /** The whole name of {@code run}, unescaped. */
+  static String runName(Run run) {
+    String name = run.root().name();
+    return name == null || name.isBlank() ? UNNAMED : name;
+  }
+
+  static String more(int runs) {
+    return number(runs) + " more";
+  }
+
+  /** The end of a list that does not name {@code runs} of its runs. */
+  static String notNamed(int runs) {
+    return "and " + more(runs) + ", not in this page";
+  }
+
+  static String backToAll(int runs) {
+    return "‹ " + (runs == 1 ? "Overview" : "All " + runs(runs));
+  }
+
+  /** What every list of runs of {@code kind} starts with above an open run, unescaped. */
+  static String listsOf(KindSummary kind) {
+    return (kind.key().isBlank() ? UNNAMED : cut(kind.key())) + ": ";
+  }
+
+  /** What the runs of {@code finding} are called after {@link #listsOf}, unescaped. */
+  String listName(Finding finding) {
+    return switch (finding) {
+      case Finding.FailedSameWay f ->
+          f.taskKey() == null ? "failed" : "failed at " + label(f.kind(), f.taskKey());
+      case Finding.IgnoredCancel f -> label(f.kind(), f.taskKey()) + " kept running after a cancel";
+      case Finding.HitDeadline f -> "hit a deadline";
+      case Finding.HiddenFailure f ->
+          label(f.kind(), f.taskKey()) + " failed without join() throwing";
+      case Finding.Unfinished f -> "not shown finishing";
+      case Finding.Slowest f -> "the slowest runs";
+      case Finding.FailedButAnswered f -> "a task failed and another answered";
+    };
+  }
+
+  private String label(String kind, String taskKey) {
+    return labels(kinds.get(kind)).get(taskKey).text();
+  }
+
+  /** The class that colours {@code finding}, as its flag in the index table. */
+  static String css(Finding finding) {
+    return switch (finding) {
+      case Finding.FailedSameWay f -> "f-fail";
+      case Finding.IgnoredCancel f -> "f-warn";
+      case Finding.HitDeadline f -> "f-cancel";
+      case Finding.HiddenFailure f -> "f-cancel";
+      case Finding.Unfinished f -> "f-cancel";
+      case Finding.Slowest f -> "f-ok";
+      case Finding.FailedButAnswered f -> "f-ok";
     };
   }
 
@@ -851,7 +1000,7 @@ final class OverviewWords {
     return runsOf(f).anyMatch(r -> RunVerdict.of(r, r.root()) == RunVerdict.FAILED_THROW_UNKNOWN);
   }
 
-  private Stream<Run> runsOf(Finding finding) {
+  Stream<Run> runsOf(Finding finding) {
     return finding.runs().stream().map(runs::get);
   }
 
@@ -909,7 +1058,7 @@ final class OverviewWords {
 
   // ── numbers ────────────────────────────────────────────────────────────────
 
-  private static String number(int n) {
+  static String number(int n) {
     return String.format(Locale.ROOT, "%,d", n);
   }
 

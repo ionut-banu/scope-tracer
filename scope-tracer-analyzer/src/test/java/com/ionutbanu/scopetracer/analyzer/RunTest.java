@@ -329,6 +329,15 @@ class RunTest {
         Duration.ofSeconds(10), () -> assertThat(Run.of(new TraceModel(scopes))).hasSize(50_000));
   }
 
+  /** Whatever the ids are, and without counting the nested scopes. */
+  @Test
+  void theNumberOfARunIsItsPlaceFromOne() {
+    var runs = Run.of(new TraceModel(List.of(root(9, task(1)), root(3), root(5))));
+
+    assertThat(runs).extracting(Run::number).containsExactly(1, 2, 3);
+    assertThat(runs).extracting(r -> r.root().scopeId()).containsExactly(9L, 3L, 5L);
+  }
+
   @Test
   void everyScopeOfEveryCommittedRecordingIsInExactlyOneRun()
       throws IOException, URISyntaxException {

@@ -23,6 +23,8 @@ import java.util.Map;
  * the drawings {@link CauseDiagram}'s and {@link RunTimeline}'s, the tables {@link
  * ClassicReport}'s, and the cancelling task is the one the {@code CANCELLED} step names.
  *
+ * <p>{@link #article(Run)} gives the same article to {@link OverviewPage}.
+ *
  * <p>The page is complete without its script, {@link ReportScript#RUN_SCRIPT}: every run is there,
  * one after another, and only the controls that need the script are written {@code hidden}.
  */
@@ -34,7 +36,7 @@ final class RunPage {
   /** The steps after these are in a closed block. */
   private static final int MAX_STEPS = 100;
 
-  private final StringBuilder sb = new StringBuilder();
+  private final StringBuilder sb;
   private final TraceModel model;
   private final List<Run> runs;
   private final Duration slowCancel;
@@ -43,7 +45,9 @@ final class RunPage {
   /** The name of the scope a task opened, by the scope and the id of the task, as today. */
   private final Map<Long, Map<Long, String>> nestedNames = new HashMap<>();
 
-  private RunPage(TraceModel model, List<Run> runs, Duration slowCancel) {
+  /** Writes to {@code sb}. */
+  RunPage(StringBuilder sb, TraceModel model, List<Run> runs, Duration slowCancel) {
+    this.sb = sb;
     this.model = model;
     this.runs = runs;
     this.slowCancel = slowCancel;
@@ -67,7 +71,7 @@ final class RunPage {
     if (runs.isEmpty() || runs.size() > MAX_RUNS) {
       throw new IllegalArgumentException("1 to " + MAX_RUNS + " runs, not " + runs.size());
     }
-    var page = new RunPage(model, runs, slowCancel);
+    var page = new RunPage(new StringBuilder(), model, runs, slowCancel);
     page.write();
     return page.sb.toString();
   }
@@ -173,6 +177,12 @@ final class RunPage {
   }
 
   // ── one run ────────────────────────────────────────────────────────────────
+
+  /** Appends the article of {@code run}, which is not marked as the first to show. */
+  void article(Run run) {
+    var steps = RunStory.of(run, context);
+    article(run.number(), false, run, steps, new RunWords(run, steps, context));
+  }
 
   private void article(int number, boolean first, Run run, List<Step> steps, RunWords words) {
     sb.append("<article class=\"run\" id=\"run-")

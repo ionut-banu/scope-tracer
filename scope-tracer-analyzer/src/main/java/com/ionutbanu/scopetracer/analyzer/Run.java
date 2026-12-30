@@ -34,11 +34,13 @@ final class Run {
   }
 
   private final Index index;
+  private final int number;
   private final List<ScopeRecord> scopes;
   private final Map<Long, Integer> depths;
 
-  private Run(Index index, List<ScopeRecord> scopes, Map<Long, Integer> depths) {
+  private Run(Index index, int number, List<ScopeRecord> scopes, Map<Long, Integer> depths) {
     this.index = index;
+    this.number = number;
     this.scopes = Collections.unmodifiableList(scopes);
     this.depths = depths;
   }
@@ -61,11 +63,14 @@ final class Run {
     // A stable sort: scopes opened at the same time keep the model's order
     nested.values().forEach(list -> list.sort(Comparator.comparing(ScopeRecord::openTime)));
 
-    return roots.stream().map(root -> walk(index, root, nested)).toList();
+    var runs = new ArrayList<Run>(roots.size());
+    for (var root : roots) runs.add(walk(index, runs.size() + 1, root, nested));
+    return Collections.unmodifiableList(runs);
   }
 
   /** Depth-first from {@code root}, on a stack of its own so a deep chain cannot overflow. */
-  private static Run walk(Index index, ScopeRecord root, Map<Long, List<ScopeRecord>> nested) {
+  private static Run walk(
+      Index index, int number, ScopeRecord root, Map<Long, List<ScopeRecord>> nested) {
     var scopes = new ArrayList<ScopeRecord>();
     var depths = new HashMap<Long, Integer>();
     var stack = new ArrayDeque<ScopeRecord>();
@@ -80,7 +85,7 @@ final class Run {
         stack.push(next.get(i));
       }
     }
-    return new Run(index, scopes, depths);
+    return new Run(index, number, scopes, depths);
   }
 
   /**
@@ -112,6 +117,11 @@ final class Run {
         });
     ordered.addAll(unplaced);
     return ordered;
+  }
+
+  /** Its place among the runs of the recording, from 1: the {@code N} of {@code #run-N}. */
+  int number() {
+    return number;
   }
 
   ScopeRecord root() {

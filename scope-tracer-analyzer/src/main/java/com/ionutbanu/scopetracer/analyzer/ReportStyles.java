@@ -197,6 +197,91 @@ final class ReportStyles {
       """;
 
   /**
+   * The rules of {@link OverviewPage} itself, after those of {@link RunPage}. The address alone
+   * says what is shown: the overview, or the run that is its target or holds it.
+   */
+  private static final String OVERVIEW =
+      """
+      .run, .open-run, body:has(.run:target, .run :target) #overview { display: none; }
+      .run:target, .run:has(:target) { display: block; }
+      #overview ~ .run { border: 0; margin: 0; padding: 0; }
+      #overview [hidden] { display: none; }
+      #overview, .open-run, .kind-section { scroll-margin-top: 2rem; }
+      #overview, .open-run { font-family: system-ui, sans-serif; font-size: 1rem; }
+      h1 { font-size: 1.6rem; line-height: 1.3; margin: 0 0 0.4rem; }
+      .kind, .scope, .task, .kinds .num, .runs, #overview code { font-family: monospace; }
+      .lede { font-size: 1.05rem; }
+      .notice { border: 1px solid var(--border); background: var(--th-bg); padding: 0.25rem 0.75rem; margin-bottom: 1rem; font-size: 0.85rem; line-height: 1.5; }
+      #overview code { white-space: nowrap; }
+      .find:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 0.6rem; margin-bottom: 1rem; }
+      .find p { flex-basis: 100%; margin: 0; }
+      .find input { font: inherit; font-family: monospace; font-size: 0.9rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 4px; width: 16rem; max-width: 100%; box-sizing: border-box; background: var(--input-bg); color: var(--fg); }
+      .kinds-scroll { overflow-x: auto; }
+      .kinds { font-size: 0.9rem; }
+      .kinds th, .kinds td { padding: 0.45rem 0.7rem; vertical-align: baseline; }
+      .kinds tbody th { background: none; overflow-wrap: anywhere; min-width: 9rem; }
+      .kinds .num { white-space: nowrap; }
+      .kinds .num, .kinds thead th:nth-child(2), .kinds thead th:nth-child(3), .kinds thead th:nth-child(4) { text-align: right; }
+      .kinds a { color: var(--link); }
+      .f-fail { color: var(--failed-text); }
+      .f-warn { color: var(--ignored-text); }
+      .f-cancel { color: var(--cancelled-text); }
+      .f-ok { color: var(--muted); }
+      .kind-section { border-top: 2px solid var(--fg); margin: 2.5rem 0 0; padding-top: 0.8rem; }
+      .kind-section h2 { border: 0; font-size: 1.3rem; margin: 0; padding: 0; }
+      .kind-section h3 { font-size: 0.95rem; margin: 1.2rem 0 0.4rem; }
+      .kind-section .about { color: var(--muted); margin: 0.2rem 0 1rem; }
+      .kind-section p, .finding { line-height: 1.5; }
+      .shape { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+      .shape > .kind-shape, .shape > .diagram-note { flex: 0 1 auto; min-width: min(100%, 22rem); max-width: 100%; }
+      .shape figcaption { width: 0; min-width: 100%; }
+      .shape > .answers { flex: 1 1 18.5rem; min-width: 0; max-width: 44rem; font-size: 0.95rem; }
+      .answers h3:first-child { margin-top: 0; }
+      .answers p { margin: 0 0 1rem; }
+      .findings, .runs { list-style: none; margin: 0; padding: 0; }
+      .finding { border-left: 4px solid; padding: 0.1rem 0 0.1rem 0.8rem; margin-bottom: 1.1rem; }
+      .finding > * { color: var(--fg); }
+      .finding p { margin: 0 0 0.4rem; max-width: 60rem; }
+      .runs { display: flex; flex-wrap: wrap; gap: 0.1rem 0.35rem; font-size: 0.8rem; }
+      .runs li { color: var(--muted); padding: 0.2rem 0; }
+      .runs li > * { padding: 0.15rem 0.5rem; }
+      .runs span { padding-left: 0; }
+      .runs a { border: 1px solid var(--border); border-radius: 0.8rem; background: var(--input-bg); color: var(--link); text-decoration: none; }
+      .runs a:hover { text-decoration: underline; }
+      #overview summary { cursor: pointer; }
+      .finding summary { font-size: 0.85rem; margin: 0.4rem 0; }
+      .all-runs > summary, .calm > summary { font-weight: bold; margin: 1rem 0 0.5rem; }
+      .repeated-group h3 { font-size: 0.9rem; margin: 1rem 0 0.25rem; }
+      #export-json { margin-top: 2rem; }
+      .open-run { flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1rem; font-size: 0.9rem; padding-bottom: 0.6rem; border-bottom: 1px solid var(--border); }
+      body:has(.run:target, .run :target) .open-run { display: flex; }
+      .open-run a { color: var(--link); }
+      .open-run .list { font-weight: bold; }
+      .open-run .place { color: var(--muted); }
+      .open-run .place b { font-weight: inherit; }
+      .open-run button { font: inherit; padding: 0.3rem 0.7rem; border: 1px solid var(--input-border); border-radius: 4px; background: var(--input-bg); color: var(--strong); cursor: pointer; }
+      .open-run button:hover { background: var(--hover-bg); }
+      .open-run [aria-disabled="true"], .open-run [aria-disabled="true"]:hover { color: var(--subtle); background: var(--bg); border-style: dashed; cursor: default; }
+      @media (max-width: 600px) {
+        .kinds { font-size: 0.75rem; }
+        .kinds th, .kinds td { padding: 0.4rem 0.25rem; }
+        .kinds tbody th { min-width: 6.2rem; }
+      }
+      @media print {
+        .find:not([hidden]), body:has(.run:target, .run :target) .open-run { display: none; }
+        .kind-shape svg { max-width: 100%; height: auto; }
+        .finding, .kind-times { break-inside: avoid; }
+        .kind-section h2, .kind-section h3 { break-after: avoid; }
+      }
+      """;
+
+  /** Appends the stylesheet of {@link OverviewPage}: what a run needs, and what is its own. */
+  static void appendOverview(StringBuilder sb) {
+    appendRunPage(sb, true);
+    sb.append(ShapeDiagram.STYLESHEET).append(DurationHistogram.STYLESHEET).append(OVERVIEW);
+  }
+
+  /**
    * Appends the stylesheet of {@link RunPage}, {@link #HEAD} included: named in RunPage, the
    * constant would be compiled into that class file as well.
    */

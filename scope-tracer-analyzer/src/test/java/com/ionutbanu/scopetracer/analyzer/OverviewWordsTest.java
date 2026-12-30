@@ -1377,6 +1377,88 @@ class OverviewWordsTest {
         .containsExactly("ignored a cancel", "did not succeed", "succeeded");
   }
 
+  // ── the lists of runs and the page (#432) ──────────────────────────────────
+
+  /** One kind with a finding of every type, 1 to 5 and 26 with one each, and 27 with no cause. */
+  private static Told everyFinding() {
+    var scopes = new ArrayList<ScopeRecord>();
+    scopes.add(s(1).joiner(ANY).cancel(5, JOINER).of(failed(1, 1, 0, 2), ok(2, 2, 0, 5)));
+    scopes.add(s(2).close(null).of());
+    scopes.add(s(3).joiner(ALL_UNTIL).of(failed(1, 3, 0, 5)));
+    scopes.add(s(4).cancel(50, TIMEOUT).of(cancelled(1, 4, 0, 500)));
+    scopes.add(s(5).joiner(AWAIT_ALL).of(failed(1, 5, 0, 5)));
+    for (int i = 6; i <= 25; i++) scopes.add(s(i).close(10).of());
+    scopes.add(s(26).close(3000).of());
+    scopes.add(s(27).joiner(ANY).of());
+    return told(scopes.toArray(ScopeRecord[]::new));
+  }
+
+  @Test
+  void theListOfEachFindingHasAName() {
+    var told = everyFinding();
+    var findings = told.summary().findings().get("a");
+
+    assertThat(findings)
+        .extracting(told.words()::listName)
+        .containsExactly(
+            "failed at run:5",
+            "failed",
+            "run:4 kept running after a cancel",
+            "hit a deadline",
+            "run:3 failed without join() throwing",
+            "not shown finishing",
+            "the slowest runs",
+            "a task failed and another answered");
+    assertThat(findings)
+        .extracting(OverviewWords::css)
+        .containsExactly(
+            "f-fail", "f-fail", "f-warn", "f-cancel", "f-cancel", "f-cancel", "f-ok", "f-ok");
+    assertThat(OverviewWords.listsOf(told.kind())).isEqualTo("a: ");
+    assertThat(OverviewWords.listsOf(told(s(1, " ").of()).kind())).isEqualTo("(unnamed): ");
+    assertThat(OverviewWords.listsOf(told(s(1, "n".repeat(61)).of()).kind()))
+        .isEqualTo("n".repeat(59) + "…: ");
+  }
+
+  @Test
+  void aRunInAListHasItsNumberItsTimeAndHowItEnded() {
+    var runs = everyFinding().kind().runs();
+    assertThat(runs.subList(0, 5))
+        .extracting(OverviewWords::runAndVerdict)
+        .containsExactly(
+            "#1, 1.000s",
+            "#2, no recorded end, unfinished",
+            "#3, 1.000s, failure ignored",
+            "#4, 1.000s, timed out",
+            "#5, 1.000s, failed");
+    assertThat(OverviewWords.run(runs.get(4))).isEqualTo("#5, 1.000s");
+    assertThat(OverviewWords.runName(runs.get(4))).isEqualTo("a-5");
+    assertThat(OverviewWords.runName(Run.of(new TraceModel(List.of(s(1, "").of()))).get(0)))
+        .isEqualTo("(unnamed)");
+  }
+
+  @Test
+  void theWordsAroundAList() {
+    assertThat(OverviewWords.more(1)).isEqualTo("1 more");
+    assertThat(OverviewWords.notNamed(1200)).isEqualTo("and 1,200 more, not in this page");
+    assertThat(OverviewWords.backToAll(1474)).isEqualTo("‹ All 1,474 runs");
+    assertThat(OverviewWords.backToAll(1)).isEqualTo("‹ Overview");
+  }
+
+  @Test
+  void theTimesInTheTable() {
+    assertThat(OverviewWords.usual(took(0))).isEqualTo("—");
+    assertThat(OverviewWords.usual(took(1))).isEqualTo("took 1.00ms");
+    assertThat(OverviewWords.usual(took(3))).isEqualTo("2.00ms");
+    assertThat(OverviewWords.most(took(0))).isEqualTo("—");
+    assertThat(OverviewWords.most(took(19))).isEqualTo("—");
+    assertThat(OverviewWords.most(took(20))).isEqualTo("19.00ms");
+  }
+
+  /** 1 to {@code n} ms. */
+  private static Percentiles took(int n) {
+    return Percentiles.of(LongStream.rangeClosed(1, n).map(i -> i * 1_000_000).boxed().toList());
+  }
+
   /** The runs the parts of the bars count are those of the flag. */
   @Test
   void aRunInTwoFindingsIgnoredACancelOnce() {

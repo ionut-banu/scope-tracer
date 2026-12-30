@@ -75,35 +75,11 @@ final class ReportScript {
               })();
               """;
 
-  /**
-   * The text of the script of {@link RunPage}, embedded and hashed as {@link #FILTER_SCRIPT} is. It
-   * shows one run at a time, as the address says, steps through a run, and leads from a task to its
-   * row in the exact numbers. It only sets classes, {@code hidden}, {@code open}, ARIA states, the
-   * player's line, focus and scroll positions, and never the address: what the page says is all in
-   * the markup. A click is neither stopped nor prevented, as the plugin listens for it on the
-   * document.
-   */
-  static final String RUN_SCRIPT =
-      "\n"
-          + """
-              (function(){
-                var runs = Array.from(document.querySelectorAll('article.run'));
-                var links = Array.from(document.querySelectorAll('nav a'));
-                var first = document.querySelector('article[data-first]');
-                var shown = null;
-                var marked = null;
-                var cameFrom = null;
-                var fromKey = false;
+  // What the scripts of RunPage and OverviewPage share, inside the function that each of them is.
+  // They need `runs`, the articles, and `players`, a Player for each of these that was shown.
 
-                // ---- which run is shown, and the address
-                function show(run) {
-                  shown = run;
-                  runs.forEach(function(r) { r.hidden = r !== run; });
-                  links.forEach(function(a) {
-                    if (a.getAttribute('href') === '#' + run.id) a.setAttribute('aria-current', 'true');
-                    else a.removeAttribute('aria-current');
-                  });
-                }
+  private static final String NAMED =
+      """
                 function named() {
                   var id = location.hash.slice(1);
                   try { id = decodeURIComponent(id); } catch (e) { return null; }
@@ -112,21 +88,10 @@ final class ReportScript {
                 function reveal(el) {
                   for (var d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
                 }
-                function route(loading) {
-                  var el = named();
-                  var before = shown;
-                  var run = el ? el.closest('article.run') || shown || first : first;
-                  show(run);
-                  var headline = run.querySelector('.headline');
-                  if (!loading && run !== before) focus(headline);
-                  if (el && el !== run) {
-                    reveal(el);
-                    el.scrollIntoView();
-                  } else if (el || !loading) {
-                    headline.scrollIntoView({block: 'nearest'});
-                    if (headline.getBoundingClientRect().top < 0) headline.scrollIntoView();
-                  }
-                }
+              """;
+
+  private static final String STEPS =
+      """
                 function focus(el) {
                   el.setAttribute('tabindex', '-1');
                   el.focus({preventScroll: true});
@@ -192,8 +157,10 @@ final class ReportScript {
                   this.to = to;
                   this.toItem = function(li) { to(items.indexOf(li) + 1); };
                 }
-                var players = runs.map(function(run) { return new Player(run); });
+              """;
 
+  private static final String ROWS =
+      """
                 // ---- from a task to its row
                 function openRow(from) {
                   var ids = ['data-scope-id', 'data-task-id'].map(function(name) {
@@ -241,6 +208,10 @@ final class ReportScript {
                   }
                 });
 
+              """;
+
+  private static final String EXPORT =
+      """
                 var exportButton = document.getElementById('export-json');
                 exportButton.addEventListener('click', function() {
                   var data = document.getElementById('trace-data').textContent;
@@ -254,11 +225,266 @@ final class ReportScript {
                   URL.revokeObjectURL(url);
                 });
                 exportButton.hidden = false;
+              """;
+
+  /**
+   * The text of the script of {@link RunPage}, embedded and hashed as {@link #FILTER_SCRIPT} is. It
+   * shows one run at a time, as the address says, steps through a run, and leads from a task to its
+   * row in the exact numbers. It only sets classes, {@code hidden}, {@code open}, ARIA states, the
+   * player's line, focus and scroll positions, and never the address: what the page says is all in
+   * the markup. A click is neither stopped nor prevented, as the plugin listens for it on the
+   * document.
+   */
+  static final String RUN_SCRIPT =
+      "\n"
+          + """
+              (function(){
+                var runs = Array.from(document.querySelectorAll('article.run'));
+                var links = Array.from(document.querySelectorAll('nav a'));
+                var first = document.querySelector('article[data-first]');
+                var shown = null;
+                var marked = null;
+                var cameFrom = null;
+                var fromKey = false;
+
+                // ---- which run is shown, and the address
+                function show(run) {
+                  shown = run;
+                  runs.forEach(function(r) { r.hidden = r !== run; });
+                  links.forEach(function(a) {
+                    if (a.getAttribute('href') === '#' + run.id) a.setAttribute('aria-current', 'true');
+                    else a.removeAttribute('aria-current');
+                  });
+                }
+              """
+          + NAMED
+          + """
+                function route(loading) {
+                  var el = named();
+                  var before = shown;
+                  var run = el ? el.closest('article.run') || shown || first : first;
+                  show(run);
+                  var headline = run.querySelector('.headline');
+                  if (!loading && run !== before) focus(headline);
+                  if (el && el !== run) {
+                    reveal(el);
+                    el.scrollIntoView();
+                  } else if (el || !loading) {
+                    headline.scrollIntoView({block: 'nearest'});
+                    if (headline.getBoundingClientRect().top < 0) headline.scrollIntoView();
+                  }
+                }
+              """
+          + STEPS
+          + """
+                var players = runs.map(function(run) { return new Player(run); });
+
+              """
+          + ROWS
+          + EXPORT
+          + """
                 document.body.classList.add('scripted');
                 window.addEventListener('hashchange', function() { route(false); });
                 route(true);
               })();
               """;
+
+  /**
+   * The text of the script of {@link OverviewPage}, embedded and hashed as {@link #FILTER_SCRIPT}
+   * is. The stylesheet shows the overview or a run, as the address says; this adds the list a run
+   * was opened from, which it keeps in the state of the history entry, the way through that list,
+   * focus, the steps and rows as in {@link #RUN_SCRIPT}, and the search. A run's player is made the
+   * first time it is shown. All words are in the markup.
+   *
+   * <p>Joined when the class is loaded: a constant would be compiled into {@link OverviewPage} too.
+   */
+  static final String OVERVIEW_SCRIPT =
+      String.join(
+          "",
+          "\n",
+          """
+              (function(){
+                var runs = Array.from(document.querySelectorAll('article.run'));
+                var players = [];
+                var overview = document.getElementById('overview');
+                var lists = Array.from(overview.querySelectorAll('[data-list], [data-runs]'));
+                var bar = document.querySelector('.open-run');
+                var back = bar.querySelector('a');
+                var place = bar.querySelector('.place');
+                var buttons = bar.querySelectorAll('button');
+                var marked = null;
+                var cameFrom = null;
+                var fromKey = false;
+                var shown = null; // the open run
+                // What the history entry of a run holds: the index of its list, and the number of the
+                // run that was opened from there, unless the entry before it is not the overview
+                var state = null;
+                var clicked = null; // the state for the run that a click is about to open
+
+              """,
+          NAMED,
+          STEPS,
+          ROWS,
+          """
+                // ---- the list of the open run
+                function numbers(list) {
+                  if (list.dataset.runs) return list.dataset.runs.split(' ');
+                  return Array.from(list.querySelectorAll('a'), function(a) {
+                    return a.getAttribute('href').slice('#run-'.length);
+                  });
+                }
+                // What it is called, and how many of its runs are not in this page
+                function about(list) {
+                  if (!list.dataset.runs) return {name: list.dataset.list, more: Number(list.dataset.more)};
+                  var words = /^([\\d,]+) \\S+ ([^:,]+)/.exec(list.querySelector('title').textContent);
+                  return {name: words[2], more: words[1].replace(/,/g, '') - numbers(list).length};
+                }
+                function numberOf(run) { return run.id.slice('run-'.length); }
+                function linkTo(number, within) {
+                  return within.matches('a') ? within : within.querySelector('a[href="#run-' + number + '"]');
+                }
+                // The state of the entry, or for a run that was not opened from a list all of its kind
+                function stateFor(run) {
+                  var saved = history.state;
+                  var list = saved && lists[saved.list];
+                  if (list && numbers(list).indexOf(numberOf(run)) >= 0) return saved;
+                  return {list: lists.findIndex(function(l) {
+                    return l.matches('.all-runs') && linkTo(numberOf(run), l);
+                  })};
+                }
+                function show(run) {
+                  shown = run;
+                  var i = runs.indexOf(run);
+                  players[i] = players[i] || new Player(run);
+                  var list = lists[state.list];
+                  var all = numbers(list);
+                  var at = all.indexOf(numberOf(run));
+                  var its = about(list);
+                  bar.querySelector('.list').textContent =
+                    list.closest('.kind-section').dataset.lists + its.name;
+                  var numbersIn = place.querySelectorAll('b');
+                  [at + 1, all.length, its.more].forEach(function(n, i) {
+                    numbersIn[i].textContent = n.toLocaleString('en-US');
+                  });
+                  place.querySelector('span').hidden = its.more === 0;
+                  [at === 0, at === all.length - 1].forEach(function(off, b) {
+                    if (off) buttons[b].setAttribute('aria-disabled', 'true');
+                    else buttons[b].removeAttribute('aria-disabled');
+                  });
+                }
+
+                // ---- the address
+                function route(loading) {
+                  var el = named();
+                  var run = el && el.closest('article.run');
+                  var opening = clicked;
+                  clicked = null;
+                  if (!run) {
+                    leave(el);
+                    return;
+                  }
+                  if (opening && opening.opened === numberOf(run)) history.replaceState(opening, '');
+                  // A link inside the run: Back from there is not the overview
+                  else if (run === shown && !history.state) history.replaceState({list: state.list}, '');
+                  var other = run !== shown;
+                  state = stateFor(run);
+                  show(run);
+                  if (other && !loading) focus(run.querySelector('.headline'));
+                  if (el !== run) {
+                    reveal(el);
+                    el.scrollIntoView();
+                  } else if (other) {
+                    bar.scrollIntoView();
+                  }
+                }
+                // The browser goes back to where the overview was scrolled to
+                function leave(el) {
+                  var link = shown && state.opened && linkTo(state.opened, lists[state.list]);
+                  shown = null;
+                  if (link) {
+                    reveal(link);
+                    link.focus({preventScroll: true});
+                  } else if (el && el.closest('details:not([open])')) {
+                    reveal(el);
+                    el.scrollIntoView();
+                  }
+                }
+                function plain(e) {
+                  return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+                }
+                overview.addEventListener('click', function(e) {
+                  var link = e.target.closest('a[href^="#run-"]');
+                  if (!link || !plain(e)) return;
+                  clicked = {
+                    list: lists.indexOf(link.closest('[data-list], [data-runs]')),
+                    opened: link.getAttribute('href').slice('#run-'.length)
+                  };
+                });
+                back.addEventListener('click', function(e) {
+                  if (!state.opened || !plain(e)) return;
+                  e.preventDefault();
+                  history.back();
+                });
+                buttons.forEach(function(button, b) {
+                  button.addEventListener('click', function() {
+                    if (button.getAttribute('aria-disabled')) return;
+                    var all = numbers(lists[state.list]);
+                    var to = '#run-' + all[all.indexOf(numberOf(shown)) + (b ? 1 : -1)];
+                    location.replace(to);
+                    history.replaceState(state, '');
+                    show(document.querySelector(to));
+                    bar.scrollIntoView();
+                    button.focus({preventScroll: true});
+                  });
+                });
+
+                // ---- the search
+                var find = document.getElementById('find');
+                var none = overview.querySelector('[data-none]');
+                var rows = overview.querySelectorAll('.kinds tbody tr');
+                var opened = []; // the blocks it opened
+                function open(el) {
+                  for (var d = el.closest('details'); d; d = d.parentElement.closest('details')) {
+                    if (d.open) continue;
+                    d.open = true;
+                    opened.push(d);
+                  }
+                }
+                find.addEventListener('input', function() {
+                  var wanted = find.value.trim().toLowerCase();
+                  function matches(name) { return name.toLowerCase().indexOf(wanted) >= 0; }
+                  opened.forEach(function(d) { d.open = false; });
+                  opened = [];
+                  var found = false;
+                  overview.querySelectorAll('.kind-section').forEach(function(kind, i) {
+                    var whole = matches(kind.dataset.name);
+                    var some = false;
+                    kind.querySelectorAll('.all-runs li').forEach(function(li) {
+                      var run = li.firstElementChild;
+                      li.hidden = !whole && !(run && matches(run.title)); // no run in "and N more"
+                      some = some || !li.hidden;
+                    });
+                    if (!whole && some) open(kind.querySelector('.all-runs'));
+                    kind.hidden = rows[i].hidden = !whole && !some;
+                    found = found || !kind.hidden;
+                  });
+                  none.textContent = found ? '' : none.dataset.none;
+                });
+
+                // Not in a page that is condensed
+                if (document.getElementById('export-json')) {
+              """,
+          EXPORT,
+          """
+                }
+                [find.parentElement, place].concat(Array.from(buttons)).forEach(function(el) {
+                  el.hidden = false;
+                });
+                document.body.classList.add('scripted');
+                window.addEventListener('hashchange', function() { route(false); });
+                route(true);
+              })();
+              """);
 
   /** {@code <meta>} carrying the policy: only {@code script} may run. */
   static String cspMeta(String script) {
