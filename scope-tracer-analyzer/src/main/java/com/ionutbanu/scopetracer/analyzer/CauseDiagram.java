@@ -1,5 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ScopeLayout.move;
+import static com.ionutbanu.scopetracer.analyzer.ScopeLayout.writeRect;
 import static com.ionutbanu.scopetracer.analyzer.SvgText.characters;
 import static com.ionutbanu.scopetracer.analyzer.SvgText.clean;
 import static com.ionutbanu.scopetracer.analyzer.SvgText.cut;
@@ -8,6 +10,9 @@ import static com.ionutbanu.scopetracer.analyzer.SvgText.width;
 
 import com.ionutbanu.scopetracer.analyzer.RunStory.Step;
 import com.ionutbanu.scopetracer.analyzer.RunStory.StepKind;
+import com.ionutbanu.scopetracer.analyzer.ScopeLayout.Arrow;
+import com.ionutbanu.scopetracer.analyzer.ScopeLayout.Node;
+import com.ionutbanu.scopetracer.analyzer.ScopeLayout.Unit;
 import com.ionutbanu.scopetracer.analyzer.TaskWords.State;
 import com.ionutbanu.scopetracer.analyzer.TaskWords.TaskKey;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -31,16 +36,14 @@ import java.util.stream.Collectors;
  * those of the {@link RunStory} steps, the root cause is {@link RunFacts#rootCause} and a scope's
  * colour and word are its {@link RunVerdict}, so the limits are theirs.
  *
- * <p>The root lays its tasks out in a row, a scope under it in a column, and so on by turns; the
- * scopes a task opened are below its box in a row and to the right of it in a column. Every
- * coordinate is a whole number of pixels, sizes first and positions after.
+ * <p>{@link ScopeLayout} says where everything goes but the numbers and the lines of the cancels.
  */
 final class CauseDiagram {
 
   /** The most boxes a diagram has, a folded one counted once. */
   static final int MAX_BOXES = 40;
 
-  /** The most scopes a diagram has, which bounds the depth of the recursion here. */
+  /** The most scopes a diagram has, which bounds the depth of the recursion. */
   static final int MAX_SCOPES = 40;
 
   /** A scope with more tasks than this has its equal ones folded. */
@@ -128,10 +131,6 @@ final class CauseDiagram {
   private static final int BOX_HEIGHT = 50;
   private static final int TEXT_MARGIN = 4;
 
-  private static final int MARGIN = 8;
-  private static final int PAD = 14;
-  private static final int GAP = 24;
-  private static final int MIN_SCOPE_WIDTH = 200;
   private static final int MAX_HEADER = 300; // a longer header text does not widen its scope
   private static final int HEADER = 40;
   private static final int CAUSE_LINE = 14;
@@ -141,19 +140,12 @@ final class CauseDiagram {
   private static final int PIN_INSET = 18; // from a scope's corner to the centre of a pin
   private static final int PIN_STEP = 26; // between the centres of two pins side by side
   private static final int PIN_ROW = 28; // over the boxes of a unit with pins
+  private static final int WORD_GAP = PIN + 5; // from an arrow, over its pin, to its word
 
-  // Under a box in a row: what the arrows to and from one child scope take
-  private static final int BELOW = 58;
-  private static final int BELOW_PIN = 32;
-  private static final int RAILS = 36; // left of the children, for those after the first
-  private static final int THROWS_X = 16;
+  // What "join() throws" takes at an arrow
   private static final int OPENS_AFTER_THROWS = 130;
-
-  // Right of a box in a column: the same
   private static final int BESIDE = 84;
   private static final int BESIDE_WITH_THROWS = 140;
-  private static final int OPENS_Y = 14;
-  private static final int THROWS_Y = 36;
 
   // The line all cancels of one scope share: over the boxes of a row, left of those of a column
   private static final int TRUNK_ABOVE = 18; // from the header to the line
@@ -170,8 +162,9 @@ final class CauseDiagram {
     final List<TaskRecord> tasks;
     final State state;
     final List<Step> pins = new ArrayList<>();
-    int x;
-    int y;
+
+    /** The task's {@code RETHROWN} step, or {@code null}. */
+    Step rethrown;
 
     Box(ScopeRecord scope, List<TaskRecord> tasks, State state) {
       this.scope = scope;
@@ -187,77 +180,51 @@ final class CauseDiagram {
       return tasks.size() > 1;
     }
 
+    boolean throwsFrom(Container child) {
+      return rethrown != null && rethrown.causeScopeId() == child.scope.scopeId();
+    }
+
     /** What an arrow calls it. */
     String end() {
       return (folded() ? "fold:" : "task:") + scope.scopeId() + ":" + first().taskId();
     }
   }
 
-  /** A box with the scopes its task opened, or one scope whose opener is not recorded. */
-  private static final class Unit {
-    final Box box;
-    final List<Node> children = new ArrayList<>();
-
-    /** The task's {@code RETHROWN} step, or {@code null}. */
-    Step rethrown;
-
-    int width;
-    int height;
-
-    Unit(Box box) {
-      this.box = box;
-    }
-
-    int pinRow() {
-      return box == null || box.pins.isEmpty() ? 0 : PIN_ROW;
-    }
-
-    boolean throwsFrom(Node child) {
-      return rethrown != null && rethrown.causeScopeId() == child.scope.scopeId();
-    }
-  }
-
-  /** A scope and where it goes. */
-  private static final class Node {
+  /** What is drawn of a scope besides its boxes. */
+  private static final class Container {
     final ScopeRecord scope;
     final RunVerdict verdict;
-
-    /** Whether the tasks are in a row; otherwise in a column. */
-    final boolean row;
-
-    final List<Unit> units = new ArrayList<>();
     final List<Step> leftPins = new ArrayList<>();
     final List<Step> rightPins = new ArrayList<>();
 
     /** The cancelling task's box and the step, when there is a box to draw an arrow to. */
-    Box canceller;
+    Unit<Container, Box> canceller;
 
     Step cancelled;
-    final List<Box> targets = new ArrayList<>();
+    final List<Unit<Container, Box>> targets = new ArrayList<>();
 
+    /** The lines of the header, uncut; the joiner and the cause can be {@code null}. */
     String name;
-    String about;
-    String cause;
-    boolean cut;
-    int x;
-    int y;
-    int width;
-    int height;
 
-    Node(ScopeRecord scope, RunVerdict verdict, boolean row) {
+    String joiner;
+    String cause;
+
+    Container(ScopeRecord scope, RunVerdict verdict) {
       this.scope = scope;
       this.verdict = verdict;
-      this.row = row;
     }
 
     int header() {
       return cause == null ? HEADER : HEADER + CAUSE_LINE;
     }
 
-    /** Where the boxes start, below the header and the line of the cancels. */
-    int top() {
-      int lines = header() + (row && canceller != null ? TRUNK_ABOVE + TRUNK_TO_BOX : 8);
-      return row ? lines + units.stream().mapToInt(Unit::pinRow).max().orElse(0) : lines;
+    int headerX() {
+      return leftPins.isEmpty() ? HEADER_X : PIN_INSET + PIN + 6;
+    }
+
+    /** What the header does not have of the width. */
+    int besideHeader() {
+      return headerX() + (rightPins.isEmpty() ? ScopeLayout.PAD : 10 + PIN_STEP * rightPins.size());
     }
 
     String end() {
@@ -286,9 +253,10 @@ final class CauseDiagram {
   /** Not made for a run with too many scopes. */
   private TaskWords taskWords;
 
-  private final Map<Long, Node> nodes = new HashMap<>();
+  private final Map<Long, Node<Container, Box>> nodes = new HashMap<>();
   private final List<Pin> pins = new ArrayList<>();
   private int boxWidth = BOX_WIDTH;
+  private ScopeLayout layout;
 
   private CauseDiagram(
       StringBuilder sb, Run run, List<Step> steps, RunWords words, SlowCancel.Context context) {
@@ -325,8 +293,8 @@ final class CauseDiagram {
     for (var scope : run.scopes()) addNode(scope, boxes.get(scope.scopeId()));
 
     var root = nodes.get(run.root().scopeId());
-    measure(root);
-    place(root, MARGIN, MARGIN);
+    layout = new ScopeLayout(boxWidth, BOX_HEIGHT, WORD_GAP, OPENS_AFTER_THROWS);
+    layout.place(root);
     write(root);
     return true;
   }
@@ -373,42 +341,43 @@ final class CauseDiagram {
   }
 
   private void addNode(ScopeRecord scope, List<Box> boxes) {
-    var node = new Node(scope, RunVerdict.of(run, scope), run.depth(scope) % 2 == 0);
+    var container = new Container(scope, RunVerdict.of(run, scope));
+    var node = new Node<Container, Box>(container, run.depth(scope) % 2 == 0);
     nodes.put(scope.scopeId(), node);
-    var byTask = new HashMap<Long, Unit>();
+    var byTask = new HashMap<Long, Unit<Container, Box>>();
     var cancelled = taskWords.cancelled(scope);
     for (var box : boxes) {
-      var unit = new Unit(box);
+      var unit = new Unit<Container, Box>(box);
       node.units.add(unit);
       byTask.put(box.first().taskId(), unit);
-      unit.rethrown = taskWords.rethrown(scope, box.first());
-      if (taskWords.cancelledBy(scope, box.first()) != -1) node.targets.add(box);
+      box.rethrown = taskWords.rethrown(scope, box.first());
+      if (taskWords.cancelledBy(scope, box.first()) != -1) container.targets.add(unit);
       // even, so that the middle is a whole pixel
       int half = (int) Math.ceil(width(box.state.text(), SMALL_FONT) / 2) + TEXT_MARGIN;
       boxWidth = Math.max(boxWidth, 2 * half);
     }
-    if (!node.targets.isEmpty()) {
-      node.cancelled = cancelled;
-      node.canceller = byTask.get(cancelled.causeTaskId()).box;
+    if (!container.targets.isEmpty()) {
+      container.cancelled = cancelled;
+      container.canceller = byTask.get(cancelled.causeTaskId());
     }
 
     for (var s : steps) {
       if (s.scopeId() != scope.scopeId()) continue;
       switch (s.kind()) {
-        case OPENED -> node.leftPins.add(s);
+        case OPENED -> container.leftPins.add(s);
         case OPENED_NESTED -> {
-          if (run.parentTask(scope).isEmpty()) node.leftPins.add(s);
+          if (run.parentTask(scope).isEmpty()) container.leftPins.add(s);
         }
         case CANCELLED -> {
-          if (node.canceller == null) node.rightPins.add(s);
+          if (container.canceller == null) container.rightPins.add(s);
         }
-        case CLOSED -> node.rightPins.add(s);
+        case CLOSED -> container.rightPins.add(s);
         case FAILED, IGNORED_CANCEL, SET_TIME -> byTask.get(s.taskId()).box.pins.add(s);
         case RETHROWN -> {} // with its arrow
       }
     }
-
-    node.cause = TaskWords.ownersCancel(scope);
+    readHeader(container);
+    askForRoom(node);
 
     var parent = run.parentScope(scope).map(p -> nodes.get(p.scopeId()));
     if (parent.isEmpty()) return;
@@ -422,122 +391,52 @@ final class CauseDiagram {
                         .findFirst())
             .orElseGet(
                 () -> {
-                  var alone = new Unit(null);
+                  var alone = new Unit<Container, Box>(null);
                   units.add(alone);
                   return alone;
                 });
     opener.children.add(node);
   }
 
-  // ── sizes and positions ────────────────────────────────────────────────────
-
-  private void measure(Node node) {
-    int width = 0;
-    int height = 0;
-    for (var unit : node.units) {
-      unit.children.forEach(this::measure);
-      measure(unit, node);
-      if (node.row) {
-        width += unit.width + (width == 0 ? 0 : GAP);
-        height = Math.max(height, unit.height);
-      } else {
-        width = Math.max(width, unit.width);
-        height += unit.height + (height == 0 ? 0 : GAP);
-      }
+  private void readHeader(Container container) {
+    var scope = container.scope;
+    container.name = clean(words.scopeName(scope));
+    if (scope.joiner() != null && !scope.joiner().isBlank()) {
+      container.joiner = clean(RunWords.joinerName(scope.joiner()));
     }
-    node.height = node.top() + height + PAD;
-    if (!node.row && node.canceller != null) width += TRUNK_LEFT;
-    header(node, width + 2 * PAD);
+    container.cause = TaskWords.ownersCancel(scope);
   }
 
-  private void measure(Unit unit, Node node) {
-    var children = unit.children;
-    if (unit.box == null) {
-      unit.width = children.get(0).width;
-      unit.height = children.get(0).height;
-      return;
-    }
-    int widest = children.stream().mapToInt(c -> c.width).max().orElse(0);
-    int stacked = children.stream().mapToInt(c -> c.height).sum();
-    if (node.row) {
-      unit.width = Math.max(boxWidth, rails(unit) + widest);
-      unit.height = BOX_HEIGHT + children.size() * BELOW + stacked;
-    } else {
-      unit.width = boxWidth + (children.isEmpty() ? 0 : beside(node) + widest);
-      unit.height =
-          unit.pinRow() + Math.max(BOX_HEIGHT, stacked + Math.max(0, children.size() - 1) * GAP);
-    }
-  }
-
-  private static int rails(Unit unit) {
-    return unit.children.size() > 1 ? RAILS : 0;
-  }
-
-  private static int beside(Node node) {
-    return node.units.stream().anyMatch(u -> u.rethrown != null) ? BESIDE_WITH_THROWS : BESIDE;
-  }
-
-  /** The width of {@code node}, at least {@code width}, and its header cut to that. */
-  private void header(Node node, int width) {
-    String name = clean(words.scopeName(node.scope));
-    String verdict = RunWords.verdict(node.verdict);
-    String joiner =
-        node.scope.joiner() == null || node.scope.joiner().isBlank()
-            ? null
-            : clean(RunWords.joinerName(node.scope.joiner()));
-    String about = joiner == null ? verdict : joiner + " · " + verdict;
-    double wanted = Math.max(width(name, LABEL_FONT), width(about, SMALL_FONT));
-    if (node.cause != null) wanted = Math.max(wanted, width(node.cause, SMALL_FONT));
-
-    int beside =
-        headerX(node) + (node.rightPins.isEmpty() ? PAD : 10 + PIN_STEP * node.rightPins.size());
-    node.width =
+  /** The room {@code node} needs for its header, its pins and the line of its cancels. */
+  private static void askForRoom(Node<Container, Box> node) {
+    var container = node.scope;
+    double wanted =
+        Math.max(width(container.name, LABEL_FONT), width(about(container), SMALL_FONT));
+    if (container.cause != null) wanted = Math.max(wanted, width(container.cause, SMALL_FONT));
+    node.minWidth =
         Math.max(
-            Math.max(width, MIN_SCOPE_WIDTH),
-            beside + (int) Math.ceil(Math.min(wanted, MAX_HEADER)));
+            ScopeLayout.MIN_SCOPE_WIDTH,
+            container.besideHeader() + (int) Math.ceil(Math.min(wanted, MAX_HEADER)));
 
-    int room = node.width - beside;
-    node.name = cut(name, characters(room, LABEL_FONT));
-    node.about =
-        joiner == null
-            ? verdict
-            : cut(joiner, characters(room, SMALL_FONT) - verdict.length() - 3) + " · " + verdict;
-    node.cut = !node.name.equals(name) || !node.about.equals(about);
+    boolean cancels = container.canceller != null;
+    node.header = container.header() + (node.row && cancels ? TRUNK_ABOVE + TRUNK_TO_BOX : 8);
+    node.left = !node.row && cancels ? TRUNK_LEFT : 0;
+    boolean rethrows = node.units.stream().anyMatch(u -> u.box.rethrown != null);
+    node.beside = rethrows ? BESIDE_WITH_THROWS : BESIDE;
+    for (var unit : node.units) unit.above = unit.box.pins.isEmpty() ? 0 : PIN_ROW;
   }
 
-  private static int headerX(Node node) {
-    return node.leftPins.isEmpty() ? HEADER_X : PIN_INSET + PIN + 6;
-  }
-
-  private void place(Node node, int x, int y) {
-    node.x = x;
-    node.y = y;
-    int nextX = x + PAD + (!node.row && node.canceller != null ? TRUNK_LEFT : 0);
-    int nextY = y + node.top();
-    for (var unit : node.units) {
-      int childX = nextX;
-      int childY = nextY;
-      if (unit.box != null) {
-        unit.box.x = nextX;
-        // the boxes of a row are level, below the pins of any of them
-        unit.box.y = node.row ? nextY : nextY + unit.pinRow();
-        childX += node.row ? rails(unit) : boxWidth + beside(node);
-        childY = node.row ? nextY + BOX_HEIGHT + BELOW : unit.box.y;
-      }
-      for (var child : unit.children) {
-        place(child, childX, childY);
-        childY += child.height + (node.row ? BELOW : GAP);
-      }
-      if (node.row) nextX += unit.width + GAP;
-      else nextY += unit.height + GAP;
-    }
+  /** The second line of the header, uncut. */
+  private static String about(Container container) {
+    String verdict = RunWords.verdict(container.verdict);
+    return container.joiner == null ? verdict : container.joiner + " · " + verdict;
   }
 
   // ── markup ─────────────────────────────────────────────────────────────────
 
-  private void write(Node root) {
-    int width = root.width + 2 * MARGIN;
-    int height = root.height + 2 * MARGIN;
+  private void write(Node<Container, Box> root) {
+    int width = root.width + 2 * ScopeLayout.MARGIN;
+    int height = root.height + 2 * ScopeLayout.MARGIN;
     sb.append("<div class=\"cause\" tabindex=\"0\">\n<svg width=\"")
         .append(width)
         .append("\" height=\"")
@@ -547,7 +446,7 @@ final class CauseDiagram {
         .append(' ')
         .append(height)
         .append("\" role=\"group\" aria-label=\"Cause diagram of ")
-        .append(escape(words.scopeName(root.scope)))
+        .append(escape(words.scopeName(root.scope.scope)))
         .append("\">\n");
     writeScope(root);
     for (var scope : run.scopes()) writeArrows(nodes.get(scope.scopeId()));
@@ -557,38 +456,50 @@ final class CauseDiagram {
   }
 
   /** The container with its header, its boxes and the scopes inside it. */
-  private void writeScope(Node node) {
-    String name = escape(words.scopeName(node.scope));
+  private void writeScope(Node<Container, Box> node) {
+    var container = node.scope;
+    String name = escape(words.scopeName(container.scope));
+    String verdict = RunWords.verdict(container.verdict);
     sb.append("<g class=\"scope\" data-for-scope=\"")
-        .append(node.scope.scopeId())
+        .append(container.scope.scopeId())
         .append("\" role=\"group\" aria-label=\"")
         .append(name)
         .append(", ")
-        .append(RunWords.verdict(node.verdict))
+        .append(verdict)
         .append("\">");
-    if (node.cut) {
+    int room = node.width - container.besideHeader();
+    String shownName = cut(container.name, characters(room, LABEL_FONT));
+    String about =
+        container.joiner == null
+            ? verdict
+            : cut(container.joiner, characters(room, SMALL_FONT) - verdict.length() - 3)
+                + " · "
+                + verdict;
+    if (!shownName.equals(container.name) || !about.equals(about(container))) {
       sb.append("<title>").append(name);
-      if (node.scope.joiner() != null) sb.append(" · ").append(escape(node.scope.joiner()));
+      if (container.scope.joiner() != null) {
+        sb.append(" · ").append(escape(container.scope.joiner()));
+      }
       sb.append("</title>");
     }
-    writeRect(outline(node.verdict), node.x, node.y, node.width, node.height);
-    int x = node.x + headerX(node);
-    SvgText.write(sb, "name", x, node.y + 19, node.name);
-    SvgText.write(sb, "about", x, node.y + 34, node.about);
-    if (node.cause != null) {
-      SvgText.write(sb, "about", x, node.y + 34 + CAUSE_LINE, node.cause);
+    writeRect(sb, outline(container.verdict), node.x, node.y, node.width, node.height);
+    int x = node.x + container.headerX();
+    SvgText.write(sb, "name", x, node.y + 19, shownName);
+    SvgText.write(sb, "about", x, node.y + 34, about);
+    if (container.cause != null) {
+      SvgText.write(sb, "about", x, node.y + 34 + CAUSE_LINE, container.cause);
     }
     sb.append('\n');
-    for (int i = 0; i < node.leftPins.size(); i++) {
-      pin(node.leftPins.get(i), node.x + PIN_INSET + i * PIN_STEP, node.y + PIN_INSET);
+    for (int i = 0; i < container.leftPins.size(); i++) {
+      pin(container.leftPins.get(i), node.x + PIN_INSET + i * PIN_STEP, node.y + PIN_INSET);
     }
     // the last step, the close, is in the corner
     int right = node.x + node.width - PIN_INSET;
-    for (int i = node.rightPins.size() - 1; i >= 0; i--, right -= PIN_STEP) {
-      pin(node.rightPins.get(i), right, node.y + PIN_INSET);
+    for (int i = container.rightPins.size() - 1; i >= 0; i--, right -= PIN_STEP) {
+      pin(container.rightPins.get(i), right, node.y + PIN_INSET);
     }
     for (var unit : node.units) {
-      if (unit.box != null) writeBox(unit.box);
+      if (unit.box != null) writeBox(unit);
       unit.children.forEach(this::writeScope);
     }
     sb.append("</g>\n");
@@ -603,7 +514,8 @@ final class CauseDiagram {
     };
   }
 
-  private void writeBox(Box box) {
+  private void writeBox(Unit<Container, Box> unit) {
+    var box = unit.box;
     sb.append("<g class=\"box").append(box.folded() ? " folded" : "").append('"');
     if (!box.folded()) {
       sb.append(" data-scope-id=\"")
@@ -619,17 +531,17 @@ final class CauseDiagram {
         .append(": ")
         .append(box.state.text())
         .append("</title>");
-    writeRect(box.state.css(), box.x, box.y, boxWidth, BOX_HEIGHT);
-    int middle = box.x + boxWidth / 2;
-    SvgText.write(sb, "label", middle, box.y + 21, label(box));
-    int stateY = box.y + 39;
+    writeRect(sb, box.state.css(), unit.x, unit.y, boxWidth, BOX_HEIGHT);
+    int middle = unit.x + boxWidth / 2;
+    SvgText.write(sb, "label", middle, unit.y + 21, label(box));
+    int stateY = unit.y + 39;
     SvgText.write(sb, "state " + box.state.css(), middle, stateY, box.state.text());
     if (!TaskWords.NEVER_STARTED.equals(box.state.text())) {
       SvgText.write(sb, "not-ended", middle, stateY, "not ended yet");
     }
     sb.append("</g>\n");
     for (int i = 0; i < box.pins.size(); i++) {
-      pin(box.pins.get(i), box.x + PIN + i * PIN_STEP, box.y - PIN - 2);
+      pin(box.pins.get(i), unit.x + PIN + i * PIN_STEP, unit.y - PIN - 2);
     }
   }
 
@@ -683,108 +595,77 @@ final class CauseDiagram {
 
   // ── arrows and pins ────────────────────────────────────────────────────────
 
-  private void writeArrows(Node node) {
+  private void writeArrows(Node<Container, Box> node) {
     for (var unit : node.units) {
       if (unit.box == null) continue;
-      for (int i = 0; i < unit.children.size(); i++) {
-        if (node.row) arrowsBelow(unit, unit.children.get(i), i == 0);
-        else arrowsBeside(unit, unit.children.get(i), i == 0);
-      }
+      for (var child : unit.children) writeArrows(node, unit, child);
     }
-    if (node.canceller == null) return;
+    if (node.scope.canceller == null) return;
     if (node.row) cancelsAbove(node);
     else cancelsLeft(node);
   }
 
-  /**
-   * Between a box in a row and a scope under it. To the first scope the arrows are straight; those
-   * of a later one go down or up to the left of the scopes before it.
-   */
-  private void arrowsBelow(Unit unit, Node child, boolean first) {
+  /** Between a box and a scope its task opened. */
+  private void writeArrows(
+      Node<Container, Box> node, Unit<Container, Box> unit, Node<Container, Box> child) {
     var box = unit.box;
-    int bottom = box.y + BOX_HEIGHT;
-    int gap = child.y - BELOW;
-    int throwsX = child.x + THROWS_X;
-    boolean thrown = unit.throwsFrom(child);
-    int opensX = thrown ? throwsX + OPENS_AFTER_THROWS : box.x + boxWidth / 2;
-    String opens =
-        first
-            ? move(opensX, bottom) + "V" + child.y
-            : move(box.x + 24, bottom) + "V" + (gap + 7) + "H" + opensX + "V" + child.y;
-    var opensWord = new Word("opens", opensX + PIN + 5, gap + BELOW_PIN + 4, "word");
-    arrow("opens", box.end(), child.end(), null, opens, opensWord);
-    opened(child, opensX, gap + BELOW_PIN);
-    if (!thrown) return;
-    String up =
-        first
-            ? move(throwsX, child.y) + "V" + bottom
-            : move(throwsX, child.y) + "V" + (gap + 14) + "H" + (box.x + 10) + "V" + bottom;
-    var throwsWord = new Word("join() throws", throwsX + PIN + 5, gap + BELOW_PIN + 4, "word");
-    arrow("throws", child.end(), box.end(), unit.rethrown, up, throwsWord);
-    pin(unit.rethrown, throwsX, gap + BELOW_PIN);
-  }
-
-  /** Between a box in a column and a scope to its right; as {@link #arrowsBelow}, turned. */
-  private void arrowsBeside(Unit unit, Node child, boolean first) {
-    var box = unit.box;
-    int right = box.x + boxWidth;
-    int bottom = box.y + BOX_HEIGHT;
-    int opensY = child.y + OPENS_Y;
-    String start = first ? move(right, opensY) : move(right - 10, bottom) + "V" + opensY;
-    var opensWord = new Word("opens", right + PIN_INSET + PIN + 5, opensY - 4, "word");
-    arrow("opens", box.end(), child.end(), null, start + "H" + child.x, opensWord);
-    opened(child, right + PIN_INSET, opensY);
-    if (!unit.throwsFrom(child)) return;
-    int throwsY = child.y + THROWS_Y;
-    String back = first ? "H" + right : "H" + (right - 24) + "V" + bottom;
-    var throwsWord = new Word("join() throws", right + PIN, throwsY + 13, "word");
-    String path = move(child.x, throwsY) + back;
-    arrow("throws", child.end(), box.end(), unit.rethrown, path, throwsWord);
-    pin(unit.rethrown, child.x - PIN_INSET, throwsY);
-  }
-
-  private void opened(Node child, int x, int y) {
+    boolean thrown = box.throwsFrom(child.scope);
+    var opens = layout.opens(node, unit, child, thrown);
+    arrow("opens", box.end(), child.scope.end(), null, opens.path(), word("opens", opens));
     steps.stream()
         .filter(s -> s.kind() == StepKind.OPENED_NESTED)
-        .filter(s -> s.scopeId() == child.scope.scopeId())
-        .forEach(s -> pin(s, x, y));
+        .filter(s -> s.scopeId() == child.scope.scope.scopeId())
+        .forEach(s -> pin(s, opens.x(), opens.y()));
+    if (!thrown) return;
+    var back = layout.throwsBack(node, unit, child);
+    var throwsWord = word("join() throws", back);
+    arrow("throws", child.scope.end(), box.end(), box.rethrown, back.path(), throwsWord);
+    pin(box.rethrown, back.x(), back.y());
+  }
+
+  private static Word word(String text, Arrow at) {
+    return new Word(text, at.wordX(), at.wordY(), "word");
   }
 
   /** In a row: up from the cancelling box, along a line over all boxes, down to each target. */
-  private void cancelsAbove(Node node) {
-    int line = node.y + node.header() + TRUNK_ABOVE;
-    int from = node.canceller.x + boxWidth / 2;
-    int side = node.targets.stream().anyMatch(t -> t.x > node.canceller.x) ? 1 : -1;
+  private void cancelsAbove(Node<Container, Box> node) {
+    var container = node.scope;
+    int line = node.y + container.header() + TRUNK_ABOVE;
+    int from = container.canceller.x + boxWidth / 2;
+    int side = container.targets.stream().anyMatch(t -> t.x > container.canceller.x) ? 1 : -1;
     int x = from + side * 30;
     var word = new Word("cancels", x + side * (PIN + 5), line - 4, side > 0 ? "word" : "word end");
-    String start = move(from, node.canceller.y) + "V" + line;
-    for (var target : node.targets) {
-      cancel(node, target, start + "H" + (target.x + boxWidth / 2) + "V" + target.y, word);
+    String start = move(from, container.canceller.y) + "V" + line;
+    for (var target : container.targets) {
+      cancel(container, target, start + "H" + (target.x + boxWidth / 2) + "V" + target.y, word);
       word = null; // once per scope
     }
-    pin(node.cancelled, x, line);
+    pin(container.cancelled, x, line);
   }
 
   /** In a column: the same to the left of all boxes. */
-  private void cancelsLeft(Node node) {
-    int line = node.canceller.x - TRUNK_TO_COLUMN;
-    int from = node.canceller.y + BOX_HEIGHT / 2;
-    int side = node.targets.stream().anyMatch(t -> t.y > node.canceller.y) ? 1 : -1;
+  private void cancelsLeft(Node<Container, Box> node) {
+    var container = node.scope;
+    int line = container.canceller.x - TRUNK_TO_COLUMN;
+    int from = container.canceller.y + BOX_HEIGHT / 2;
+    int side = container.targets.stream().anyMatch(t -> t.y > container.canceller.y) ? 1 : -1;
     var word = new Word("cancels", line - 5, from + 4, "word end");
-    String start = move(node.canceller.x, from) + "H" + line;
-    for (var target : node.targets) {
-      cancel(node, target, start + "V" + (target.y + BOX_HEIGHT / 2) + "H" + target.x, word);
+    String start = move(container.canceller.x, from) + "H" + line;
+    for (var target : container.targets) {
+      cancel(container, target, start + "V" + (target.y + BOX_HEIGHT / 2) + "H" + target.x, word);
       word = null;
     }
-    pin(node.cancelled, line, from + side * 36);
+    pin(container.cancelled, line, from + side * 36);
   }
 
-  private void cancel(Node node, Box target, String path, Word word) {
-    arrow("cancels", node.canceller.end(), target.end(), node.cancelled, path, word);
-  }
-
-  private static String move(int x, int y) {
-    return "M" + x + "," + y;
+  private void cancel(Container container, Unit<Container, Box> target, String path, Word word) {
+    arrow(
+        "cancels",
+        container.canceller.box.end(),
+        target.box.end(),
+        container.cancelled,
+        path,
+        word);
   }
 
   /**
@@ -840,21 +721,5 @@ final class CauseDiagram {
         .append("\"/>");
     SvgText.write(sb, "digits", pin.x(), pin.y() + 4, Integer.toString(number));
     sb.append("</g>\n");
-  }
-
-  // ── shapes and text ────────────────────────────────────────────────────────
-
-  private void writeRect(String css, int x, int y, int width, int height) {
-    sb.append("<rect class=\"")
-        .append(css)
-        .append("\" x=\"")
-        .append(x)
-        .append("\" y=\"")
-        .append(y)
-        .append("\" width=\"")
-        .append(width)
-        .append("\" height=\"")
-        .append(height)
-        .append("\"/>");
   }
 }
