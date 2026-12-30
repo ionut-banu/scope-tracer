@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.io.File;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -101,6 +103,26 @@ class RunPageBrowserTest {
     write("never.html", render(model(row(6))));
     var equal = IntStream.rangeClosed(1, 8).mapToObj(i -> ok(i, "same", 1, 5));
     write("folded.html", render(model(scope(1, "f", 0, 90, equal.toArray(TaskRecord[]::new)))));
+
+    // Words at both ends of their arrows, a folded box, and bars of all colours
+    var drawings = new ArrayList<>(failingRun(1, "order", 0));
+    var stop = new TaskOutcome.Cancelled();
+    var error = new TaskOutcome.Failed("java.lang.Error", "no", "at x");
+    drawings.add(
+        scope(
+            4,
+            "last fails",
+            1000,
+            1090,
+            1050,
+            2,
+            null,
+            task(1, "a", 1001, 1052, stop),
+            task(2, "b", 1001, 1050, error)));
+    var folds = IntStream.rangeClosed(1, 8).mapToObj(i -> ok(i, "same", 2001, 2005));
+    drawings.add(scope(5, "f", 2000, 2090, folds.toArray(TaskRecord[]::new)));
+    drawings.add(scope(6, "open", 3000, null, task(1, "a", 3001, null, null)));
+    write("drawings.html", render(new TraceModel(drawings)));
 
     var fragments = new ArrayList<>(NOWHERE);
     fragments.addAll(
@@ -540,6 +562,43 @@ class RunPageBrowserTest {
         .containsEntry("file", "scope-tracer-trace.json")
         .containsEntry("type", "application/json")
         .containsEntry("same", true);
+  }
+
+  // ── the drawings' stylesheet ────────────────────────────────────────────────
+
+  /**
+   * What {@link DrawingCss} takes the rules to say, a browser does: one that drops a rule, as for a
+   * length with no unit, or lets another win would show here (#422).
+   */
+  @Test
+  void theDrawingsHaveTheirSizesAnchorsAndCorners() {
+    var expected = new TreeMap<String, Object>();
+    for (var look : List.of("screen", "print")) {
+      for (var text : List.of("name", "label")) {
+        expected.put(look + " cause " + text, "13px " + (text.equals("name") ? "start" : "middle"));
+      }
+      expected.put(look + " cause about", "11.5px start");
+      expected.put(look + " cause state", "11.5px middle");
+      expected.put(look + " cause not-ended", "11.5px middle");
+      expected.put(look + " cause digits", "11.5px middle");
+      expected.put(look + " cause word", "11.5px start");
+      expected.put(look + " cause word end", "11.5px end");
+      expected.put(look + " cause scope rect", "5px");
+      expected.put(look + " cause box rect", "5px");
+      expected.put(look + " clock label", "12px start");
+      expected.put(look + " clock note", "12px start");
+      expected.put(look + " clock tick-label", "11px middle");
+      expected.put(look + " clock digits", "11px middle");
+      expected.put(look + " clock bar rect", "2px");
+      expected.put(look + " clock pin rect", "9px");
+      expected.put(look + " clock hatch rect", "auto");
+      expected.put(look + " clock hit rect", "auto");
+    }
+    assertThat(new TreeMap<>(at("drawings"))).isEqualTo(expected);
+    assertThat(at("drawn"))
+        .containsEntry("folded", 1L)
+        .containsEntry("barColours", 5L)
+        .containsEntry("outlinedBars", 2L);
   }
 
   // ── layout and printing ────────────────────────────────────────────────────

@@ -57,6 +57,8 @@ class CauseDiagramTest {
 
   private static final double EPS = 0.01;
 
+  private static final DrawingCss CSS = new DrawingCss(CauseDiagram.STYLESHEET);
+
   // ── builders ───────────────────────────────────────────────────────────────
 
   /** A task forked at 1 ms on thread {@code 100 + id}; {@code endMs} null: no completion. */
@@ -365,16 +367,27 @@ class CauseDiagramTest {
     return text.codePoints().map(c -> c >= 0x1100 && "…←\u200D\uFFFD".indexOf(c) < 0 ? 2 : 1).sum();
   }
 
+  /** The element after those it is in, as {@link DrawingCss} takes them. */
+  private static List<String> path(Element e) {
+    var path = new ArrayList<String>();
+    for (var at = e; at != null; at = at.parent) {
+      var css = at.getAttribute("class");
+      path.add(0, at.tag + (css.isEmpty() ? "" : "." + css.replace(' ', '.')));
+    }
+    return path;
+  }
+
   /** Where a text is estimated to be: 0.6 of the font size for each of its {@link #cells}. */
   private static Rect textRect(Element text) {
-    double size = number(text, "font-size");
+    double size = CSS.pixels("font-size", path(text));
     String content = text.getTextContent();
     double w = 0.6 * size * cells(content);
     double x =
-        switch (text.getAttribute("text-anchor")) {
+        switch (CSS.value("text-anchor", "start", path(text))) {
           case "middle" -> number(text, "x") - w / 2;
           case "end" -> number(text, "x") - w;
-          default -> number(text, "x");
+          case "start" -> number(text, "x");
+          case String other -> throw new AssertionError(other);
         };
     return new Rect(x, number(text, "y") - 0.75 * size, w, size);
   }
@@ -542,6 +555,7 @@ class CauseDiagramTest {
     Drawing check() {
       assertThat(html).doesNotContain("NaN", "Infinity", "null", " id=\"", "style=", "fill=");
       assertThat(html).doesNotContain("stroke=");
+      assertThat(html).doesNotContain(" font-size=", " text-anchor=", " rx=");
       checkElements();
       checkContainers();
       checkText();
@@ -1865,7 +1879,7 @@ class CauseDiagramTest {
   }
 
   private static double stateSize(Drawing drawing) {
-    return number(ofClass(drawing.div(), "state").get(0), "font-size");
+    return CSS.pixels("font-size", path(ofClass(drawing.div(), "state").get(0)));
   }
 
   @Test
@@ -1995,6 +2009,66 @@ class CauseDiagramTest {
         .contains(".cause .pending .not-ended { display: inline; }")
         .contains(".cause .pending .state { display: none; }");
     assertThat(CauseDiagram.STYLESHEET).doesNotContain("<");
+  }
+
+  /** The size, the anchor and the corners of an element, by the stylesheet. */
+  private static String shape(Element e) {
+    if (e.tag.equals("rect")) return "rx " + CSS.pixels("rx", path(e));
+    return CSS.pixels("font-size", path(e)) + " " + CSS.value("text-anchor", "start", path(e));
+  }
+
+  private static Set<String> shapes(Drawing drawing, String cls) {
+    var found = ofClass(drawing.div(), cls).stream().map(CauseDiagramTest::shape);
+    return new HashSet<>(found.toList());
+  }
+
+  /** The sizes are those the widths are worked out with (#422). */
+  @Test
+  void theStylesheetHasTheSizesAnchorsAndCorners() {
+    double large = CauseDiagram.LABEL_FONT;
+    double small = CauseDiagram.SMALL_FONT;
+    var folded = tasks(LongStream.rangeClosed(1, 8).mapToObj(i -> ok(i, 5)));
+    for (var drawing :
+        List.of(
+            draw(threeLevels()),
+            draw(s(1).cancel(9, INTERRUPTED).of(at(ok(1, 5), LOAD))),
+            draw(s(1).of(folded)))) {
+      assertThat(shapes(drawing, "name")).containsExactly(large + " start");
+      assertThat(shapes(drawing, "about")).containsExactly(small + " start");
+      assertThat(shapes(drawing, "label")).containsExactly(large + " middle");
+      assertThat(shapes(drawing, "state")).containsExactly(small + " middle");
+      assertThat(shapes(drawing, "not-ended")).containsExactly(small + " middle");
+      assertThat(shapes(drawing, "digits")).containsExactly(small + " middle");
+      assertThat(elements(drawing.div(), e -> e.tag.equals("rect")))
+          .isNotEmpty()
+          .allSatisfy(e -> assertThat(shape(e)).isEqualTo("rx 5.0"));
+    }
+  }
+
+  @Test
+  void theWordAtAnArrowIsAnchoredOnTheSideOfItsNumber() {
+    var right = draw(s(1).cancel(5, JOINER).by(1).of(failed(1, 5), cancelledTask(2, 6)));
+    var left = draw(s(1).cancel(5, JOINER).by(2).of(cancelledTask(1, 6), failed(2, 5)));
+    double small = CauseDiagram.SMALL_FONT;
+
+    assertThat(shapes(right, "word")).containsExactly(small + " start");
+    assertThat(shapes(left, "word")).containsExactly(small + " end");
+    var levels = draw(threeLevels());
+    assertThat(shapes(levels, "word")).containsExactlyInAnyOrder(small + " start", small + " end");
+    // each word is next to its number, on the side that is free
+    for (var drawing : List.of(right, left)) {
+      var pin = drawing.pin(drawing.step(StepKind.CANCELLED, 1));
+      var word = textRect(ofClass(drawing.div(), "word").get(0));
+      assertThat(word.distance(pin.x(), pin.y())).isLessThan(pin.r() + 6);
+    }
+  }
+
+  @Test
+  void everyLengthOfTheStylesheetHasItsUnit() {
+    assertThat(CauseDiagram.STYLESHEET)
+        .containsPattern("font-size: \\d")
+        .containsPattern("rx: \\d")
+        .doesNotContainPattern("(font-size|rx): [\\d.]+(?!px|rem)[^\\d.]");
   }
 
   @Test

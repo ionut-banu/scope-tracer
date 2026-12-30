@@ -92,19 +92,17 @@ final class SvgText {
     return out.toString();
   }
 
-  /** Appends a {@code <text>}; {@code text} is unescaped. */
-  static void write(
-      StringBuilder sb, String css, int x, int y, double font, String anchor, String text) {
+  /**
+   * Appends a {@code <text>}, whose size and anchor the drawing's stylesheet gives by {@code css};
+   * {@code text} is unescaped.
+   */
+  static void write(StringBuilder sb, String css, int x, int y, String text) {
     sb.append("<text class=\"")
         .append(css)
         .append("\" x=\"")
         .append(x)
         .append("\" y=\"")
         .append(y)
-        .append("\" font-size=\"")
-        .append(font)
-        .append("\" text-anchor=\"")
-        .append(anchor)
         .append("\">")
         .append(escape(text))
         .append("</text>");

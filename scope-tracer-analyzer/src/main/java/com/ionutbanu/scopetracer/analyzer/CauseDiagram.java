@@ -46,6 +46,11 @@ final class CauseDiagram {
   /** A scope with more tasks than this has its equal ones folded. */
   private static final int FOLD_ABOVE = 6;
 
+  /** The font sizes in pixels, in the stylesheet and for {@link SvgText#width}. */
+  static final int LABEL_FONT = 13;
+
+  static final double SMALL_FONT = 11.5;
+
   /** CSS rules for {@link #render} and {@link #DEFS}, for a page with {@link ReportStyles#HEAD}. */
   static final String STYLESHEET =
       RunStyles.IGNORED_TEXT
@@ -96,7 +101,12 @@ final class CauseDiagram {
       .cause .tone-cancel { fill: var(--cancelled-text); }
       .cause .tone-ignored { fill: var(--ignored-text); }
       .cause .tone-ok { fill: var(--success-text); }
-      """;
+      .cause .box > text, .cause .pin text { text-anchor: middle; }
+      .cause .word.end { text-anchor: end; }
+      .cause rect { rx: 5px; }
+      """
+          + (".cause text { font-size: " + SMALL_FONT + "px; }\n")
+          + (".cause .name, .cause .label { font-size: " + LABEL_FONT + "px; }\n");
 
   /**
    * The arrowheads, once in a page that has diagrams. Of zero size and not {@code display:none},
@@ -114,8 +124,6 @@ final class CauseDiagram {
           + " clock.</p>";
 
   // Sizes in pixels
-  private static final int LABEL_FONT = 13;
-  private static final double SMALL_FONT = 11.5;
   private static final int BOX_WIDTH = 224; // holds "kept running at least 9999.999s"
   private static final int BOX_HEIGHT = 50;
   private static final int TEXT_MARGIN = 4;
@@ -259,8 +267,12 @@ final class CauseDiagram {
 
   private record Pin(Step step, int x, int y) {}
 
-  /** The word at an arrow. */
-  private record Word(String text, int x, int y, String anchor) {}
+  /**
+   * The word at an arrow.
+   *
+   * @param css {@code word}, or {@code word end} for one that ends at {@code x}.
+   */
+  private record Word(String text, int x, int y, String css) {}
 
   private final StringBuilder sb;
   private final Run run;
@@ -561,10 +573,10 @@ final class CauseDiagram {
     }
     writeRect(outline(node.verdict), node.x, node.y, node.width, node.height);
     int x = node.x + headerX(node);
-    SvgText.write(sb, "name", x, node.y + 19, LABEL_FONT, "start", node.name);
-    SvgText.write(sb, "about", x, node.y + 34, SMALL_FONT, "start", node.about);
+    SvgText.write(sb, "name", x, node.y + 19, node.name);
+    SvgText.write(sb, "about", x, node.y + 34, node.about);
     if (node.cause != null) {
-      SvgText.write(sb, "about", x, node.y + 34 + CAUSE_LINE, SMALL_FONT, "start", node.cause);
+      SvgText.write(sb, "about", x, node.y + 34 + CAUSE_LINE, node.cause);
     }
     sb.append('\n');
     for (int i = 0; i < node.leftPins.size(); i++) {
@@ -609,12 +621,11 @@ final class CauseDiagram {
         .append("</title>");
     writeRect(box.state.css(), box.x, box.y, boxWidth, BOX_HEIGHT);
     int middle = box.x + boxWidth / 2;
-    SvgText.write(sb, "label", middle, box.y + 21, LABEL_FONT, "middle", label(box));
+    SvgText.write(sb, "label", middle, box.y + 21, label(box));
     int stateY = box.y + 39;
-    SvgText.write(
-        sb, "state " + box.state.css(), middle, stateY, SMALL_FONT, "middle", box.state.text());
+    SvgText.write(sb, "state " + box.state.css(), middle, stateY, box.state.text());
     if (!TaskWords.NEVER_STARTED.equals(box.state.text())) {
-      SvgText.write(sb, "not-ended", middle, stateY, SMALL_FONT, "middle", "not ended yet");
+      SvgText.write(sb, "not-ended", middle, stateY, "not ended yet");
     }
     sb.append("</g>\n");
     for (int i = 0; i < box.pins.size(); i++) {
@@ -700,7 +711,7 @@ final class CauseDiagram {
         first
             ? move(opensX, bottom) + "V" + child.y
             : move(box.x + 24, bottom) + "V" + (gap + 7) + "H" + opensX + "V" + child.y;
-    var opensWord = new Word("opens", opensX + PIN + 5, gap + BELOW_PIN + 4, "start");
+    var opensWord = new Word("opens", opensX + PIN + 5, gap + BELOW_PIN + 4, "word");
     arrow("opens", box.end(), child.end(), null, opens, opensWord);
     opened(child, opensX, gap + BELOW_PIN);
     if (!thrown) return;
@@ -708,7 +719,7 @@ final class CauseDiagram {
         first
             ? move(throwsX, child.y) + "V" + bottom
             : move(throwsX, child.y) + "V" + (gap + 14) + "H" + (box.x + 10) + "V" + bottom;
-    var throwsWord = new Word("join() throws", throwsX + PIN + 5, gap + BELOW_PIN + 4, "start");
+    var throwsWord = new Word("join() throws", throwsX + PIN + 5, gap + BELOW_PIN + 4, "word");
     arrow("throws", child.end(), box.end(), unit.rethrown, up, throwsWord);
     pin(unit.rethrown, throwsX, gap + BELOW_PIN);
   }
@@ -720,13 +731,13 @@ final class CauseDiagram {
     int bottom = box.y + BOX_HEIGHT;
     int opensY = child.y + OPENS_Y;
     String start = first ? move(right, opensY) : move(right - 10, bottom) + "V" + opensY;
-    var opensWord = new Word("opens", right + PIN_INSET + PIN + 5, opensY - 4, "start");
+    var opensWord = new Word("opens", right + PIN_INSET + PIN + 5, opensY - 4, "word");
     arrow("opens", box.end(), child.end(), null, start + "H" + child.x, opensWord);
     opened(child, right + PIN_INSET, opensY);
     if (!unit.throwsFrom(child)) return;
     int throwsY = child.y + THROWS_Y;
     String back = first ? "H" + right : "H" + (right - 24) + "V" + bottom;
-    var throwsWord = new Word("join() throws", right + PIN, throwsY + 13, "start");
+    var throwsWord = new Word("join() throws", right + PIN, throwsY + 13, "word");
     String path = move(child.x, throwsY) + back;
     arrow("throws", child.end(), box.end(), unit.rethrown, path, throwsWord);
     pin(unit.rethrown, child.x - PIN_INSET, throwsY);
@@ -745,7 +756,7 @@ final class CauseDiagram {
     int from = node.canceller.x + boxWidth / 2;
     int side = node.targets.stream().anyMatch(t -> t.x > node.canceller.x) ? 1 : -1;
     int x = from + side * 30;
-    var word = new Word("cancels", x + side * (PIN + 5), line - 4, side > 0 ? "start" : "end");
+    var word = new Word("cancels", x + side * (PIN + 5), line - 4, side > 0 ? "word" : "word end");
     String start = move(from, node.canceller.y) + "V" + line;
     for (var target : node.targets) {
       cancel(node, target, start + "H" + (target.x + boxWidth / 2) + "V" + target.y, word);
@@ -759,7 +770,7 @@ final class CauseDiagram {
     int line = node.canceller.x - TRUNK_TO_COLUMN;
     int from = node.canceller.y + BOX_HEIGHT / 2;
     int side = node.targets.stream().anyMatch(t -> t.y > node.canceller.y) ? 1 : -1;
-    var word = new Word("cancels", line - 5, from + 4, "end");
+    var word = new Word("cancels", line - 5, from + 4, "word end");
     String start = move(node.canceller.x, from) + "H" + line;
     for (var target : node.targets) {
       cancel(node, target, start + "V" + (target.y + BOX_HEIGHT / 2) + "H" + target.x, word);
@@ -796,8 +807,7 @@ final class CauseDiagram {
         .append("\" marker-end=\"url(#cause-")
         .append(kind)
         .append(")\"/>");
-    if (word != null)
-      SvgText.write(sb, "word", word.x(), word.y(), SMALL_FONT, word.anchor(), word.text());
+    if (word != null) SvgText.write(sb, word.css(), word.x(), word.y(), word.text());
     sb.append("</g>\n");
   }
 
@@ -828,8 +838,7 @@ final class CauseDiagram {
         .append("\" r=\"")
         .append(PIN)
         .append("\"/>");
-    SvgText.write(
-        sb, "digits", pin.x(), pin.y() + 4, SMALL_FONT, "middle", Integer.toString(number));
+    SvgText.write(sb, "digits", pin.x(), pin.y() + 4, Integer.toString(number));
     sb.append("</g>\n");
   }
 
@@ -846,6 +855,6 @@ final class CauseDiagram {
         .append(width)
         .append("\" height=\"")
         .append(height)
-        .append("\" rx=\"5\"/>");
+        .append("\"/>");
   }
 }

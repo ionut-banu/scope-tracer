@@ -133,6 +133,11 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 .cause .tone-cancel { fill: var(--cancelled-text); }
 .cause .tone-ignored { fill: var(--ignored-text); }
 .cause .tone-ok { fill: var(--success-text); }
+.cause .box > text, .cause .pin text { text-anchor: middle; }
+.cause .word.end { text-anchor: end; }
+.cause rect { rx: 5px; }
+.cause text { font-size: 11.5px; }
+.cause .name, .cause .label { font-size: 13px; }
 :root { --ignored-text: #8e2d7a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ignored-text: #f48fd0; } }
 :root[data-theme="dark"] { --ignored-text: #f48fd0; }
@@ -165,6 +170,11 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 .clock .tone-cancel { fill: var(--cancelled-text); }
 .clock .tone-ignored { fill: var(--ignored-text); }
 .clock .tone-ok { fill: var(--success-text); }
+.clock .tick-label, .clock .digits { text-anchor: middle; }
+.clock .bar { rx: 2px; }
+.clock .pin rect { rx: 9px; }
+.clock text { font-size: 12px; }
+.clock .tick-label, .clock .digits { font-size: 11px; }
 body { max-width: 92rem; overflow-wrap: anywhere; }
 table { overflow-wrap: normal; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
@@ -256,7 +266,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg class="clock-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="clock-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="1.5" y1="0" x2="1.5" y2="7"/></pattern></defs></svg>
 <h1>scope-tracer report</h1>
 <article class="run" id="run-1" data-first>
-<h2 class="headline"><b class="scope">all-successful</b> succeeded in 401.47ms</h2>
+<h2 class="headline"><b class="scope">all-successful</b> succeeded in 401.31ms</h2>
 <p class="lede">All 3 tasks returned. <b class="task">shipping</b> finished last, so join() could not return before it.</p>
 <div class="story beside">
 <div class="picture"><div class="held">
@@ -268,22 +278,22 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="764" height="156" viewBox="0 0 764 156" role="group" aria-label="Cause diagram of all-successful">
-<g class="scope" data-for-scope="31" role="group" aria-label="all-successful, succeeded"><rect class="neutral" x="8" y="8" width="748" height="140" rx="5"/><text class="name" x="44" y="27" font-size="13.0" text-anchor="start">all-successful</text><text class="about" x="44" y="42" font-size="11.5" text-anchor="start">allSuccessfulOrThrow · succeeded</text>
-<g class="box" data-scope-id="31" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 product: success</title><rect class="success" x="22" y="84" width="224" height="50" rx="5"/><text class="label" x="134" y="105" font-size="13.0" text-anchor="middle">#1 product</text><text class="state success" x="134" y="123" font-size="11.5" text-anchor="middle">success</text><text class="not-ended" x="134" y="123" font-size="11.5" text-anchor="middle">not ended yet</text></g>
-<g class="box" data-scope-id="31" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 pricing: success</title><rect class="success" x="270" y="84" width="224" height="50" rx="5"/><text class="label" x="382" y="105" font-size="13.0" text-anchor="middle">#2 pricing</text><text class="state success" x="382" y="123" font-size="11.5" text-anchor="middle">success</text><text class="not-ended" x="382" y="123" font-size="11.5" text-anchor="middle">not ended yet</text></g>
-<g class="box" data-scope-id="31" data-task-id="3" role="button" tabindex="0" data-end-step="2"><title>#3 shipping: success, finished last</title><rect class="critical" x="518" y="84" width="224" height="50" rx="5"/><text class="label" x="630" y="105" font-size="13.0" text-anchor="middle">#3 shipping</text><text class="state critical" x="630" y="123" font-size="11.5" text-anchor="middle">success, finished last</text><text class="not-ended" x="630" y="123" font-size="11.5" text-anchor="middle">not ended yet</text></g>
+<g class="scope" data-for-scope="31" role="group" aria-label="all-successful, succeeded"><rect class="neutral" x="8" y="8" width="748" height="140"/><text class="name" x="44" y="27">all-successful</text><text class="about" x="44" y="42">allSuccessfulOrThrow · succeeded</text>
+<g class="box" data-scope-id="31" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 product: success</title><rect class="success" x="22" y="84" width="224" height="50"/><text class="label" x="134" y="105">#1 product</text><text class="state success" x="134" y="123">success</text><text class="not-ended" x="134" y="123">not ended yet</text></g>
+<g class="box" data-scope-id="31" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 pricing: success</title><rect class="success" x="270" y="84" width="224" height="50"/><text class="label" x="382" y="105">#2 pricing</text><text class="state success" x="382" y="123">success</text><text class="not-ended" x="382" y="123">not ended yet</text></g>
+<g class="box" data-scope-id="31" data-task-id="3" role="button" tabindex="0" data-end-step="2"><title>#3 shipping: success, finished last</title><rect class="critical" x="518" y="84" width="224" height="50"/><text class="label" x="630" y="105">#3 shipping</text><text class="state critical" x="630" y="123">success, finished last</text><text class="not-ended" x="630" y="123">not ended yet</text></g>
 </g>
-<g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30" font-size="11.5" text-anchor="middle">1</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><circle class="tone-ok" cx="530" cy="70" r="12"/><text class="digits" x="530" y="74" font-size="11.5" text-anchor="middle">2</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><circle class="tone-open" cx="738" cy="26" r="12"/><text class="digits" x="738" y="30" font-size="11.5" text-anchor="middle">3</text></g>
+<g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><circle class="tone-ok" cx="530" cy="70" r="12"/><text class="digits" x="530" y="74">2</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><circle class="tone-open" cx="738" cy="26" r="12"/><text class="digits" x="738" y="30">3</text></g>
 </svg>
 </div>
 </div></div>
 <div>
 <ol class="steps" role="list">
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">all-successful</b> opens on thread main and forks 3 tasks. Its joiner is allSuccessfulOrThrow.</span></li>
-<li><button type="button" class="tone-ok" aria-label="Show step 2">2</button><span><b class="task">shipping</b> finishes last, 400.74ms after its fork. <b class="scope">all-successful</b>'s join() cannot return before that.</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 3">3</button><span><b class="scope">all-successful</b> closes after 401.47ms.</span></li>
+<li><button type="button" class="tone-ok" aria-label="Show step 2">2</button><span><b class="task">shipping</b> finishes last, 400.53ms after its fork. <b class="scope">all-successful</b>'s join() cannot return before that.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 3">3</button><span><b class="scope">all-successful</b> closes after 401.31ms.</span></li>
 </ol>
 </div>
 </div>
@@ -291,23 +301,23 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="clock-scroll" tabindex="0">
 <svg width="1029" height="170" viewBox="0 0 1029 170" role="group" aria-label="all-successful on a clock">
 <g class="axis" aria-hidden="true">
-<line class="grid" x1="146.00" y1="20" x2="146.00" y2="162"/><text class="tick-label" x="146.00" y="14" font-size="11" text-anchor="middle">0</text>
-<line class="grid" x1="295.45" y1="20" x2="295.45" y2="162"/><text class="tick-label" x="295.45" y="14" font-size="11" text-anchor="middle">+100ms</text>
-<line class="grid" x1="444.90" y1="20" x2="444.90" y2="162"/><text class="tick-label" x="444.90" y="14" font-size="11" text-anchor="middle">+200ms</text>
-<line class="grid" x1="594.36" y1="20" x2="594.36" y2="162"/><text class="tick-label" x="594.36" y="14" font-size="11" text-anchor="middle">+300ms</text>
-<line class="grid" x1="743.81" y1="20" x2="743.81" y2="162"/><text class="tick-label" x="743.81" y="14" font-size="11" text-anchor="middle">+400ms</text>
+<line class="grid" x1="146" y1="20" x2="146" y2="162"/><text class="tick-label" x="146" y="14">0</text>
+<line class="grid" x1="295.51" y1="20" x2="295.51" y2="162"/><text class="tick-label" x="295.51" y="14">+100ms</text>
+<line class="grid" x1="445.02" y1="20" x2="445.02" y2="162"/><text class="tick-label" x="445.02" y="14">+200ms</text>
+<line class="grid" x1="594.53" y1="20" x2="594.53" y2="162"/><text class="tick-label" x="594.53" y="14">+300ms</text>
+<line class="grid" x1="744.04" y1="20" x2="744.04" y2="162"/><text class="tick-label" x="744.04" y="14">+400ms</text>
 </g>
-<g class="row scope" data-for-scope="31" role="group" aria-label="all-successful, succeeded"><text class="label" x="8" y="62" font-size="12.0" text-anchor="start">all-successful</text><rect class="bar" x="146.00" y="51" width="600.00" height="14" rx="2" style="fill:#1565c0"><title>all-successful | 401.47ms | joiner: Joiner.allSuccessfulOrThrow</title></rect><text class="note" x="783" y="62" font-size="12.0" text-anchor="start">401.47ms · succeeded</text>
+<g class="row scope" data-for-scope="31" role="group" aria-label="all-successful, succeeded"><text class="label" x="8" y="62">all-successful</text><rect class="bar" x="146" y="51" width="600" height="14" style="fill:#1565c0"><title>all-successful | 401.31ms | joiner: Joiner.allSuccessfulOrThrow</title></rect><text class="note" x="783" y="62">401.31ms · succeeded</text>
 </g>
-<g class="row task" data-scope-id="31" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8.00" y="70" width="1013.00" height="24"/><title>#1 product: success</title><text class="label" x="16" y="86" font-size="12.0" text-anchor="start">#1 product</text><rect class="bar" x="146.22" y="75" width="225.25" height="14" rx="2" style="fill:#4caf50"><title>task 1 | product | vt-118 | success</title></rect><text class="note success" x="783" y="86" font-size="12.0" text-anchor="start">150.72ms · success</text>
+<g class="row task" data-scope-id="31" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="1013" height="24"/><title>#1 product: success</title><text class="label" x="16" y="86">#1 product</text><rect class="bar" x="146.28" y="75" width="225.06" height="14" style="fill:#4caf50"><title>task 1 | product | vt-118 | success</title></rect><text class="note success" x="783" y="86">150.53ms · success</text>
 </g>
-<g class="row task" data-scope-id="31" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8.00" y="94" width="1013.00" height="24"/><title>#2 pricing: success</title><text class="label" x="16" y="110" font-size="12.0" text-anchor="start">#2 pricing</text><rect class="bar" x="146.50" y="99" width="374.65" height="14" rx="2" style="fill:#4caf50"><title>task 2 | pricing | vt-119 | success</title></rect><text class="note success" x="783" y="110" font-size="12.0" text-anchor="start">250.68ms · success</text>
+<g class="row task" data-scope-id="31" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="1013" height="24"/><title>#2 pricing: success</title><text class="label" x="16" y="110">#2 pricing</text><rect class="bar" x="146.65" y="99" width="374.60" height="14" style="fill:#4caf50"><title>task 2 | pricing | vt-119 | success</title></rect><text class="note success" x="783" y="110">250.55ms · success</text>
 </g>
-<g class="row task" data-scope-id="31" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8.00" y="118" width="1013.00" height="44"/><title>#3 shipping: success, finished last</title><text class="label" x="16" y="154" font-size="12.0" text-anchor="start">#3 shipping</text><rect class="bar" x="146.64" y="143" width="598.92" height="14" rx="2" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 3 | shipping | vt-120 | success · critical path +401.17ms</title></rect><text class="note critical" x="783" y="154" font-size="12.0" text-anchor="start">400.74ms · success, finished last</text>
+<g class="row task" data-scope-id="31" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="118" width="1013" height="44"/><title>#3 shipping: success, finished last</title><text class="label" x="16" y="154">#3 shipping</text><rect class="bar" x="146.75" y="143" width="598.84" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 3 | shipping | vt-120 | success · critical path +401.04ms</title></rect><text class="note critical" x="783" y="154">400.53ms · success, finished last</text>
 </g>
-<g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="137.00" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="146.00" y="44" font-size="11" text-anchor="middle">1</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-open" x="737.00" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="746.00" y="44" font-size="11" text-anchor="middle">3</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-ok" x="736.56" y="123" width="18.00" height="18" rx="9"/><text class="digits" x="745.56" y="136" font-size="11" text-anchor="middle">2</text></g>
+<g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="137" y="31" width="18" height="18"/><text class="digits" x="146" y="44">1</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-open" x="737" y="31" width="18" height="18"/><text class="digits" x="746" y="44">3</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-ok" x="736.59" y="123" width="18" height="18"/><text class="digits" x="745.59" y="136">2</text></g>
 </svg>
 </div>
 </details>
@@ -315,19 +325,19 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="all-successful" data-outcome="success">
 <h2>all-successful <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 21:05:02.270 &nbsp;|&nbsp; duration: 401.47ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.allSuccessfulOrThrow</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:17.173 &nbsp;|&nbsp; duration: 401.31ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.allSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="31" data-task-id="1"><td>1</td><td>product</td><td>vt-118</td><td>+144.60µs</td><td>150.72ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="31" data-task-id="2"><td>2</td><td>pricing</td><td>vt-119</td><td>+332.59µs</td><td>250.68ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="31" data-task-id="3"><td>3</td><td>shipping</td><td>vt-120</td><td>+429.21µs</td><td>400.74ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +401.17ms</span></td></tr>
+<tr data-scope-id="31" data-task-id="1"><td>1</td><td>product</td><td>vt-118</td><td>+189.60µs</td><td>150.53ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="31" data-task-id="2"><td>2</td><td>pricing</td><td>vt-119</td><td>+431.85µs</td><td>250.55ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="31" data-task-id="3"><td>3</td><td>shipping</td><td>vt-120</td><td>+504.93µs</td><td>400.53ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +401.04ms</span></td></tr>
 </table>
 </section>
 </div>
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":31,"name":"all-successful","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.allSuccessfulOrThrow","openTime":"2026-12-29T21:05:02.270699006Z","closeTime":"2026-12-29T21:05:02.672164823Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"product","threadName":"","threadId":118,"forkTime":"2026-12-29T21:05:02.270843603Z","completionTime":"2026-12-29T21:05:02.421561655Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":72}},{"taskId":2,"taskName":"pricing","threadName":"","threadId":119,"forkTime":"2026-12-29T21:05:02.271031594Z","completionTime":"2026-12-29T21:05:02.521712574Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":73}},{"taskId":3,"taskName":"shipping","threadName":"","threadId":120,"forkTime":"2026-12-29T21:05:02.271128217Z","completionTime":"2026-12-29T21:05:02.671868878Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-29T21:05:02.672164823Z","kinds":[{"key":"all-successful","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":401465817,"p95":null,"p99":null,"max":401465817},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"shipping","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74},"count":1,"of":1}],"deepestSetters":[{"label":"shipping","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"all-successful","joiner":"Joiner.allSuccessfulOrThrow","instances":1,"p50Nanos":401465817,"threw":0,"ownerCancelled":0,"tasks":[{"label":"product","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":72},"runs":1,"p50Nanos":150718052,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"pricing","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":73},"runs":1,"p50Nanos":250680980,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"shipping","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74},"runs":1,"p50Nanos":400740661,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0}]}],"findings":[]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":31,"name":"all-successful","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.allSuccessfulOrThrow","openTime":"2026-12-30T12:34:17.173849959Z","closeTime":"2026-12-30T12:34:17.575159397Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"product","threadName":"","threadId":118,"forkTime":"2026-12-30T12:34:17.174039557Z","completionTime":"2026-12-30T12:34:17.324572042Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":72}},{"taskId":2,"taskName":"pricing","threadName":"","threadId":119,"forkTime":"2026-12-30T12:34:17.174281808Z","completionTime":"2026-12-30T12:34:17.424831595Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":73}},{"taskId":3,"taskName":"shipping","threadName":"","threadId":120,"forkTime":"2026-12-30T12:34:17.174354885Z","completionTime":"2026-12-30T12:34:17.574886754Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:17.575159397Z","kinds":[{"key":"all-successful","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":401309438,"p95":null,"p99":null,"max":401309438},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"shipping","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74},"count":1,"of":1}],"deepestSetters":[{"label":"shipping","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"all-successful","joiner":"Joiner.allSuccessfulOrThrow","instances":1,"p50Nanos":401309438,"threw":0,"ownerCancelled":0,"tasks":[{"label":"product","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":72},"runs":1,"p50Nanos":150532485,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"pricing","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":73},"runs":1,"p50Nanos":250549787,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"shipping","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"allSuccessful","line":74},"runs":1,"p50Nanos":400531869,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0}]}],"findings":[]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));

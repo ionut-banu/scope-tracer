@@ -63,6 +63,8 @@ class RunTimelineTest {
 
   private static final double EPS = 0.06;
 
+  private static final DrawingCss CSS = new DrawingCss(RunTimeline.STYLESHEET);
+
   // ── builders ───────────────────────────────────────────────────────────────
 
   /** A task forked at 1 ms on thread {@code 100 + id}; {@code endMs} null: no completion. */
@@ -327,16 +329,27 @@ class RunTimelineTest {
     return text.codePoints().map(c -> c >= 0x1100 && "…←\u200D\uFFFD".indexOf(c) < 0 ? 2 : 1).sum();
   }
 
+  /** The element after those it is in, as {@link DrawingCss} takes them. */
+  private static List<String> path(Element e) {
+    var path = new ArrayList<String>();
+    for (var at = e; at != null; at = at.parent) {
+      var css = at.getAttribute("class");
+      path.add(0, at.tag + (css.isEmpty() ? "" : "." + css.replace(' ', '.')));
+    }
+    return path;
+  }
+
   /** Where a text is estimated to be: 0.6 of the font size for each of its {@link #cells}. */
   private static Rect textRect(Element text) {
-    double size = number(text, "font-size");
+    double size = CSS.pixels("font-size", path(text));
     String content = text.getTextContent();
     double w = 0.6 * size * cells(content);
     double x =
-        switch (text.getAttribute("text-anchor")) {
+        switch (CSS.value("text-anchor", "start", path(text))) {
           case "middle" -> number(text, "x") - w / 2;
           case "end" -> number(text, "x") - w;
-          default -> number(text, "x");
+          case "start" -> number(text, "x");
+          case String other -> throw new AssertionError(other);
         };
     return new Rect(x, number(text, "y") - 0.75 * size, w, size);
   }
@@ -568,6 +581,14 @@ class RunTimelineTest {
     private void checkMarkup() {
       assertThat(html).doesNotContain("NaN", "Infinity", "null", " id=\"", "fill=", "stroke=");
       assertThat(html).doesNotContain("data-end-step", "<a", "<button");
+      assertThat(html).doesNotContain(" font-size=", " text-anchor=", " rx=");
+      for (var e : elements(details, e -> true)) {
+        for (var name : List.of("x", "x1", "x2", "width")) {
+          if (!e.hasAttribute(name)) continue;
+          assertThat(e.getAttribute(name)).as(name).matches("\\d+(\\.\\d\\d)?");
+          assertThat(e.getAttribute(name)).as(name).doesNotEndWith(".00");
+        }
+      }
       assertThat(details.tag).isEqualTo("details");
       assertThat(details.getAttribute("class")).isEqualTo("clock");
       assertThat(details.children.stream().map(e -> e.tag)).containsExactly("summary", "div");
@@ -1919,6 +1940,72 @@ class RunTimelineTest {
     assertThat(elements(defs, e -> e.tag.equals("pattern"))).hasSize(1);
     assertThat(css()).contains(".clock .hatch { fill: url(#clock-hatch);");
     assertThat(css()).containsPattern("\\.clock-defs line \\{ stroke: var\\(--[a-z]+\\);");
+  }
+
+  /** The size and the anchor of a text, or the corners of a rectangle, by the stylesheet. */
+  private static String shape(Element e) {
+    if (e.tag.equals("rect")) return "rx " + CSS.value("rx", "none", path(e));
+    return CSS.pixels("font-size", path(e)) + " " + CSS.value("text-anchor", "start", path(e));
+  }
+
+  /** The sizes are those the widths are worked out with (#422). */
+  @Test
+  void theStylesheetHasTheSizesAnchorsAndCorners() {
+    double size = RunTimeline.FONT;
+    double small = RunTimeline.SMALL_FONT;
+    var fills = new HashSet<String>();
+    for (var run : scenarios()) {
+      var drawing = draw(run, context());
+      for (var row : drawing.rows()) {
+        assertThat(shape(row.text("label"))).isEqualTo(size + " start");
+        assertThat(shape(row.text("note"))).isEqualTo(size + " start");
+        assertThat(shape(row.barElement())).isEqualTo("rx 2px");
+        fills.add(row.style());
+      }
+      for (var tick : drawing.ticks()) assertThat(shape(tick.text)).isEqualTo(small + " middle");
+      for (var pin : drawing.pins()) {
+        assertThat(shape(child(pin.element, "text"))).isEqualTo(small + " middle");
+        assertThat(shape(child(pin.element, "rect"))).isEqualTo("rx 9px");
+        assertThat(pin.box.h).as("a round end").isEqualTo(18);
+      }
+      for (var cls : List.of("hatch", "hit")) {
+        assertThat(ofClass(drawing.details, cls))
+            .allSatisfy(e -> assertThat(shape(e)).isEqualTo("rx none"));
+      }
+    }
+    // a bar of each colour was among them, and one with the outline of the root cause
+    assertThat(fills).contains(GREEN, RED, ORANGE, GREY, BLUE);
+    assertThat(fills).anyMatch(style -> style.endsWith(OUTLINE));
+  }
+
+  @Test
+  void everyLengthOfTheStylesheetHasItsUnit() {
+    assertThat(RunTimeline.STYLESHEET)
+        .containsPattern("font-size: \\d")
+        .containsPattern("rx: \\d")
+        .doesNotContainPattern("(font-size|rx): [\\d.]+(?!px|rem)[^\\d.]");
+  }
+
+  /** The axis is 600 px for these 1000 ms, so 0.6 px for each, from a whole pixel. */
+  @Test
+  void aWholeCoordinateHasNoDecimalsAndAFractionHasTwo() {
+    var drawing =
+        draw(
+            s(1).cancel(505, INTERRUPTED)
+                .of(
+                    RepeatedScopeStatsTest.task(1, "t1", null, 100, 600, new TaskOutcome.Success()),
+                    ok(2, 5)));
+
+    int left = Integer.parseInt(drawing.row(1).barElement().getAttribute("x"));
+    assertThat(drawing.row(1).barElement().getAttribute("width")).isEqualTo("600");
+    var whole = drawing.row(1, 1).barElement();
+    assertThat(whole.getAttribute("x")).isEqualTo(Integer.toString(left + 60));
+    assertThat(whole.getAttribute("width")).isEqualTo("300");
+    assertThat(drawing.row(1, 2).barElement().getAttribute("x")).isEqualTo(left + ".60");
+    var cancel = drawing.row(1).markers("cancel-marker").get(0);
+    assertThat(cancel.getAttribute("x1")).isEqualTo(Integer.toString(left + 303));
+    assertThat(cancel.getAttribute("x2")).isEqualTo(Integer.toString(left + 303));
+    assertThat(drawing.ticks()).anyMatch(t -> t.text.getAttribute("x").equals("" + left));
   }
 
   private static String css() {

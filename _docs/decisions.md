@@ -3567,3 +3567,19 @@ The maintainer decided that the event says it, after two scopes whose
   `TracedScope`'s deadline had cancelled the scope first: nobody got
   its result, so it did not succeed. No new verdict: the words already
   say which of the two it was.
+
+## 2026-12-30 - The drawings' repeated attributes are in the stylesheet (#422)
+
+- **D1, a drawing needs its page**: the font sizes, text anchors and
+  corner radii of the cause diagram and the clock are rules of the
+  page's stylesheet, no longer attributes of every element. An SVG
+  copied out of the page loses them, as it already lost its colours.
+  That is accepted because nothing exports one.
+- **D2, the size reached**: the order-processing report, rendered from
+  one recording before and after, went from 211,344 to 192,006 bytes,
+  9.2% smaller, against the 10% in the phase 4 plan. What would be left
+  to move stays in the markup. The bars' inline fills: moving them
+  saves 0.5% on this report and makes the eight small gallery reports
+  slightly bigger. `r` of the diagram's pins and `marker-end` of its
+  arrows: together they are 0.4% of this report, and the rules in
+  their place would take some of that back.

@@ -133,6 +133,11 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 .cause .tone-cancel { fill: var(--cancelled-text); }
 .cause .tone-ignored { fill: var(--ignored-text); }
 .cause .tone-ok { fill: var(--success-text); }
+.cause .box > text, .cause .pin text { text-anchor: middle; }
+.cause .word.end { text-anchor: end; }
+.cause rect { rx: 5px; }
+.cause text { font-size: 11.5px; }
+.cause .name, .cause .label { font-size: 13px; }
 :root { --ignored-text: #8e2d7a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ignored-text: #f48fd0; } }
 :root[data-theme="dark"] { --ignored-text: #f48fd0; }
@@ -165,6 +170,11 @@ pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto;
 .clock .tone-cancel { fill: var(--cancelled-text); }
 .clock .tone-ignored { fill: var(--ignored-text); }
 .clock .tone-ok { fill: var(--success-text); }
+.clock .tick-label, .clock .digits { text-anchor: middle; }
+.clock .bar { rx: 2px; }
+.clock .pin rect { rx: 9px; }
+.clock text { font-size: 12px; }
+.clock .tick-label, .clock .digits { font-size: 11px; }
 body { max-width: 92rem; overflow-wrap: anywhere; }
 table { overflow-wrap: normal; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
@@ -257,7 +267,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <h1>scope-tracer report</h1>
 <article class="run" id="run-1" data-first>
 <h2 class="headline"><b class="scope">ignores-interrupt</b> failed because <b class="task">reserve-stock</b> threw IllegalStateException: "out of stock"</h2>
-<p class="lede">1 task was cancelled. <b class="task">stubborn</b> kept running 653.06ms after the cancel.</p>
+<p class="lede">1 task was cancelled. <b class="task">stubborn</b> kept running 653.25ms after the cancel.</p>
 <div class="story beside">
 <div class="picture"><div class="held">
 <div class="player" hidden>
@@ -268,17 +278,17 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="764" height="190" viewBox="0 0 764 190" role="group" aria-label="Cause diagram of ignores-interrupt">
-<g class="scope" data-for-scope="39" role="group" aria-label="ignores-interrupt, failed"><rect class="failed" x="8" y="8" width="748" height="174" rx="5"/><text class="name" x="44" y="27" font-size="13.0" text-anchor="start">ignores-interrupt</text><text class="about" x="44" y="42" font-size="11.5" text-anchor="start">awaitAllSuccessfulOrThrow · failed</text>
-<g class="box" data-scope-id="39" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 reserve-stock: failed (root cause)</title><rect class="failed" x="22" y="118" width="224" height="50" rx="5"/><text class="label" x="134" y="139" font-size="13.0" text-anchor="middle">#1 reserve-stock</text><text class="state failed" x="134" y="157" font-size="11.5" text-anchor="middle">failed (root cause)</text><text class="not-ended" x="134" y="157" font-size="11.5" text-anchor="middle">not ended yet</text></g>
-<g class="box" data-scope-id="39" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 price-lookup: cancelled ← #1</title><rect class="cancelled" x="270" y="118" width="224" height="50" rx="5"/><text class="label" x="382" y="139" font-size="13.0" text-anchor="middle">#2 price-lookup</text><text class="state cancelled" x="382" y="157" font-size="11.5" text-anchor="middle">cancelled ← #1</text><text class="not-ended" x="382" y="157" font-size="11.5" text-anchor="middle">not ended yet</text></g>
-<g class="box" data-scope-id="39" data-task-id="3" role="button" tabindex="0" data-end-step="4"><title>#3 stubborn: kept running 653.06ms</title><rect class="ignored" x="518" y="118" width="224" height="50" rx="5"/><text class="label" x="630" y="139" font-size="13.0" text-anchor="middle">#3 stubborn</text><text class="state ignored" x="630" y="157" font-size="11.5" text-anchor="middle">kept running 653.06ms</text><text class="not-ended" x="630" y="157" font-size="11.5" text-anchor="middle">not ended yet</text></g>
+<g class="scope" data-for-scope="39" role="group" aria-label="ignores-interrupt, failed"><rect class="failed" x="8" y="8" width="748" height="174"/><text class="name" x="44" y="27">ignores-interrupt</text><text class="about" x="44" y="42">awaitAllSuccessfulOrThrow · failed</text>
+<g class="box" data-scope-id="39" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 reserve-stock: failed (root cause)</title><rect class="failed" x="22" y="118" width="224" height="50"/><text class="label" x="134" y="139">#1 reserve-stock</text><text class="state failed" x="134" y="157">failed (root cause)</text><text class="not-ended" x="134" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="39" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 price-lookup: cancelled ← #1</title><rect class="cancelled" x="270" y="118" width="224" height="50"/><text class="label" x="382" y="139">#2 price-lookup</text><text class="state cancelled" x="382" y="157">cancelled ← #1</text><text class="not-ended" x="382" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="39" data-task-id="3" role="button" tabindex="0" data-end-step="4"><title>#3 stubborn: kept running 653.25ms</title><rect class="ignored" x="518" y="118" width="224" height="50"/><text class="label" x="630" y="139">#3 stubborn</text><text class="state ignored" x="630" y="157">kept running 653.25ms</text><text class="not-ended" x="630" y="157">not ended yet</text></g>
 </g>
-<g class="arrow cancels" data-arrow="cancels" data-from="task:39:1" data-to="task:39:2" data-step="3"><path d="M134,118V66H382V118" marker-end="url(#cause-cancels)"/><text class="word" x="181" y="62" font-size="11.5" text-anchor="start">cancels</text></g>
-<g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30" font-size="11.5" text-anchor="middle">1</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><circle class="tone-fail" cx="34" cy="104" r="12"/><text class="digits" x="34" y="108" font-size="11.5" text-anchor="middle">2</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><circle class="tone-cancel" cx="164" cy="66" r="12"/><text class="digits" x="164" y="70" font-size="11.5" text-anchor="middle">3</text></g>
-<g class="pin" data-step="4" aria-hidden="true"><circle class="tone-ignored" cx="530" cy="104" r="12"/><text class="digits" x="530" y="108" font-size="11.5" text-anchor="middle">4</text></g>
-<g class="pin" data-step="5" aria-hidden="true"><circle class="tone-open" cx="738" cy="26" r="12"/><text class="digits" x="738" y="30" font-size="11.5" text-anchor="middle">5</text></g>
+<g class="arrow cancels" data-arrow="cancels" data-from="task:39:1" data-to="task:39:2" data-step="3"><path d="M134,118V66H382V118" marker-end="url(#cause-cancels)"/><text class="word" x="181" y="62">cancels</text></g>
+<g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><circle class="tone-fail" cx="34" cy="104" r="12"/><text class="digits" x="34" y="108">2</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><circle class="tone-cancel" cx="164" cy="66" r="12"/><text class="digits" x="164" y="70">3</text></g>
+<g class="pin" data-step="4" aria-hidden="true"><circle class="tone-ignored" cx="530" cy="104" r="12"/><text class="digits" x="530" y="108">4</text></g>
+<g class="pin" data-step="5" aria-hidden="true"><circle class="tone-open" cx="738" cy="26" r="12"/><text class="digits" x="738" y="30">5</text></g>
 </svg>
 </div>
 </div></div>
@@ -286,9 +296,9 @@ nav a[aria-current] .name { font-weight: bold; }
 <ol class="steps" role="list">
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">ignores-interrupt</b> opens on thread main and forks 3 tasks. Its joiner is awaitAllSuccessfulOrThrow.</span></li>
 <li><button type="button" class="tone-fail" aria-label="Show step 2">2</button><span><b class="task">reserve-stock</b> throws IllegalStateException: "out of stock".</span></li>
-<li><button type="button" class="tone-cancel" aria-label="Show step 3">3</button><span><b class="task">reserve-stock</b> failed, so the joiner of <b class="scope">ignores-interrupt</b> cancels it. Still running then: <b class="task">price-lookup</b>, for 232.92µs more; <b class="task">stubborn</b>, for 653.06ms more.</span></li>
-<li><button type="button" class="tone-ignored" aria-label="Show step 4">4</button><span><b class="task">stubborn</b> kept running 653.06ms after <b class="scope">ignores-interrupt</b> was cancelled, then returned.</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 5">5</button><span><b class="scope">ignores-interrupt</b> closes after 714.30ms. join() threw.</span></li>
+<li><button type="button" class="tone-cancel" aria-label="Show step 3">3</button><span><b class="task">reserve-stock</b> failed, so the joiner of <b class="scope">ignores-interrupt</b> cancels it. Still running then: <b class="task">price-lookup</b>, for 247.95µs more; <b class="task">stubborn</b>, for 653.25ms more.</span></li>
+<li><button type="button" class="tone-ignored" aria-label="Show step 4">4</button><span><b class="task">stubborn</b> kept running 653.25ms after <b class="scope">ignores-interrupt</b> was cancelled, then returned.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 5">5</button><span><b class="scope">ignores-interrupt</b> closes after 714.53ms. join() threw.</span></li>
 </ol>
 </div>
 </div>
@@ -296,32 +306,32 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="clock-scroll" tabindex="0">
 <svg width="1045" height="190" viewBox="0 0 1045 190" role="group" aria-label="ignores-interrupt on a clock">
 <g class="axis" aria-hidden="true">
-<line class="grid" x1="169.00" y1="20" x2="169.00" y2="182"/><text class="tick-label" x="169.00" y="14" font-size="11" text-anchor="middle">0</text>
-<line class="grid" x1="253.00" y1="20" x2="253.00" y2="182"/><text class="tick-label" x="253.00" y="14" font-size="11" text-anchor="middle">+100ms</text>
-<line class="grid" x1="337.00" y1="20" x2="337.00" y2="182"/><text class="tick-label" x="337.00" y="14" font-size="11" text-anchor="middle">+200ms</text>
-<line class="grid" x1="421.00" y1="20" x2="421.00" y2="182"/><text class="tick-label" x="421.00" y="14" font-size="11" text-anchor="middle">+300ms</text>
-<line class="grid" x1="504.99" y1="20" x2="504.99" y2="182"/><text class="tick-label" x="504.99" y="14" font-size="11" text-anchor="middle">+400ms</text>
-<line class="grid" x1="588.99" y1="20" x2="588.99" y2="182"/><text class="tick-label" x="588.99" y="14" font-size="11" text-anchor="middle">+500ms</text>
-<line class="grid" x1="672.99" y1="20" x2="672.99" y2="182"/><text class="tick-label" x="672.99" y="14" font-size="11" text-anchor="middle">+600ms</text>
-<line class="grid" x1="756.99" y1="20" x2="756.99" y2="182"/><text class="tick-label" x="756.99" y="14" font-size="11" text-anchor="middle">+700ms</text>
+<line class="grid" x1="169" y1="20" x2="169" y2="182"/><text class="tick-label" x="169" y="14">0</text>
+<line class="grid" x1="252.97" y1="20" x2="252.97" y2="182"/><text class="tick-label" x="252.97" y="14">+100ms</text>
+<line class="grid" x1="336.94" y1="20" x2="336.94" y2="182"/><text class="tick-label" x="336.94" y="14">+200ms</text>
+<line class="grid" x1="420.91" y1="20" x2="420.91" y2="182"/><text class="tick-label" x="420.91" y="14">+300ms</text>
+<line class="grid" x1="504.89" y1="20" x2="504.89" y2="182"/><text class="tick-label" x="504.89" y="14">+400ms</text>
+<line class="grid" x1="588.86" y1="20" x2="588.86" y2="182"/><text class="tick-label" x="588.86" y="14">+500ms</text>
+<line class="grid" x1="672.83" y1="20" x2="672.83" y2="182"/><text class="tick-label" x="672.83" y="14">+600ms</text>
+<line class="grid" x1="756.80" y1="20" x2="756.80" y2="182"/><text class="tick-label" x="756.80" y="14">+700ms</text>
 </g>
-<g class="row scope" data-for-scope="39" role="group" aria-label="ignores-interrupt, failed"><text class="label" x="8" y="62" font-size="12.0" text-anchor="start">ignores-interrupt</text><rect class="bar" x="169.00" y="51" width="600.00" height="14" rx="2" style="fill:#1565c0"><title>ignores-interrupt | 714.30ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="806" y="62" font-size="12.0" text-anchor="start">714.30ms · failed</text>
-<line class="cancel-marker" x1="220.27" y1="26" x2="220.27" y2="70"><title>scope cancelled +61.04ms</title></line>
+<g class="row scope" data-for-scope="39" role="group" aria-label="ignores-interrupt, failed"><text class="label" x="8" y="62">ignores-interrupt</text><rect class="bar" x="169" y="51" width="600" height="14" style="fill:#1565c0"><title>ignores-interrupt | 714.53ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="806" y="62">714.53ms · failed</text>
+<line class="cancel-marker" x1="220.25" y1="26" x2="220.25" y2="70"><title>scope cancelled +61.04ms</title></line>
 </g>
-<g class="row task" data-scope-id="39" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8.00" y="70" width="1029.00" height="44"/><title>#1 reserve-stock: failed (root cause)</title><text class="label" x="16" y="106" font-size="12.0" text-anchor="start">#1 reserve-stock</text><rect class="bar" x="169.15" y="95" width="51.02" height="14" rx="2" style="fill:#e53935"><title>task 1 | reserve-stock | vt-140 | failed: java.lang.IllegalStateException: out of stock</title></rect><text class="note failed" x="806" y="106" font-size="12.0" text-anchor="start">60.74ms · failed (root cause)</text>
-<line class="cancel-marker" x1="220.27" y1="70" x2="220.27" y2="114"><title>scope cancelled +61.04ms</title></line>
+<g class="row task" data-scope-id="39" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="1029" height="44"/><title>#1 reserve-stock: failed (root cause)</title><text class="label" x="16" y="106">#1 reserve-stock</text><rect class="bar" x="169.14" y="95" width="51.02" height="14" style="fill:#e53935"><title>task 1 | reserve-stock | vt-140 | failed: java.lang.IllegalStateException: out of stock</title></rect><text class="note failed" x="806" y="106">60.76ms · failed (root cause)</text>
+<line class="cancel-marker" x1="220.25" y1="70" x2="220.25" y2="114"><title>scope cancelled +61.04ms</title></line>
 </g>
-<g class="row task" data-scope-id="39" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8.00" y="114" width="1029.00" height="24"/><title>#2 price-lookup: cancelled ← #1</title><text class="label" x="16" y="130" font-size="12.0" text-anchor="start">#2 price-lookup</text><rect class="bar" x="169.25" y="119" width="51.21" height="14" rx="2" style="fill:#fb8c00"><title>task 2 | price-lookup | vt-141 | cancelled ← #1 · stopped +232.92µs after cancel</title></rect><rect class="hatch" x="220.27" y="119" width="0.20" height="14"/><text class="note cancelled" x="806" y="130" font-size="12.0" text-anchor="start">60.97ms · cancelled ← #1</text>
-<line class="cancel-marker" x1="220.27" y1="114" x2="220.27" y2="138"><title>scope cancelled +61.04ms</title></line>
+<g class="row task" data-scope-id="39" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="114" width="1029" height="24"/><title>#2 price-lookup: cancelled ← #1</title><text class="label" x="16" y="130">#2 price-lookup</text><rect class="bar" x="169.28" y="119" width="51.18" height="14" style="fill:#fb8c00"><title>task 2 | price-lookup | vt-141 | cancelled ← #1 · stopped +247.95µs after cancel</title></rect><rect class="hatch" x="220.25" y="119" width="0.21" height="14"/><text class="note cancelled" x="806" y="130">60.95ms · cancelled ← #1</text>
+<line class="cancel-marker" x1="220.25" y1="114" x2="220.25" y2="138"><title>scope cancelled +61.04ms</title></line>
 </g>
-<g class="row task" data-scope-id="39" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8.00" y="138" width="1029.00" height="44"/><title>#3 stubborn: kept running 653.06ms</title><text class="label" x="16" y="174" font-size="12.0" text-anchor="start">#3 stubborn</text><rect class="bar" x="169.34" y="163" width="599.49" height="14" rx="2" style="fill:#4caf50"><title>task 3 | stubborn | vt-142 | success · returned +653.06ms after cancel · slow</title></rect><rect class="hatch" x="220.27" y="163" width="548.57" height="14"/><text class="note ignored" x="806" y="174" font-size="12.0" text-anchor="start">713.70ms · kept running 653.06ms</text>
-<line class="cancel-marker" x1="220.27" y1="138" x2="220.27" y2="182"><title>scope cancelled +61.04ms</title></line>
+<g class="row task" data-scope-id="39" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="138" width="1029" height="44"/><title>#3 stubborn: kept running 653.25ms</title><text class="label" x="16" y="174">#3 stubborn</text><rect class="bar" x="169.35" y="163" width="599.44" height="14" style="fill:#4caf50"><title>task 3 | stubborn | vt-142 | success · returned +653.25ms after cancel · slow</title></rect><rect class="hatch" x="220.25" y="163" width="548.54" height="14"/><text class="note ignored" x="806" y="174">713.87ms · kept running 653.25ms</text>
+<line class="cancel-marker" x1="220.25" y1="138" x2="220.25" y2="182"><title>scope cancelled +61.04ms</title></line>
 </g>
-<g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="160.00" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="169.00" y="44" font-size="11" text-anchor="middle">1</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-cancel" x="211.27" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="220.27" y="44" font-size="11" text-anchor="middle">3</text></g>
-<g class="pin" data-step="5" aria-hidden="true"><rect class="tone-open" x="760.00" y="31" width="18.00" height="18" rx="9"/><text class="digits" x="769.00" y="44" font-size="11" text-anchor="middle">5</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="211.17" y="75" width="18.00" height="18" rx="9"/><text class="digits" x="220.17" y="88" font-size="11" text-anchor="middle">2</text></g>
-<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-ignored" x="759.83" y="143" width="18.00" height="18" rx="9"/><text class="digits" x="768.83" y="156" font-size="11" text-anchor="middle">4</text></g>
+<g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="160" y="31" width="18" height="18"/><text class="digits" x="169" y="44">1</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-cancel" x="211.25" y="31" width="18" height="18"/><text class="digits" x="220.25" y="44">3</text></g>
+<g class="pin" data-step="5" aria-hidden="true"><rect class="tone-open" x="760" y="31" width="18" height="18"/><text class="digits" x="769" y="44">5</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="211.16" y="75" width="18" height="18"/><text class="digits" x="220.16" y="88">2</text></g>
+<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-ignored" x="759.80" y="143" width="18" height="18"/><text class="digits" x="768.80" y="156">4</text></g>
 </svg>
 </div>
 </details>
@@ -329,24 +339,24 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="ignores-interrupt" data-outcome="failed">
 <h2>ignores-interrupt <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 21:05:04.854 &nbsp;|&nbsp; duration: 714.30ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow &nbsp;|&nbsp; cancelled: +61.04ms, closed 653.26ms later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:19.773 &nbsp;|&nbsp; duration: 714.53ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow &nbsp;|&nbsp; cancelled: +61.04ms, closed 653.49ms later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="39" data-task-id="1"><td>1</td><td>reserve-stock</td><td>vt-140</td><td>+178.77µs</td><td>60.74ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: out of stock</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: out of stock
+<tr data-scope-id="39" data-task-id="1"><td>1</td><td>reserve-stock</td><td>vt-140</td><td>+169.07µs</td><td>60.76ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: out of stock</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: out of stock
 	at com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$ignoresInterrupt$0(GalleryScenarios.java:191)
-	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:483)
+	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="39" data-task-id="2"><td>2</td><td>price-lookup</td><td>vt-141</td><td>+301.85µs</td><td>60.97ms</td><td><span class="outcome-cancelled">cancelled ← #1</span> <span class="after-cancel">stopped +232.92µs after cancel</span></td></tr>
-<tr data-scope-id="39" data-task-id="3"><td>3</td><td>stubborn</td><td>vt-142</td><td>+404.35µs</td><td>713.70ms</td><td><span class="outcome-success">success</span> <span class="after-cancel">returned +653.06ms after cancel</span> <span class="slow-cancel">slow</span></td></tr>
+<tr data-scope-id="39" data-task-id="2"><td>2</td><td>price-lookup</td><td>vt-141</td><td>+335.69µs</td><td>60.95ms</td><td><span class="outcome-cancelled">cancelled ← #1</span> <span class="after-cancel">stopped +247.95µs after cancel</span></td></tr>
+<tr data-scope-id="39" data-task-id="3"><td>3</td><td>stubborn</td><td>vt-142</td><td>+418.73µs</td><td>713.87ms</td><td><span class="outcome-success">success</span> <span class="after-cancel">returned +653.25ms after cancel</span> <span class="slow-cancel">slow</span></td></tr>
 </table>
 </section>
 </div>
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":39,"name":"ignores-interrupt","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-29T21:05:04.854532218Z","closeTime":"2026-12-29T21:05:05.568829492Z","cancelTime":"2026-12-29T21:05:04.915567397Z","cancelCause":"joiner","timeoutNanos":null,"joinOutcome":"threw","joinExceptionType":"java.util.concurrent.ExecutionException","joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"reserve-stock","threadName":"","threadId":140,"forkTime":"2026-12-29T21:05:04.854710992Z","completionTime":"2026-12-29T21:05:04.915453368Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"out of stock","stackTrace":"java.lang.IllegalStateException: out of stock\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$ignoresInterrupt$0(GalleryScenarios.java:191)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:483)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":191}},{"taskId":2,"taskName":"price-lookup","threadName":"","threadId":141,"forkTime":"2026-12-29T21:05:04.854834071Z","completionTime":"2026-12-29T21:05:04.915800317Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":192}},{"taskId":3,"taskName":"stubborn","threadName":"","threadId":142,"forkTime":"2026-12-29T21:05:04.854936572Z","completionTime":"2026-12-29T21:05:05.568631645Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":193}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-29T21:05:05.568829492Z","kinds":[{"key":"ignores-interrupt","runs":1,"verdicts":{"succeeded":0,"failed":1,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":714297274,"p95":null,"p99":null,"max":714297274},"endedBy":{"setter":0,"deadline":0,"failure":1,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"ignores-interrupt","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":714297274,"threw":1,"ownerCancelled":0,"tasks":[{"label":"reserve-stock","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":191},"runs":1,"p50Nanos":null,"rootCauses":1,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"price-lookup","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":192},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":0,"stuck":0},{"label":"stubborn","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":193},"runs":1,"p50Nanos":713695073,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":1}]}],"findings":[{"type":"failedSameWay","runs":[39],"label":"reserve-stock","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":191},"exceptionType":"java.lang.IllegalStateException","message":"out of stock"},{"type":"ignoredCancel","runs":[39],"label":"stubborn","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":193},"after":[{"nanos":653064248,"stillRunning":false}]}]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":39,"name":"ignores-interrupt","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-30T12:34:19.773565885Z","closeTime":"2026-12-30T12:34:20.488094171Z","cancelTime":"2026-12-30T12:34:19.834602266Z","cancelCause":"joiner","timeoutNanos":null,"joinOutcome":"threw","joinExceptionType":"java.util.concurrent.ExecutionException","joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"reserve-stock","threadName":"","threadId":140,"forkTime":"2026-12-30T12:34:19.773734954Z","completionTime":"2026-12-30T12:34:19.834494426Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"out of stock","stackTrace":"java.lang.IllegalStateException: out of stock\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$ignoresInterrupt$0(GalleryScenarios.java:191)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":191}},{"taskId":2,"taskName":"price-lookup","threadName":"","threadId":141,"forkTime":"2026-12-30T12:34:19.773901574Z","completionTime":"2026-12-30T12:34:19.834850211Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":192}},{"taskId":3,"taskName":"stubborn","threadName":"","threadId":142,"forkTime":"2026-12-30T12:34:19.773984614Z","completionTime":"2026-12-30T12:34:20.487850728Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":193}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:20.488094171Z","kinds":[{"key":"ignores-interrupt","runs":1,"verdicts":{"succeeded":0,"failed":1,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":714528286,"p95":null,"p99":null,"max":714528286},"endedBy":{"setter":0,"deadline":0,"failure":1,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"ignores-interrupt","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":714528286,"threw":1,"ownerCancelled":0,"tasks":[{"label":"reserve-stock","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":191},"runs":1,"p50Nanos":null,"rootCauses":1,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"price-lookup","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":192},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":0,"stuck":0},{"label":"stubborn","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":193},"runs":1,"p50Nanos":713866114,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":1}]}],"findings":[{"type":"failedSameWay","runs":[39],"label":"reserve-stock","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":191},"exceptionType":"java.lang.IllegalStateException","message":"out of stock"},{"type":"ignoredCancel","runs":[39],"label":"stubborn","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"ignoresInterrupt","line":193},"after":[{"nanos":653248462,"stillRunning":false}]}]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));
