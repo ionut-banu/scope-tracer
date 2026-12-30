@@ -120,7 +120,13 @@ final class RunWords {
   /** {@link #label} without the {@code #N} that tells apart tasks sharing one, unescaped. */
   static String shortName(TaskRecord task) {
     String name = task.taskName();
-    if (name == null || name.isBlank()) return "task #" + task.taskId();
+    return name == null || name.isBlank() ? "task #" + task.taskId() : shortened(name);
+  }
+
+  /**
+   * {@code method:line} for a name of the shape {@code Class#method:line}, any other name whole.
+   */
+  static String shortened(String name) {
     var caller = CALLER_NAME.matcher(name);
     return caller.matches() ? caller.group(1) : name;
   }
@@ -781,7 +787,7 @@ final class RunWords {
 
   private String task(ScopeRecord scope, TaskRecord task) {
     String name = task.taskName();
-    boolean shortened = name != null && CALLER_NAME.matcher(name).matches();
+    boolean shortened = name != null && !shortened(name).equals(name);
     return "<b class=\"task\""
         + (shortened ? " title=\"" + escape(name) + "\"" : "")
         + ">"
@@ -799,22 +805,31 @@ final class RunWords {
 
   /** The class name of what {@code task} threw, after its last dot. */
   private static String exceptionName(TaskRecord task) {
-    String type =
-        task.outcome() instanceof TaskOutcome.Failed failed ? failed.exceptionType() : null;
-    if (type == null || type.isBlank()) return "an exception";
-    return simpleName(type);
+    return exceptionName(
+        task.outcome() instanceof TaskOutcome.Failed failed ? failed.exceptionType() : null);
+  }
+
+  private static String exceptionName(String type) {
+    return type == null || type.isBlank() ? "an exception" : simpleName(type);
   }
 
   /** A binary class name after its last dot, escaped. */
-  private static String simpleName(String type) {
+  static String simpleName(String type) {
     return escape(type.substring(type.lastIndexOf('.') + 1));
   }
 
-  /** {@link #exceptionName}, then {@code : "message"} when there is a message. */
   private static String thrown(TaskRecord task) {
-    String message =
-        task.outcome() instanceof TaskOutcome.Failed failed ? failed.exceptionMessage() : null;
-    if (message == null || message.isBlank()) return exceptionName(task);
+    return task.outcome() instanceof TaskOutcome.Failed failed
+        ? thrown(failed.exceptionType(), failed.exceptionMessage())
+        : exceptionName(task);
+  }
+
+  /**
+   * What was thrown, escaped: the class name after its last dot, or {@code an exception}, then
+   * {@code : "message"} when there is a message, on one line and cut at {@link #MAX_MESSAGE}.
+   */
+  static String thrown(String type, String message) {
+    if (message == null || message.isBlank()) return exceptionName(type);
     message = LINE_BREAKS.matcher(message).replaceAll(" ");
     if (message.length() > MAX_MESSAGE) {
       // not between the two halves of a surrogate pair
@@ -824,7 +839,7 @@ final class RunWords {
               : MAX_MESSAGE;
       message = message.substring(0, end) + "…";
     }
-    return exceptionName(task) + ": \"" + escape(message) + "\"";
+    return exceptionName(type) + ": \"" + escape(message) + "\"";
   }
 
   private static String noun(int count) {
@@ -853,7 +868,7 @@ final class RunWords {
   }
 
   /** {@code a, b and c}, or {@link #commas} past five. */
-  private static String and(List<String> names) {
+  static String and(List<String> names) {
     int size = names.size();
     if (size == 1 || size > MAX_NAMES) return commas(names);
     return String.join(", ", names.subList(0, size - 1)) + " and " + names.get(size - 1);

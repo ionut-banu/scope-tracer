@@ -3583,3 +3583,51 @@ The maintainer decided that the event says it, after two scopes whose
   slightly bigger. `r` of the diagram's pins and `marker-end` of its
   arrows: together they are 0.4% of this report, and the rules in
   their place would take some of that back.
+
+## 2026-12-30 - The words of the overview (#425)
+
+- **D1, the headline's span** is from the first run's open to the last
+  run's close, "1,474 runs of 4 kinds over 21.603s", and is left out
+  when a run has no recorded close. Not "recorded over": the model does
+  not have the start of the recording.
+- **D2, the lede names at most four problem findings**, one kind at a
+  time: each kind's first, then each kind's second. One kind with many
+  causes of failure cannot hide the others. With no problem finding it
+  says "Every run succeeded" only when every run did. Cancelled runs
+  make no finding, so otherwise it says that not every run succeeded,
+  and how many were cancelled.
+- **D3, a flag counts runs**, each type for itself. A run can have
+  several flags, so they are never added, nor are the counts of two
+  findings. "Failure ignored" as in the run view, instead of the
+  prototype's "hid a failure".
+- **D4, a fork point has one label in its kind**: the one name of its
+  tasks, else its call site, since one of `warehouse-1` and
+  `warehouse-2` would put a count on a task it is not about. Labels
+  that two fork points share are told apart by the class, then by the
+  call site, then by a number in the order of the shape. A name over 60
+  characters is cut, with the whole of it in the `title`. The label can
+  differ from `Finding.label` in the JSON, which is the first name met.
+- **D5, shares** are counts under 20 runs and percentages from there,
+  rounded half up, but "under 1%" and "over 99%" instead of a 0% or
+  100% that is not true. The share of a setter is of the runs in which
+  one task set the time, not of those that succeeded: a failed run can
+  have a setter and a successful one none. A task "answered first" when
+  every such run is a cancelled `anySuccessfulOrThrow`, "finished last"
+  when none was cancelled, and otherwise `join()` "stopped waiting"
+  when it succeeded. An `anySuccessfulOrThrow` run of several tasks
+  without a cancel event is an older recording, whose last task is not
+  the answer, so no task is named.
+- **D6, `CancelFacts` measures recorded cancels only.** Every slow task
+  is left out of the times, not only the stuck ones: a task waiting on
+  a stuck one below it would give that one's time as its own. The 95th
+  percentile is given from 20 tasks. Tasks whose end is not recorded,
+  and runs where something was cancelled without a cancel event, are
+  counted and said apart. A kind is cancelled "on purpose" when every
+  cancel is a joiner's of a scope that had its answer.
+- **D7, no cause is guessed** for a task that ran on after a cancel.
+  The prototype's "probably blocking without checking for interrupts"
+  is not in the recording.
+- **D8, "95% took at most"**, not "under": a nearest-rank percentile is
+  one of the values. It is given from 20 runs, since under that it is
+  the slowest one. What the slowest runs have in common is said by
+  their finding only, not again under "What sets the time?".
