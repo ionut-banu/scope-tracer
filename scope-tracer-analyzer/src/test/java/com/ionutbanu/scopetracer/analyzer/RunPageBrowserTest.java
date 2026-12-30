@@ -194,7 +194,7 @@ class RunPageBrowserTest {
     return Files.readString(dom, StandardCharsets.UTF_8);
   }
 
-  private static String chrome() {
+  static String chrome() {
     var fromEnv = System.getenv("CHROME");
     if (fromEnv != null && !fromEnv.isBlank()) return fromEnv;
     var path = System.getenv("PATH");

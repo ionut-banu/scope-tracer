@@ -392,6 +392,37 @@ class KindSummaryTest {
   }
 
   @Test
+  void failedCountsTasksAndInRunsCountsRuns() {
+    var kind =
+        kind(
+            // Two failures, of which one is the root cause
+            s(1, "a")
+                .joiner(AWAIT_ALL)
+                .of(failed(1, 1, 0, 50), failed(2, 1, 0, 60), ok(3, 2, 0, 5)),
+            s(2, "in").under(1, 3).of(ok(1, 3, 0, 1)),
+            s(3, "in").under(1, 3).of(ok(1, 3, 0, 1), ok(2, 3, 0, 1)),
+            s(4, "a").of(ok(1, 1, 0, 5), cancelledTask(2, 1, 0, 6), running(3, 1, 0)),
+            // Line 1 never started here
+            s(5, "a").cancel(10, JOINER).of(ok(1, 2, 0, 5), running(2, 1, 20)));
+
+    var shape = kind.shape();
+    assertThat(shape.inRuns()).isEqualTo(3);
+    var first = row(shape, 1);
+    assertThat(first.runs()).isEqualTo(5);
+    assertThat(first.inRuns()).isEqualTo(2);
+    assertThat(first.failed()).isEqualTo(2);
+    assertThat(first.rootCauses()).isEqualTo(1);
+    var second = row(shape, 2);
+    assertThat(second.inRuns()).isEqualTo(2);
+    assertThat(second.failed()).isZero();
+    var in = child(second, "in");
+    assertThat(in.instances()).isEqualTo(2);
+    assertThat(in.inRuns()).isEqualTo(1);
+    assertThat(row(in, 3).runs()).isEqualTo(3);
+    assertThat(row(in, 3).inRuns()).isEqualTo(1);
+  }
+
+  @Test
   void aScopeThatNeverClosedHasNoMedian() {
     assertThat(kind(s(1, "a").close(null).of()).shape().p50Nanos()).isNull();
   }
@@ -628,6 +659,21 @@ class KindSummaryTest {
     assertThat(fixtureTask(inventory, "warehouseB(").stuck()).isEqualTo(2);
     assertThat(fixtureTask(inventory, "warehouseB(").cancelled()).isEqualTo(4);
     assertThat(fixtureTask(inventory, "warehouseA(").cancelled()).isEqualTo(6);
+  }
+
+  @Test
+  void fixtureFailuresAndRuns() {
+    var shape = fixtureKind("order").shape();
+    var payment = fixtureTask(shape, "pay(").children().get(0);
+    assertThat(List.of(shape, payment)).extracting(ShapeScope::inRuns).containsExactly(30, 30);
+    assertThat(fixtureTask(shape, "pay(").failed()).isEqualTo(6);
+    assertThat(fixtureTask(shape, "pay(").rootCauses()).isZero();
+    assertThat(fixtureTask(payment, "fraud(").failed()).isEqualTo(6);
+    // It failed, but another answered
+    var mirror = fixtureTask(fixtureKind("quote").shape(), "mirrorOne(");
+    assertThat(mirror.failed()).isEqualTo(3);
+    assertThat(mirror.rootCauses()).isZero();
+    assertThat(mirror.inRuns()).isEqualTo(30);
   }
 
   @Test
