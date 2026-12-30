@@ -82,7 +82,7 @@
     <spotless.version>3.12.0</spotless.version>
     <google.java.format.version>1.36.1</google.java.format.version>
 
-    <enforcer.plugin.version>3.7.0</enforcer.plugin.version>
+    <enforcer.plugin.version>3.8.0</enforcer.plugin.version>
     <jacoco.version>0.8.16</jacoco.version>
     <spotbugs.plugin.version>4.10.5.0</spotbugs.plugin.version>
     <shade.asm.version>9.11.1</shade.asm.version>
