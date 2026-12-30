@@ -44,6 +44,13 @@ final class RunTimeline {
 
   private static final int MAX_TICKS = 9;
 
+  /** The font sizes in pixels, in the stylesheet and for {@link SvgText#width}. */
+  static final int FONT = 12;
+
+  static final int SMALL_FONT = 11;
+
+  private static final int PIN_HEIGHT = 18;
+
   /** CSS rules for {@link #render} and {@link #DEFS}, for a page with {@link ReportStyles#HEAD}. */
   static final String STYLESHEET =
       RunStyles.IGNORED_TEXT
@@ -77,7 +84,12 @@ final class RunTimeline {
       .clock .tone-cancel { fill: var(--cancelled-text); }
       .clock .tone-ignored { fill: var(--ignored-text); }
       .clock .tone-ok { fill: var(--success-text); }
-      """;
+      .clock .tick-label, .clock .digits { text-anchor: middle; }
+      .clock .bar { rx: 2px; }
+      """
+          + (".clock .pin rect { rx: " + PIN_HEIGHT / 2 + "px; }\n")
+          + (".clock text { font-size: " + FONT + "px; }\n")
+          + (".clock .tick-label, .clock .digits { font-size: " + SMALL_FONT + "px; }\n");
 
   /**
    * The hatching, once in a page that has clocks: stripes in the page's colour. Of zero size and
@@ -90,8 +102,6 @@ final class RunTimeline {
           + "</pattern></defs></svg>\n";
 
   // Sizes in pixels
-  private static final int FONT = 12;
-  private static final int SMALL_FONT = 11;
   private static final int MARGIN = 8;
   private static final int TRACK = 600;
   private static final int MAX_LABEL = 280; // with its indent; a longer one is cut
@@ -107,7 +117,6 @@ final class RunTimeline {
   private static final int BAR_HEIGHT = 14;
 
   private static final int PIN_ROW = 20; // over the bar of a row with pins
-  private static final int PIN_HEIGHT = 18;
   private static final int PIN_PAD = 6; // beside the digits
   private static final int PIN_GAP = 2;
 
@@ -384,7 +393,7 @@ final class RunTimeline {
     private void writeTicks(int bottom) {
       sb.append("<g class=\"axis\" aria-hidden=\"true\">\n");
       for (var tick : ticks) {
-        String x = f(trackX + tick.x());
+        String x = coordinate(trackX + tick.x());
         sb.append("<line class=\"grid\" x1=\"")
             .append(x)
             .append("\" y1=\"")
@@ -397,9 +406,7 @@ final class RunTimeline {
             .append(x)
             .append("\" y=\"")
             .append(TICK_BASELINE)
-            .append("\" font-size=\"")
-            .append(SMALL_FONT)
-            .append("\" text-anchor=\"middle\">")
+            .append("\">")
             .append(escape(tick.label()))
             .append("</text>\n");
       }
@@ -464,7 +471,7 @@ final class RunTimeline {
 
     private void writeLabel(Row row) {
       if (row.title != null) sb.append("<title>").append(escape(row.title)).append("</title>");
-      SvgText.write(sb, "label", MARGIN + row.indent, baseline(row), FONT, "start", row.label);
+      SvgText.write(sb, "label", MARGIN + row.indent, baseline(row), row.label);
     }
 
     private static int baseline(Row row) {
@@ -476,7 +483,7 @@ final class RunTimeline {
      */
     private void writeBar(Row row, double width, Instant from, String fill, String title) {
       writeRect("bar", x(from), row.barY(), width, BAR_HEIGHT);
-      sb.append(" rx=\"2\" style=\"fill:")
+      sb.append(" style=\"fill:")
           .append(fill)
           .append("\"><title>")
           .append(clean(title))
@@ -485,7 +492,7 @@ final class RunTimeline {
 
     /** The note, and the segments of the scope's own markers across the row. */
     private void writeRest(Row row) {
-      SvgText.write(sb, row.css, noteX, baseline(row), FONT, "start", row.note);
+      SvgText.write(sb, row.css, noteX, baseline(row), row.note);
       sb.append('\n');
       var scope = row.scope();
       // The dashes of the cancel are drawn over the deadline it can coincide with, so both show
@@ -507,7 +514,7 @@ final class RunTimeline {
      * @param title escaped; it holds no text from the recording.
      */
     private void writeMarker(Row row, String css, Instant at, String title) {
-      SvgMarker.line(sb, css, f(x(at)), row.y, row.y + row.height(), title, false);
+      SvgMarker.line(sb, css, coordinate(x(at)), row.y, row.y + row.height(), title, false);
     }
 
     private void writePins(Row row) {
@@ -521,15 +528,11 @@ final class RunTimeline {
             .append(step.number())
             .append("\" aria-hidden=\"true\">");
         writeRect("tone-" + tone, at[i] - pinWidth / 2.0, y, pinWidth, PIN_HEIGHT);
-        sb.append(" rx=\"")
-            .append(PIN_HEIGHT / 2)
-            .append("\"/><text class=\"digits\" x=\"")
-            .append(f(at[i]))
+        sb.append("/><text class=\"digits\" x=\"")
+            .append(coordinate(at[i]))
             .append("\" y=\"")
             .append(y + 13)
-            .append("\" font-size=\"")
-            .append(SMALL_FONT)
-            .append("\" text-anchor=\"middle\">")
+            .append("\">")
             .append(step.number())
             .append("</text></g>\n");
       }
@@ -540,15 +543,21 @@ final class RunTimeline {
       sb.append("<rect class=\"")
           .append(css)
           .append("\" x=\"")
-          .append(f(x))
+          .append(coordinate(x))
           .append("\" y=\"")
           .append(y)
           .append("\" width=\"")
-          .append(f(width))
+          .append(coordinate(width))
           .append("\" height=\"")
           .append(height)
           .append('"');
     }
+  }
+
+  /** {@code v} with two decimals, or with none where it is a whole number to that precision. */
+  private static String coordinate(double v) {
+    String text = f(v);
+    return text.endsWith(".00") ? text.substring(0, text.length() - 3) : text;
   }
 
   /**

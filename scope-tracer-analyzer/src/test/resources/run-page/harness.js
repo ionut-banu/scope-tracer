@@ -522,6 +522,41 @@
       return el.getClientRects().length > 0;
     }).length;
     out.print.exactOpen = all('details.exact[open]').length;
+
+    // ── the sizes, anchors and corners the drawings get from the stylesheet, by kind of element;
+    // two different ones of a kind are both named
+    await open('drawings.html');
+    out.drawings = {};
+    function drawn(media) {
+      all('.cause text, .cause rect, .clock text, .clock rect').forEach(function (el) {
+        var s = win.getComputedStyle(el);
+        var cls = el.getAttribute('class');
+        var inClock = !!el.closest('.clock');
+        var kind;
+        var shape;
+        if (el.localName === 'text') {
+          kind = cls === 'word end' ? cls : cls.split(' ')[0];
+          shape = s.fontSize + ' ' + s.textAnchor;
+        } else {
+          var pin = el.closest('.pin');
+          kind = (inClock ? (pin ? 'pin' : cls) : el.parentNode.classList[0]) + ' rect';
+          shape = s.rx;
+        }
+        kind = media + (inClock ? ' clock ' : ' cause ') + kind;
+        var seen = out.drawings[kind];
+        if (!seen) out.drawings[kind] = shape;
+        else if (seen.split(', ').indexOf(shape) < 0) out.drawings[kind] += ', ' + shape;
+      });
+    }
+    drawn('screen');
+    print();
+    drawn('print');
+    var bars = all('.clock .bar').map(function (el) { return el.style; });
+    out.drawn = {
+      folded: all('.cause .folded').length,
+      barColours: new Set(bars.map(function (s) { return s.fill; })).size,
+      outlinedBars: bars.filter(function (s) { return s.stroke; }).length,
+    };
   } catch (e) {
     out.error = String(e && e.stack ? e.stack : e);
   }
