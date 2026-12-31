@@ -3887,3 +3887,7 @@ departs from the plan or the mockup, this holds.
 - **D11, a report that the embedded browser fails to load is no report**:
   "Timeline" then says so, where it left the browser's own error page,
   and "Show Run in Timeline" is disabled.
+- **D12, asking again for the run already in the address scrolls to it**,
+  as setting an unchanged address does nothing.
+- **D13, the notification for an IDE without JCEF is reworded**: it said
+  that only the task table is shown, which is no longer so.

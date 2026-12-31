@@ -21,7 +21,7 @@
     </ul>
     <p>The tool window shows the trace as a timeline and as a table of tasks, and lists what to look
     at: runs that failed the same way, tasks that kept running after a cancel, deadlines that were
-    reached, the slowest runs. Each entry leads to the code and to a run that shows it.</p>
+    reached, the slowest runs. Entries lead to the code and to a run that shows them.</p>
     <p>Requirements: IntelliJ IDEA 2026.3 or later. A JDK 27 must be installed: traced runs need
     a JDK 27 in the run configuration, and the bundled analyzer runs as a separate process on a
     JDK 27 or newer, found among the IDE's JDKs or chosen in Settings | Tools | Scope Tracer. If
