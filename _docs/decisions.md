@@ -3676,3 +3676,42 @@ The maintainer decided that the event says it, after two scopes whose
   only once cut get a number. A fork point reached on two paths has a
   box in each place with the same label, as it is one place in the
   code.
+
+## 2026-12-30 - How long the runs of a kind took (#430)
+
+- **D1, a linear axis from zero**, in bins of 1, 2 or 5 × 10^k ns, at
+  most 60, so that every edge a bar names is a round number. Runs that
+  differ by a few percent share a bar or two, which is the answer then.
+  Heights are linear too, not square roots as in the prototype. A part
+  of a bar is at least 3 pixels, taken from the larger parts of the
+  bar. The ticks are not those of `TimeAxis`, which are offsets, nor of
+  `niceTickIntervalNs` alone, which stops at 5 s.
+- **D2, a run far slower than the rest**, over 10 times the 95th
+  percentile, cuts the axis at twice that percentile. A last bar apart
+  from the others, marked "longer", holds the runs beyond it and says
+  how long the slowest took.
+- **D3, no 95% under 20 runs**: by nearest rank it is the slowest run
+  there, as in the summary line. So the axis is not cut either.
+- **D4, each run is counted once**: ignored a cancel, else did not
+  succeed, else succeeded. Ignored comes first because in a recording
+  of 400 orders every run that ignored a cancel had also failed, and
+  would not show. The parts then add up to the flag of the index table.
+  Stripes, a solid fill and a pale one tell them apart without colour,
+  and a bar's words have the counts of every verdict. The striped part
+  has an outline, as stripes alone can hide one of 3 pixels.
+- **D5, a bar opens its slowest run that the page holds**, and says so
+  when that is not its slowest. The page gives the numbers. Every bar
+  that opens a run is a tab stop, and its whole column is the target,
+  as most bars are low. A line under the chart names the kinds of part,
+  only when some run did not succeed.
+- **D6, horizontal places are percentages** and there is no `viewBox`,
+  so on a phone the bars get narrower and the text keeps its size. All
+  text is 10 pixels, with which the labels of runs of hours still fit
+  400 pixels. The labels of the median and of the 95% have a row each
+  above the bars, with a halo where a line crosses them.
+- **D7, the drawing needs the clock's stylesheet** for the colour of
+  the stripes, as it takes its pattern. The page of the overview has
+  both.
+- **D8, a negative duration counts as 0** here.
+- **D9, all words are in `OverviewWords`**, which `render` is given. It
+  also says which runs ignored a cancel, for the flag and the bars.

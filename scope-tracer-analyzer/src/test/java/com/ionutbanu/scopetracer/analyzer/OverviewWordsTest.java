@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.ionutbanu.scopetracer.analyzer.FindingTest.Scope;
 import com.ionutbanu.scopetracer.analyzer.OverviewWords.Flag;
+import com.ionutbanu.scopetracer.analyzer.RepeatedScopeStats.Percentiles;
 import com.ionutbanu.scopetracer.analyzer.model.CallSite;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
@@ -29,10 +30,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -1317,6 +1321,73 @@ class OverviewWordsTest {
                 text.contains(
                     "in 10,000 runs, for 495.00ms, 495.00ms, 495.00ms, 495.00ms and 9,996"
                         + " more times."));
+  }
+
+  // ── how long the runs took ─────────────────────────────────────────────────
+
+  @Test
+  void theNameOfTheDrawingOfTheTimes() {
+    var few = Percentiles.of(List.of(1_000_000L, 2_000_000L, 9_000_000L));
+    assertThat(OverviewWords.timesName("a", few))
+        .isEqualTo("How long 3 runs of a took: usually 2.00ms, the slowest 9.00ms.");
+    assertThat(OverviewWords.timesName(" ", few)).startsWith("How long 3 runs of (unnamed) took: ");
+
+    var many = Percentiles.of(LongStream.rangeClosed(1, 1200).boxed().toList());
+    assertThat(OverviewWords.timesName("<b>", many))
+        .isEqualTo(
+            "How long 1,200 runs of <b> took: usually 600ns, 95% took at most 1.14µs, the slowest"
+                + " 1.20µs.");
+  }
+
+  @Test
+  void theWordsOfABar() {
+    var verdicts = new EnumMap<RunVerdict, Integer>(RunVerdict.class);
+    verdicts.put(RunVerdict.FAILED, 2);
+    verdicts.put(RunVerdict.TIMED_OUT, 1039);
+    assertThat(OverviewWords.bar(0, 50_000, verdicts, 0))
+        .isEqualTo("1,041 runs took 0 or more and under 50µs: 1,039 timed out, 2 failed.");
+    assertThat(OverviewWords.bar(1_050_000, 1_100_000, verdicts, 1002))
+        .isEqualTo(
+            "1,041 runs took 1.05ms or more and under 1.10ms: 1,039 timed out, 2 failed; 1,002"
+                + " ignored a cancel.");
+    assertThat(OverviewWords.lastBar(200_000_000, 100_000_000_000L, verdicts, 1))
+        .isEqualTo(
+            "1,041 runs took 200ms or more, the slowest 100.000s: 1,039 timed out, 2 failed; 1"
+                + " ignored a cancel.");
+    var one = Map.of(RunVerdict.SUCCEEDED, 1);
+    assertThat(OverviewWords.bar(10, 20, one, 0))
+        .isEqualTo("1 run took 10ns or more and under 20ns: 1 succeeded.");
+    assertThat(OverviewWords.lastBar(10, 200, one, 0))
+        .isEqualTo("1 run took 10ns or more, the slowest 200ns: 1 succeeded.");
+  }
+
+  @Test
+  void whatABarOpens() {
+    assertThat(OverviewWords.opens(2, true, true)).isEqualTo("Opens the slowest.");
+    assertThat(OverviewWords.opens(2, true, false))
+        .isEqualTo("Opens the slowest that is in this page.");
+    assertThat(OverviewWords.opens(2, false, false)).isEqualTo("None of them is in this page.");
+    assertThat(OverviewWords.opens(1, false, false)).isEqualTo("It is not in this page.");
+  }
+
+  @Test
+  void whatThePartsOfABarAre() {
+    assertThat(DurationHistogram.Outcome.values())
+        .extracting(OverviewWords::outcome)
+        .containsExactly("ignored a cancel", "did not succeed", "succeeded");
+  }
+
+  /** The runs the parts of the bars count are those of the flag. */
+  @Test
+  void aRunInTwoFindingsIgnoredACancelOnce() {
+    var told =
+        told(
+            s(1).cancel(10, JOINER).of(ok(1, 1, 0, 500), ok(2, 2, 0, 500)),
+            stuckRun(2, 1, 500),
+            s(3).of());
+
+    assertThat(told.words().ignoredCancel(told.kind())).containsExactlyInAnyOrder(1L, 2L);
+    assertThat(told.flags()).contains("f-warn 2 ignored a cancel");
   }
 
   private static List<Path> recordings() throws Exception {
