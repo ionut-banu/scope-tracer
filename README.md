@@ -127,7 +127,7 @@ name and a table of the kinds, those with problems first. Then, for each kind:
 - **Did cancelling work?** — whether the tasks stopped when their scope was cancelled, or kept
   running.
 - **Runs that went differently** — those that failed the same way, ignored a cancel, hit a deadline,
-  hid a failure or were much slower, each a link. **All runs** lists every run of the kind.
+  hid a failure or were much slower, each a link. **All runs** lists the runs of the kind.
 - **Exact numbers** — the statistics of [repeated scopes](#repeated-scopes), described below.
 
 Each run opens in the view described above, with "Previous run" and "Next run" through the list you
@@ -605,13 +605,13 @@ A report of 1 to 12 runs draws every scope. One run of 1,000 tasks makes a 1.1 M
 recording of 1,700 scopes in 1,100 runs makes 14.4 MB.
 Above 2,000 scopes (nested ones included) an overview is condensed: it still counts every run, but
 holds only up to 200 of those with a problem and the 100 slowest others, taken in turn from each
-kind, and has no embedded trace or "Export JSON" button. The file then depends on how large those
-runs are, not on how many there were: 2.9 MB for a recording of 2,270 scopes in 1,474 runs, 18.5 MB
-for 400 runs of 50 scopes. When it leaves runs out, a notice in the report and one `analyzer: warning:`
-line say how many it holds. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no
-leading zero) and `--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The
-limit changes nothing for 12 runs or fewer. The agent's report at exit, and the plugin's Timeline,
-use the 2,000 limit.
+kind, and has no embedded trace or "Export JSON" button. The file then depends mostly on how large
+those runs are and how many kinds there are: 2.9 MB for a recording of 2,270 scopes in 1,474 runs,
+18.5 MB for 400 runs of 50 scopes. When it leaves runs out, a notice in the report and one
+`analyzer: warning:` line say how many it holds. `--max-scopes=<n>` moves the limit (a whole number
+of 1 or more, no leading zero) and `--max-scopes=unlimited` removes it; `--format=json` always holds
+every scope. The limit changes nothing for 12 runs or fewer. The agent's report at exit, and the
+plugin's Timeline, use the 2,000 limit.
 
 Or use the programmatic API (put the `scope-tracer-analyzer` jar on the classpath). The
 analyzer logs through SLF4J and brings no binding: your application's own decides where its
