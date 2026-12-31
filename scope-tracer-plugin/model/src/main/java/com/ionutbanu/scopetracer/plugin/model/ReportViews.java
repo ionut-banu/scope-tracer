@@ -11,10 +11,10 @@ import java.util.List;
  *
  * <ul>
  *   <li>The JSON run failed: nothing is replaced and there is one error ({@link Display.Keep}).
- *   <li>Otherwise both views are replaced ({@link Display.Replace}). "Tasks" always shows the
- *       trace. "Timeline" is the report page when JCEF is supported and the report was written, a
- *       message when JCEF is supported and it was not, and absent without JCEF. "Open in Browser"
- *       opens the report when there is one and offers nothing otherwise.
+ *   <li>Otherwise every view is replaced ({@link Display.Replace}). "What to Look At" and "Tasks"
+ *       always show the trace. "Timeline" is the report page when JCEF is supported and the report
+ *       was written, a message when JCEF is supported and it was not, and absent without JCEF.
+ *       "Open in Browser" opens the report when there is one and offers nothing otherwise.
  *   <li>A failed HTML run is one error, and then no JCEF notice: there is no report to open.
  * </ul>
  *
@@ -44,9 +44,9 @@ public final class ReportViews {
           + " Their scopes were opened before the recording started, or JFR dropped the events.";
 
   private static final String JCEF_NEEDED_TEXT =
-      "The timeline needs the IDE's embedded browser (JCEF), which is not available here, so only"
-          + " the task table is shown. Use Open in Browser to see the report's timeline in the"
-          + " system browser.";
+      "The timeline needs the IDE's embedded browser (JCEF), which is not available here, so the"
+          + " tool window shows no timeline. Use Open in Browser to see the report in the system"
+          + " browser.";
 
   /** How the JSON run ended. */
   public sealed interface Json {
@@ -59,7 +59,7 @@ public final class ReportViews {
 
   /** What the "Timeline" view shows. */
   public sealed interface Timeline {
-    /** No "Timeline" view at all: JCEF is not supported, so only "Tasks" is shown. */
+    /** No "Timeline" view at all: JCEF is not supported. */
     Timeline NONE = new None();
 
     /** The analyzer's report, loaded from its file. */
@@ -102,7 +102,7 @@ public final class ReportViews {
     record Keep(String error, Path discard) implements Display {}
 
     /**
-     * Replace both views.
+     * Replace every view.
      *
      * @param timeline what "Timeline" shows.
      * @param htmlFile the report "Open in Browser" opens, now owned by the views; {@code null} when

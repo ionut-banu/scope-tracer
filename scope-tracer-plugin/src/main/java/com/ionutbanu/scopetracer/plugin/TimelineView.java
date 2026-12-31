@@ -12,12 +12,14 @@ import com.intellij.ui.jcef.JBCefBrowser;
 import com.intellij.ui.jcef.JBCefBrowserBase;
 import com.intellij.ui.jcef.JBCefJSQuery;
 import com.intellij.util.ui.UIUtil;
+import com.ionutbanu.scopetracer.plugin.model.OpenRun;
 import com.ionutbanu.scopetracer.plugin.model.ReportNavigation;
 import com.ionutbanu.scopetracer.plugin.model.ReportTheme;
 import com.ionutbanu.scopetracer.plugin.model.ReportViews.Timeline;
 import com.ionutbanu.scopetracer.plugin.model.TaskClick;
 import java.awt.CardLayout;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -49,6 +51,10 @@ import org.cef.network.CefRequest;
  * file on disk carries no bridge code. Only a well-formed {@link TaskClick} reaches {@code
  * onTaskClick}, on the EDT. The query belongs to the browser's client and is disposed with it. A
  * bridge failure is logged and loses the click only.
+ *
+ * <p>{@link #open} shows one run of the report (#445): it runs {@link OpenRun#script}, at once or
+ * in {@code onLoadEnd}, as {@link OpenRun} says. The page answers through the same query, with
+ * {@link OpenRun#NONE_HELD}, when it holds none of the runs.
  */
 final class TimelineView {
 
@@ -56,22 +62,39 @@ final class TimelineView {
 
   static final String NO_RECORDING = "Open a recording to see its timeline.";
 
+  private static final String LOAD_FAILED =
+      "The timeline could not be shown here; use Open in Browser.";
   private static final String MESSAGE_CARD = "message";
   private static final String BROWSER_CARD = "browser";
 
   private final Disposable parent;
   private final Consumer<TaskClick> onTaskClick;
+  private final Runnable onNoRunHeld;
+  private final Runnable onReportChange;
+  private final OpenRun openRun = new OpenRun();
   private final CardLayout cards = new CardLayout();
   private final JPanel root = new JPanel(cards);
   private final JBLabel message = new JBLabel(NO_RECORDING, SwingConstants.CENTER);
   private JBCefBrowser browser;
-  private JBCefJSQuery clickQuery; // null when it could not be made
+  private JBCefJSQuery pageQuery; // null when it could not be made
   private volatile Path report;
 
-  /** {@code onTaskClick} is called on the EDT with the task a click on the page named. */
-  TimelineView(Disposable parent, Consumer<TaskClick> onTaskClick) {
+  /**
+   * All three are called on the EDT.
+   *
+   * @param onTaskClick gets the task that a click on the page named
+   * @param onNoRunHeld the page holds none of the runs {@link #open} was given
+   * @param onReportChange {@link #reportShown} may have changed
+   */
+  TimelineView(
+      Disposable parent,
+      Consumer<TaskClick> onTaskClick,
+      Runnable onNoRunHeld,
+      Runnable onReportChange) {
     this.parent = parent;
     this.onTaskClick = onTaskClick;
+    this.onNoRunHeld = onNoRunHeld;
+    this.onReportChange = onReportChange;
     root.add(message, MESSAGE_CARD);
     cards.show(root, MESSAGE_CARD);
   }
@@ -89,24 +112,38 @@ final class TimelineView {
     }
   }
 
+  /** Whether a report is shown, rather than a line of text. */
+  boolean reportShown() {
+    return openRun.reportShown();
+  }
+
+  /** Goes to the first of the runs with these numbers that the report holds. On the EDT. */
+  void open(List<Integer> runNumbers) {
+    openRun.ask(runNumbers).ifPresent(runs -> openRun(browser.getCefBrowser(), runs));
+  }
+
   private void showPage(Path file) {
     try {
       var b = browser();
       report = file;
+      openRun.pageLoading();
       applyPageBackground(b);
       b.loadURL(file.toUri().toString());
       cards.show(root, BROWSER_CARD);
+      onReportChange.run();
     } catch (RuntimeException e) {
       // JCEF said it was supported and then failed: keep "Tasks" working, say so here.
       LOG.warn("Scope Tracer: the embedded browser could not load the timeline", e);
-      showMessage("The timeline could not be shown here; use Open in Browser.");
+      showMessage(LOAD_FAILED);
     }
   }
 
   private void showMessage(String text) {
     report = null;
+    openRun.noPage();
     message.setText(text);
     cards.show(root, MESSAGE_CARD);
+    onReportChange.run();
   }
 
   private JBCefBrowser browser() {
@@ -116,7 +153,7 @@ final class TimelineView {
     var b = JBCefBrowser.createBuilder().setEnableOpenDevToolsMenuItem(false).build();
     Disposer.register(parent, b);
     // Made before the first page loads, so the page's script has a query to call.
-    clickQuery = createClickQuery(b);
+    pageQuery = createPageQuery(b);
     applyPageBackground(b);
     var client = b.getJBCefClient();
     client.addRequestHandler(
@@ -160,6 +197,23 @@ final class TimelineView {
             if (frame != null && frame.isMain()) {
               applyTheme(cefBrowser);
               installTaskClick(cefBrowser);
+              // Not when it is the end of the page before this one
+              if (ReportNavigation.allowed(cefBrowser.getURL(), report)) {
+                openRun.pageLoaded().ifPresent(runs -> openRun(cefBrowser, runs));
+              }
+            }
+          }
+
+          @Override
+          public void onLoadError(
+              CefBrowser cefBrowser,
+              CefFrame frame,
+              ErrorCode errorCode,
+              String errorText,
+              String failedUrl) {
+            // Aborted: another page was asked for meanwhile, or a navigation was refused
+            if (frame != null && frame.isMain() && errorCode != ErrorCode.ERR_ABORTED) {
+              loadFailed(failedUrl, errorText);
             }
           }
         },
@@ -184,12 +238,28 @@ final class TimelineView {
     return b;
   }
 
+  /** On JCEF's thread. Says so in place of the report, if {@code failedUrl} still is the report. */
+  private void loadFailed(String failedUrl, String errorText) {
+    if (!ReportNavigation.allowed(failedUrl, report)) {
+      return;
+    }
+    LOG.warn("Scope Tracer: the embedded browser could not load the timeline: " + errorText);
+    openRun.noPage();
+    ApplicationManager.getApplication()
+        .invokeLater(
+            () -> {
+              if (ReportNavigation.allowed(failedUrl, report)) {
+                showMessage(LOAD_FAILED);
+              }
+            });
+  }
+
   /**
    * The query a click on the page calls, or {@code null} (logged) when it cannot be made: the
    * report then loads and themes as before, without the click. {@link JBCefJSQuery#create}
    * registers it with the browser's client, which the browser disposes.
    */
-  private JBCefJSQuery createClickQuery(JBCefBrowser b) {
+  private JBCefJSQuery createPageQuery(JBCefBrowser b) {
     try {
       var query = JBCefJSQuery.create((JBCefBrowserBase) b);
       query.addHandler(
@@ -208,8 +278,15 @@ final class TimelineView {
     }
   }
 
-  /** On JCEF's thread. Only a well-formed {@link TaskClick} goes on, to the EDT. */
+  /**
+   * On JCEF's thread. Only a well-formed {@link TaskClick} and {@link OpenRun#NONE_HELD} go on, to
+   * the EDT.
+   */
   private void onPageMessage(String message) {
+    if (OpenRun.NONE_HELD.equals(message)) {
+      ApplicationManager.getApplication().invokeLater(onNoRunHeld);
+      return;
+    }
     var click = TaskClick.parse(message);
     if (click.isEmpty()) {
       LOG.info(
@@ -231,7 +308,7 @@ final class TimelineView {
 
   /** Installs the page's click handler, on the report only, once per page. */
   private void installTaskClick(CefBrowser cefBrowser) {
-    var query = clickQuery;
+    var query = pageQuery;
     if (query == null || !ReportNavigation.allowed(cefBrowser.getURL(), report)) {
       return;
     }
@@ -239,6 +316,19 @@ final class TimelineView {
       cefBrowser.executeJavaScript(TaskClick.script(query.inject("msg")), cefBrowser.getURL(), 0);
     } catch (RuntimeException e) {
       LOG.warn("Scope Tracer: could not set up clicking a task in the timeline", e);
+    }
+  }
+
+  /** Runs {@link OpenRun#script} on the loaded report. */
+  private void openRun(CefBrowser cefBrowser, List<Integer> runNumbers) {
+    var query = pageQuery;
+    try {
+      cefBrowser.executeJavaScript(
+          OpenRun.script(runNumbers, query == null ? "" : query.inject("msg")),
+          cefBrowser.getURL(),
+          0);
+    } catch (RuntimeException e) {
+      LOG.warn("Scope Tracer: could not show a run in the timeline", e);
     }
   }
 

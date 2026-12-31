@@ -2156,6 +2156,66 @@ class AnalyzerJsonContractTest {
                     .contains(golden));
   }
 
+  /** The "What to Look At" tab for this recording (#445): its line, its name and all its rows. */
+  @Test
+  void v080FindingsGoldenShowsWhatToLookAt() throws IOException {
+    var model = parse("v0.8.0-findings");
+    var table = FindingsTable.of(model);
+
+    assertThat(table.line())
+        .isEqualTo("4 things to look at in 95 runs. Double-click a row to go to its code.");
+    assertThat(table.tabName()).isEqualTo("What to Look At (4)");
+    assertThat(table.rows())
+        .extracting(r -> String.join(" | ", r.cells()), FindingsTable.Row::problem)
+        .containsExactly(
+            tuple(
+                "order | 6 of 30 runs failed the same way: pay:55 threw RuntimeException:"
+                    + " \"declined for ORD-…\" | FindingsFixture:55",
+                true),
+            tuple(
+                "order | stock:79 kept running after a cancel in 2 runs, up to 300.27ms"
+                    + " | FindingsFixture:79",
+                true),
+            tuple(
+                "audit | audit:178 failed in 5 of 5 runs and join() did not throw"
+                    + " | FindingsFixture:178",
+                true),
+            tuple(
+                "ship | 3 of 30 runs reached the 50.00ms deadline; most often still running then:"
+                    + " ship:157 (3 tasks) | FindingsFixture:157",
+                true),
+            tuple("order | The slowest run took over 302.61ms | ", false),
+            tuple("ship | The slowest run took over 50.84ms | ", false),
+            tuple(
+                "quote | The slowest run took over 1.10ms; the time came down to quote:117 in it"
+                    + " | FindingsFixture:117",
+                false),
+            tuple("quote | 3 of 30 runs had a task fail and another answer | ", false));
+    // order-5 is the fifth root: its scope, of 13, comes after the nested ones of the first four
+    assertThat(table.rows().get(0).runNumbers()).containsExactly(5, 10, 15, 20, 25, 30);
+  }
+
+  /** Recordings of every released version give rows, without a hole in a sentence (#445). */
+  @ParameterizedTest
+  @MethodSource("goldens")
+  void everyGoldenGivesRowsWithoutTheWordNull(String golden) throws IOException {
+    var model = parse(golden);
+    var table = FindingsTable.of(model);
+
+    assertThat(model.kinds()).isNotEmpty();
+    int findings = model.kinds().stream().mapToInt(k -> k.findings().size()).sum();
+    assertThat(table.rows()).hasSize(findings);
+    assertThat(table.line()).isNotBlank().doesNotContain("null");
+    assertThat(table.rows())
+        .allSatisfy(
+            row -> {
+              assertThat(row.cells()).hasSize(3).noneMatch(c -> c.contains("null"));
+              assertThat(row.cells().subList(0, 2)).noneMatch(String::isBlank);
+              assertThat(row.tooltip()).doesNotContain("null");
+              assertThat(row.runNumbers()).isNotEmpty();
+            });
+  }
+
   // --- harness ---
 
   /** {@code expected}, all of it, with the golden's top-level {@code recordingEnd} (#251). */
