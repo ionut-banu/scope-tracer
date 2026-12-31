@@ -53,12 +53,15 @@ final class RepeatedScopesSection {
   static void render(StringBuilder sb, List<RepeatedScopeStats.Group> groups) {
     if (groups.isEmpty()) return;
     sb.append("<section id=\"repeated-scopes\">\n")
-        .append("<h2 class=\"repeated-title\">Repeated scopes</h2>\n")
-        .append("<p class=\"repeated-note\">")
-        .append(escape(NOTE))
-        .append("</p>\n");
-    for (var group : groups) renderGroup(sb, group);
+        .append("<h2 class=\"repeated-title\">Repeated scopes</h2>\n");
+    renderGroups(sb, groups);
     sb.append("</section>\n");
+  }
+
+  /** What is in the section under its heading, for a page that has it under one of its own. */
+  static void renderGroups(StringBuilder sb, List<RepeatedScopeStats.Group> groups) {
+    sb.append("<p class=\"repeated-note\">").append(escape(NOTE)).append("</p>\n");
+    for (var group : groups) renderGroup(sb, group);
   }
 
   private static void renderGroup(StringBuilder sb, RepeatedScopeStats.Group group) {

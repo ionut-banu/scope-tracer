@@ -3715,3 +3715,50 @@ The maintainer decided that the event says it, after two scopes whose
 - **D8, a negative duration counts as 0** here.
 - **D9, all words are in `OverviewWords`**, which `render` is given. It
   also says which runs ignored a cancel, for the flag and the bars.
+
+## 2026-12-30 - The page of the overview (#432)
+
+- **D1, nothing calls it yet**: `OverviewPage` and `RunSelection` are
+  used by tests only, and every report is as it was. The page becomes
+  the report in a later task of the plan.
+- **D2, the address says what is shown**, in the stylesheet, with
+  `:target` and `:has`. The overview, a run and the way back work
+  without the script. A browser without `:has`, Firefox before 121,
+  does not switch between them.
+- **D3, a run has a number**, its place in the recording from 1.
+  `Run.of` gives it, so the lists, the bars, `#run-N`, `#scope-K` and
+  the choice of the held runs cannot disagree. It need not be the
+  number at the end of the scope's name, which is in the `title`.
+- **D4, above the limit of scopes the page holds up to 300 runs**: 200
+  from the problem findings, one from each in turn, so that a large
+  finding does not hide a small one, then 100 others, the slowest of
+  each kind in turn. The slowest of all left a kind of quick runs with
+  none to open. The limit is asked of the model's number of scopes, as
+  in the report of today. What it limits is runs, not scopes, so very
+  large runs still make a large page. The rest are counted everywhere
+  and linked to nowhere, and a list names at most 100 of them. There is
+  no embedded JSON then, as in the condensed list of scopes.
+- **D5, the list a run was opened from is in the state of its history
+  entry**, and is named above the run by its finding or its bar.
+  Previous and Next replace the entry, so one Back returns to the
+  overview. A run reached by its address alone is in the list of all
+  runs of its kind, and a link inside a run keeps the list but not the
+  short way back. The kind in front of a list's name is written once,
+  on its section, and a bar's list takes its name and its size from the
+  bar's title, as the 60 bars of a drawing would repeat both.
+- **D6, `All runs` is in the order of the numbers**, which is the order
+  the runs started in. "95% took at most" is empty under 20 runs, and
+  "Usually" is the time of the one run where there is one.
+- **D7, from 31 kinds** those without a problem finding show their
+  summary only, and the rest is in a closed block.
+- **D8, a run's player is made when the run is first shown**, so that
+  loading the page does not pay for over a thousand of them. The code
+  of the steps and rows is shared with the run view, whose script and
+  hash are as before.
+- **D9, printing prints what is shown**, the overview or the open run,
+  and not every run as the run view does.
+- **D10, the search knows the names in the page**: those of the kinds,
+  and of the runs in `All runs`. Above the limit it cannot find a run
+  that is only counted there.
+- **D11, half of a surrogate pair** in a name becomes U+FFFD in the
+  whole page, since a file in UTF-8 cannot hold it.

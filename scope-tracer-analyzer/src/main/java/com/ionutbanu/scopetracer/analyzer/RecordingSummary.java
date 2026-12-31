@@ -59,7 +59,7 @@ record RecordingSummary(List<KindSummary> kinds, Map<String, List<Finding>> find
     return new RecordingSummary(List.copyOf(kinds), Collections.unmodifiableMap(findings));
   }
 
-  private static boolean isProblem(Finding finding) {
+  static boolean isProblem(Finding finding) {
     return switch (finding) {
       case Finding.FailedSameWay f -> true;
       case Finding.IgnoredCancel f -> true;
