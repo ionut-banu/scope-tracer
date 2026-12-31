@@ -9,7 +9,7 @@
 :root {
   color-scheme: light dark;
   --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
-  --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
+  --border: #e0e0e0; --th-bg: #f5f5f5; --tick: #bdbdbd;
   --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
   --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
   --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
@@ -18,7 +18,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-    --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+    --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
     --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
     --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
     --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -28,7 +28,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-  --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+  --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
   --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
   --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
   --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -51,34 +51,15 @@ th { background: var(--th-bg); }
 .outcome-failed    { color: var(--failed-text); font-weight: bold; }
 .outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }
 .outcome-unknown   { color: var(--unknown-text); }
-.timeline-wrap { overflow-x: auto; margin-bottom: 0.5rem; }
-svg.timeline { display: block; width: 100%; height: auto; }
-svg .track { fill: var(--track); }
-svg .tick { stroke: var(--tick); stroke-width: 1; }
 svg .tick-label { fill: var(--subtle); }
-svg .bar-label { fill: var(--bar-text); }
 .child-scope { margin-left: 2rem; border-left: 3px solid var(--scope-edge); padding-left: 1rem; }
 .parent-ref  { font-size: 0.75rem; color: var(--muted); font-weight: normal; margin-left: 0.5rem; }
 .nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }
 .critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }
 .legend { display: flex; gap: 1.2rem; font-size: 0.8rem; margin-bottom: 1rem; color: var(--muted); flex-wrap: wrap; }
 .legend-item { display: flex; align-items: center; gap: 0.3rem; }
-.legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.filter-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.filter-bar input[type="text"] { font-family: monospace; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; width: 200px; background: var(--input-bg); color: var(--fg); }
-.filter-bar label { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
-.filter-bar button { font-family: monospace; font-size: 0.8rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; background: var(--input-bg); cursor: pointer; color: var(--strong); }
-.filter-bar button:hover { background: var(--hover-bg); }
-.filter-sep { color: var(--subtle); }
 .anchor-link { font-size: 0.75rem; color: var(--subtle); text-decoration: none; margin-left: 0.4rem; font-weight: normal; }
 .anchor-link:hover { color: var(--link); }
-.overview-label { font-size: 0.75rem; color: var(--subtle); margin-bottom: 0.2rem; }
-details.scope-group { margin-bottom: 1.5rem; }
-details.scope-group > summary { cursor: pointer; font-size: 0.9rem; font-weight: bold; padding: 0.4rem 0; list-style: none; border-bottom: 2px solid var(--border); margin-bottom: 1rem; color: var(--strong); }
-details.scope-group > summary::marker, details.scope-group > summary::-webkit-details-marker { display: none; }
-details.scope-group > summary::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
-details.scope-group[open] > summary::before { content: "▼ "; }
-.group-stats { font-size: 0.75rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
 details.stack-trace { margin-top: 0.25rem; }
 details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
@@ -266,7 +247,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg class="clock-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="clock-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="1.5" y1="0" x2="1.5" y2="7"/></pattern></defs></svg>
 <h1>scope-tracer report</h1>
 <article class="run" id="run-1" data-first>
-<h2 class="headline"><b class="scope">custom-joiner</b> succeeded in 301.42ms</h2>
+<h2 class="headline"><b class="scope">custom-joiner</b> succeeded in 303.31ms</h2>
 <p class="lede">Its joiner cancelled <b class="scope">custom-joiner</b> after <b class="task">replica-2</b> returned. 1 task was cancelled.</p>
 <div class="story beside">
 <div class="picture"><div class="held">
@@ -278,12 +259,12 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="764" height="190" viewBox="0 0 764 190" role="group" aria-label="Cause diagram of custom-joiner">
-<g class="scope" data-for-scope="34" role="group" aria-label="custom-joiner, succeeded"><rect class="neutral" x="8" y="8" width="748" height="174"/><text class="name" x="44" y="27">custom-joiner</text><text class="about" x="44" y="42">com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum · succeeded</text>
-<g class="box" data-scope-id="34" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 replica-1: success</title><rect class="success" x="22" y="118" width="224" height="50"/><text class="label" x="134" y="139">#1 replica-1</text><text class="state success" x="134" y="157">success</text><text class="not-ended" x="134" y="157">not ended yet</text></g>
-<g class="box" data-scope-id="34" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 replica-2: success</title><rect class="success" x="270" y="118" width="224" height="50"/><text class="label" x="382" y="139">#2 replica-2</text><text class="state success" x="382" y="157">success</text><text class="not-ended" x="382" y="157">not ended yet</text></g>
-<g class="box" data-scope-id="34" data-task-id="3" role="button" tabindex="0" data-end-step="4"><title>#3 replica-3: cancelled ← #2</title><rect class="cancelled" x="518" y="118" width="224" height="50"/><text class="label" x="630" y="139">#3 replica-3</text><text class="state cancelled" x="630" y="157">cancelled ← #2</text><text class="not-ended" x="630" y="157">not ended yet</text></g>
+<g class="scope" data-for-scope="122" role="group" aria-label="custom-joiner, succeeded"><rect class="neutral" x="8" y="8" width="748" height="174"/><text class="name" x="44" y="27">custom-joiner</text><text class="about" x="44" y="42">com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum · succeeded</text>
+<g class="box" data-scope-id="122" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 replica-1: success</title><rect class="success" x="22" y="118" width="224" height="50"/><text class="label" x="134" y="139">#1 replica-1</text><text class="state success" x="134" y="157">success</text><text class="not-ended" x="134" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="122" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 replica-2: success</title><rect class="success" x="270" y="118" width="224" height="50"/><text class="label" x="382" y="139">#2 replica-2</text><text class="state success" x="382" y="157">success</text><text class="not-ended" x="382" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="122" data-task-id="3" role="button" tabindex="0" data-end-step="4"><title>#3 replica-3: cancelled ← #2</title><rect class="cancelled" x="518" y="118" width="224" height="50"/><text class="label" x="630" y="139">#3 replica-3</text><text class="state cancelled" x="630" y="157">cancelled ← #2</text><text class="not-ended" x="630" y="157">not ended yet</text></g>
 </g>
-<g class="arrow cancels" data-arrow="cancels" data-from="task:34:2" data-to="task:34:3" data-step="3"><path d="M382,118V66H630V118" marker-end="url(#cause-cancels)"/><text class="word" x="429" y="62">cancels</text></g>
+<g class="arrow cancels" data-arrow="cancels" data-from="task:122:2" data-to="task:122:3" data-step="3"><path d="M382,118V66H630V118" marker-end="url(#cause-cancels)"/><text class="word" x="429" y="62">cancels</text></g>
 <g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
 <g class="pin" data-step="2" aria-hidden="true"><circle class="tone-ok" cx="282" cy="104" r="12"/><text class="digits" x="282" y="108">2</text></g>
 <g class="pin" data-step="3" aria-hidden="true"><circle class="tone-cancel" cx="412" cy="66" r="12"/><text class="digits" x="412" y="70">3</text></g>
@@ -294,9 +275,9 @@ nav a[aria-current] .name { font-weight: bold; }
 <div>
 <ol class="steps" role="list">
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">custom-joiner</b> opens on thread main and forks 3 tasks. Its joiner is com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum.</span></li>
-<li><button type="button" class="tone-ok" aria-label="Show step 2">2</button><span><b class="task">replica-2</b> returns, 300.76ms after its fork.</span></li>
-<li><button type="button" class="tone-cancel" aria-label="Show step 3">3</button><span>After <b class="task">replica-2</b> returns, the joiner of <b class="scope">custom-joiner</b> cancels it. Still running then: <b class="task">replica-3</b>, for 168.10µs more.</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 4">4</button><span><b class="scope">custom-joiner</b> closes after 301.42ms.</span></li>
+<li><button type="button" class="tone-ok" aria-label="Show step 2">2</button><span><b class="task">replica-2</b> returns, 302.69ms after its fork.</span></li>
+<li><button type="button" class="tone-cancel" aria-label="Show step 3">3</button><span>After <b class="task">replica-2</b> returns, the joiner of <b class="scope">custom-joiner</b> cancels it. Still running then: <b class="task">replica-3</b>, for 113.43µs more.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 4">4</button><span><b class="scope">custom-joiner</b> closes after 303.31ms.</span></li>
 </ol>
 </div>
 </div>
@@ -305,29 +286,29 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg width="965" height="170" viewBox="0 0 965 170" role="group" aria-label="custom-joiner on a clock">
 <g class="axis" aria-hidden="true">
 <line class="grid" x1="140" y1="20" x2="140" y2="162"/><text class="tick-label" x="140" y="14">0</text>
-<line class="grid" x1="239.53" y1="20" x2="239.53" y2="162"/><text class="tick-label" x="239.53" y="14">+50ms</text>
-<line class="grid" x1="339.06" y1="20" x2="339.06" y2="162"/><text class="tick-label" x="339.06" y="14">+100ms</text>
-<line class="grid" x1="438.59" y1="20" x2="438.59" y2="162"/><text class="tick-label" x="438.59" y="14">+150ms</text>
-<line class="grid" x1="538.12" y1="20" x2="538.12" y2="162"/><text class="tick-label" x="538.12" y="14">+200ms</text>
-<line class="grid" x1="637.65" y1="20" x2="637.65" y2="162"/><text class="tick-label" x="637.65" y="14">+250ms</text>
-<line class="grid" x1="737.17" y1="20" x2="737.17" y2="162"/><text class="tick-label" x="737.17" y="14">+300ms</text>
+<line class="grid" x1="238.91" y1="20" x2="238.91" y2="162"/><text class="tick-label" x="238.91" y="14">+50ms</text>
+<line class="grid" x1="337.81" y1="20" x2="337.81" y2="162"/><text class="tick-label" x="337.81" y="14">+100ms</text>
+<line class="grid" x1="436.72" y1="20" x2="436.72" y2="162"/><text class="tick-label" x="436.72" y="14">+150ms</text>
+<line class="grid" x1="535.63" y1="20" x2="535.63" y2="162"/><text class="tick-label" x="535.63" y="14">+200ms</text>
+<line class="grid" x1="634.54" y1="20" x2="634.54" y2="162"/><text class="tick-label" x="634.54" y="14">+250ms</text>
+<line class="grid" x1="733.44" y1="20" x2="733.44" y2="162"/><text class="tick-label" x="733.44" y="14">+300ms</text>
 </g>
-<g class="row scope" data-for-scope="34" role="group" aria-label="custom-joiner, succeeded"><text class="label" x="8" y="62">custom-joiner</text><rect class="bar" x="140" y="51" width="600" height="14" style="fill:#1565c0"><title>custom-joiner | 301.42ms | joiner: com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</title></rect><text class="note" x="777" y="62">301.42ms · succeeded</text>
-<line class="cancel-marker" x1="739.53" y1="26" x2="739.53" y2="70"><title>scope cancelled +301.19ms</title></line>
+<g class="row scope" data-for-scope="122" role="group" aria-label="custom-joiner, succeeded"><text class="label" x="8" y="62">custom-joiner</text><rect class="bar" x="140" y="51" width="600" height="14" style="fill:#1565c0"><title>custom-joiner | 303.31ms | joiner: com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum</title></rect><text class="note" x="777" y="62">303.31ms · succeeded</text>
+<line class="cancel-marker" x1="739.40" y1="26" x2="739.40" y2="70"><title>scope cancelled +303.01ms</title></line>
 </g>
-<g class="row task" data-scope-id="34" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="949" height="24"/><title>#1 replica-1: success</title><text class="label" x="16" y="86">#1 replica-1</text><rect class="bar" x="140.41" y="75" width="299.76" height="14" style="fill:#4caf50"><title>task 1 | replica-1 | vt-128 | success</title></rect><text class="note success" x="777" y="86">150.59ms · success</text>
-<line class="cancel-marker" x1="739.53" y1="70" x2="739.53" y2="94"><title>scope cancelled +301.19ms</title></line>
+<g class="row task" data-scope-id="122" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="949" height="24"/><title>#1 replica-1: success</title><text class="label" x="16" y="86">#1 replica-1</text><rect class="bar" x="140.28" y="75" width="301.70" height="14" style="fill:#4caf50"><title>task 1 | replica-1 | vt-412 | success</title></rect><text class="note success" x="777" y="86">152.52ms · success</text>
+<line class="cancel-marker" x1="739.40" y1="70" x2="739.40" y2="94"><title>scope cancelled +303.01ms</title></line>
 </g>
-<g class="row task" data-scope-id="34" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="949" height="44"/><title>#2 replica-2: success</title><text class="label" x="16" y="130">#2 replica-2</text><rect class="bar" x="140.72" y="119" width="598.68" height="14" style="fill:#4caf50"><title>task 2 | replica-2 | vt-129 | success</title></rect><text class="note success" x="777" y="130">300.76ms · success</text>
-<line class="cancel-marker" x1="739.53" y1="94" x2="739.53" y2="138"><title>scope cancelled +301.19ms</title></line>
+<g class="row task" data-scope-id="122" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="949" height="44"/><title>#2 replica-2: success</title><text class="label" x="16" y="130">#2 replica-2</text><rect class="bar" x="140.48" y="119" width="598.76" height="14" style="fill:#4caf50"><title>task 2 | replica-2 | vt-413 | success</title></rect><text class="note success" x="777" y="130">302.69ms · success</text>
+<line class="cancel-marker" x1="739.40" y1="94" x2="739.40" y2="138"><title>scope cancelled +303.01ms</title></line>
 </g>
-<g class="row task" data-scope-id="34" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="138" width="949" height="24"/><title>#3 replica-3: cancelled ← #2</title><text class="label" x="16" y="154">#3 replica-3</text><rect class="bar" x="140.84" y="143" width="599.03" height="14" style="fill:#fb8c00"><title>task 3 | replica-3 | vt-130 | cancelled ← #2 · stopped +168.10µs after cancel</title></rect><rect class="hatch" x="739.53" y="143" width="0.33" height="14"/><text class="note cancelled" x="777" y="154">300.93ms · cancelled ← #2</text>
-<line class="cancel-marker" x1="739.53" y1="138" x2="739.53" y2="162"><title>scope cancelled +301.19ms</title></line>
+<g class="row task" data-scope-id="122" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="138" width="949" height="24"/><title>#3 replica-3: cancelled ← #2</title><text class="label" x="16" y="154">#3 replica-3</text><rect class="bar" x="140.56" y="143" width="599.06" height="14" style="fill:#fb8c00"><title>task 3 | replica-3 | vt-414 | cancelled ← #2 · stopped +113.43µs after cancel</title></rect><rect class="hatch" x="739.40" y="143" width="0.22" height="14"/><text class="note cancelled" x="777" y="154">302.84ms · cancelled ← #2</text>
+<line class="cancel-marker" x1="739.40" y1="138" x2="739.40" y2="162"><title>scope cancelled +303.01ms</title></line>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="131" y="31" width="18" height="18"/><text class="digits" x="140" y="44">1</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-cancel" x="720.77" y="31" width="18" height="18"/><text class="digits" x="729.77" y="44">3</text></g>
-<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-open" x="740.77" y="31" width="18" height="18"/><text class="digits" x="749.77" y="44">4</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-ok" x="730.40" y="99" width="18" height="18"/><text class="digits" x="739.40" y="112">2</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-cancel" x="720.70" y="31" width="18" height="18"/><text class="digits" x="729.70" y="44">3</text></g>
+<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-open" x="740.70" y="31" width="18" height="18"/><text class="digits" x="749.70" y="44">4</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-ok" x="730.24" y="99" width="18" height="18"/><text class="digits" x="739.24" y="112">2</text></g>
 </svg>
 </div>
 </details>
@@ -335,19 +316,19 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="custom-joiner" data-outcome="cancelled">
 <h2>custom-joiner <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:18.661 &nbsp;|&nbsp; duration: 301.42ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum &nbsp;|&nbsp; cancelled: +301.19ms, closed 233.94µs later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 14:23:27.169 &nbsp;|&nbsp; duration: 303.31ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum &nbsp;|&nbsp; cancelled: +303.01ms, closed 304.80µs later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="34" data-task-id="1"><td>1</td><td>replica-1</td><td>vt-128</td><td>+206.98µs</td><td>150.59ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="34" data-task-id="2"><td>2</td><td>replica-2</td><td>vt-129</td><td>+360.49µs</td><td>300.76ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="34" data-task-id="3"><td>3</td><td>replica-3</td><td>vt-130</td><td>+421.76µs</td><td>300.93ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +168.10µs after cancel</span></td></tr>
+<tr data-scope-id="122" data-task-id="1"><td>1</td><td>replica-1</td><td>vt-412</td><td>+139.70µs</td><td>152.52ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="122" data-task-id="2"><td>2</td><td>replica-2</td><td>vt-413</td><td>+241.70µs</td><td>302.69ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="122" data-task-id="3"><td>3</td><td>replica-3</td><td>vt-414</td><td>+281.79µs</td><td>302.84ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +113.43µs after cancel</span></td></tr>
 </table>
 </section>
 </div>
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":34,"name":"custom-joiner","ownerThreadName":"main","ownerThreadId":3,"joiner":"com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum","openTime":"2026-12-30T12:34:18.661780553Z","closeTime":"2026-12-30T12:34:18.963200145Z","cancelTime":"2026-12-30T12:34:18.962966202Z","cancelCause":"joiner","timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"replica-1","threadName":"","threadId":128,"forkTime":"2026-12-30T12:34:18.661987529Z","completionTime":"2026-12-30T12:34:18.812575638Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":130}},{"taskId":2,"taskName":"replica-2","threadName":"","threadId":129,"forkTime":"2026-12-30T12:34:18.662141044Z","completionTime":"2026-12-30T12:34:18.962898161Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131}},{"taskId":3,"taskName":"replica-3","threadName":"","threadId":130,"forkTime":"2026-12-30T12:34:18.662202317Z","completionTime":"2026-12-30T12:34:18.963134305Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":132}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:18.963200145Z","kinds":[{"key":"custom-joiner","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":301419592,"p95":null,"p99":null,"max":301419592},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"replica-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131},"count":1,"of":1}],"deepestSetters":[{"label":"replica-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"custom-joiner","joiner":"com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum","instances":1,"p50Nanos":301419592,"threw":0,"ownerCancelled":0,"tasks":[{"label":"replica-1","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":130},"runs":1,"p50Nanos":150588109,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"replica-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131},"runs":1,"p50Nanos":300757117,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"replica-3","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":132},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":1,"stuck":0}]}],"findings":[]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":122,"name":"custom-joiner","ownerThreadName":"main","ownerThreadId":3,"joiner":"com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum","openTime":"2026-12-31T14:23:27.169264944Z","closeTime":"2026-12-31T14:23:27.472579008Z","cancelTime":"2026-12-31T14:23:27.472274204Z","cancelCause":"joiner","timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"replica-1","threadName":"","threadId":412,"forkTime":"2026-12-31T14:23:27.169404647Z","completionTime":"2026-12-31T14:23:27.321922472Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":130}},{"taskId":2,"taskName":"replica-2","threadName":"","threadId":413,"forkTime":"2026-12-31T14:23:27.169506639Z","completionTime":"2026-12-31T14:23:27.472194936Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131}},{"taskId":3,"taskName":"replica-3","threadName":"","threadId":414,"forkTime":"2026-12-31T14:23:27.169546734Z","completionTime":"2026-12-31T14:23:27.472387637Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":132}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-31T14:23:27.472579008Z","kinds":[{"key":"custom-joiner","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":303314064,"p95":null,"p99":null,"max":303314064},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"replica-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131},"count":1,"of":1}],"deepestSetters":[{"label":"replica-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"custom-joiner","joiner":"com.ionutbanu.scopetracer.demos.GalleryScenarios$1Quorum","instances":1,"p50Nanos":303314064,"threw":0,"ownerCancelled":0,"tasks":[{"label":"replica-1","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":130},"runs":1,"p50Nanos":152517825,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"replica-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":131},"runs":1,"p50Nanos":302688297,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"replica-3","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"customJoiner","line":132},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":1,"stuck":0}]}],"findings":[]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));

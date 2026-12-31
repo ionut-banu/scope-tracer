@@ -4,9 +4,8 @@ import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.E;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.H;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.ISE;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.RAW_PARTS;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.detailTitle;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.tableRow;
-import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.treeTitle;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.barTitle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
@@ -72,7 +71,7 @@ class HtmlRendererRecordedEscapingTest {
             });
 
     var model = JfrParser.parse(jfr);
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     var outer = scope(model, "hostile-outer");
     var inner = scope(model, "hostile-inner");
 
@@ -82,7 +81,7 @@ class HtmlRendererRecordedEscapingTest {
     assertThat(boomFailure.exceptionType()).isEqualTo(ISE);
     assertThat(boomFailure.exceptionMessage()).isEqualTo(H);
     assertThat(task(outer, "nest").outcome()).isInstanceOf(TaskOutcome.Failed.class);
-    assertThat(detailTitle(html, inner.scopeId(), boom.taskId()))
+    assertThat(barTitle(html, inner.scopeId(), boom.taskId()))
         .contains("failed: " + ISE + ": " + E);
 
     int carryingH = 0;
@@ -95,7 +94,7 @@ class HtmlRendererRecordedEscapingTest {
                 ? f.exceptionType()
                 : f.exceptionType() + ": " + message;
         if (message != null && message.contains(H)) carryingH++;
-        var title = detailTitle(html, s.scopeId(), t.taskId());
+        var title = barTitle(html, s.scopeId(), t.taskId());
         var row = tableRow(html, s.scopeId(), t.taskId());
         assertThat(title).contains("failed: " + ReportFormat.escape(label));
         assertThat(row)
@@ -115,7 +114,7 @@ class HtmlRendererRecordedEscapingTest {
         HtmlRenderer.cancelledBy(inner.cancelTime(), HtmlRenderer.cancellingTaskId(inner), waiter);
     var note = SlowCancel.note(inner, waiter, SlowCancel.Context.of(model));
     var after = note == null ? null : note.text() + (note.slow() ? " · slow" : "");
-    var waiterTitle = detailTitle(html, inner.scopeId(), waiter.taskId());
+    var waiterTitle = barTitle(html, inner.scopeId(), waiter.taskId());
     assertThat(waiterTitle)
         .isEqualTo(
             "task "
@@ -129,10 +128,6 @@ class HtmlRendererRecordedEscapingTest {
         .doesNotContain("pwned")
         .doesNotContain("&lt;")
         .doesNotContain("<");
-    // the inner scope is nested, so its bars are in the outer scope's tree too, titled the same
-    assertThat(treeTitle(html, inner.scopeId(), waiter.taskId())).isEqualTo(waiterTitle);
-    assertThat(treeTitle(html, inner.scopeId(), boom.taskId()))
-        .isEqualTo(detailTitle(html, inner.scopeId(), boom.taskId()));
   }
 
   /**
@@ -191,13 +186,13 @@ class HtmlRendererRecordedEscapingTest {
     assertThat(stuck.outcome()).isNull();
     assertThat(stuck.completionTime()).isNull();
 
-    var html = ClassicReport.render(model);
-    var boomTitle = detailTitle(html, open.scopeId(), boom.taskId());
+    var html = HtmlRenderer.render(model);
+    var boomTitle = barTitle(html, open.scopeId(), boom.taskId());
     assertThat(boomTitle).contains("failed: " + ISE + ": " + E);
     for (var part : RAW_PARTS) {
       assertThat(boomTitle).as("raw %s", part).doesNotContain(part);
     }
-    assertThat(detailTitle(html, open.scopeId(), stuck.taskId()))
+    assertThat(barTitle(html, open.scopeId(), stuck.taskId()))
         .isEqualTo(
             "task "
                 + stuck.taskId()

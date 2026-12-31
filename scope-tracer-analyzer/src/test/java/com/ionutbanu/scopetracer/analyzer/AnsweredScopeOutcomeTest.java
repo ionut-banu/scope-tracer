@@ -1,6 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
 import static com.ionutbanu.scopetracer.analyzer.RepeatedScopeStatsTest.T0;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.tableRow;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -195,7 +196,7 @@ class AnsweredScopeOutcomeTest {
             JOINER,
             failed(1, 5),
             ok(2, 10));
-    var html = ClassicReport.render(new TraceModel(List.of(root, middle, leaf)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(root, middle, leaf)));
 
     assertThat(outcome(leaf)).isEqualTo("success");
     assertThat(outcome(root)).isEqualTo("failed");
@@ -222,52 +223,33 @@ class AnsweredScopeOutcomeTest {
   }
 
   @Test
-  void summaryGroupFilterAndOverviewReadSuccess() {
-    var html = ClassicReport.render(new TraceModel(List.of(answered(1), answered(2), answered(3))));
+  void theSummaryTheGroupAndTheScopesReadSuccess() {
+    var html = HtmlRenderer.render(new TraceModel(List.of(answered(1), answered(2), answered(3))));
 
     assertThat(html)
         .contains("<span class=\"count-success\">3 success</span>")
-        .contains("3/3 success")
         .contains("success 3 &nbsp;·&nbsp; failed 0 (0.0%) &nbsp;·&nbsp; cancelled 0 (0.0%)")
         .contains("data-outcome=\"success\"")
         .doesNotContain("data-outcome=\"failed\"")
         .doesNotContain("data-outcome=\"cancelled\"");
     // The mirrors' own rows still say what happened to them
-    assertThat(html).contains("outcome-failed").contains("outcome-cancelled");
+    assertThat(tableRow(html, 1, 1)).contains("<span class=\"outcome-failed\">");
+    assertThat(tableRow(html, 1, 3)).contains("<span class=\"outcome-cancelled\">");
   }
 
-  @Test
-  void overviewBarHasTheSuccessColour() {
-    var failing = scope(9, null, null, 100, null, null, failed(1, 5));
-    String success = overviewFill(ClassicReport.render(new TraceModel(List.of(answered(1)))));
-
-    assertThat(success)
-        .isEqualTo(
-            overviewFill(
-                ClassicReport.render(
-                    new TraceModel(List.of(scope(1, null, null, 100, null, null, ok(1, 5)))))))
-        .isNotEqualTo(overviewFill(ClassicReport.render(new TraceModel(List.of(failing)))));
-  }
-
-  /** The first bar colour of the recording timeline: the only {@code style="fill:} on the page. */
-  private static String overviewFill(String html) {
-    int at = html.indexOf("style=\"fill:");
-    assertThat(at).isPositive();
-    return html.substring(at, html.indexOf('"', at + 7));
-  }
-
-  /** Answered scopes no longer take the condensed report's places for scopes that went wrong. */
+  /** Answered scopes do not take the condensed report's places for scopes that went wrong. */
   @Test
   void condensedReportDoesNotTakeAnsweredScopesForProblems() {
     var scopes = new ArrayList<ScopeRecord>();
-    for (int i = 1; i <= 20; i++) scopes.add(answered(i));
-    scopes.add(scope(99, null, null, 100, null, null, failed(1, 5)));
+    for (int i = 1; i <= 400; i++) scopes.add(answered(i));
+    scopes.add(scope(999, null, null, 100, null, null, failed(1, 5)));
 
-    var html = ClassicReport.render(new TraceModel(scopes), SLOW, 5);
+    var report = HtmlRenderer.report(new TraceModel(scopes), SLOW, 5);
 
-    assertThat(html).contains("20 success, 1 failed, 0 cancelled");
-    var selection = CondensedReport.select(scopes, java.util.Map.of());
-    assertThat(selection.problems()).extracting(ScopeRecord::scopeId).containsExactly(99L);
+    assertThat(report.condensed()).isTrue();
+    // the failed one, and 100 of the others; as problems 200 of them would be held
+    assertThat(report.heldRuns()).isEqualTo(101);
+    assertThat(report.html()).contains("data-scope-id=\"999\"");
   }
 
   // ── a real recording ───────────────────────────────────────────────────────

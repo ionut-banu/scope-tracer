@@ -23,7 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Which recordings {@link HtmlRenderer} gives the run view, the overview or the list of scopes. */
+/** Which recordings {@link HtmlRenderer} gives the run view, the overview or the small page. */
 class HtmlRendererPageChoiceTest {
 
   private static final Duration SLOW = SlowCancel.DEFAULT_THRESHOLD;
@@ -106,21 +106,62 @@ class HtmlRendererPageChoiceTest {
     return html;
   }
 
-  private static String assertClassic(TraceModel model, int maxScopes) {
-    var html = HtmlRenderer.render(model, SLOW, maxScopes);
+  /** Everything on the small page but {@code notes}, which stand under its heading. */
+  private static void assertSmallPage(TraceModel model, String notes) {
+    var page =
+        """
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+        <meta charset="UTF-8"/>
+        <meta http-equiv="Content-Security-Policy" content="script-src 'none'"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        """
+            + ReportStyles.HEAD
+            + """
+            </style>
+            </head>
+            <body>
+            <h1>scope-tracer report</h1>
+            """
+            + notes
+            + """
+            </body>
+            </html>
+            """;
 
-    assertThat(html)
-        .doesNotContain(RUN, OVERVIEW)
-        .isEqualTo(ClassicReport.render(model, SLOW, maxScopes));
-    assertThat(HtmlRenderer.report(model, SLOW, maxScopes).condensed()).isFalse();
-    return html;
+    for (int limit : new int[] {1, DEFAULT, UNLIMITED}) {
+      var report = HtmlRenderer.report(model, SLOW, limit);
+      assertThat(report.html())
+          .isEqualTo(page)
+          .isEqualTo(HtmlRenderer.render(model, SLOW, limit))
+          .doesNotContain(RUN, OVERVIEW, CONDENSED, TRACE_DATA, "<script", "export-json")
+          .doesNotContain("class=\"legend");
+      assertThat(report.runs()).isZero();
+      assertThat(report.heldRuns()).isZero();
+      assertThat(report.condensed()).isFalse();
+    }
+  }
+
+  /** The recording notice of {@code model}, whose text HtmlRendererTest pins. */
+  private static String recordingNotice(TraceModel model) {
+    var sb = new StringBuilder();
+    ReportSummary.renderRecordingNotice(sb, model.missingEvents());
+    assertThat(sb).startsWith("<div id=\"recording-notice\" ").endsWith("</div>\n");
+    return sb.toString();
   }
 
   @Test
   void aRecordingWithNoScopesKeepsTheEmptyPage() {
-    for (int limit : new int[] {1, DEFAULT, UNLIMITED}) {
-      assertThat(assertClassic(model(), limit)).contains("No scopes found in recording.");
-    }
+    assertSmallPage(model(), "<p class=\"summary\">No scopes found in recording.</p>\n");
+  }
+
+  @Test
+  void aRecordingWithNoScopesSaysFirstWhatIsMissing() {
+    var model = new TraceModel(List.of(), new TraceModel.LeftOut(0, 3, 9));
+
+    assertSmallPage(
+        model, recordingNotice(model) + "<p class=\"summary\">No scopes found in recording.</p>\n");
   }
 
   @Test
@@ -171,12 +212,31 @@ class HtmlRendererPageChoiceTest {
     assertRunView(model(root(1), nested(2, in(1002))), DEFAULT, 2);
   }
 
-  @Test
-  void aRecordingWithNoRunKeepsTheListOfScopes() {
-    var loop = model(nested(1, in(2)), nested(2, in(1)));
+  private static String noRunText(String sentence) {
+    return """
+        <div id="no-run-notice" style="border:1px solid var(--border);background:var(--th-bg);\
+        color:var(--fg);padding:0.25rem 0.75rem;margin-bottom:1rem;font-size:0.85rem">
+        <p>%s</p>
+        </div>
+        """
+        .formatted(sentence);
+  }
 
-    assertThat(assertClassic(loop, DEFAULT)).doesNotContain(CONDENSED);
-    assertThat(assertClassic(loop, 1)).contains(CONDENSED);
+  @Test
+  void scopesInNoRunAreOnlyCounted() {
+    assertSmallPage(
+        model(nested(1, in(2)), nested(2, in(1))),
+        noRunText("2 scopes are in no run and are not drawn."));
+    assertSmallPage(model(nested(1, in(1))), noRunText("1 scope is in no run and is not drawn."));
+  }
+
+  @Test
+  void scopesInNoRunAreCountedAfterWhatIsMissing() {
+    var loop = List.of(nested(1, in(2)), nested(2, in(1)));
+    var model = new TraceModel(loop, new TraceModel.LeftOut(0, 3, 9));
+
+    assertSmallPage(
+        model, recordingNotice(model) + noRunText("2 scopes are in no run and are not drawn."));
   }
 
   /** {@code runs} runs, one with a nested scope, a loop of two and a second scope with id 1. */
@@ -245,7 +305,7 @@ class HtmlRendererPageChoiceTest {
 
   @Test
   void onlyALimitBelowOneThrows() {
-    for (var model : List.of(roots(1), roots(13), model())) {
+    for (var model : List.of(roots(1), roots(13), model(), model(nested(1, in(1))))) {
       assertThatThrownBy(() -> HtmlRenderer.render(model, SLOW, 0))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessage("maxScopes must be at least 1");
@@ -272,7 +332,6 @@ class HtmlRendererPageChoiceTest {
       assertRunView(model, 1, Run.of(model).size());
     }
     assertThat(model.scopes()).hasSizeGreaterThan(1);
-    assertThat(ClassicReport.render(model, SLOW, 1)).contains(CONDENSED);
 
     var text =
         HtmlRendererEscapingTest.withoutTraceData(HtmlRenderer.render(model))

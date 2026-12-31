@@ -10,8 +10,8 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * One time axis for several rows, with what the tree view and the clock draw on it by the same
- * rule: where a time is, how narrow a bar gets, and the ticks.
+ * One time axis for several rows, with the rules the clock draws on it by: where a time is, how
+ * narrow a bar gets, and the ticks.
  *
  * @param lengthNs the time it covers, at least 1.
  * @param width what that is drawn as; times are scaled to {@code [0, width]}.

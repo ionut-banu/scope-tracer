@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** The report's Content-Security-Policy (#277): one script-src hash of the one filter script. */
+/** The report's Content-Security-Policy (#277): one script-src hash of the one script. */
 class HtmlRendererCspTest {
 
   private static final Instant T0 = Instant.parse("2024-01-01T10:00:00.000Z");
@@ -48,7 +48,7 @@ class HtmlRendererCspTest {
         List.of(new ScopeRecord(1L, "open", "main", -1L, T0, null, List.of(open), null)));
   }
 
-  private static String filterScript(String html) {
+  private static String pageScript(String html) {
     int start = html.lastIndexOf("<script>") + "<script>".length();
     return html.substring(start, html.indexOf("</script>", start));
   }
@@ -61,14 +61,14 @@ class HtmlRendererCspTest {
 
   @Test
   void oneMetaInTheHeadBeforeAnyScriptOrStyleCarriesOnlyTheScriptHash() throws Exception {
-    var html = ClassicReport.render(model("x"));
+    var html = HtmlRenderer.render(model("x"));
     var m = META.matcher(html);
     assertThat(m.find()).isTrue();
     assertThat(m.find()).isFalse();
     assertThat(html)
         .contains(
             "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'sha256-"
-                + hashOf(filterScript(html))
+                + hashOf(pageScript(html))
                 + "'\"/>");
     int meta = html.indexOf("Content-Security-Policy");
     assertThat(meta).isGreaterThan(html.indexOf("<head>"));
@@ -78,9 +78,9 @@ class HtmlRendererCspTest {
   }
 
   @Test
-  void theHashIsOfTheExactTextOfTheFilterScript() throws Exception {
-    var html = ClassicReport.render(model("x"));
-    var script = filterScript(html);
+  void theHashIsOfTheExactTextOfTheScript() throws Exception {
+    var html = HtmlRenderer.render(model("x"));
+    var script = pageScript(html);
     assertThat(script).startsWith("\n(function(){").endsWith("})();\n");
     var content = META.matcher(html).results().findFirst().orElseThrow().group();
     assertThat(content).contains("'sha256-" + hashOf(script) + "'");
@@ -89,33 +89,36 @@ class HtmlRendererCspTest {
 
   @Test
   void theJsonElementStaysTypedDataAndIsNotTheHashedScript() {
-    var html = ClassicReport.render(model("x"));
+    var html = HtmlRenderer.render(model("x"));
     assertThat(html).contains("<script type=\"application/json\" id=\"trace-data\">");
-    assertThat(filterScript(html)).doesNotContain("trace-data\">");
+    assertThat(pageScript(html)).doesNotContain("trace-data\">");
   }
 
   @Test
   void noInlineEventHandlerAndNoJavascriptUrl() {
-    var html = ClassicReport.render(unfinished());
+    var html = HtmlRenderer.render(unfinished());
     assertThat(HANDLER.matcher(html).find()).isFalse();
     assertThat(html.toLowerCase()).doesNotContain("javascript:");
   }
 
   @Test
   void injectedScriptTextFromTheRecordingStaysInertAndThePolicyRemains() throws Exception {
-    var html = ClassicReport.render(model(EVIL));
+    var html = HtmlRenderer.render(model(EVIL));
     assertThat(SCRIPT_OPEN.matcher(html).results().count()).isEqualTo(2);
     assertThat(html).doesNotContain("<script>alert");
     assertThat(META.matcher(html).results().count()).isEqualTo(1);
-    assertThat(html).contains("'sha256-" + hashOf(filterScript(html)) + "'");
+    assertThat(html).contains("'sha256-" + hashOf(pageScript(html)) + "'");
   }
 
   @Test
-  void anEmptyModelAndAReportWithARecordingNoticeCarryTheSamePolicy() {
-    var empty = ClassicReport.render(new TraceModel(List.of()));
-    var noisy = ClassicReport.render(unfinished());
+  void aReportWithARecordingNoticeCarriesTheSamePolicy() {
+    var noisy = HtmlRenderer.render(unfinished());
     assertThat(noisy).contains("recording-notice");
-    assertThat(META.matcher(empty).results().map(r -> r.group()).findFirst())
-        .isEqualTo(META.matcher(noisy).results().map(r -> r.group()).findFirst());
+    assertThat(META.matcher(noisy).results().map(r -> r.group()).findFirst())
+        .isEqualTo(
+            META.matcher(HtmlRenderer.render(model("x")))
+                .results()
+                .map(r -> r.group())
+                .findFirst());
   }
 }

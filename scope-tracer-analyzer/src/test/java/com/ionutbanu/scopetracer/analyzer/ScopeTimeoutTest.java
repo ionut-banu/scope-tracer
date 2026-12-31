@@ -1,5 +1,8 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.body;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clockRow;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clockScope;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -57,25 +60,22 @@ class ScopeTimeoutTest {
 
   @Test
   void theMetadataLineNamesTheTimeoutAfterTheJoiner() {
-    var html = ClassicReport.render(new TraceModel(List.of(scope(Duration.ofMillis(50), 100))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope(Duration.ofMillis(50), 100))));
 
     assertThat(html).contains(SEP + "timeout: 50.00ms");
     assertThat(html).doesNotContain("timeout: null");
   }
 
   @Test
-  void aScopeWithoutATimeoutHasNoSegmentAndNoMarkerAndNoStyle() {
-    var html = ClassicReport.render(new TraceModel(List.of(scope(null, 100))));
+  void aScopeWithoutATimeoutHasNoSegmentAndNoMarker() {
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope(null, 100))));
 
-    assertThat(html)
-        .doesNotContain("timeout:")
-        .doesNotContain("deadline-marker")
-        .doesNotContain("--deadline-line");
+    assertThat(body(html)).doesNotContain("timeout:").doesNotContain("deadline-marker");
   }
 
   @Test
   void aDeadlineBeforeTheCloseDrawsAMarkerWithItsTitle() {
-    var html = ClassicReport.render(new TraceModel(List.of(scope(Duration.ofMillis(40), 100))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope(Duration.ofMillis(40), 100))));
 
     assertThat(html)
         .contains("<line class=\"deadline-marker\"")
@@ -86,28 +86,28 @@ class ScopeTimeoutTest {
 
   @Test
   void aDeadlineAfterTheCloseDrawsNoMarkerButTheSegmentStays() {
-    var html = ClassicReport.render(new TraceModel(List.of(scope(Duration.ofSeconds(60), 100))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope(Duration.ofSeconds(60), 100))));
 
-    assertThat(html).contains(SEP + "timeout: ").doesNotContain("deadline-marker");
+    assertThat(body(html)).contains(SEP + "timeout: ").doesNotContain("deadline-marker");
   }
 
   @Test
   void aZeroTimeoutDrawsNoMarker() {
-    var html = ClassicReport.render(new TraceModel(List.of(scope(Duration.ZERO, 100))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope(Duration.ZERO, 100))));
 
-    assertThat(html).contains(SEP + "timeout: ").doesNotContain("deadline-marker");
+    assertThat(body(html)).contains(SEP + "timeout: ").doesNotContain("deadline-marker");
   }
 
   @Test
   void aTimeoutCancelNamesItsCauseInTheMarkerTitle() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(List.of(scope(Duration.ofMillis(40), 100, T0.plusMillis(40)))));
 
     assertThat(html).contains("<title>scope cancelled +40.00ms (timed out)</title>");
   }
 
-  // --- the tree view (#351) ---
+  // --- a nested scope (#351) ---
 
   /** A parent scope whose one task opened a child scope with a 20 ms timeout. */
   private static TraceModel nested(Duration childTimeout, long childCloseMillis) {
@@ -144,24 +144,27 @@ class ScopeTimeoutTest {
   }
 
   @Test
-  void theTreeViewDrawsTheDeadlineMarkerWhereTheDetailViewDoes() {
-    var html = ClassicReport.render(nested(Duration.ofMillis(20), 40));
+  void aNestedScopesDeadlineIsDrawnOnItsOwnRows() {
+    var html = HtmlRenderer.render(nested(Duration.ofMillis(20), 40));
 
-    var tree = HtmlRendererTreeTest.trees(html).get(0);
-    assertThat(tree)
-        .contains("<line class=\"deadline-marker\"")
-        .contains("<title>deadline +20.00ms</title></line>");
-    assertThat(html).contains("--deadline-line: #00796b");
+    for (var row : List.of(clockScope(html, 2), clockRow(html, 2, 1))) {
+      assertThat(row)
+          .contains("<line class=\"deadline-marker\"")
+          .contains("<title>deadline +20.00ms</title></line>");
+    }
+    for (var row : List.of(clockScope(html, 1), clockRow(html, 1, 1))) {
+      assertThat(row).doesNotContain("deadline-marker");
+    }
   }
 
   @Test
-  void theTreeViewDrawsNoDeadlineMarkerWhereTheDetailViewDoesNot() {
-    var late = ClassicReport.render(nested(Duration.ofSeconds(60), 40));
-    var zero = ClassicReport.render(nested(Duration.ZERO, 40));
-    var none = ClassicReport.render(nested(null, 40));
+  void aNestedScopeHasNoDeadlineMarkerAfterItsCloseAtItsOpenOrWithoutATimeout() {
+    var late = HtmlRenderer.render(nested(Duration.ofSeconds(60), 40));
+    var zero = HtmlRenderer.render(nested(Duration.ZERO, 40));
+    var none = HtmlRenderer.render(nested(null, 40));
 
     for (var html : List.of(late, zero, none)) {
-      assertThat(HtmlRendererTreeTest.trees(html).get(0)).doesNotContain("deadline-marker");
+      assertThat(body(html)).doesNotContain("deadline-marker");
     }
   }
 

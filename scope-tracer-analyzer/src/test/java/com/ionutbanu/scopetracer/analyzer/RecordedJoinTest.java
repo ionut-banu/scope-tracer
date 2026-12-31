@@ -277,30 +277,38 @@ class RecordedJoinTest {
         });
   }
 
-  /** The classic and the condensed page, the summary's counts, and {@code repeatedScopes}. */
+  /** The run view, the overview and the condensed one: the summary and {@code repeatedScopes}. */
   @Test
   void everyCountOfScopesFollowsTheRecord() {
-    var scopes = new ArrayList<ScopeRecord>();
-    for (var fact : ALL) {
-      for (int i = 0; i < 2; i++) {
-        scopes.add(scope(scopes.size() + 1, null, fact, null, 100, null, ok(1, 5)));
-      }
-    }
-    var model = new TraceModel(scopes);
-
+    var model = twelfths(1);
     assertThat(TraceModelJson.toJson(model))
         .contains("\"instances\":12,\"success\":2,\"failed\":6,\"cancelled\":4,\"incomplete\":0")
         .contains("\"succeeded\":2,\"failed\":2")
         .contains("\"timedOut\":4,\"cancelled\":4");
-    var classic = ClassicReport.render(model);
-    assertThat(classic)
+    var runView = HtmlRenderer.render(model);
+    assertThat(runView)
         .contains("count-success\">2 success<", "count-failed\">6 failed<")
         .contains("count-cancelled\">4 cancelled<")
         .contains("success 2 &nbsp;·&nbsp; failed 6 (50.0%) &nbsp;·&nbsp; cancelled 4 (33.3%)");
-    assertThat(classic.split("data-outcome=\"success\"", -1)).hasSize(3);
-    assertThat(ClassicReport.render(model, SlowCancel.DEFAULT_THRESHOLD, 5))
+    assertThat(runView.split("data-outcome=\"success\"", -1)).hasSize(3);
+    assertThat(HtmlRenderer.render(twelfths(2)))
+        .contains("<div id=\"overview\">")
+        .contains("success 4 &nbsp;·&nbsp; failed 12 (50.0%) &nbsp;·&nbsp; cancelled 8 (33.3%)");
+    assertThat(HtmlRenderer.render(twelfths(30), SlowCancel.DEFAULT_THRESHOLD, 5))
         .contains("This report is condensed.")
-        .contains("success 2 &nbsp;·&nbsp; failed 6 (50.0%) &nbsp;·&nbsp; cancelled 4 (33.3%)");
+        .contains(
+            "success 60 &nbsp;·&nbsp; failed 180 (50.0%) &nbsp;·&nbsp; cancelled 120 (33.3%)");
+  }
+
+  /** {@code n} times two scopes of each of the six recorded ends. */
+  private static TraceModel twelfths(int n) {
+    var scopes = new ArrayList<ScopeRecord>();
+    for (var fact : ALL) {
+      for (int i = 0; i < 2 * n; i++) {
+        scopes.add(scope(scopes.size() + 1, null, fact, null, 100, null, ok(1, 5)));
+      }
+    }
+    return new TraceModel(scopes);
   }
 
   @Test

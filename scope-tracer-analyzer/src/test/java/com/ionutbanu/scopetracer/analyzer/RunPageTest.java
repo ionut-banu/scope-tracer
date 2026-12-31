@@ -27,6 +27,8 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The run view as a page (#414): what is in it, in what order and under which ids. What its script
@@ -433,32 +435,49 @@ class RunPageTest {
         null);
   }
 
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = ';',
+      value = {
+        "v0.1.0-nested-failed-cancelled; 2 scope(s) | 1 success · 1 failed | median: 3.87ms"
+            + " | wall: 7.85ms",
+        "v0.6.0-contract; 4 scope(s) | 2 success · 1 failed | median: 5.26ms | wall: 23.27ms",
+        "v0.7.0-cancelled; 3 scope(s) | 1 success · 1 failed · 1 cancelled | median: 731.21µs"
+            + " | wall: 11.96ms",
+        "v0.7.0-joiners; 11 scope(s) | 11 success | median: 119.13µs | p95: 6.05ms"
+            + " | wall: 11.80ms",
+        "v0.7.0-repeated; 6 scope(s) | 5 success · 1 failed | median: 355.15µs | p95: 7.01ms"
+            + " | wall: 11.57ms",
+        "v0.8.0-join-outcome; 8 scope(s) | 2 success · 4 failed · 1 cancelled | median: 9.47ms"
+            + " | p95: 24.60ms | wall: 87.18ms"
+      })
+  void theSummaryLineOfARecording(String recording, String expected) throws Exception {
+    var jfr = TestRecordings.resource("recordings/" + recording + ".jfr");
+    assertThat(summary(JfrParser.parse(jfr))).isEqualTo(expected);
+  }
+
   @Test
-  void theSummaryLineIsTodays() throws Exception {
-    var models = new ArrayList<>(recordings());
-    // two scopes with one id, of which only the first is a run; both are in today's line
-    models.add(model(good(1, "a"), good(2, "b"), good(2, "again")));
+  void theSummaryLineIsTodays() {
+    // two scopes with one id, of which only the first is a run; both are in the line
+    assertThat(summary(model(good(1, "a"), good(2, "b"), good(2, "again"))))
+        .isEqualTo("3 scope(s) | 3 success | median: 50.00ms | wall: 1.050s");
     // a scope on a parent loop is in no run, but takes its time on the wall
-    models.add(
-        model(
-            good(1, "a"),
-            good(2, "b"),
-            scope(8, "loop", 0, 90_000, new ScopeRecord.ParentRef(8, "loop", 1))));
+    var loop = scope(8, "loop", 0, 90_000, new ScopeRecord.ParentRef(8, "loop", 1));
+    assertThat(summary(model(good(1, "a"), good(2, "b"), loop)))
+        .isEqualTo("2 scope(s) | 2 success | median: 50.00ms | wall: 90.000s");
     // a scope whose parent is not in the recording is a root of its own
-    models.add(
-        model(
-            good(1, "a"),
-            good(2, "b"),
-            scope(3, "orphan", 3000, 3900, new ScopeRecord.ParentRef(99, "gone", 1))));
-    int several = 0;
-    for (var model : models) {
-      if (Run.of(model).size() < 2) continue;
-      several++;
-      var line = "<p class=\"summary\">";
-      assertThat(between(render(model), line, "</p>"))
-          .isEqualTo(between(ClassicReport.render(model), line, "</p>"));
-    }
-    assertThat(several).isGreaterThan(2);
+    var orphan = scope(3, "orphan", 3000, 3900, new ScopeRecord.ParentRef(99, "gone", 1));
+    assertThat(summary(model(good(1, "a"), good(2, "b"), orphan)))
+        .isEqualTo("3 scope(s) | 2 success | median: 50.00ms | wall: 2.900s");
+  }
+
+  /** The summary line as text. */
+  private static String summary(TraceModel model) {
+    return plain(between(render(model), "<p class=\"summary\">", "</p>"));
+  }
+
+  private static String plain(String html) {
+    return html.replaceAll("<[^>]*>", "").replace("&nbsp;", " ").replaceAll("\\s+", " ").strip();
   }
 
   @Test
@@ -553,46 +572,115 @@ class RunPageTest {
 
   // ── exact numbers ──────────────────────────────────────────────────────────
 
-  /** Today's heading, metadata line and table of each scope, whatever is drawn between them. */
-  private static final Pattern TODAY =
+  private static final Pattern SCOPE =
       Pattern.compile(
-          "(<section[^>]*>\n<h2>.*?</h2>\n<div class=\"scope-meta\">.*?</div>\n)"
-              + "(?:(?!<section).)*?(<table>\n<tr><th>#</th>.*?</table>\n)",
+          "<section[^>]*>\n<h2>(.*?)</h2>\n<div class=\"scope-meta\">(.*?)</div>\n"
+              + "<table>\n<tr>(.*?)</tr>\n(.*?)</table>\n",
           Pattern.DOTALL);
 
-  private static List<String> todaysBlocks(TraceModel model) {
-    return TODAY
-        .matcher(ClassicReport.render(model))
+  private static final String COLUMNS = "#; name; thread; fork offset; duration; outcome";
+
+  /** The heading, the metadata line and the rows of every scope, as text, without the traces. */
+  private static List<String> numbers(TraceModel model) {
+    var lines = new ArrayList<String>();
+    var html = render(model).replaceAll("(?s)<pre class=\"stack-trace-body\">.*?</pre>", "");
+    SCOPE
+        .matcher(html)
         .results()
-        .map(r -> r.group(1) + r.group(2) + "</section>\n")
-        .toList();
+        .forEach(
+            m -> {
+              lines.add(plain(m.group(1)));
+              lines.add(plain(m.group(2)));
+              assertThat(cells(m.group(3))).isEqualTo(COLUMNS);
+              m.group(4).lines().map(RunPageTest::cells).forEach(lines::add);
+            });
+    return lines;
+  }
+
+  private static String cells(String row) {
+    return plain(row.replaceAll("</t[dh]><t[dh]>", "; "));
   }
 
   @Test
   void everyNumberOfTodaysReportIsInThePage() throws Exception {
-    var models = recordings();
-    assertThat(models).hasSizeGreaterThan(4);
-    for (var model : models) assertSameNumbers(model);
-    assertSameNumbers(new TraceModel(failingRun(1, "order", 0)));
-    // one task that opened two scopes: the row names the last, as today
+    var recorded = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr");
+    assertThat(numbers(JfrParser.parse(recorded)))
+        .containsExactly(
+            "fail-fast #",
+            "thread: main | opened: 10:00:30.847 | duration: 9.95ms | tasks: 3"
+                + " | cancelled: +7.46ms, closed 2.49ms later",
+            "1; Fails; vt-38; +1.53ms; 4.91ms; failed: java.lang.IllegalStateException: fail-fast"
+                + " failurestack trace",
+            "2; Interrupted; vt-40; +4.11ms; 4.95ms; cancelled ← #1 stopped +1.60ms after cancel",
+            "3; Stubborn; vt-41; +4.43ms; 4.84ms; success returned +1.81ms after cancel",
+            "race #",
+            "thread: main | opened: 10:00:30.857 | duration: 731.21µs | tasks: 2"
+                + " | cancelled: +632.17µs, closed 99.04µs later",
+            "1; Loser; vt-44; +325.50µs; 373.17µs; cancelled ← #2 stopped +66.50µs after cancel",
+            "2; Winner; vt-45; +550.13µs; 38.71µs; success",
+            "calm #",
+            "thread: main | opened: 10:00:30.858 | duration: 578.42µs | tasks: 2",
+            "1; Calm1; vt-46; +256.50µs; 46.21µs; success",
+            "2; Calm2; vt-47; +511.63µs; 37.96µs; success ← critical path +549.58µs");
+
+    String joiner = " | joiner: Joiner.awaitAllSuccessfulOrThrow";
+    assertThat(numbers(new TraceModel(failingRun(1, "order", 0))))
+        .containsExactly(
+            "order #",
+            "thread: main | opened: 10:00:00.000 | duration: 300.00ms | tasks: 4"
+                + joiner
+                + " | cancelled: +60.00ms, closed 240.00ms later",
+            "1; prepare; worker-1; +1.00ms; 19.00ms; success",
+            "2; pay; worker-2; +2.00ms; 58.00ms; failed: java.lang.Error: nostack trace ↳ payment",
+            "3; ship; worker-3; +3.00ms; 257.00ms; cancelled ← #2 stopped +200.00ms after cancel"
+                + " slow ↳ shipping",
+            "4; late; worker-4; +61.00ms; —; —",
+            "payment ↳ task 2 of order",
+            "thread: main | opened: 10:00:00.010 | duration: 45.00ms | tasks: 2"
+                + joiner
+                + " | cancelled: +40.00ms, closed 5.00ms later",
+            "1; fraud; worker-1; +1.00ms; 39.00ms; failed: java.lang.Error: nostack trace",
+            "2; card; worker-2; +2.00ms; 40.00ms; cancelled ← #1 stopped +2.00ms after cancel",
+            "shipping ↳ task 3 of order",
+            "thread: main | opened: 10:00:00.011 | duration: 239.00ms | tasks: 1" + joiner,
+            "1; label; worker-1; +1.00ms; 28.00ms; success ← critical path +29.00ms");
+  }
+
+  /** One task that opened two scopes: its row names the last. */
+  @Test
+  void aRowNamesTheLastScopeItsTaskOpened() {
     var parent = new ScopeRecord.ParentRef(1, "root", 1);
-    assertSameNumbers(
+    var model =
         model(
             scope(1, "root", 0, 90, ok(1, "a", 1, 80)),
             scope(2, "one", 5, 10, parent),
-            scope(3, "two", 15, 20, parent)));
+            scope(3, "two", 15, 20, parent));
+    assertThat(numbers(model))
+        .contains("1; a; worker-1; +1.00ms; 79.00ms; success ← critical path +80.00ms ↳ two")
+        .noneMatch(line -> line.contains("↳ one"));
   }
 
-  private static void assertSameNumbers(TraceModel model) {
-    var html = render(model);
-    var blocks = todaysBlocks(model);
-    assertThat(blocks).hasSameSizeAs(model.scopes());
-    for (var block : blocks) assertThat(count(html, block)).as(block).isGreaterThan(0);
-    var ours = new ArrayList<String>();
-    for (var article : articles(html)) {
-      TODAY.matcher(article).results().forEach(r -> ours.add(r.group(1) + r.group(2)));
+  /** Every scope and every task of every recording has its place, and no other has. */
+  @Test
+  void everyScopeAndTaskOfARecordingIsInTheExactNumbers() throws Exception {
+    var models = recordings();
+    assertThat(models).hasSizeGreaterThan(4);
+    for (var model : models) {
+      var lines = numbers(model);
+      int tasks = 0;
+      for (var scope : model.scopes()) {
+        tasks += scope.tasks().size();
+        var name = plain(ReportFormat.escape(scope.name()));
+        assertThat(lines)
+            .anyMatch(line -> line.startsWith(name + " "))
+            .anyMatch(line -> line.contains(" | tasks: " + scope.tasks().size()));
+        for (var task : scope.tasks()) {
+          assertThat(ReportParts.tableRow(render(model), scope.scopeId(), task.taskId()))
+              .contains("<td>" + task.taskId() + "</td>");
+        }
+      }
+      assertThat(lines).hasSize(2 * model.scopes().size() + tasks);
     }
-    assertThat(ours).hasSameSizeAs(blocks);
   }
 
   @Test
@@ -609,8 +697,8 @@ class RunPageTest {
     for (var scope : run.scopes()) {
       boolean root = scope == run.root();
       if (!root) expected.append("<div class=\"child-scope\">\n");
-      ClassicReport.scopeHeader(expected, scope, root ? "scope-1" : null);
-      ClassicReport.taskTable(
+      ScopeTables.scopeHeader(expected, scope, root ? "scope-1" : null);
+      ScopeTables.taskTable(
           expected,
           scope,
           names.getOrDefault(scope.scopeId(), Map.of()),
@@ -652,11 +740,27 @@ class RunPageTest {
   @Test
   void theGallerysReaderFindsTheSameScopesAndRows() throws Exception {
     for (var model : recordings()) {
-      assertThat(observe(render(model)))
-          .containsExactlyInAnyOrderElementsOf(observe(ClassicReport.render(model)));
+      var found = observe(render(model));
+      assertThat(found.stream().map(s -> s.get(0).replaceAll(" <.*", "")).toList())
+          .containsExactlyInAnyOrderElementsOf(
+              model.scopes().stream().map(s -> ReportFormat.escape(s.name())).toList());
+      assertThat(found.stream().flatMap(s -> s.stream().skip(1)))
+          .hasSize(model.scopes().stream().mapToInt(s -> s.tasks().size()).sum());
     }
-    var model = new TraceModel(failingRun(1, "order", 0));
-    assertThat(observe(render(model))).isEqualTo(observe(ClassicReport.render(model))).hasSize(3);
+    var found = observe(render(new TraceModel(failingRun(1, "order", 0))));
+    assertThat(found.stream().map(s -> s.stream().map(RunPageTest::plain).toList()).toList())
+        .containsExactly(
+            List.of(
+                "order #",
+                "prepare success",
+                "pay failed: java.lang.Error: nostack traceat x ↳ payment",
+                "ship cancelled ← #2 stopped +200.00ms after cancel slow ↳ shipping",
+                "late —"),
+            List.of(
+                "payment ↳ task 2 of order",
+                "fraud failed: java.lang.Error: nostack traceat x",
+                "card cancelled ← #1 stopped +2.00ms after cancel"),
+            List.of("shipping ↳ task 3 of order", "label success ← critical path +29.00ms"));
   }
 
   private static List<List<String>> observe(String html) {
@@ -713,25 +817,25 @@ class RunPageTest {
         .doesNotContain(RepeatedScopesSection.STYLESHEET);
   }
 
-  /** What the exact numbers are coloured with is declared as in today's page. */
+  /** What the exact numbers are coloured with. */
   @Test
   void theClassesOfTheTablesAreDeclaredAsToday() {
-    var model = new TraceModel(failingRun(1, "order", 0));
-    var today = ClassicReport.render(model);
-    var ours = between(render(model), "<style>", "</style>");
-    for (var css :
+    var css = between(render(new TraceModel(failingRun(1, "order", 0))), "<style>", "</style>");
+    for (var rule :
         List.of(
-            ".after-cancel",
-            ".slow-cancel",
-            ".critical-path-note",
-            ".nested-scope-ref",
-            ".outcome-success",
-            ".outcome-failed",
-            ".outcome-cancelled",
-            ".outcome-unknown")) {
-      var rule = Pattern.compile("(?m)^\\s*(" + Pattern.quote(css) + "\\s*\\{[^}]*\\})");
-      assertThat(found(rule, today)).as(css).hasSize(1);
-      assertThat(found(rule, ours)).as(css).isEqualTo(found(rule, today));
+            ".after-cancel { color: var(--muted); font-size: 0.75rem; margin-left: 0.3rem; }",
+            ".slow-cancel { color: var(--failed-text); font-size: 0.75rem; font-weight: bold; margin-left: 0.3rem; }",
+            ".critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }",
+            ".nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }",
+            ".outcome-success   { color: var(--success-text); font-weight: bold; }",
+            ".outcome-failed    { color: var(--failed-text); font-weight: bold; }",
+            ".outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }",
+            ".outcome-unknown   { color: var(--unknown-text); }")) {
+      assertThat(css.lines().map(String::strip).filter(rule::equals)).as(rule).hasSize(1);
+      var selector = rule.substring(0, rule.indexOf('{'));
+      assertThat(css.lines().map(String::strip).filter(l -> l.startsWith(selector)))
+          .as(selector)
+          .hasSize(1);
     }
   }
 

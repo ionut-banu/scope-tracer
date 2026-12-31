@@ -1,5 +1,8 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clock;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.exact;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.traceData;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -24,7 +27,7 @@ class HtmlRendererJoinerTest {
 
   @Test
   void theJoinerFollowsTheTaskCount() {
-    var html = ClassicReport.render(model(scope(1, "named", null, "Joiner.allSuccessfulOrThrow")));
+    var html = HtmlRenderer.render(model(scope(1, "named", null, "Joiner.allSuccessfulOrThrow")));
 
     assertThat(metaLines(html))
         .singleElement()
@@ -35,7 +38,7 @@ class HtmlRendererJoinerTest {
   @Test
   void theJoinerComesBeforeTheCancelledPart() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             model(scope(1, "cancelled", T0.plusMillis(5), "Joiner.anySuccessfulOrThrow")));
 
     assertThat(metaLines(html))
@@ -46,7 +49,7 @@ class HtmlRendererJoinerTest {
 
   @Test
   void theJoinerIsEscaped() {
-    var html = ClassicReport.render(model(scope(1, "odd", null, "com.acme.<Odd>&\"Jöiner€\"")));
+    var html = HtmlRenderer.render(model(scope(1, "odd", null, "com.acme.<Odd>&\"Jöiner€\"")));
 
     assertThat(metaLines(html))
         .singleElement()
@@ -56,7 +59,7 @@ class HtmlRendererJoinerTest {
 
   @Test
   void aScopeWithNoJoinerHasNone() {
-    var html = ClassicReport.render(model(scope(1, "plain", T0.plusMillis(5), null)));
+    var html = HtmlRenderer.render(model(scope(1, "plain", T0.plusMillis(5), null)));
 
     assertThat(metaLines(html)).singleElement().asString().doesNotContain("joiner");
     assertThat(html).doesNotContain("joiner:");
@@ -67,7 +70,7 @@ class HtmlRendererJoinerTest {
    * data embedded for "Export JSON", which is {@code TraceModelJson}'s output and so carries the
    * joiner as the JSON does): removing each {@code joiner: ...} part, and writing the embedded
    * {@code "joiner"} values as {@code null}, gives the unnamed report byte for byte. Two scopes,
-   * one nested in the other and one cancelled, so the tree view, the bars and the tables are drawn.
+   * one nested in the other and one cancelled, so the bars, the marker and the tables are drawn.
    */
   @Test
   void nothingOutsideTheMetadataLineChanges() {
@@ -85,12 +88,16 @@ class HtmlRendererJoinerTest {
             null,
             null,
             "com.acme.Checkout$1Quorum");
-    var named = ClassicReport.render(new TraceModel(List.of(outer, inner)));
+    var named = HtmlRenderer.render(new TraceModel(List.of(outer, inner)));
     var unnamed =
-        ClassicReport.render(new TraceModel(List.of(withoutJoiner(outer), withoutJoiner(inner))));
+        HtmlRenderer.render(new TraceModel(List.of(withoutJoiner(outer), withoutJoiner(inner))));
 
     assertThat(named).isNotEqualTo(unnamed);
-    assertThat(JoinerText.strip(named, List.of(outer, inner))).isEqualTo(unnamed);
+    var scopes = List.of(outer, inner);
+    assertThat(JoinerText.strip(exact(named), scopes)).isEqualTo(exact(unnamed));
+    assertThat(JoinerText.strip(clock(named), scopes)).isEqualTo(clock(unnamed));
+    assertThat(TestJson.withoutKinds(JoinerText.strip(traceData(named), scopes)))
+        .isEqualTo(TestJson.withoutKinds(traceData(unnamed)));
   }
 
   // --- harness ---

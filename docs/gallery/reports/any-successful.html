@@ -9,7 +9,7 @@
 :root {
   color-scheme: light dark;
   --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
-  --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
+  --border: #e0e0e0; --th-bg: #f5f5f5; --tick: #bdbdbd;
   --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
   --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
   --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
@@ -18,7 +18,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-    --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+    --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
     --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
     --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
     --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -28,7 +28,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-  --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+  --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
   --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
   --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
   --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -51,34 +51,15 @@ th { background: var(--th-bg); }
 .outcome-failed    { color: var(--failed-text); font-weight: bold; }
 .outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }
 .outcome-unknown   { color: var(--unknown-text); }
-.timeline-wrap { overflow-x: auto; margin-bottom: 0.5rem; }
-svg.timeline { display: block; width: 100%; height: auto; }
-svg .track { fill: var(--track); }
-svg .tick { stroke: var(--tick); stroke-width: 1; }
 svg .tick-label { fill: var(--subtle); }
-svg .bar-label { fill: var(--bar-text); }
 .child-scope { margin-left: 2rem; border-left: 3px solid var(--scope-edge); padding-left: 1rem; }
 .parent-ref  { font-size: 0.75rem; color: var(--muted); font-weight: normal; margin-left: 0.5rem; }
 .nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }
 .critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }
 .legend { display: flex; gap: 1.2rem; font-size: 0.8rem; margin-bottom: 1rem; color: var(--muted); flex-wrap: wrap; }
 .legend-item { display: flex; align-items: center; gap: 0.3rem; }
-.legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.filter-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.filter-bar input[type="text"] { font-family: monospace; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; width: 200px; background: var(--input-bg); color: var(--fg); }
-.filter-bar label { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
-.filter-bar button { font-family: monospace; font-size: 0.8rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; background: var(--input-bg); cursor: pointer; color: var(--strong); }
-.filter-bar button:hover { background: var(--hover-bg); }
-.filter-sep { color: var(--subtle); }
 .anchor-link { font-size: 0.75rem; color: var(--subtle); text-decoration: none; margin-left: 0.4rem; font-weight: normal; }
 .anchor-link:hover { color: var(--link); }
-.overview-label { font-size: 0.75rem; color: var(--subtle); margin-bottom: 0.2rem; }
-details.scope-group { margin-bottom: 1.5rem; }
-details.scope-group > summary { cursor: pointer; font-size: 0.9rem; font-weight: bold; padding: 0.4rem 0; list-style: none; border-bottom: 2px solid var(--border); margin-bottom: 1rem; color: var(--strong); }
-details.scope-group > summary::marker, details.scope-group > summary::-webkit-details-marker { display: none; }
-details.scope-group > summary::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
-details.scope-group[open] > summary::before { content: "▼ "; }
-.group-stats { font-size: 0.75rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
 details.stack-trace { margin-top: 0.25rem; }
 details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
@@ -266,7 +247,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg class="clock-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="clock-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="1.5" y1="0" x2="1.5" y2="7"/></pattern></defs></svg>
 <h1>scope-tracer report</h1>
 <article class="run" id="run-1" data-first>
-<h2 class="headline"><b class="scope">any-successful</b> succeeded in 401.34ms</h2>
+<h2 class="headline"><b class="scope">any-successful</b> succeeded in 401.79ms</h2>
 <p class="lede"><b class="task">mirror-2</b> answered first, so the other 3 tasks were not needed.</p>
 <div class="story beside">
 <div class="picture"><div class="held">
@@ -278,14 +259,14 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="1012" height="190" viewBox="0 0 1012 190" role="group" aria-label="Cause diagram of any-successful">
-<g class="scope" data-for-scope="32" role="group" aria-label="any-successful, succeeded"><rect class="neutral" x="8" y="8" width="996" height="174"/><text class="name" x="44" y="27">any-successful</text><text class="about" x="44" y="42">anySuccessfulOrThrow · succeeded</text>
-<g class="box" data-scope-id="32" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 mirror-1: failed</title><rect class="failed" x="22" y="118" width="224" height="50"/><text class="label" x="134" y="139">#1 mirror-1</text><text class="state failed" x="134" y="157">failed</text><text class="not-ended" x="134" y="157">not ended yet</text></g>
-<g class="box" data-scope-id="32" data-task-id="2" role="button" tabindex="0" data-end-step="3"><title>#2 mirror-2: success</title><rect class="success" x="270" y="118" width="224" height="50"/><text class="label" x="382" y="139">#2 mirror-2</text><text class="state success" x="382" y="157">success</text><text class="not-ended" x="382" y="157">not ended yet</text></g>
-<g class="box" data-scope-id="32" data-task-id="3" role="button" tabindex="0" data-end-step="5"><title>#3 mirror-3: cancelled ← #2</title><rect class="cancelled" x="518" y="118" width="224" height="50"/><text class="label" x="630" y="139">#3 mirror-3</text><text class="state cancelled" x="630" y="157">cancelled ← #2</text><text class="not-ended" x="630" y="157">not ended yet</text></g>
-<g class="box" data-scope-id="32" data-task-id="4" role="button" tabindex="0" data-end-step="5"><title>#4 mirror-4: cancelled ← #2</title><rect class="cancelled" x="766" y="118" width="224" height="50"/><text class="label" x="878" y="139">#4 mirror-4</text><text class="state cancelled" x="878" y="157">cancelled ← #2</text><text class="not-ended" x="878" y="157">not ended yet</text></g>
+<g class="scope" data-for-scope="120" role="group" aria-label="any-successful, succeeded"><rect class="neutral" x="8" y="8" width="996" height="174"/><text class="name" x="44" y="27">any-successful</text><text class="about" x="44" y="42">anySuccessfulOrThrow · succeeded</text>
+<g class="box" data-scope-id="120" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 mirror-1: failed</title><rect class="failed" x="22" y="118" width="224" height="50"/><text class="label" x="134" y="139">#1 mirror-1</text><text class="state failed" x="134" y="157">failed</text><text class="not-ended" x="134" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="120" data-task-id="2" role="button" tabindex="0" data-end-step="3"><title>#2 mirror-2: success</title><rect class="success" x="270" y="118" width="224" height="50"/><text class="label" x="382" y="139">#2 mirror-2</text><text class="state success" x="382" y="157">success</text><text class="not-ended" x="382" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="120" data-task-id="3" role="button" tabindex="0" data-end-step="5"><title>#3 mirror-3: cancelled ← #2</title><rect class="cancelled" x="518" y="118" width="224" height="50"/><text class="label" x="630" y="139">#3 mirror-3</text><text class="state cancelled" x="630" y="157">cancelled ← #2</text><text class="not-ended" x="630" y="157">not ended yet</text></g>
+<g class="box" data-scope-id="120" data-task-id="4" role="button" tabindex="0" data-end-step="5"><title>#4 mirror-4: cancelled ← #2</title><rect class="cancelled" x="766" y="118" width="224" height="50"/><text class="label" x="878" y="139">#4 mirror-4</text><text class="state cancelled" x="878" y="157">cancelled ← #2</text><text class="not-ended" x="878" y="157">not ended yet</text></g>
 </g>
-<g class="arrow cancels" data-arrow="cancels" data-from="task:32:2" data-to="task:32:3" data-step="4"><path d="M382,118V66H630V118" marker-end="url(#cause-cancels)"/><text class="word" x="429" y="62">cancels</text></g>
-<g class="arrow cancels" data-arrow="cancels" data-from="task:32:2" data-to="task:32:4" data-step="4"><path d="M382,118V66H878V118" marker-end="url(#cause-cancels)"/></g>
+<g class="arrow cancels" data-arrow="cancels" data-from="task:120:2" data-to="task:120:3" data-step="4"><path d="M382,118V66H630V118" marker-end="url(#cause-cancels)"/><text class="word" x="429" y="62">cancels</text></g>
+<g class="arrow cancels" data-arrow="cancels" data-from="task:120:2" data-to="task:120:4" data-step="4"><path d="M382,118V66H878V118" marker-end="url(#cause-cancels)"/></g>
 <g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
 <g class="pin" data-step="2" aria-hidden="true"><circle class="tone-fail" cx="34" cy="104" r="12"/><text class="digits" x="34" y="108">2</text></g>
 <g class="pin" data-step="3" aria-hidden="true"><circle class="tone-ok" cx="282" cy="104" r="12"/><text class="digits" x="282" y="108">3</text></g>
@@ -299,8 +280,8 @@ nav a[aria-current] .name { font-weight: bold; }
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">any-successful</b> opens on thread main and forks 4 tasks. Its joiner is anySuccessfulOrThrow.</span></li>
 <li><button type="button" class="tone-fail" aria-label="Show step 2">2</button><span><b class="task">mirror-1</b> throws ConnectException: "mirror-1 refused".</span></li>
 <li><button type="button" class="tone-ok" aria-label="Show step 3">3</button><span><b class="task">mirror-2</b> returns, 400.60ms after its fork.</span></li>
-<li><button type="button" class="tone-cancel" aria-label="Show step 4">4</button><span><b class="task">mirror-2</b> is the first to succeed. <b class="scope">any-successful</b> needs one answer, so its joiner cancels <b class="scope">any-successful</b>. Still running then: <b class="task">mirror-3</b>, for 211.06µs more; <b class="task">mirror-4</b>, for 199.66µs more.</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 5">5</button><span><b class="scope">any-successful</b> closes after 401.34ms.</span></li>
+<li><button type="button" class="tone-cancel" aria-label="Show step 4">4</button><span><b class="task">mirror-2</b> is the first to succeed. <b class="scope">any-successful</b> needs one answer, so its joiner cancels <b class="scope">any-successful</b>. Still running then: <b class="task">mirror-3</b>, for 184.26µs more; <b class="task">mirror-4</b>, for 169.54µs more.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 5">5</button><span><b class="scope">any-successful</b> closes after 401.79ms.</span></li>
 </ol>
 </div>
 </div>
@@ -309,31 +290,31 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg width="971" height="214" viewBox="0 0 971 214" role="group" aria-label="any-successful on a clock">
 <g class="axis" aria-hidden="true">
 <line class="grid" x1="146" y1="20" x2="146" y2="206"/><text class="tick-label" x="146" y="14">0</text>
-<line class="grid" x1="295.50" y1="20" x2="295.50" y2="206"/><text class="tick-label" x="295.50" y="14">+100ms</text>
-<line class="grid" x1="445" y1="20" x2="445" y2="206"/><text class="tick-label" x="445" y="14">+200ms</text>
-<line class="grid" x1="594.50" y1="20" x2="594.50" y2="206"/><text class="tick-label" x="594.50" y="14">+300ms</text>
-<line class="grid" x1="744" y1="20" x2="744" y2="206"/><text class="tick-label" x="744" y="14">+400ms</text>
+<line class="grid" x1="295.33" y1="20" x2="295.33" y2="206"/><text class="tick-label" x="295.33" y="14">+100ms</text>
+<line class="grid" x1="444.66" y1="20" x2="444.66" y2="206"/><text class="tick-label" x="444.66" y="14">+200ms</text>
+<line class="grid" x1="594" y1="20" x2="594" y2="206"/><text class="tick-label" x="594" y="14">+300ms</text>
+<line class="grid" x1="743.33" y1="20" x2="743.33" y2="206"/><text class="tick-label" x="743.33" y="14">+400ms</text>
 </g>
-<g class="row scope" data-for-scope="32" role="group" aria-label="any-successful, succeeded"><text class="label" x="8" y="62">any-successful</text><rect class="bar" x="146" y="51" width="600" height="14" style="fill:#1565c0"><title>any-successful | 401.34ms | joiner: Joiner.anySuccessfulOrThrow</title></rect><text class="note" x="783" y="62">401.34ms · succeeded</text>
-<line class="cancel-marker" x1="745.51" y1="26" x2="745.51" y2="70"><title>scope cancelled +401.01ms</title></line>
+<g class="row scope" data-for-scope="120" role="group" aria-label="any-successful, succeeded"><text class="label" x="8" y="62">any-successful</text><rect class="bar" x="146" y="51" width="600" height="14" style="fill:#1565c0"><title>any-successful | 401.79ms | joiner: Joiner.anySuccessfulOrThrow</title></rect><text class="note" x="783" y="62">401.79ms · succeeded</text>
+<line class="cancel-marker" x1="745.57" y1="26" x2="745.57" y2="70"><title>scope cancelled +401.50ms</title></line>
 </g>
-<g class="row task" data-scope-id="32" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="955" height="44"/><title>#1 mirror-1: failed</title><text class="label" x="16" y="106">#1 mirror-1</text><rect class="bar" x="146.21" y="95" width="300.45" height="14" style="fill:#e53935"><title>task 1 | mirror-1 | vt-121 | failed: java.net.ConnectException: mirror-1 refused</title></rect><text class="note failed" x="783" y="106">200.97ms · failed</text>
-<line class="cancel-marker" x1="745.51" y1="70" x2="745.51" y2="114"><title>scope cancelled +401.01ms</title></line>
+<g class="row task" data-scope-id="120" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="955" height="44"/><title>#1 mirror-1: failed</title><text class="label" x="16" y="106">#1 mirror-1</text><rect class="bar" x="146.98" y="95" width="299.86" height="14" style="fill:#e53935"><title>task 1 | mirror-1 | vt-405 | failed: java.net.ConnectException: mirror-1 refused</title></rect><text class="note failed" x="783" y="106">200.80ms · failed</text>
+<line class="cancel-marker" x1="745.57" y1="70" x2="745.57" y2="114"><title>scope cancelled +401.50ms</title></line>
 </g>
-<g class="row task" data-scope-id="32" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="114" width="955" height="44"/><title>#2 mirror-2: success</title><text class="label" x="16" y="150">#2 mirror-2</text><rect class="bar" x="146.50" y="139" width="598.90" height="14" style="fill:#4caf50"><title>task 2 | mirror-2 | vt-122 | success</title></rect><text class="note success" x="783" y="150">400.60ms · success</text>
-<line class="cancel-marker" x1="745.51" y1="114" x2="745.51" y2="158"><title>scope cancelled +401.01ms</title></line>
+<g class="row task" data-scope-id="120" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="114" width="955" height="44"/><title>#2 mirror-2: success</title><text class="label" x="16" y="150">#2 mirror-2</text><rect class="bar" x="147.20" y="139" width="598.22" height="14" style="fill:#4caf50"><title>task 2 | mirror-2 | vt-406 | success</title></rect><text class="note success" x="783" y="150">400.60ms · success</text>
+<line class="cancel-marker" x1="745.57" y1="114" x2="745.57" y2="158"><title>scope cancelled +401.50ms</title></line>
 </g>
-<g class="row task" data-scope-id="32" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="158" width="955" height="24"/><title>#3 mirror-3: cancelled ← #2</title><text class="label" x="16" y="174">#3 mirror-3</text><rect class="bar" x="146.66" y="163" width="599.17" height="14" style="fill:#fb8c00"><title>task 3 | mirror-3 | vt-123 | cancelled ← #2 · stopped +211.06µs after cancel</title></rect><rect class="hatch" x="745.51" y="163" width="0.32" height="14"/><text class="note cancelled" x="783" y="174">400.78ms · cancelled ← #2</text>
-<line class="cancel-marker" x1="745.51" y1="158" x2="745.51" y2="182"><title>scope cancelled +401.01ms</title></line>
+<g class="row task" data-scope-id="120" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="158" width="955" height="24"/><title>#3 mirror-3: cancelled ← #2</title><text class="label" x="16" y="174">#3 mirror-3</text><rect class="bar" x="147.27" y="163" width="598.58" height="14" style="fill:#fb8c00"><title>task 3 | mirror-3 | vt-407 | cancelled ← #2 · stopped +184.26µs after cancel</title></rect><rect class="hatch" x="745.57" y="163" width="0.28" height="14"/><text class="note cancelled" x="783" y="174">400.84ms · cancelled ← #2</text>
+<line class="cancel-marker" x1="745.57" y1="158" x2="745.57" y2="182"><title>scope cancelled +401.50ms</title></line>
 </g>
-<g class="row task" data-scope-id="32" data-task-id="4" role="button" tabindex="0"><rect class="hit" x="8" y="182" width="955" height="24"/><title>#4 mirror-4: cancelled ← #2</title><text class="label" x="16" y="198">#4 mirror-4</text><rect class="bar" x="146.75" y="187" width="599.06" height="14" style="fill:#fb8c00"><title>task 4 | mirror-4 | vt-124 | cancelled ← #2 · stopped +199.66µs after cancel</title></rect><rect class="hatch" x="745.51" y="187" width="0.30" height="14"/><text class="note cancelled" x="783" y="198">400.70ms · cancelled ← #2</text>
-<line class="cancel-marker" x1="745.51" y1="182" x2="745.51" y2="206"><title>scope cancelled +401.01ms</title></line>
+<g class="row task" data-scope-id="120" data-task-id="4" role="button" tabindex="0"><rect class="hit" x="8" y="182" width="955" height="24"/><title>#4 mirror-4: cancelled ← #2</title><text class="label" x="16" y="198">#4 mirror-4</text><rect class="bar" x="147.33" y="187" width="598.49" height="14" style="fill:#fb8c00"><title>task 4 | mirror-4 | vt-408 | cancelled ← #2 · stopped +169.54µs after cancel</title></rect><rect class="hatch" x="745.57" y="187" width="0.25" height="14"/><text class="note cancelled" x="783" y="198">400.78ms · cancelled ← #2</text>
+<line class="cancel-marker" x1="745.57" y1="182" x2="745.57" y2="206"><title>scope cancelled +401.50ms</title></line>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="137" y="31" width="18" height="18"/><text class="digits" x="146" y="44">1</text></g>
-<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-cancel" x="726.76" y="31" width="18" height="18"/><text class="digits" x="735.76" y="44">4</text></g>
-<g class="pin" data-step="5" aria-hidden="true"><rect class="tone-open" x="746.76" y="31" width="18" height="18"/><text class="digits" x="755.76" y="44">5</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="437.67" y="75" width="18" height="18"/><text class="digits" x="446.67" y="88">2</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-ok" x="736.40" y="119" width="18" height="18"/><text class="digits" x="745.40" y="132">3</text></g>
+<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-cancel" x="726.78" y="31" width="18" height="18"/><text class="digits" x="735.78" y="44">4</text></g>
+<g class="pin" data-step="5" aria-hidden="true"><rect class="tone-open" x="746.78" y="31" width="18" height="18"/><text class="digits" x="755.78" y="44">5</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="437.83" y="75" width="18" height="18"/><text class="digits" x="446.83" y="88">2</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-ok" x="736.42" y="119" width="18" height="18"/><text class="digits" x="745.42" y="132">3</text></g>
 </svg>
 </div>
 </details>
@@ -341,25 +322,25 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="any-successful" data-outcome="success">
 <h2>any-successful <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:17.606 &nbsp;|&nbsp; duration: 401.34ms &nbsp;|&nbsp; tasks: 4 &nbsp;|&nbsp; joiner: Joiner.anySuccessfulOrThrow &nbsp;|&nbsp; cancelled: +401.01ms, closed 326.72µs later</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 14:23:26.076 &nbsp;|&nbsp; duration: 401.79ms &nbsp;|&nbsp; tasks: 4 &nbsp;|&nbsp; joiner: Joiner.anySuccessfulOrThrow &nbsp;|&nbsp; cancelled: +401.50ms, closed 288.90µs later</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="32" data-task-id="1"><td>1</td><td>mirror-1</td><td>vt-121</td><td>+141.84µs</td><td>200.97ms</td><td><span class="outcome-failed">failed: java.net.ConnectException: mirror-1 refused</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.net.ConnectException: mirror-1 refused
+<tr data-scope-id="120" data-task-id="1"><td>1</td><td>mirror-1</td><td>vt-405</td><td>+655.03µs</td><td>200.80ms</td><td><span class="outcome-failed">failed: java.net.ConnectException: mirror-1 refused</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.net.ConnectException: mirror-1 refused
 	at com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$anySuccessful$0(GalleryScenarios.java:83)
 	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="32" data-task-id="2"><td>2</td><td>mirror-2</td><td>vt-122</td><td>+335.10µs</td><td>400.60ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="32" data-task-id="3"><td>3</td><td>mirror-3</td><td>vt-123</td><td>+440.79µs</td><td>400.78ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +211.06µs after cancel</span></td></tr>
-<tr data-scope-id="32" data-task-id="4"><td>4</td><td>mirror-4</td><td>vt-124</td><td>+504.44µs</td><td>400.70ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +199.66µs after cancel</span></td></tr>
+<tr data-scope-id="120" data-task-id="2"><td>2</td><td>mirror-2</td><td>vt-406</td><td>+803.03µs</td><td>400.60ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="120" data-task-id="3"><td>3</td><td>mirror-3</td><td>vt-407</td><td>+848.97µs</td><td>400.84ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +184.26µs after cancel</span></td></tr>
+<tr data-scope-id="120" data-task-id="4"><td>4</td><td>mirror-4</td><td>vt-408</td><td>+890.47µs</td><td>400.78ms</td><td><span class="outcome-cancelled">cancelled ← #2</span> <span class="after-cancel">stopped +169.54µs after cancel</span></td></tr>
 </table>
 </section>
 </div>
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":32,"name":"any-successful","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.anySuccessfulOrThrow","openTime":"2026-12-30T12:34:17.606558779Z","closeTime":"2026-12-30T12:34:18.007895006Z","cancelTime":"2026-12-30T12:34:18.007568285Z","cancelCause":"joiner","timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"mirror-1","threadName":"","threadId":121,"forkTime":"2026-12-30T12:34:17.606700617Z","completionTime":"2026-12-30T12:34:17.807671801Z","outcome":{"type":"failed","exceptionType":"java.net.ConnectException","exceptionMessage":"mirror-1 refused","stackTrace":"java.net.ConnectException: mirror-1 refused\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$anySuccessful$0(GalleryScenarios.java:83)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":83}},{"taskId":2,"taskName":"mirror-2","threadName":"","threadId":122,"forkTime":"2026-12-30T12:34:17.606893876Z","completionTime":"2026-12-30T12:34:18.007493105Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84}},{"taskId":3,"taskName":"mirror-3","threadName":"","threadId":123,"forkTime":"2026-12-30T12:34:17.606999569Z","completionTime":"2026-12-30T12:34:18.007779340Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":85}},{"taskId":4,"taskName":"mirror-4","threadName":"","threadId":124,"forkTime":"2026-12-30T12:34:17.607063223Z","completionTime":"2026-12-30T12:34:18.007767945Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":86}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:18.007895006Z","kinds":[{"key":"any-successful","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":401336227,"p95":null,"p99":null,"max":401336227},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"mirror-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84},"count":1,"of":1}],"deepestSetters":[{"label":"mirror-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"any-successful","joiner":"Joiner.anySuccessfulOrThrow","instances":1,"p50Nanos":401336227,"threw":0,"ownerCancelled":0,"tasks":[{"label":"mirror-1","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":83},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"mirror-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84},"runs":1,"p50Nanos":400599229,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"mirror-3","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":85},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":1,"stuck":0},{"label":"mirror-4","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":86},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":1,"stuck":0}]}],"findings":[{"type":"failedButAnswered","runs":[32]}]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":120,"name":"any-successful","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.anySuccessfulOrThrow","openTime":"2026-12-31T14:23:26.076425821Z","closeTime":"2026-12-31T14:23:26.478214907Z","cancelTime":"2026-12-31T14:23:26.477926012Z","cancelCause":"joiner","timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"mirror-1","threadName":"","threadId":405,"forkTime":"2026-12-31T14:23:26.077080853Z","completionTime":"2026-12-31T14:23:26.277879045Z","outcome":{"type":"failed","exceptionType":"java.net.ConnectException","exceptionMessage":"mirror-1 refused","stackTrace":"java.net.ConnectException: mirror-1 refused\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$anySuccessful$0(GalleryScenarios.java:83)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":83}},{"taskId":2,"taskName":"mirror-2","threadName":"","threadId":406,"forkTime":"2026-12-31T14:23:26.077228854Z","completionTime":"2026-12-31T14:23:26.477826089Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84}},{"taskId":3,"taskName":"mirror-3","threadName":"","threadId":407,"forkTime":"2026-12-31T14:23:26.077274789Z","completionTime":"2026-12-31T14:23:26.478110269Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":85}},{"taskId":4,"taskName":"mirror-4","threadName":"","threadId":408,"forkTime":"2026-12-31T14:23:26.077316294Z","completionTime":"2026-12-31T14:23:26.478095551Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":86}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-31T14:23:26.478214907Z","kinds":[{"key":"any-successful","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":401789086,"p95":null,"p99":null,"max":401789086},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"mirror-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84},"count":1,"of":1}],"deepestSetters":[{"label":"mirror-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"any-successful","joiner":"Joiner.anySuccessfulOrThrow","instances":1,"p50Nanos":401789086,"threw":0,"ownerCancelled":0,"tasks":[{"label":"mirror-1","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":83},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"mirror-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":84},"runs":1,"p50Nanos":400597235,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"mirror-3","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":85},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":1,"stuck":0},{"label":"mirror-4","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"anySuccessful","line":86},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":1,"stuck":0}]}],"findings":[{"type":"failedButAnswered","runs":[120]}]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));

@@ -1,5 +1,14 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.barStyle;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.barTitle;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.body;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clock;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clockRow;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clockScope;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.exact;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.markerTitles;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.tableRow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 
@@ -26,12 +35,12 @@ class HtmlRendererTest {
 
   @Test
   void emptyModelRendersWithoutThrowing() {
-    assertThatNoException().isThrownBy(() -> ClassicReport.render(new TraceModel(List.of())));
+    assertThatNoException().isThrownBy(() -> HtmlRenderer.render(new TraceModel(List.of())));
   }
 
   @Test
   void emptyModelContainsNoScopesMessage() {
-    var html = ClassicReport.render(new TraceModel(List.of()));
+    var html = HtmlRenderer.render(new TraceModel(List.of()));
     assertThat(html).contains("No scopes found");
   }
 
@@ -40,7 +49,7 @@ class HtmlRendererTest {
   @Test
   void scopeNameAppearsInOutput() {
     var model = modelWithSingleSuccessTask("my-checkout-flow");
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     assertThat(html).contains("my-checkout-flow");
   }
 
@@ -54,32 +63,33 @@ class HtmlRendererTest {
             task(2, T2, T3, new TaskOutcome.Success()),
             task(3, T3, T4, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "multi", "main", -1L, T0, T4, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-    // one <tr> per task plus the header row
-    var rowCount = countOccurrences(html, "<tr");
-    assertThat(rowCount).isGreaterThanOrEqualTo(3);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    assertThat(countOccurrences(exact(html), "<tr data-scope-id=")).isEqualTo(3);
+    for (int id = 1; id <= 3; id++) {
+      assertThat(tableRow(html, 1, id)).contains("<td>worker-" + id + "</td>");
+    }
   }
 
   // --- outcome colors ---
 
   @Test
   void successTaskRendersGreenColor() {
-    var html = ClassicReport.render(modelWithSingleTask(new TaskOutcome.Success()));
-    assertThat(html).contains("#4caf50");
+    var html = HtmlRenderer.render(modelWithSingleTask(new TaskOutcome.Success()));
+    assertThat(barStyle(html, 1, 1)).startsWith("fill:#4caf50");
   }
 
   @Test
   void failedTaskRendersRedColor() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(new TaskOutcome.Failed("java.lang.RuntimeException", null, null)));
-    assertThat(html).contains("#e53935");
+    assertThat(barStyle(html, 1, 1)).startsWith("fill:#e53935");
   }
 
   @Test
   void cancelledTaskRendersAmberColor() {
-    var html = ClassicReport.render(modelWithSingleTask(new TaskOutcome.Cancelled()));
-    assertThat(html).contains("#fb8c00");
+    var html = HtmlRenderer.render(modelWithSingleTask(new TaskOutcome.Cancelled()));
+    assertThat(barStyle(html, 1, 1)).startsWith("fill:#fb8c00");
   }
 
   // --- exception type and message in failed output ---
@@ -87,7 +97,7 @@ class HtmlRendererTest {
   @Test
   void failedTaskExceptionTypeAppearsInOutput() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(
                 new TaskOutcome.Failed("java.lang.IllegalStateException", null, null)));
     assertThat(html).contains("java.lang.IllegalStateException");
@@ -96,7 +106,7 @@ class HtmlRendererTest {
   @Test
   void failedTaskExceptionMessageAppearsInOutput() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(
                 new TaskOutcome.Failed(
                     "java.lang.IllegalStateException", "userId must not be null", null)));
@@ -107,10 +117,10 @@ class HtmlRendererTest {
   @Test
   void failedTaskNullMessageShowsOnlyType() {
     var withMessage =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(new TaskOutcome.Failed("java.lang.RuntimeException", null, null)));
     var withoutMessage =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(new TaskOutcome.Failed("java.lang.RuntimeException", "", null)));
     // Neither null nor blank message should add a colon separator after the type
     assertThat(withMessage).doesNotContain("RuntimeException:");
@@ -121,7 +131,7 @@ class HtmlRendererTest {
 
   @Test
   void outputIsValidHtmlShell() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("scope"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("scope"));
     assertThat(html).startsWith("<!DOCTYPE html>");
     assertThat(html).contains("<html");
     assertThat(html).contains("</html>");
@@ -129,9 +139,8 @@ class HtmlRendererTest {
 
   @Test
   void outputContainsSvgTimeline() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("scope"));
-    assertThat(html).contains("<svg");
-    assertThat(html).contains("</svg>");
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("scope"));
+    assertThat(clock(html)).contains("<svg ").contains("</svg>").contains("<rect class=\"bar\"");
   }
 
   // --- locale safety ---
@@ -140,8 +149,12 @@ class HtmlRendererTest {
   void svgCoordinatesUsePeriodsNotCommasAsSeparator() {
     // SVG attribute values must use '.' as decimal separator regardless of JVM locale.
     // A comma causes browsers to silently ignore the attribute and render nothing.
-    var html = ClassicReport.render(modelWithSingleSuccessTask("scope"));
-    var svgBlock = html.substring(html.indexOf("<svg"), html.indexOf("</svg>") + 6);
+    var tasks = List.of(task(1, T1, T2, new TaskOutcome.Success()));
+    // 10 of 70 ms: no whole coordinate
+    var scope = new ScopeRecord(1L, "scope", "main", -1L, T0, T0.plusMillis(70), tasks, null);
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    var svgBlock = clock(html);
+    assertThat(svgBlock).containsPattern(" x=\"\\d+\\.\\d+\"");
     assertThat(svgBlock).doesNotContainPattern("x=\"[^\"]*,[^\"]*\"");
     assertThat(svgBlock).doesNotContainPattern("width=\"[^\"]*,[^\"]*\"");
   }
@@ -152,7 +165,7 @@ class HtmlRendererTest {
   void blankThreadNameWithUnknownIdRendersAsUnknown() {
     var tasks = List.of(new TaskRecord(1, null, "", -1L, T1, T2, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "s", "main", -1L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
     assertThat(html).contains("<td>&lt;unknown&gt;</td>").doesNotContain("&lt;virtual&gt;");
   }
 
@@ -161,7 +174,7 @@ class HtmlRendererTest {
   void nullThreadNameWithUnknownIdRendersAsUnknown() {
     var tasks = List.of(new TaskRecord(1, null, null, -1L, T1, null, null));
     var scope = new ScopeRecord(1L, "s", "owner", 9L, T0, null, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
     assertThat(html)
         .contains("<td>&lt;unknown&gt;</td>")
         .contains("| &lt;unknown&gt; |")
@@ -173,7 +186,7 @@ class HtmlRendererTest {
   void namedThreadWithKnownIdRendersItsName() {
     var tasks = List.of(new TaskRecord(1, null, "worker", 7L, T1, T2, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "s", "main", 3L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
     assertThat(html)
         .contains("<td>worker</td>")
         .contains("| worker |")
@@ -184,7 +197,7 @@ class HtmlRendererTest {
   void blankThreadNameWithKnownIdRendersAsVtId() {
     var tasks = List.of(new TaskRecord(1, null, "", 7L, T1, T2, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "s", "main", 3L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
     assertThat(html)
         .contains("<td>vt-7</td>")
         .contains("| vt-7 |")
@@ -215,10 +228,11 @@ class HtmlRendererTest {
             T3,
             List.of(task(2, T1, T2, new TaskOutcome.Success())),
             new ScopeRecord.ParentRef(1L, "order-processing", 1));
-    var html = ClassicReport.render(new TraceModel(List.of(parentScope, childScope)));
-    assertThat(html).contains("payment-steps");
-    assertThat(html).contains("↳ task 1 of order-processing");
-    assertThat(html).contains("child-scope");
+    var html = HtmlRenderer.render(new TraceModel(List.of(parentScope, childScope)));
+    assertThat(exact(html))
+        .contains("<h2>payment-steps ")
+        .contains("↳ task 1 of order-processing")
+        .contains("<div class=\"child-scope\">");
   }
 
   /**
@@ -272,7 +286,7 @@ class HtmlRendererTest {
             List.of(task(1, T1, T2, new TaskOutcome.Success())),
             new ScopeRecord.ParentRef(2L, "payment", 1));
 
-    var html = ClassicReport.render(new TraceModel(List.of(parentA, parentB, childOfA, childOfB)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(parentA, parentB, childOfA, childOfB)));
 
     // Both child sections must appear somewhere in the output.
     assertThat(html).contains("child-a");
@@ -297,9 +311,10 @@ class HtmlRendererTest {
             task(2, T1, T4, new TaskOutcome.Success()), // 30 ms — latest
             task(3, T1, T3, new TaskOutcome.Success())); // 20 ms
     var scope = new ScopeRecord(1L, "cp-scope", "main", -1L, T0, T4, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
     // The critical task bar has a gold stroke outline
-    assertThat(html).contains("stroke=\"#d97706\"");
+    assertThat(barStyle(html, 1, 2)).contains("stroke:#d97706");
+    assertThat(barTitle(html, 1, 2)).endsWith(" · critical path +40.00ms");
   }
 
   @Test
@@ -310,10 +325,10 @@ class HtmlRendererTest {
             task(2, T1, T4, new TaskOutcome.Success()), // 30 ms — latest
             task(3, T1, T3, new TaskOutcome.Success())); // 20 ms
     var scope = new ScopeRecord(1L, "cp-scope", "main", -1L, T0, T4, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
     // Gold stroke appears exactly once (task 2); all three bars use the green fill
-    assertThat(countOccurrences(html, "stroke=\"#d97706\"")).isEqualTo(1);
-    assertThat(countOccurrences(html, "fill=\"#4caf50\"")).isEqualTo(3);
+    assertThat(countOccurrences(clock(html), "stroke:#d97706")).isEqualTo(1);
+    assertThat(countOccurrences(clock(html), "fill:#4caf50")).isEqualTo(3);
   }
 
   @Test
@@ -324,8 +339,9 @@ class HtmlRendererTest {
             task(2, T1, T4, new TaskOutcome.Success()),
             task(3, T1, T3, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "cp-scope", "main", -1L, T0, T4, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-    assertThat(html).contains("critical path");
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    assertThat(tableRow(html, 1, 2)).contains("← critical path");
+    assertThat(countOccurrences(body(html), "← critical path")).isEqualTo(1);
   }
 
   @Test
@@ -336,9 +352,9 @@ class HtmlRendererTest {
             task(1, T1, T2, new TaskOutcome.Success()),
             task(2, T1, T3, new TaskOutcome.Failed("java.lang.RuntimeException", null, null)));
     var scope = new ScopeRecord(1L, "fail-scope", "main", -1L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-    // No gold stroke on any task bar (the CSS class definition is always present, but not the attr)
-    assertThat(html).doesNotContain("stroke=\"#d97706\"");
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
+    // No gold stroke on any task bar
+    assertThat(clock(html)).contains("fill:#4caf50").doesNotContain("#d97706");
     // No critical path annotation text in the table
     assertThat(html).doesNotContain("← critical path");
   }
@@ -346,15 +362,8 @@ class HtmlRendererTest {
   // --- chronological rendering order ---
 
   /**
-   * When scopes of different names interleave in time, the rendered DOM must follow strict
-   * open-time order. The old group-all-same-name approach broke this by rendering every scope of
-   * group A before any scope of group B, even when B's scopes interleave with A's in time.
-   *
-   * <p>Setup: {@code checkout} and {@code payment} alternate — checkout(T0), payment(T1),
-   * checkout(T2), payment(T3). Under the old approach these would form two groups of 2 → {@code
-   * <details>} wrappers appear and checkout(T2) is rendered before payment(T1). Under the
-   * consecutive-run approach each scope is its own run of 1 → zero {@code <details>} wrappers, and
-   * the DOM order is strictly T0, T1, T2, T3.
+   * When scopes of different names interleave in time, the runs and their exact numbers follow
+   * strict open-time order: checkout(T0), payment(T1), checkout(T2), payment(T3).
    */
   @Test
   void interleavedScopeNamesRenderInChronologicalOrder() {
@@ -380,66 +389,28 @@ class HtmlRendererTest {
                 T4,
                 List.of(task(1, T3, T4, new TaskOutcome.Failed("E", "fail", null))),
                 null));
-    var html = ClassicReport.render(new TraceModel(scopes));
+    var html = HtmlRenderer.render(new TraceModel(scopes));
 
-    // Four interleaved scopes → four runs of 1 each → no <details> grouping at all.
-    assertThat(countOccurrences(html, "<details")).isEqualTo(0);
-
-    // Strict DOM order: checkout(T0) before payment(T1) before checkout(T2) before payment(T3).
-    // We verify relative positions via indexOf on the unique scope-N anchor IDs.
-    assertThat(html.indexOf("scope-0")).isLessThan(html.indexOf("scope-1"));
-    assertThat(html.indexOf("scope-1")).isLessThan(html.indexOf("scope-2"));
-    assertThat(html.indexOf("scope-2")).isLessThan(html.indexOf("scope-3"));
-  }
-
-  // --- groupScopes correlated-suffix path ---
-
-  /**
-   * When a numeric suffix (e.g. {@code "001"}) appears across ≥2 distinct base names (e.g. {@code
-   * "payment"} and {@code "dispatch"}), all scopes sharing that suffix are placed in one group
-   * keyed by the suffix. The rendered HTML must contain a single {@code <details>} block for the
-   * suffix rather than separate per-name groups.
-   *
-   * <p>Setup: four scopes — {@code payment-001}, {@code dispatch-001}, {@code payment-002}, {@code
-   * dispatch-002}. The suffix {@code "001"} and {@code "002"} each appear across two base names, so
-   * both are correlated. The output should contain exactly two group headers (one per suffix) and
-   * all four scope names inside them.
-   */
-  @Test
-  void correlatedSuffixScopesAreGroupedBySuffix() {
-    var t5 = T0.plusMillis(50);
-    List<ScopeRecord> scopes =
-        List.of(
-            scopeWithSuccess(1L, "payment-001", T0, T2),
-            scopeWithSuccess(2L, "dispatch-001", T0, T2),
-            scopeWithSuccess(3L, "payment-002", T2, T4),
-            scopeWithSuccess(4L, "dispatch-002", T2, t5));
-    var html = ClassicReport.render(new TraceModel(scopes));
-
-    // All four scope names must appear in the output.
-    assertThat(html).contains("payment-001");
-    assertThat(html).contains("dispatch-001");
-    assertThat(html).contains("payment-002");
-    assertThat(html).contains("dispatch-002");
-
-    // The correlated suffixes become group keys — two <details> blocks, one per suffix.
-    // Each suffix group contains two scopes, so the summary stat shows "2/" counts.
-    assertThat(countOccurrences(html, "<details")).isEqualTo(2);
+    var order =
+        Pattern.compile("<section id=\"(scope-\\d+)\" data-scope=\"(\\w+)\"").matcher(exact(html));
+    assertThat(order.results().map(r -> r.group(1) + " " + r.group(2)))
+        .containsExactly(
+            "scope-0 checkout", "scope-1 payment", "scope-2 checkout", "scope-3 payment");
   }
 
   // --- scopeOutcome "incomplete" data-outcome attribute ---
 
   /**
    * A {@link ScopeRecord} whose tasks have {@code null} outcome (e.g. truncated recording) must
-   * produce {@code data-outcome="incomplete"} on its {@code <section>} element. This drives the JS
-   * filter and must not fall through to {@code "success"} or {@code "failed"}.
+   * produce {@code data-outcome="incomplete"} on its {@code <section>} element and must not fall
+   * through to {@code "success"} or {@code "failed"}.
    */
   @Test
   void scopeWithNullOutcomeTaskHasIncompleteDataOutcomeAttribute() {
     // TaskRecord with null outcome simulates a truncated recording (no completion event).
     var tasks = List.of(new TaskRecord(1, null, "worker-1", -1L, T1, null, null));
     var scope = new ScopeRecord(1L, "incomplete-scope", "main", -1L, T0, null, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(html).contains("data-outcome=\"incomplete\"");
     assertThat(html).doesNotContain("data-outcome=\"success\"");
@@ -453,7 +424,7 @@ class HtmlRendererTest {
             new TaskRecord(
                 1, null, "worker-1", -1L, T1, T1.plusMillis(1), new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "unclosed", "main", -1L, T0, null, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(HtmlRenderer.scopeOutcome(scope)).isEqualTo("incomplete");
     assertThat(html).contains("data-outcome=\"incomplete\"");
@@ -476,7 +447,7 @@ class HtmlRendererTest {
             List.of(ok, neverRan),
             null,
             T1.plusMillis(2));
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(HtmlRenderer.scopeOutcome(scope)).isEqualTo("cancelled");
     assertThat(html).contains("data-outcome=\"cancelled\"");
@@ -489,7 +460,7 @@ class HtmlRendererTest {
   void stackTraceIsRenderedWhenNonNull() {
     var trace = "java.lang.IllegalStateException: boom\n\tat com.example.Foo.bar(Foo.java:42)\n";
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(
                 new TaskOutcome.Failed("java.lang.IllegalStateException", "boom", trace)));
     // The <pre> element with class "stack-trace-body" must be present in the body, not just in CSS.
@@ -500,7 +471,7 @@ class HtmlRendererTest {
   @Test
   void stackTraceIsNotRenderedWhenNull() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(
                 new TaskOutcome.Failed("java.lang.RuntimeException", "oops", null)));
     assertThat(html).doesNotContain("<pre class=\"stack-trace-body\">");
@@ -509,7 +480,7 @@ class HtmlRendererTest {
   @Test
   void stackTraceIsNotRenderedWhenBlank() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(
                 new TaskOutcome.Failed("java.lang.RuntimeException", "oops", "   ")));
     assertThat(html).doesNotContain("<pre class=\"stack-trace-body\">");
@@ -519,7 +490,7 @@ class HtmlRendererTest {
   void stackTraceContentIsHtmlEscaped() {
     var trace = "<script>alert(1)</script>";
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             modelWithSingleTask(
                 new TaskOutcome.Failed("java.lang.RuntimeException", "oops", trace)));
     // The injected payload must not appear verbatim — it must be escaped.
@@ -531,7 +502,7 @@ class HtmlRendererTest {
 
   @Test
   void scopeNameWithSpecialCharsIsEscaped() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("<script>alert(1)</script>"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("<script>alert(1)</script>"));
     assertThat(html).doesNotContain("<script>alert(1)</script>");
     assertThat(html).contains("&lt;script&gt;");
   }
@@ -542,16 +513,14 @@ class HtmlRendererTest {
       Pattern.compile("<tr data-scope-id=\"(\\d+)\" data-task-id=\"(\\d+)\"><td>(\\d+)</td>");
   private static final Pattern TASK_BAR =
       Pattern.compile(
-          "<svg data-scope-id=\"(\\d+)\" data-task-id=\"(\\d+)\" x=\"[^\"]*\" y=\"[^\"]*\""
-              + " width=\"[^\"]*\" height=\"18\" overflow=\"hidden\">\n"
-              + "<rect [^>]*>\n<title>task (\\d+)[ <]");
+          "<g class=\"row task\" data-scope-id=\"(\\d+)\" data-task-id=\"(\\d+)\"[^\n]*"
+              + "<rect class=\"bar\" [^>]*><title>task (\\d+)[ <]");
 
   /**
    * Every task bar and every task row carries its own scope's id and its own task id: for a root
-   * scope, for a child scope drawn under a parent task, and for the scopes of a repeated-root
-   * group. The task id an attribute names is the one the element shows ({@code <td>N} for a row,
-   * {@code <title>task N} for a bar), and the scope id is the scope that owns the task, never its
-   * parent.
+   * scope, for a child scope drawn under a parent task, and for the scopes of a repeated name. The
+   * task id an attribute names is the one the element shows ({@code <td>N} for a row, {@code
+   * <title>task N} for a bar), and the scope id is the scope that owns the task, never its parent.
    */
   @Test
   void taskBarsAndRowsCarryTheirOwnScopeAndTaskIds() {
@@ -599,12 +568,7 @@ class HtmlRendererTest {
             t6,
             List.of(task(6, t5.plusMillis(1), t6.minusMillis(1), new TaskOutcome.Success())),
             null);
-    // The detail view only: the tree view's bars carry the ids too (#69), counted in
-    // HtmlRendererTreeTest
-    var html =
-        HtmlRendererTreeTest.withoutTrees(
-            ClassicReport.render(new TraceModel(List.of(root, child, groupFirst, groupSecond))));
-    assertThat(countOccurrences(html, "<details class=\"scope-group\"")).isEqualTo(1);
+    var html = HtmlRenderer.render(new TraceModel(List.of(root, child, groupFirst, groupSecond)));
 
     var expected = Map.of(1L, 10L, 2L, 10L, 3L, 20L, 4L, 20L, 5L, 30L, 6L, 31L);
     var expectedPairs =
@@ -632,9 +596,11 @@ class HtmlRendererTest {
     // One row and one bar per task, no pair repeated, none missing.
     assertThat(rowPairs).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(expectedPairs);
     assertThat(barPairs).doesNotHaveDuplicates().containsExactlyInAnyOrderElementsOf(expectedPairs);
-    // The attributes appear on task bars and rows only, nowhere else.
-    assertThat(countOccurrences(html, "data-scope-id=")).isEqualTo(2 * expected.size());
-    assertThat(countOccurrences(html, "data-task-id=")).isEqualTo(2 * expected.size());
+    // In the tables and on the clock the attributes are on those rows only.
+    for (var part : List.of(exact(html), clock(html))) {
+      assertThat(countOccurrences(part, "data-scope-id=")).isEqualTo(expected.size());
+      assertThat(countOccurrences(part, "data-task-id=")).isEqualTo(expected.size());
+    }
   }
 
   // --- helpers ---
@@ -664,25 +630,25 @@ class HtmlRendererTest {
   void namedTaskAppearsInTableAndBarLabel() {
     var tasks =
         List.of(new TaskRecord(1, "findUser", "worker-1", -1L, T1, T2, new TaskOutcome.Success()));
-    // Long enough scope window so the bar gets ≥ 80px and the inline SVG label includes the name.
     var scope = new ScopeRecord(1L, "s", "main", -1L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
-    assertThat(html).contains("findUser");
-    // Both the table cell ("findUser") and the SVG label ("#1 findUser") should be present.
-    assertThat(countOccurrences(html, "findUser")).isGreaterThanOrEqualTo(2);
+    assertThat(tableRow(html, 1, 1)).contains("<td>findUser</td>");
+    assertThat(clockRow(html, 1, 1)).contains(">#1 findUser</text>");
   }
 
-  /** A null taskName falls back to a placeholder em-dash in the table; the bar shows just "#N". */
+  /** A null taskName falls back to an em dash in the table; the clock shows its number. */
   @Test
   void nullTaskNameFallsBackToPlaceholder() {
     var tasks =
         List.of(new TaskRecord(1, null, "worker-1", -1L, T1, T2, new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "s", "main", -1L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
-    // The bar label must still render the index.
-    assertThat(html).contains(">#1<");
+    assertThat(tableRow(html, 1, 1))
+        .contains("<td>1</td><td><span class=\"outcome-unknown\">—</span></td>");
+    // The label and the bar must still name the task.
+    assertThat(clockRow(html, 1, 1)).contains(">task #1</text>").contains("<title>#1: ");
   }
 
   /** Task name with HTML metacharacters is escaped, never injected raw into the document. */
@@ -699,140 +665,10 @@ class HtmlRendererTest {
                 T2,
                 new TaskOutcome.Success()));
     var scope = new ScopeRecord(1L, "s", "main", -1L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(html).doesNotContain("<script>alert(1)</script>");
     assertThat(html).contains("&lt;script&gt;alert(1)&lt;/script&gt;");
-  }
-
-  // --- bar-label width-aware fitting ---
-  //
-  // Bar width = (task duration / scope duration) * 800px (TIMELINE_W). The bar-label fit
-  // logic uses a 7px/char monospace estimate with 8px of padding, so available chars =
-  // (barWidth - 8) / 7. The four tests below pin each of the four tiers.
-
-  /**
-   * Tier 2: when the full {@code Class#method:line} label doesn't fit but the class-dropped form
-   * ({@code method:line}) does, the bar text drops the class prefix.
-   */
-  @Test
-  void barLabelDropsClassPrefixWhenFullNameDoesNotFit() {
-    // scope = 100ms, task = 25ms → bar = 200px → ~27 chars budget.
-    // Full label "#1 LiveOrderProcessingDemo#runFulfillment:160" = 45 chars → no fit.
-    // Shortened "#1 runFulfillment:160" = 21 chars → fits.
-    var open = T0;
-    var close = T0.plusMillis(100);
-    var fork = T0.plusMillis(10);
-    var complete = fork.plusMillis(25);
-    var tasks =
-        List.of(
-            new TaskRecord(
-                1,
-                "LiveOrderProcessingDemo#runFulfillment:160",
-                "vt-95",
-                -1L,
-                fork,
-                complete,
-                new TaskOutcome.Success()));
-    var scope = new ScopeRecord(1L, "s", "main", -1L, open, close, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-
-    // Bar text shows the class-dropped form.
-    assertThat(html).contains(">#1 runFulfillment:160</text>");
-    // The full class-prefixed name is NOT in the bar text — but still appears in the
-    // table cell and the tooltip <title>.
-    assertThat(html).doesNotContain(">#1 LiveOrderProcessingDemo#runFulfillment:160</text>");
-    assertThat(html).contains("LiveOrderProcessingDemo#runFulfillment:160");
-  }
-
-  /**
-   * Tier 3: when even the class-dropped form is too wide, truncate with an ellipsis. The truncation
-   * point is deterministic given the 7px/char budget.
-   */
-  @Test
-  void barLabelTruncatesWithEllipsisWhenEvenShortenedFormDoesNotFit() {
-    // scope = 200ms, task = 25ms → bar = 100px → 13 chars budget.
-    // Shortened "#1 runFulfillment:160" (21 chars) does not fit.
-    // Truncated: substring(0,12) + "…" = "#1 runFulfil…" (13 chars).
-    var open = T0;
-    var close = T0.plusMillis(200);
-    var fork = T0.plusMillis(10);
-    var complete = fork.plusMillis(25);
-    var tasks =
-        List.of(
-            new TaskRecord(
-                1,
-                "LiveOrderProcessingDemo#runFulfillment:160",
-                "vt-95",
-                -1L,
-                fork,
-                complete,
-                new TaskOutcome.Success()));
-    var scope = new ScopeRecord(1L, "s", "main", -1L, open, close, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-
-    assertThat(html).contains(">#1 runFulfil…</text>");
-    // The mid-word hard-clip artefact (a bare letter-tail with no ellipsis) must not appear.
-    assertThat(html).doesNotContain(">#1 runFulfil</text>");
-  }
-
-  /**
-   * Tier 4: when the bar is so narrow that not even {@code "#N x…"} fits, the bar shows the index
-   * alone — never a fragment of the name.
-   */
-  @Test
-  void barLabelFallsBackToIndexWhenNoNameCharsFit() {
-    // scope = 320ms, task = 25ms → bar = 62.5px → 7 chars budget.
-    // Tier 3 minimum is "#N " + 4 chars + "…" = 8 chars → 7 < 8, so falls through to tier 4.
-    var open = T0;
-    var close = T0.plusMillis(320);
-    var fork = T0.plusMillis(10);
-    var complete = fork.plusMillis(25);
-    var tasks =
-        List.of(
-            new TaskRecord(
-                1,
-                "LiveOrderProcessingDemo#runFulfillment:160",
-                "vt-95",
-                -1L,
-                fork,
-                complete,
-                new TaskOutcome.Success()));
-    var scope = new ScopeRecord(1L, "s", "main", -1L, open, close, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-
-    assertThat(html).contains(">#1</text>");
-    // No name fragment leaks into the bar text.
-    assertThat(html).doesNotContain(">#1 run");
-    assertThat(html).doesNotContain(">#1 L");
-  }
-
-  /**
-   * Tier 1: a wide bar shows the complete {@code Class#method:line} label inline — no truncation,
-   * no class-prefix drop.
-   */
-  @Test
-  void barLabelKeepsFullNameWhenBarIsWide() {
-    // scope = 20ms, task = 18ms → bar = 720px → 101 chars budget.
-    // Full "#1 LiveOrderProcessingDemo#runFulfillment:160" (45 chars) fits comfortably.
-    var open = T0;
-    var close = T0.plusMillis(20);
-    var fork = T0.plusMillis(1);
-    var complete = T0.plusMillis(19);
-    var tasks =
-        List.of(
-            new TaskRecord(
-                1,
-                "LiveOrderProcessingDemo#runFulfillment:160",
-                "vt-95",
-                -1L,
-                fork,
-                complete,
-                new TaskOutcome.Success()));
-    var scope = new ScopeRecord(1L, "s", "main", -1L, open, close, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
-
-    assertThat(html).contains(">#1 LiveOrderProcessingDemo#runFulfillment:160</text>");
   }
 
   private static ScopeRecord scopeWithSuccess(
@@ -856,13 +692,13 @@ class HtmlRendererTest {
 
   @Test
   void traceDataScriptTagIsEmbedded() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("checkout-flow"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("checkout-flow"));
     assertThat(html).contains("<script type=\"application/json\" id=\"trace-data\">");
   }
 
   @Test
   void embeddedJsonContainsScopeNames() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("my-unique-scope"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("my-unique-scope"));
     // The escaped name appears both inside the JSON and inside the rendered DOM, so just
     // verifying the substring appears in the JSON script body is enough.
     int scriptStart = html.indexOf("id=\"trace-data\">");
@@ -873,23 +709,15 @@ class HtmlRendererTest {
 
   @Test
   void exportJsonButtonIsRendered() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("scope"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("scope"));
     assertThat(html).contains("id=\"export-json\"");
-  }
-
-  // --- errors-only filter button ---
-
-  @Test
-  void errorsOnlyButtonIsRendered() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("scope"));
-    assertThat(html).contains("id=\"errors-only\"");
   }
 
   // --- deep-link anchor ---
 
   @Test
   void rootScopeRendersDeepLinkAnchor() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("scope"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("scope"));
     // Each root scope gets an <a class="anchor-link" href="#scope-N">.
     assertThat(html).contains("class=\"anchor-link\" href=\"#scope-0\"");
   }
@@ -904,7 +732,7 @@ class HtmlRendererTest {
     var child =
         new ScopeRecord(
             2L, "child", "vt-9", 9L, T1.plusMillis(1), T2.minusMillis(1), List.of(), childParent);
-    var html = ClassicReport.render(new TraceModel(List.of(parent, child)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(parent, child)));
     // anchor only for the root scope (scope-0); no anchor for child.
     assertThat(html).contains("class=\"anchor-link\" href=\"#scope-0\"");
     // The child renders inside the parent's section; its own <h2> must not include an anchor.
@@ -959,20 +787,20 @@ class HtmlRendererTest {
 
   @Test
   void completeModelHasNoRecordingNotice() {
-    var html = ClassicReport.render(modelWithSingleSuccessTask("complete"));
+    var html = HtmlRenderer.render(modelWithSingleSuccessTask("complete"));
     assertThat(html).doesNotContain("recording-notice").doesNotContain("data-kind=");
   }
 
   @Test
   void emptyModelWithNothingLeftOutHasNoRecordingNotice() {
-    var html = ClassicReport.render(new TraceModel(List.of()));
+    var html = HtmlRenderer.render(new TraceModel(List.of()));
     assertThat(html).doesNotContain("recording-notice");
   }
 
   /** Both tiers, missing first, every item, and the link once: the full text is pinned. */
   @Test
   void everyCountNonZeroRendersBothPartsMissingFirst() {
-    var html = ClassicReport.render(modelWithEveryCountNonZero());
+    var html = HtmlRenderer.render(modelWithEveryCountNonZero());
 
     assertThat(notice(html))
         .isEqualTo(
@@ -998,22 +826,24 @@ class HtmlRendererTest {
         .isLessThan(html.indexOf("data-kind=\"unfinished\""));
   }
 
+  /** An overview has the notice of the run view, word for word. */
   @Test
-  void noticeIsAfterTheLegendAndBeforeTheSummary() {
-    var html = ClassicReport.render(modelWithEveryCountNonZero());
+  void theRecordingNoticeOfAnOverviewIsTheSame() {
+    var few = modelWithEveryCountNonZero();
+    var scopes = new ArrayList<>(few.scopes());
+    for (int id = 10; id < 20; id++) scopes.add(scopeWithSuccess(id, "s" + id, T0, T4));
+    var html = HtmlRenderer.render(new TraceModel(scopes, few.leftOut()));
 
-    int legend = html.indexOf("<div class=\"legend\">");
-    int notice = html.indexOf(NOTICE_START);
-    int summary = html.indexOf("<p class=\"summary\">");
-    assertThat(legend).isNotNegative();
-    assertThat(notice).isGreaterThan(legend).isLessThan(summary);
+    assertThat(html).contains("<div id=\"overview\">");
+    assertThat(notice(html)).isEqualTo(notice(HtmlRenderer.render(few)));
+    assertThat(countOccurrences(html, "recording-notice")).isEqualTo(1);
   }
 
   @Test
   void onlyUnfinishedRendersTheUnfinishedPartAlone() {
     var tasks = List.of(task(1, T1, null, null));
     var scope = new ScopeRecord(1L, "running", "main", -1L, T0, null, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(notice(html))
         .contains(
@@ -1030,7 +860,7 @@ class HtmlRendererTest {
   @Test
   void openScopeWithNoTasksShowsZeroTasks() {
     var scope = new ScopeRecord(1L, "idle", "main", -1L, T0, null, List.of(), null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(notice(html))
         .contains("Scopes with no close event: 1; tasks in them with no completion event: 0.")
@@ -1041,7 +871,7 @@ class HtmlRendererTest {
   @Test
   void onlyCompletionsWithoutForkRendersThatOneItem() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(
                 modelWithSingleSuccessTask("s").scopes(), new TraceModel.LeftOut(1, 0, 0)));
 
@@ -1058,7 +888,7 @@ class HtmlRendererTest {
   void onlyTasksWithoutCompletionInAClosedScopeRendersThatOneItem() {
     var tasks = List.of(task(1, T1, T2, new TaskOutcome.Success()), task(2, T1, null, null));
     var scope = new ScopeRecord(1L, "closed", "main", -1L, T0, T3, tasks, null);
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     var notice = notice(html);
     assertThat(notice)
@@ -1072,7 +902,7 @@ class HtmlRendererTest {
   /** A model whose events all lack ScopeOpened: the notice comes before "No scopes found". */
   @Test
   void emptyModelWithLeftOutEventsHasTheNoticeBeforeNoScopesFound() {
-    var html = ClassicReport.render(new TraceModel(List.of(), new TraceModel.LeftOut(0, 3, 9)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(), new TraceModel.LeftOut(0, 3, 9)));
 
     var notice = notice(html);
     assertThat(notice)
@@ -1105,7 +935,7 @@ class HtmlRendererTest {
   void scopeMetaEndsWithTheCancelOffsetAndHowLongCloseWaited() {
     var scope = cancelledScope(1L, "cancelled", T4, List.of(task(1, T1, T2, null)));
 
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(html)
         .contains(
@@ -1116,7 +946,7 @@ class HtmlRendererTest {
   void scopeMetaWithoutCloseTimeEndsWithTheCancelOffsetOnly() {
     var scope = cancelledScope(1L, "still-open", null, List.of(task(1, T1, null, null)));
 
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(html).contains("&nbsp;|&nbsp; tasks: 1 &nbsp;|&nbsp; cancelled: +15.00ms</div>");
     assertThat(html).doesNotContain(" later</div>");
@@ -1130,7 +960,7 @@ class HtmlRendererTest {
             task(1, T1, T0.plusMillis(17), new TaskOutcome.Cancelled()),
             task(2, T1, T0.plusMillis(25), new TaskOutcome.Success()),
             task(3, T1, T3, new TaskOutcome.Failed("java.lang.IllegalStateException", "x", null)));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
 
     assertThat(html)
         .contains(
@@ -1159,7 +989,7 @@ class HtmlRendererTest {
             task(2, T0.plusMillis(16), T3, new TaskOutcome.Success()),
             task(3, T1, null, null),
             task(4, T0, T1, new TaskOutcome.Success()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
 
     assertThat(html).doesNotContain("after-cancel\"").doesNotContain("after cancel");
   }
@@ -1167,7 +997,7 @@ class HtmlRendererTest {
   @Test
   void aTaskForkedAtTheCancelTimeIsRunningAtCancellation() {
     var tasks = List.of(task(1, C, T2, new TaskOutcome.Success()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
 
     assertThat(html).contains("<span class=\"after-cancel\">returned +5.00ms after cancel</span>");
   }
@@ -1175,20 +1005,20 @@ class HtmlRendererTest {
   @Test
   void oneCancelMarkerWithItsTitleAndNoIds() {
     var tasks = List.of(task(1, T1, T2, new TaskOutcome.Cancelled()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope(7L, "s", T4, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(7L, "s", T4, tasks))));
 
-    assertThat(countOccurrences(html, "<line class=\"cancel-marker\"")).isEqualTo(1);
-    // 15 ms into a 40 ms scope, on an 800-wide timeline; from the scope bar's top to the axis
-    // (32 + 1 task * 26 + 6)
-    assertThat(html)
-        .contains(
-            "<line class=\"cancel-marker\" x1=\"300.00\" y1=\"2\" x2=\"300.00\" y2=\"64\">\n"
-                + "<title>scope cancelled +15.00ms</title>\n</line>\n");
-    var marker = html.substring(html.indexOf("<line class=\"cancel-marker\""));
-    marker = marker.substring(0, marker.indexOf("</line>"));
-    assertThat(marker).doesNotContain("data-scope-id").doesNotContain("data-task-id");
-    // the rows and bars still carry exactly one pair of ids each
-    assertThat(countOccurrences(html, "data-scope-id=")).isEqualTo(2);
+    // one line through the scope's two rows, each row with its piece
+    assertThat(markerTitles(html, "cancel-marker"))
+        .containsExactly("scope cancelled +15.00ms", "scope cancelled +15.00ms");
+    for (var row : List.of(clockScope(html, 7), clockRow(html, 7, 1))) {
+      // 15 ms into a 40 ms scope, on an axis from 104 to 704
+      var marker = row.substring(row.indexOf("<line class=\"cancel-marker\""));
+      assertThat(marker)
+          .startsWith("<line class=\"cancel-marker\" x1=\"329\"")
+          .doesNotContain("data-scope-id")
+          .doesNotContain("data-task-id");
+    }
+    assertThat(countOccurrences(clock(html), "data-scope-id=")).isEqualTo(1);
   }
 
   @Test
@@ -1197,14 +1027,15 @@ class HtmlRendererTest {
         List.of(
             task(1, T1, T2, new TaskOutcome.Success()), task(2, T1, T3, new TaskOutcome.Success()));
     var cancelled =
-        ClassicReport.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
+        HtmlRenderer.render(new TraceModel(List.of(cancelledScope(1L, "s", T4, tasks))));
     var plain =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(List.of(new ScopeRecord(1L, "s", "main", -1L, T0, T4, tasks, null))));
 
-    assertThat(plain).contains("stroke=\"#d97706\"").contains("critical-path-note\">");
-    assertThat(cancelled)
-        .doesNotContain("stroke=\"#d97706\"")
+    assertThat(clock(plain)).contains("stroke:#d97706");
+    assertThat(body(plain)).contains("critical-path-note\">");
+    assertThat(body(cancelled))
+        .doesNotContain("#d97706")
         .doesNotContain("critical-path-note\">")
         .doesNotContain("critical path +");
   }
@@ -1225,9 +1056,9 @@ class HtmlRendererTest {
     var nine = new ScopeRecord(1L, "s", "main", -1L, T0, T4, tasks, null, null);
     assertThat(nine).isEqualTo(eight);
 
-    var html = ClassicReport.render(new TraceModel(List.of(eight)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(eight)));
 
-    assertThat(html)
+    assertThat(body(html))
         .doesNotContain("cancel-marker")
         .doesNotContain("after-cancel")
         .doesNotContain("cancelled: +")
@@ -1235,7 +1066,7 @@ class HtmlRendererTest {
         .contains("<span class=\"outcome-cancelled\">cancelled</span></td>")
         .contains("| cancelled</title>")
         .doesNotContain("cancelled ← #");
-    assertThat(ClassicReport.render(new TraceModel(List.of(nine)))).isEqualTo(html);
+    assertThat(HtmlRenderer.render(new TraceModel(List.of(nine)))).isEqualTo(html);
   }
 
   /** A nested scope measures its tasks against its own cancel time, not its parent's. */
@@ -1271,23 +1102,22 @@ class HtmlRendererTest {
             new ScopeRecord.ParentRef(2L, "mid", 1L),
             T0.plusMillis(20));
 
-    var html = ClassicReport.render(new TraceModel(List.of(root, mid, inner)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(root, mid, inner)));
 
     var innerSection = section(html, "inner");
     assertThat(innerSection)
         .contains("cancelled: +17.00ms, closed 11.00ms later")
         .contains("stopped +10.00ms after cancel")
-        .doesNotContain("returned +")
-        .contains("<title>scope cancelled +17.00ms</title>");
+        .doesNotContain("returned +");
+    assertThat(clockScope(html, 3)).contains("<title>scope cancelled +17.00ms</title>");
+    assertThat(clockScope(html, 2)).contains("<title>scope cancelled +4.00ms</title>");
     var midSection = section(html, "mid");
     assertThat(midSection)
         .contains("cancelled: +4.00ms")
         .contains("returned +35.00ms after cancel")
         .doesNotContain("stopped +");
-    // the root's section holds the tree view (#69), which draws mid's and inner's markers
-    assertThat(HtmlRendererTreeTest.withoutTrees(section(html, "root")))
-        .doesNotContain("cancel-marker")
-        .doesNotContain("after-cancel");
+    assertThat(section(html, "root")).contains("tasks: 1</div>").doesNotContain("after-cancel");
+    assertThat(clockScope(html, 1)).doesNotContain("cancel-marker");
   }
 
   /** Same-named root scopes: only the one with a cancelTime gets the marker and the spans. */
@@ -1297,7 +1127,7 @@ class HtmlRendererTest {
     var plain = new ScopeRecord(1L, "twin", "main", -1L, T0, T4, tasks, null);
     var cancelled = new ScopeRecord(2L, "twin", "main", -1L, T0.plusMillis(1), T4, tasks, null, C);
 
-    var html = ClassicReport.render(new TraceModel(List.of(plain, cancelled)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(plain, cancelled)));
 
     int first = html.indexOf("<section id=\"scope-0\"");
     int second = html.indexOf("<section id=\"scope-1\"");
@@ -1307,14 +1137,14 @@ class HtmlRendererTest {
     var secondSection = html.substring(second, html.indexOf("</section>", second));
     assertThat(firstSection)
         .contains("data-scope-id=\"1\"")
-        .doesNotContain("cancel-marker")
         .doesNotContain("after-cancel")
         .doesNotContain("cancelled: +");
     assertThat(secondSection)
         .contains("data-scope-id=\"2\"")
-        .contains("<line class=\"cancel-marker\"")
         .contains("stopped +5.00ms after cancel")
         .contains("cancelled: +14.00ms");
+    assertThat(clockScope(html, 1)).doesNotContain("cancel-marker");
+    assertThat(clockScope(html, 2)).contains("<line class=\"cancel-marker\"");
   }
 
   // --- cancel attribution (#252) ---
@@ -1348,14 +1178,6 @@ class HtmlRendererTest {
     return html.substring(at, html.indexOf("</tr>", at));
   }
 
-  /** The {@code <title>} of a task's bar. */
-  private static String barTitle(String html, long scopeId, long taskId) {
-    int at = html.indexOf("<svg data-scope-id=\"" + scopeId + "\" data-task-id=\"" + taskId + "\"");
-    assertThat(at).as("bar %d/%d", scopeId, taskId).isNotNegative();
-    int title = html.indexOf("<title>", at);
-    return html.substring(title, html.indexOf("</title>", title));
-  }
-
   /**
    * {@code anySuccessfulOrThrow}: a failure that cancels nothing, then the success the joiner
    * cancels on (its thread is the cancel event's), then the cancelled tasks.
@@ -1368,7 +1190,7 @@ class HtmlRendererTest {
             on(2, 12, T0, C, new TaskOutcome.Success()),
             on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()),
             on(4, 14, T0, AFTER_C, new TaskOutcome.Cancelled()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "any", 12L, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "any", 12L, tasks))));
 
     assertThat(row(html, 1, 3)).contains(cancelledBy(2));
     assertThat(row(html, 1, 4)).contains(cancelledBy(2));
@@ -1385,7 +1207,7 @@ class HtmlRendererTest {
             on(1, 11, T0, T1, new TaskOutcome.Success()),
             on(2, 12, T0, C, failure()),
             on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "ff", 12L, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "ff", 12L, tasks))));
 
     assertThat(row(html, 1, 3)).contains(cancelledBy(2));
     assertThat(barTitle(html, 1, 3)).contains("| cancelled ← #2 · ");
@@ -1402,9 +1224,8 @@ class HtmlRendererTest {
             on(1, 11, T0, T1, failure()),
             on(2, 12, T0, T0.plusMillis(12), failure()),
             on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()));
-    var onFirst = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "two", 11L, tasks))));
-    var onSecond =
-        ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "two", 12L, tasks))));
+    var onFirst = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "two", 11L, tasks))));
+    var onSecond = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "two", 12L, tasks))));
 
     assertThat(row(onFirst, 1, 3)).contains(cancelledBy(1));
     assertThat(onFirst).doesNotContain("cancelled ← #2");
@@ -1423,7 +1244,7 @@ class HtmlRendererTest {
             on(2, 12, T0, T2.minusMillis(8), new TaskOutcome.Success()),
             on(3, 13, T0, C, new TaskOutcome.Success()),
             on(4, 14, T0, AFTER_C, new TaskOutcome.Cancelled()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "quorum", 13L, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "quorum", 13L, tasks))));
 
     assertThat(row(html, 1, 4)).contains(cancelledBy(3));
     assertThat(html).doesNotContain("cancelled ← #1").doesNotContain("cancelled ← #2");
@@ -1441,7 +1262,7 @@ class HtmlRendererTest {
             on(2, 12, T0, C, failure()),
             on(3, 13, T0, C, new TaskOutcome.Cancelled()),
             on(4, 14, T0, AFTER_C, new TaskOutcome.Cancelled()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "s", 12L, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "s", 12L, tasks))));
 
     assertThat(row(html, 1, 1)).contains(CANCELLED_CELL).doesNotContain("← #");
     assertThat(barTitle(html, 1, 1)).endsWith("| cancelled");
@@ -1460,7 +1281,7 @@ class HtmlRendererTest {
         List.of(
             on(1, 11, T0, C, new TaskOutcome.Cancelled()),
             on(2, 12, T0, AFTER_C, new TaskOutcome.Cancelled()));
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "self", 11L, tasks))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "self", 11L, tasks))));
 
     assertThat(HtmlRenderer.cancellingTaskId(cancelledOn(1L, "self", 11L, tasks))).isEqualTo(1L);
     assertThat(row(html, 1, 1)).contains(CANCELLED_CELL).doesNotContain("← #");
@@ -1478,7 +1299,7 @@ class HtmlRendererTest {
         List.of(on(1, 11, T0, T1, failure()), on(2, 12, T0, T3, new TaskOutcome.Cancelled()));
     var scope = new ScopeRecord(1L, "s", "main", 1L, T0, T4, tasks, null, null, 11L);
 
-    var html = ClassicReport.render(new TraceModel(List.of(scope)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(scope)));
 
     assertThat(row(html, 1, 2)).contains(CANCELLED_CELL);
     assertThat(barTitle(html, 1, 2)).endsWith("| cancelled");
@@ -1504,7 +1325,7 @@ class HtmlRendererTest {
             on(2, 12, T0, T3, new TaskOutcome.Success()),
             on(3, 13, T0, AFTER_C, new TaskOutcome.Cancelled()),
             on(4, -1, T0, null, null));
-    var unknown = ClassicReport.render(new TraceModel(List.of(cancelledOn(1L, "s", null, tasks))));
+    var unknown = HtmlRenderer.render(new TraceModel(List.of(cancelledOn(1L, "s", null, tasks))));
     assertThat(row(unknown, 1, 3)).contains(CANCELLED_CELL);
     assertThat(unknown).doesNotContain("cancelled ← #").contains("recording-notice");
 
@@ -1513,7 +1334,7 @@ class HtmlRendererTest {
     for (long thread : new long[] {99L, 12L, -1L}) {
       var scope = cancelledOn(1L, "s", thread, tasks);
       assertThat(HtmlRenderer.cancellingTaskId(scope)).as("thread %d", thread).isEqualTo(-1L);
-      assertThat(ClassicReport.render(new TraceModel(List.of(scope))))
+      assertThat(HtmlRenderer.render(new TraceModel(List.of(scope))))
           .as("thread %d", thread)
           .isEqualTo(unknown);
     }
@@ -1523,7 +1344,7 @@ class HtmlRendererTest {
     assertThat(onFork.cancelledByItsOwnFork(tasks.get(3))).isTrue();
     // the fork that never started is the cancelling task (#267)
     assertThat(HtmlRenderer.cancellingTaskId(onFork)).isEqualTo(4L);
-    var html = ClassicReport.render(new TraceModel(List.of(onFork)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(onFork)));
     assertThat(html).doesNotContain("recording-notice");
     assertThat(row(html, 1, 3)).contains("cancelled ← #4</span>");
     assertThat(row(html, 1, 4)).contains("never started: its fork cancelled the scope");
@@ -1572,7 +1393,7 @@ class HtmlRendererTest {
     var scope = cancelledOn(1L, "s", 11L, tasks);
 
     assertThat(HtmlRenderer.cancellingTaskId(scope)).isEqualTo(-1L);
-    assertThat(row(ClassicReport.render(new TraceModel(List.of(scope))), 1, 3))
+    assertThat(row(HtmlRenderer.render(new TraceModel(List.of(scope))), 1, 3))
         .contains(CANCELLED_CELL);
   }
 
@@ -1626,7 +1447,7 @@ class HtmlRendererTest {
             31L);
 
     for (var m : List.of(mid, midOnRootThread)) {
-      var html = ClassicReport.render(new TraceModel(List.of(root, m, inner)));
+      var html = HtmlRenderer.render(new TraceModel(List.of(root, m, inner)));
 
       assertThat(row(html, 1, 2)).contains(cancelledBy(1));
       assertThat(row(html, 1, 3)).contains(cancelledBy(1));
@@ -1663,7 +1484,7 @@ class HtmlRendererTest {
             C,
             22L);
 
-    var html = ClassicReport.render(new TraceModel(List.of(first, second)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(first, second)));
 
     assertThat(row(html, 1, 2)).contains(cancelledBy(1));
     assertThat(row(html, 2, 3)).contains(cancelledBy(2));
@@ -1680,8 +1501,13 @@ class HtmlRendererTest {
     var unknown = new TraceModel(List.of(cancelledOn(1L, "s", null, tasks)));
 
     assertThat(TraceModelJson.toJson(known)).isEqualTo(TraceModelJson.toJson(unknown));
-    assertThat(ClassicReport.render(known).replace("cancelled ← #1", "cancelled"))
-        .isEqualTo(ClassicReport.render(unknown));
+    var knownPage = HtmlRenderer.render(known);
+    var unknownPage = HtmlRenderer.render(unknown);
+    assertThat(exact(knownPage)).contains("cancelled ← #1");
+    assertThat(exact(knownPage).replace("cancelled ← #1", "cancelled"))
+        .isEqualTo(exact(unknownPage));
+    assertThat(clock(knownPage).replace("cancelled ← #1", "cancelled"))
+        .isEqualTo(clock(unknownPage));
   }
 
   /** A cancelled scope in a model, for the theme test. */

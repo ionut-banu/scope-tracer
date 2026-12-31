@@ -106,7 +106,7 @@ final class RunTimeline {
   private static final int TRACK = 600;
   private static final int MAX_LABEL = 280; // with its indent; a longer one is cut
   private static final int INDENT = 16; // for each level, and half of it for a task
-  private static final int MAX_INDENT = 8; // levels, as in the tree view
+  private static final int MAX_INDENT = 8; // levels
 
   private static final int AXIS_HEIGHT = 26;
   private static final int TICK_BASELINE = 14;
@@ -327,8 +327,8 @@ final class RunTimeline {
     }
 
     /**
-     * The tree view's ticks, or those at a multiple of its interval where they would be too many or
-     * too close: that interval stops at 5 s.
+     * The ticks at {@link ReportFormat#niceTickIntervalNs}, or at a multiple of it where they would
+     * be too many or too close: that interval stops at 5 s.
      */
     private List<Tick> ticks() {
       var zero = run.root().openTime();
@@ -514,7 +514,7 @@ final class RunTimeline {
      * @param title escaped; it holds no text from the recording.
      */
     private void writeMarker(Row row, String css, Instant at, String title) {
-      SvgMarker.line(sb, css, coordinate(x(at)), row.y, row.y + row.height(), title, false);
+      SvgMarker.line(sb, css, coordinate(x(at)), row.y, row.y + row.height(), title);
     }
 
     private void writePins(Row row) {

@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
 
 /**
  * What the report and the CLI say about a task that kept running after its scope was cancelled
- * (#65), and which of them are slow (#251): the one place for the rule, so the detail view, the
- * tree view and the CLI's summary line cannot disagree.
+ * (#65), and which of them are slow (#251): the one place for the rule, so the exact numbers, the
+ * clock and the CLI's summary line cannot disagree.
  *
  * <p>A task was running at the cancellation when it was forked at or before the scope's {@code
  * cancelTime} {@code C}. If it has a completion strictly after {@code C}, its time after cancel is

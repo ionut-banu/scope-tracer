@@ -1,5 +1,7 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.body;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clock;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -53,7 +55,7 @@ class HtmlRendererThemeTest {
   }
 
   private static String html() {
-    return ClassicReport.render(mixedModel());
+    return HtmlRenderer.render(mixedModel());
   }
 
   private static String block(String css, String opener) {
@@ -112,7 +114,7 @@ class HtmlRendererThemeTest {
   /** The recording notice (#68), both parts and the link, is styled from the palette only. */
   @Test
   void noLiteralColourOutsideThePalettesWithTheRecordingNotice() {
-    var h = ClassicReport.render(HtmlRendererTest.modelWithEveryCountNonZero());
+    var h = HtmlRenderer.render(HtmlRendererTest.modelWithEveryCountNonZero());
     assertThat(h).contains("data-kind=\"missing\"").contains("data-kind=\"unfinished\"");
     assertNoLiteralColourOutsideThePalettes(h);
   }
@@ -120,16 +122,16 @@ class HtmlRendererThemeTest {
   /** The cancel marker and the after-cancel texts (#65) take their colours from the palette. */
   @Test
   void noLiteralColourOutsideThePalettesWithACancelledScope() {
-    var h = ClassicReport.render(HtmlRendererTest.modelWithACancelledScope());
+    var h = HtmlRenderer.render(HtmlRendererTest.modelWithACancelledScope());
     assertThat(h).contains("<line class=\"cancel-marker\"").contains("class=\"after-cancel\"");
     assertNoLiteralColourOutsideThePalettes(h);
-    assertThat(style(h)).contains("svg .cancel-marker { stroke: var(--cancel-line);");
+    assertThat(style(h)).contains(".clock .cancel-marker { stroke: var(--cancel-line);");
   }
 
   /** The slow-cancel marker (#251) takes its colour from the palette. */
   @Test
   void noLiteralColourOutsideThePalettesWithASlowCancelledTask() {
-    var h = ClassicReport.render(HtmlRendererSlowCancelTest.slowModel());
+    var h = HtmlRenderer.render(HtmlRendererSlowCancelTest.slowModel());
     assertThat(h).contains("<span class=\"slow-cancel\">slow</span>");
     assertNoLiteralColourOutsideThePalettes(h);
     assertThat(style(h)).contains(".slow-cancel { color: var(--failed-text);");
@@ -149,7 +151,7 @@ class HtmlRendererThemeTest {
             T0.plusMillis(90),
             first.tasks(),
             null));
-    var h = ClassicReport.render(new TraceModel(twice));
+    var h = HtmlRenderer.render(new TraceModel(twice));
     assertThat(h).contains("<section id=\"repeated-scopes\">");
     assertNoLiteralColourOutsideThePalettes(h);
     assertThat(style(h)).contains(RepeatedScopesSection.STYLESHEET);
@@ -157,20 +159,11 @@ class HtmlRendererThemeTest {
 
   private static void assertNoLiteralColourOutsideThePalettes(String h) {
     var css = style(h);
-    // drop the palette blocks, the trace JSON and the script
-    var stripped = css;
-    for (var opener :
-        new String[] {
-          ":root {", ":root:not([data-theme=\"light\"])", ":root[data-theme=\"dark\"]"
-        }) {
-      int start = stripped.indexOf(opener);
-      int open = stripped.indexOf('{', start);
-      int close = stripped.indexOf('}', open);
-      stripped = stripped.substring(0, open) + stripped.substring(close);
-    }
+    // drop the palettes: the page's own and those of its drawings
+    assertThat(css).contains(":root {", ":root[data-theme=\"dark\"]");
+    var stripped = css.replaceAll(":root[^{]*\\{[^}]*}", "");
     assertThat(COLOUR.matcher(stripped).find()).as("stylesheet outside palettes").isFalse();
-    var body = h.substring(h.indexOf("</style>"));
-    body = body.replaceAll("(?s)<script.*?</script>", "");
+    var body = body(h);
     var allowed = List.of(SUCCESS, FAILED, CANCELLED, INCOMPLETE, SCOPE_BAR, CRITICAL);
     var m = COLOUR.matcher(body);
     while (m.find()) assertThat(allowed).as("literal colour " + m.group()).contains(m.group());
@@ -181,9 +174,9 @@ class HtmlRendererThemeTest {
   void fillsAreTheSameInBothThemes() {
     var h = html();
     for (var c : List.of(SUCCESS, FAILED, CANCELLED, INCOMPLETE, SCOPE_BAR)) {
-      assertThat(h).contains(c);
+      assertThat(clock(h)).contains("style=\"fill:" + c);
     }
-    assertThat(h).contains("stroke=\"" + CRITICAL + "\"");
+    assertThat(clock(h)).contains(";stroke:" + CRITICAL + ";");
     // no palette variable redefines an outcome fill
     var all = new java.util.ArrayList<>(light().values());
     all.addAll(dark().values());
@@ -238,10 +231,8 @@ class HtmlRendererThemeTest {
   @Test
   void structureIsThemeIndependent() {
     var h = html();
-    assertThat(h)
-        .contains(
-            "id=\"trace-data\"", "id=\"errors-only\"", "id=\"export-json\"", "id=\"scope-1\"");
-    assertThat(h).contains("class=\"track\"", "class=\"tick\"", "class=\"bar-label\"");
+    assertThat(h).contains("id=\"trace-data\"", "id=\"export-json\"", "id=\"scope-1\"");
+    assertThat(clock(h)).contains("class=\"axis\"", "class=\"tick-label\"", "class=\"bar\"");
   }
 
   @Test
@@ -251,11 +242,11 @@ class HtmlRendererThemeTest {
             task(1, 1, 10, new TaskOutcome.Success()),
             task(2, 1, 20, new TaskOutcome.Failed("java.lang.RuntimeException", null, null)));
     var h =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(
                 List.of(
                     new ScopeRecord(1L, "f", "main", -1L, T0, T0.plusMillis(30), tasks, null))));
-    assertThat(h).doesNotContain("stroke=\"" + CRITICAL + "\"");
+    assertThat(clock(h)).contains(FAILED).doesNotContain(CRITICAL);
   }
 
   private static double ratio(String a, String b) {

@@ -3,6 +3,9 @@ package com.ionutbanu.scopetracer.analyzer;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.H;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.RAW_PARTS;
 import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.tableRow;
+import static com.ionutbanu.scopetracer.analyzer.HtmlRendererEscapingTest.withoutOwnBold;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.drawn;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.exact;
 import static com.ionutbanu.scopetracer.analyzer.TestRecordings.resource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -120,10 +123,10 @@ class CancelCauseTest {
             model.leftOut(),
             model.recordingEnd());
 
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     assertThat(html).doesNotContain(CancelCause.CLOSE_TEXT, CancelCause.OWNER_INTERRUPTED_TEXT);
     assertThat(CAUSE_KEY.matcher(html).replaceAll(""))
-        .isEqualTo(CAUSE_KEY.matcher(ClassicReport.render(before)).replaceAll(""));
+        .isEqualTo(CAUSE_KEY.matcher(HtmlRenderer.render(before)).replaceAll(""));
   }
 
   /**
@@ -148,7 +151,7 @@ class CancelCauseTest {
     assertThat(model.missingEvents()).isEqualTo(MissingEvents.NONE);
     assertThat(scopes.get(3).cancelTime()).isNull();
 
-    String html = ClassicReport.render(model);
+    String html = HtmlRenderer.render(model);
     for (var scope : scopes.subList(1, 3)) {
       assertThat(scope.cancelThreadId()).as(scope.name()).isEqualTo(scope.ownerThreadId());
       for (var task : scope.tasks()) {
@@ -180,19 +183,19 @@ class CancelCauseTest {
 
   @Test
   void theMetadataLineAndTheMarkerTitleCarryTheCause() {
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope("close"))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope("close"))));
     assertThat(html)
         .contains(SEP + "cancelled: +12.00ms (close() before join()), closed 3.00ms later</div>")
         .contains("<title>scope cancelled +12.00ms (close() before join())</title>");
 
     var interrupted =
-        ClassicReport.render(new TraceModel(List.of(cancelledScope("owner-interrupted"))));
+        HtmlRenderer.render(new TraceModel(List.of(cancelledScope("owner-interrupted"))));
     assertThat(interrupted)
         .contains(
             SEP + "cancelled: +12.00ms (close() after interrupted join()), closed 3.00ms later")
         .contains("<title>scope cancelled +12.00ms (close() after interrupted join())</title>");
 
-    var timedOut = ClassicReport.render(new TraceModel(List.of(cancelledScope("timeout"))));
+    var timedOut = HtmlRenderer.render(new TraceModel(List.of(cancelledScope("timeout"))));
     assertThat(timedOut)
         .contains(SEP + "cancelled: +12.00ms (timed out), closed 3.00ms later</div>")
         .contains("<title>scope cancelled +12.00ms (timed out)</title>");
@@ -202,31 +205,38 @@ class CancelCauseTest {
   @ParameterizedTest
   @ValueSource(strings = {"joiner", "", "  "})
   void otherCausesAddNoText(String cause) {
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope(cause))));
-    var none = ClassicReport.render(new TraceModel(List.of(cancelledScope(null))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(cause))));
+    var none = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(null))));
 
     assertThat(html).contains(SEP + "cancelled: +12.00ms, closed 3.00ms later</div>");
     assertThat(html).contains("<title>scope cancelled +12.00ms</title>");
-    assertThat(TestJson.withoutKinds(CAUSE_KEY.matcher(html).replaceAll("")))
-        .isEqualTo(TestJson.withoutKinds(CAUSE_KEY.matcher(none).replaceAll("")));
+    assertThat(exact(html)).isEqualTo(exact(none));
+    assertThat(drawn(html)).isEqualTo(drawn(none)).hasSizeGreaterThan(5);
+    assertThat(jsonWithoutCause(html)).isEqualTo(jsonWithoutCause(none));
   }
 
   /**
    * The cancel marker, the times and the after-cancel texts are drawn for every cause exactly as
-   * for the joiner's: the reports differ only by the cause text, the JSON key and the JSON's {@code
-   * kinds}, whose verdicts depend on the cause.
+   * for the joiner's: the exact numbers and what the clock draws differ only by the cause text, the
+   * JSON by the key and its {@code kinds}, whose verdicts depend on the cause.
    */
   @ParameterizedTest
   @ValueSource(strings = {"owner-interrupted", "close"})
   void everythingElseIsDrawnAsForAJoinersCancel(String cause) {
-    var html = ClassicReport.render(new TraceModel(List.of(cancelledScope(cause))));
-    var joiner = ClassicReport.render(new TraceModel(List.of(cancelledScope("joiner"))));
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelledScope(cause))));
+    var joiner = HtmlRenderer.render(new TraceModel(List.of(cancelledScope("joiner"))));
 
     assertThat(html).contains("class=\"cancel-marker\"", "stopped +", "returned +");
-    String stripped =
-        CAUSE_KEY.matcher(html).replaceAll("").replace(" (" + CancelCause.text(cause) + ")", "");
-    assertThat(TestJson.withoutKinds(stripped))
-        .isEqualTo(TestJson.withoutKinds(CAUSE_KEY.matcher(joiner).replaceAll("")));
+    String text = " (" + CancelCause.text(cause) + ")";
+    assertThat(exact(html).replace(text, "")).isEqualTo(exact(joiner));
+    assertThat(drawn(html).stream().map(d -> d.replace(text, "")).toList())
+        .isEqualTo(drawn(joiner));
+    assertThat(jsonWithoutCause(html)).isEqualTo(jsonWithoutCause(joiner));
+  }
+
+  /** The embedded JSON without its causes and its {@code kinds}, whose verdicts depend on them. */
+  private static String jsonWithoutCause(String html) {
+    return TestJson.withoutKinds(CAUSE_KEY.matcher(ReportParts.traceData(html)).replaceAll(""));
   }
 
   /** An unknown cause holding markup is escaped in the embedded JSON as a joiner name is (#265). */
@@ -242,10 +252,10 @@ class CancelCauseTest {
         .isEqualTo(jsonValue(TraceModelJson.toJson(asJoiner), "joiner"));
     assertThat(jsonValue(json, "cancelCause")).contains("\\\"x");
 
-    String html = ClassicReport.render(model);
-    for (var part : RAW_PARTS) assertThat(html).as(part).doesNotContain(part);
+    String html = HtmlRenderer.render(model);
+    for (var part : RAW_PARTS) assertThat(withoutOwnBold(html)).as(part).doesNotContain(part);
     assertThat(jsonValue(html, "cancelCause"))
-        .isEqualTo(jsonValue(ClassicReport.render(asJoiner), "joiner"))
+        .isEqualTo(jsonValue(HtmlRenderer.render(asJoiner), "joiner"))
         .doesNotContain("<");
     assertThat(html).contains(SEP + "cancelled: +");
   }
@@ -262,7 +272,7 @@ class CancelCauseTest {
   void onlyAJoinersCancelNamesTheCancellingTask(String cause) throws Exception {
     var model = JfrParser.parse(recordCancel("attribution", cause, true));
     var scope = model.scopes().get(0);
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     var row = tableRow(html, scope.scopeId(), 2);
 
     if (cause.equals("joiner")) {

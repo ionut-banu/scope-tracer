@@ -9,7 +9,7 @@
 :root {
   color-scheme: light dark;
   --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
-  --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
+  --border: #e0e0e0; --th-bg: #f5f5f5; --tick: #bdbdbd;
   --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
   --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
   --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
@@ -18,7 +18,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-    --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+    --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
     --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
     --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
     --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -28,7 +28,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-  --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+  --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
   --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
   --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
   --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -51,34 +51,15 @@ th { background: var(--th-bg); }
 .outcome-failed    { color: var(--failed-text); font-weight: bold; }
 .outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }
 .outcome-unknown   { color: var(--unknown-text); }
-.timeline-wrap { overflow-x: auto; margin-bottom: 0.5rem; }
-svg.timeline { display: block; width: 100%; height: auto; }
-svg .track { fill: var(--track); }
-svg .tick { stroke: var(--tick); stroke-width: 1; }
 svg .tick-label { fill: var(--subtle); }
-svg .bar-label { fill: var(--bar-text); }
 .child-scope { margin-left: 2rem; border-left: 3px solid var(--scope-edge); padding-left: 1rem; }
 .parent-ref  { font-size: 0.75rem; color: var(--muted); font-weight: normal; margin-left: 0.5rem; }
 .nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }
 .critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }
 .legend { display: flex; gap: 1.2rem; font-size: 0.8rem; margin-bottom: 1rem; color: var(--muted); flex-wrap: wrap; }
 .legend-item { display: flex; align-items: center; gap: 0.3rem; }
-.legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.filter-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.filter-bar input[type="text"] { font-family: monospace; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; width: 200px; background: var(--input-bg); color: var(--fg); }
-.filter-bar label { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
-.filter-bar button { font-family: monospace; font-size: 0.8rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; background: var(--input-bg); cursor: pointer; color: var(--strong); }
-.filter-bar button:hover { background: var(--hover-bg); }
-.filter-sep { color: var(--subtle); }
 .anchor-link { font-size: 0.75rem; color: var(--subtle); text-decoration: none; margin-left: 0.4rem; font-weight: normal; }
 .anchor-link:hover { color: var(--link); }
-.overview-label { font-size: 0.75rem; color: var(--subtle); margin-bottom: 0.2rem; }
-details.scope-group { margin-bottom: 1.5rem; }
-details.scope-group > summary { cursor: pointer; font-size: 0.9rem; font-weight: bold; padding: 0.4rem 0; list-style: none; border-bottom: 2px solid var(--border); margin-bottom: 1rem; color: var(--strong); }
-details.scope-group > summary::marker, details.scope-group > summary::-webkit-details-marker { display: none; }
-details.scope-group > summary::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
-details.scope-group[open] > summary::before { content: "▼ "; }
-.group-stats { font-size: 0.75rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
 details.stack-trace { margin-top: 0.25rem; }
 details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
@@ -278,10 +259,10 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="764" height="128" viewBox="0 0 764 128" role="group" aria-label="Cause diagram of timeout">
-<g class="scope" data-for-scope="35" role="group" aria-label="timeout, timed out"><rect class="cancelled" x="8" y="8" width="748" height="112"/><text class="name" x="44" y="27">timeout</text><text class="about" x="44" y="42">awaitAllSuccessfulOrThrow · timed out</text>
-<g class="box" data-scope-id="35" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 fast: success</title><rect class="success" x="22" y="56" width="224" height="50"/><text class="label" x="134" y="77">#1 fast</text><text class="state success" x="134" y="95">success</text><text class="not-ended" x="134" y="95">not ended yet</text></g>
-<g class="box" data-scope-id="35" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 slow-1: cancelled</title><rect class="cancelled" x="270" y="56" width="224" height="50"/><text class="label" x="382" y="77">#2 slow-1</text><text class="state cancelled" x="382" y="95">cancelled</text><text class="not-ended" x="382" y="95">not ended yet</text></g>
-<g class="box" data-scope-id="35" data-task-id="3" role="button" tabindex="0" data-end-step="2"><title>#3 slow-2: cancelled</title><rect class="cancelled" x="518" y="56" width="224" height="50"/><text class="label" x="630" y="77">#3 slow-2</text><text class="state cancelled" x="630" y="95">cancelled</text><text class="not-ended" x="630" y="95">not ended yet</text></g>
+<g class="scope" data-for-scope="123" role="group" aria-label="timeout, timed out"><rect class="cancelled" x="8" y="8" width="748" height="112"/><text class="name" x="44" y="27">timeout</text><text class="about" x="44" y="42">awaitAllSuccessfulOrThrow · timed out</text>
+<g class="box" data-scope-id="123" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 fast: success</title><rect class="success" x="22" y="56" width="224" height="50"/><text class="label" x="134" y="77">#1 fast</text><text class="state success" x="134" y="95">success</text><text class="not-ended" x="134" y="95">not ended yet</text></g>
+<g class="box" data-scope-id="123" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 slow-1: cancelled</title><rect class="cancelled" x="270" y="56" width="224" height="50"/><text class="label" x="382" y="77">#2 slow-1</text><text class="state cancelled" x="382" y="95">cancelled</text><text class="not-ended" x="382" y="95">not ended yet</text></g>
+<g class="box" data-scope-id="123" data-task-id="3" role="button" tabindex="0" data-end-step="2"><title>#3 slow-2: cancelled</title><rect class="cancelled" x="518" y="56" width="224" height="50"/><text class="label" x="630" y="77">#3 slow-2</text><text class="state cancelled" x="630" y="95">cancelled</text><text class="not-ended" x="630" y="95">not ended yet</text></g>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
 <g class="pin" data-step="2" aria-hidden="true"><circle class="tone-open" cx="738" cy="26" r="12"/><text class="digits" x="738" y="30">2</text></g>
@@ -291,7 +272,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <div>
 <ol class="steps" role="list">
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">timeout</b> opens on thread main and forks 3 tasks. Its joiner is awaitAllSuccessfulOrThrow.</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 2">2</button><span><b class="scope">timeout</b> closes after 450.80ms.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 2">2</button><span><b class="scope">timeout</b> closes after 450.53ms.</span></li>
 </ol>
 </div>
 </div>
@@ -300,18 +281,18 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg width="907" height="150" viewBox="0 0 907 150" role="group" aria-label="timeout on a clock">
 <g class="axis" aria-hidden="true">
 <line class="grid" x1="118" y1="20" x2="118" y2="142"/><text class="tick-label" x="118" y="14">0</text>
-<line class="grid" x1="251.10" y1="20" x2="251.10" y2="142"/><text class="tick-label" x="251.10" y="14">+100ms</text>
-<line class="grid" x1="384.19" y1="20" x2="384.19" y2="142"/><text class="tick-label" x="384.19" y="14">+200ms</text>
-<line class="grid" x1="517.29" y1="20" x2="517.29" y2="142"/><text class="tick-label" x="517.29" y="14">+300ms</text>
-<line class="grid" x1="650.39" y1="20" x2="650.39" y2="142"/><text class="tick-label" x="650.39" y="14">+400ms</text>
+<line class="grid" x1="251.18" y1="20" x2="251.18" y2="142"/><text class="tick-label" x="251.18" y="14">+100ms</text>
+<line class="grid" x1="384.35" y1="20" x2="384.35" y2="142"/><text class="tick-label" x="384.35" y="14">+200ms</text>
+<line class="grid" x1="517.53" y1="20" x2="517.53" y2="142"/><text class="tick-label" x="517.53" y="14">+300ms</text>
+<line class="grid" x1="650.70" y1="20" x2="650.70" y2="142"/><text class="tick-label" x="650.70" y="14">+400ms</text>
 </g>
-<g class="row scope" data-for-scope="35" role="group" aria-label="timeout, timed out"><text class="label" x="8" y="62">timeout</text><rect class="bar" x="118" y="51" width="600" height="14" style="fill:#1565c0"><title>timeout | 450.80ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="755" y="62">450.80ms · timed out</text>
+<g class="row scope" data-for-scope="123" role="group" aria-label="timeout, timed out"><text class="label" x="8" y="62">timeout</text><rect class="bar" x="118" y="51" width="600" height="14" style="fill:#1565c0"><title>timeout | 450.53ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="755" y="62">450.53ms · timed out</text>
 </g>
-<g class="row task" data-scope-id="35" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="891" height="24"/><title>#1 fast: success</title><text class="label" x="16" y="86">#1 fast</text><rect class="bar" x="118.19" y="75" width="200.38" height="14" style="fill:#4caf50"><title>task 1 | fast | vt-131 | success</title></rect><text class="note success" x="755" y="86">150.55ms · success</text>
+<g class="row task" data-scope-id="123" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="891" height="24"/><title>#1 fast: success</title><text class="label" x="16" y="86">#1 fast</text><rect class="bar" x="118.21" y="75" width="205.32" height="14" style="fill:#4caf50"><title>task 1 | fast | vt-415 | success</title></rect><text class="note success" x="755" y="86">154.17ms · success</text>
 </g>
-<g class="row task" data-scope-id="35" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="891" height="24"/><title>#2 slow-1: cancelled</title><text class="label" x="16" y="110">#2 slow-1</text><rect class="bar" x="118.38" y="99" width="599.34" height="14" style="fill:#fb8c00"><title>task 2 | slow-1 | vt-132 | cancelled</title></rect><text class="note cancelled" x="755" y="110">450.30ms · cancelled</text>
+<g class="row task" data-scope-id="123" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="891" height="24"/><title>#2 slow-1: cancelled</title><text class="label" x="16" y="110">#2 slow-1</text><rect class="bar" x="118.47" y="99" width="599.36" height="14" style="fill:#fb8c00"><title>task 2 | slow-1 | vt-416 | cancelled</title></rect><text class="note cancelled" x="755" y="110">450.05ms · cancelled</text>
 </g>
-<g class="row task" data-scope-id="35" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="118" width="891" height="24"/><title>#3 slow-2: cancelled</title><text class="label" x="16" y="134">#3 slow-2</text><rect class="bar" x="118.47" y="123" width="599.31" height="14" style="fill:#fb8c00"><title>task 3 | slow-2 | vt-133 | cancelled</title></rect><text class="note cancelled" x="755" y="134">450.28ms · cancelled</text>
+<g class="row task" data-scope-id="123" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="118" width="891" height="24"/><title>#3 slow-2: cancelled</title><text class="label" x="16" y="134">#3 slow-2</text><rect class="bar" x="118.54" y="123" width="599.30" height="14" style="fill:#fb8c00"><title>task 3 | slow-2 | vt-417 | cancelled</title></rect><text class="note cancelled" x="755" y="134">450.00ms · cancelled</text>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="109" y="31" width="18" height="18"/><text class="digits" x="118" y="44">1</text></g>
 <g class="pin" data-step="2" aria-hidden="true"><rect class="tone-open" x="709" y="31" width="18" height="18"/><text class="digits" x="718" y="44">2</text></g>
@@ -322,19 +303,19 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="timeout" data-outcome="cancelled">
 <h2>timeout <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:18.982 &nbsp;|&nbsp; duration: 450.80ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 14:23:27.501 &nbsp;|&nbsp; duration: 450.53ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="35" data-task-id="1"><td>1</td><td>fast</td><td>vt-131</td><td>+142.66µs</td><td>150.55ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="35" data-task-id="2"><td>2</td><td>slow-1</td><td>vt-132</td><td>+285.95µs</td><td>450.30ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
-<tr data-scope-id="35" data-task-id="3"><td>3</td><td>slow-2</td><td>vt-133</td><td>+354.82µs</td><td>450.28ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
+<tr data-scope-id="123" data-task-id="1"><td>1</td><td>fast</td><td>vt-415</td><td>+156.29µs</td><td>154.17ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="123" data-task-id="2"><td>2</td><td>slow-1</td><td>vt-416</td><td>+356.57µs</td><td>450.05ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
+<tr data-scope-id="123" data-task-id="3"><td>3</td><td>slow-2</td><td>vt-417</td><td>+408.41µs</td><td>450.00ms</td><td><span class="outcome-cancelled">cancelled</span></td></tr>
 </table>
 </section>
 </div>
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":35,"name":"timeout","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-30T12:34:18.982069863Z","closeTime":"2026-12-30T12:34:19.432868084Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"threw","joinExceptionType":"java.util.concurrent.ExecutionException","joinTimedOut":true,"parent":null,"tasks":[{"taskId":1,"taskName":"fast","threadName":"","threadId":131,"forkTime":"2026-12-30T12:34:18.982212521Z","completionTime":"2026-12-30T12:34:19.132761741Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":145}},{"taskId":2,"taskName":"slow-1","threadName":"","threadId":132,"forkTime":"2026-12-30T12:34:18.982355809Z","completionTime":"2026-12-30T12:34:19.432660365Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":146}},{"taskId":3,"taskName":"slow-2","threadName":"","threadId":133,"forkTime":"2026-12-30T12:34:18.982424678Z","completionTime":"2026-12-30T12:34:19.432702290Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":147}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:19.432868084Z","kinds":[{"key":"timeout","runs":1,"verdicts":{"succeeded":0,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":1,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":450798221,"p95":null,"p99":null,"max":450798221},"endedBy":{"setter":0,"deadline":1,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"timeout","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":450798221,"threw":1,"ownerCancelled":0,"tasks":[{"label":"fast","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":145},"runs":1,"p50Nanos":150549220,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"slow-1","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":146},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":0,"stuck":0},{"label":"slow-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":147},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":0,"stuck":0}]}],"findings":[{"type":"hitDeadline","runs":[35],"timeoutNanos":null,"label":null,"callSite":null,"count":0}]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":123,"name":"timeout","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-31T14:23:27.501419732Z","closeTime":"2026-12-31T14:23:27.951952889Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"threw","joinExceptionType":"java.util.concurrent.ExecutionException","joinTimedOut":true,"parent":null,"tasks":[{"taskId":1,"taskName":"fast","threadName":"","threadId":415,"forkTime":"2026-12-31T14:23:27.501576018Z","completionTime":"2026-12-31T14:23:27.655745615Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":145}},{"taskId":2,"taskName":"slow-1","threadName":"","threadId":416,"forkTime":"2026-12-31T14:23:27.501776306Z","completionTime":"2026-12-31T14:23:27.951828920Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":146}},{"taskId":3,"taskName":"slow-2","threadName":"","threadId":417,"forkTime":"2026-12-31T14:23:27.501828142Z","completionTime":"2026-12-31T14:23:27.951831946Z","outcome":{"type":"cancelled"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":147}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-31T14:23:27.951952889Z","kinds":[{"key":"timeout","runs":1,"verdicts":{"succeeded":0,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":1,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":450533157,"p95":null,"p99":null,"max":450533157},"endedBy":{"setter":0,"deadline":1,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"timeout","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":450533157,"threw":1,"ownerCancelled":0,"tasks":[{"label":"fast","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":145},"runs":1,"p50Nanos":154169597,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"slow-1","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":146},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":0,"stuck":0},{"label":"slow-2","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"timeout","line":147},"runs":1,"p50Nanos":null,"rootCauses":0,"cancelled":1,"setter":0,"setterEligible":0,"stuck":0}]}],"findings":[{"type":"hitDeadline","runs":[123],"timeoutNanos":null,"label":null,"callSite":null,"count":0}]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));

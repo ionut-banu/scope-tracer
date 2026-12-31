@@ -9,7 +9,7 @@
 :root {
   color-scheme: light dark;
   --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
-  --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
+  --border: #e0e0e0; --th-bg: #f5f5f5; --tick: #bdbdbd;
   --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
   --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
   --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
@@ -18,7 +18,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-    --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+    --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
     --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
     --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
     --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -28,7 +28,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-  --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+  --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
   --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
   --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
   --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -51,34 +51,15 @@ th { background: var(--th-bg); }
 .outcome-failed    { color: var(--failed-text); font-weight: bold; }
 .outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }
 .outcome-unknown   { color: var(--unknown-text); }
-.timeline-wrap { overflow-x: auto; margin-bottom: 0.5rem; }
-svg.timeline { display: block; width: 100%; height: auto; }
-svg .track { fill: var(--track); }
-svg .tick { stroke: var(--tick); stroke-width: 1; }
 svg .tick-label { fill: var(--subtle); }
-svg .bar-label { fill: var(--bar-text); }
 .child-scope { margin-left: 2rem; border-left: 3px solid var(--scope-edge); padding-left: 1rem; }
 .parent-ref  { font-size: 0.75rem; color: var(--muted); font-weight: normal; margin-left: 0.5rem; }
 .nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }
 .critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }
 .legend { display: flex; gap: 1.2rem; font-size: 0.8rem; margin-bottom: 1rem; color: var(--muted); flex-wrap: wrap; }
 .legend-item { display: flex; align-items: center; gap: 0.3rem; }
-.legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.filter-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.filter-bar input[type="text"] { font-family: monospace; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; width: 200px; background: var(--input-bg); color: var(--fg); }
-.filter-bar label { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
-.filter-bar button { font-family: monospace; font-size: 0.8rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; background: var(--input-bg); cursor: pointer; color: var(--strong); }
-.filter-bar button:hover { background: var(--hover-bg); }
-.filter-sep { color: var(--subtle); }
 .anchor-link { font-size: 0.75rem; color: var(--subtle); text-decoration: none; margin-left: 0.4rem; font-weight: normal; }
 .anchor-link:hover { color: var(--link); }
-.overview-label { font-size: 0.75rem; color: var(--subtle); margin-bottom: 0.2rem; }
-details.scope-group { margin-bottom: 1.5rem; }
-details.scope-group > summary { cursor: pointer; font-size: 0.9rem; font-weight: bold; padding: 0.4rem 0; list-style: none; border-bottom: 2px solid var(--border); margin-bottom: 1rem; color: var(--strong); }
-details.scope-group > summary::marker, details.scope-group > summary::-webkit-details-marker { display: none; }
-details.scope-group > summary::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
-details.scope-group[open] > summary::before { content: "▼ "; }
-.group-stats { font-size: 0.75rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
 details.stack-trace { margin-top: 0.25rem; }
 details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
@@ -266,7 +247,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg class="clock-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="clock-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="1.5" y1="0" x2="1.5" y2="7"/></pattern></defs></svg>
 <h1>scope-tracer report</h1>
 <article class="run" id="run-1" data-first>
-<h2 class="headline"><b class="scope">request</b> succeeded in 301.81ms</h2>
+<h2 class="headline"><b class="scope">request</b> succeeded in 301.62ms</h2>
 <p class="lede">Both tasks returned. <b class="task">handle-checkout</b> finished last, so join() could not return before it.</p>
 <div class="story beside">
 <div class="picture"><div class="held">
@@ -278,20 +259,20 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="1128" height="518" viewBox="0 0 1128 518" role="group" aria-label="Cause diagram of request">
-<g class="scope" data-for-scope="36" role="group" aria-label="request, succeeded"><rect class="neutral" x="8" y="8" width="1112" height="502"/><text class="name" x="44" y="27">request</text><text class="about" x="44" y="42">awaitAllSuccessfulOrThrow · succeeded</text>
-<g class="box" data-scope-id="36" data-task-id="1" role="button" tabindex="0" data-end-step="6"><title>#1 handle-checkout: success, finished last</title><rect class="critical" x="22" y="84" width="224" height="50"/><text class="label" x="134" y="105">#1 handle-checkout</text><text class="state critical" x="134" y="123">success, finished last</text><text class="not-ended" x="134" y="123">not ended yet</text></g>
-<g class="scope" data-for-scope="37" role="group" aria-label="checkout, succeeded"><rect class="neutral" x="22" y="192" width="836" height="304"/><text class="name" x="34" y="211">checkout</text><text class="about" x="34" y="226">awaitAllSuccessfulOrThrow · succeeded</text>
-<g class="box" data-scope-id="37" data-task-id="1" role="button" tabindex="0" data-end-step="5"><title>#1 take-payment: success, finished last</title><rect class="critical" x="36" y="268" width="224" height="50"/><text class="label" x="148" y="289">#1 take-payment</text><text class="state critical" x="148" y="307">success, finished last</text><text class="not-ended" x="148" y="307">not ended yet</text></g>
-<g class="scope" data-for-scope="38" role="group" aria-label="payment, succeeded"><rect class="neutral" x="344" y="268" width="500" height="140"/><text class="name" x="356" y="287">payment</text><text class="about" x="356" y="302">awaitAllSuccessfulOrThrow · succeeded</text>
-<g class="box" data-scope-id="38" data-task-id="1" role="button" tabindex="0" data-end-step="4"><title>#1 fraud-check: success</title><rect class="success" x="358" y="344" width="224" height="50"/><text class="label" x="470" y="365">#1 fraud-check</text><text class="state success" x="470" y="383">success</text><text class="not-ended" x="470" y="383">not ended yet</text></g>
-<g class="box" data-scope-id="38" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 card-auth: success, finished last</title><rect class="critical" x="606" y="344" width="224" height="50"/><text class="label" x="718" y="365">#2 card-auth</text><text class="state critical" x="718" y="383">success, finished last</text><text class="not-ended" x="718" y="383">not ended yet</text></g>
+<g class="scope" data-for-scope="124" role="group" aria-label="request, succeeded"><rect class="neutral" x="8" y="8" width="1112" height="502"/><text class="name" x="44" y="27">request</text><text class="about" x="44" y="42">awaitAllSuccessfulOrThrow · succeeded</text>
+<g class="box" data-scope-id="124" data-task-id="1" role="button" tabindex="0" data-end-step="6"><title>#1 handle-checkout: success, finished last</title><rect class="critical" x="22" y="84" width="224" height="50"/><text class="label" x="134" y="105">#1 handle-checkout</text><text class="state critical" x="134" y="123">success, finished last</text><text class="not-ended" x="134" y="123">not ended yet</text></g>
+<g class="scope" data-for-scope="125" role="group" aria-label="checkout, succeeded"><rect class="neutral" x="22" y="192" width="836" height="304"/><text class="name" x="34" y="211">checkout</text><text class="about" x="34" y="226">awaitAllSuccessfulOrThrow · succeeded</text>
+<g class="box" data-scope-id="125" data-task-id="1" role="button" tabindex="0" data-end-step="5"><title>#1 take-payment: success, finished last</title><rect class="critical" x="36" y="268" width="224" height="50"/><text class="label" x="148" y="289">#1 take-payment</text><text class="state critical" x="148" y="307">success, finished last</text><text class="not-ended" x="148" y="307">not ended yet</text></g>
+<g class="scope" data-for-scope="126" role="group" aria-label="payment, succeeded"><rect class="neutral" x="344" y="268" width="500" height="140"/><text class="name" x="356" y="287">payment</text><text class="about" x="356" y="302">awaitAllSuccessfulOrThrow · succeeded</text>
+<g class="box" data-scope-id="126" data-task-id="1" role="button" tabindex="0" data-end-step="4"><title>#1 fraud-check: success</title><rect class="success" x="358" y="344" width="224" height="50"/><text class="label" x="470" y="365">#1 fraud-check</text><text class="state success" x="470" y="383">success</text><text class="not-ended" x="470" y="383">not ended yet</text></g>
+<g class="box" data-scope-id="126" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 card-auth: success, finished last</title><rect class="critical" x="606" y="344" width="224" height="50"/><text class="label" x="718" y="365">#2 card-auth</text><text class="state critical" x="718" y="383">success, finished last</text><text class="not-ended" x="718" y="383">not ended yet</text></g>
 </g>
-<g class="box" data-scope-id="37" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 reserve-stock: success</title><rect class="success" x="36" y="432" width="224" height="50"/><text class="label" x="148" y="453">#2 reserve-stock</text><text class="state success" x="148" y="471">success</text><text class="not-ended" x="148" y="471">not ended yet</text></g>
+<g class="box" data-scope-id="125" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 reserve-stock: success</title><rect class="success" x="36" y="432" width="224" height="50"/><text class="label" x="148" y="453">#2 reserve-stock</text><text class="state success" x="148" y="471">success</text><text class="not-ended" x="148" y="471">not ended yet</text></g>
 </g>
-<g class="box" data-scope-id="36" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 load-session: success</title><rect class="success" x="882" y="84" width="224" height="50"/><text class="label" x="994" y="105">#2 load-session</text><text class="state success" x="994" y="123">success</text><text class="not-ended" x="994" y="123">not ended yet</text></g>
+<g class="box" data-scope-id="124" data-task-id="2" role="button" tabindex="0" data-end-step="4"><title>#2 load-session: success</title><rect class="success" x="882" y="84" width="224" height="50"/><text class="label" x="994" y="105">#2 load-session</text><text class="state success" x="994" y="123">success</text><text class="not-ended" x="994" y="123">not ended yet</text></g>
 </g>
-<g class="arrow opens" data-arrow="opens" data-from="task:36:1" data-to="scope:37"><path d="M134,134V192" marker-end="url(#cause-opens)"/><text class="word" x="151" y="170">opens</text></g>
-<g class="arrow opens" data-arrow="opens" data-from="task:37:1" data-to="scope:38"><path d="M260,282H344" marker-end="url(#cause-opens)"/><text class="word" x="295" y="278">opens</text></g>
+<g class="arrow opens" data-arrow="opens" data-from="task:124:1" data-to="scope:125"><path d="M134,134V192" marker-end="url(#cause-opens)"/><text class="word" x="151" y="170">opens</text></g>
+<g class="arrow opens" data-arrow="opens" data-from="task:125:1" data-to="scope:126"><path d="M260,282H344" marker-end="url(#cause-opens)"/><text class="word" x="295" y="278">opens</text></g>
 <g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
 <g class="pin" data-step="2" aria-hidden="true"><circle class="tone-open" cx="134" cy="166" r="12"/><text class="digits" x="134" y="170">2</text></g>
 <g class="pin" data-step="3" aria-hidden="true"><circle class="tone-open" cx="278" cy="282" r="12"/><text class="digits" x="278" y="286">3</text></g>
@@ -307,10 +288,10 @@ nav a[aria-current] .name { font-weight: bold; }
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">request</b> opens on thread main and forks 2 tasks. Its joiner is awaitAllSuccessfulOrThrow.</span></li>
 <li><button type="button" class="tone-open" aria-label="Show step 2">2</button><span><b class="task">handle-checkout</b> opens <b class="scope">checkout</b> and forks 2 tasks in it.</span></li>
 <li><button type="button" class="tone-open" aria-label="Show step 3">3</button><span><b class="task">take-payment</b> opens <b class="scope">payment</b> and forks 2 tasks in it.</span></li>
-<li><button type="button" class="tone-ok" aria-label="Show step 4">4</button><span><b class="task">card-auth</b> finishes last, 300.51ms after its fork. <b class="scope">payment</b>'s join() cannot return before that.</span></li>
-<li><button type="button" class="tone-ok" aria-label="Show step 5">5</button><span><b class="task">take-payment</b> finishes last, 301.03ms after its fork. <b class="scope">checkout</b>'s join() cannot return before that.</span></li>
-<li><button type="button" class="tone-ok" aria-label="Show step 6">6</button><span><b class="task">handle-checkout</b> finishes last, 301.56ms after its fork. <b class="scope">request</b>'s join() cannot return before that.</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 7">7</button><span><b class="scope">request</b> closes after 301.81ms.</span></li>
+<li><button type="button" class="tone-ok" aria-label="Show step 4">4</button><span><b class="task">card-auth</b> finishes last, 300.58ms after its fork. <b class="scope">payment</b>'s join() cannot return before that.</span></li>
+<li><button type="button" class="tone-ok" aria-label="Show step 5">5</button><span><b class="task">take-payment</b> finishes last, 301.02ms after its fork. <b class="scope">checkout</b>'s join() cannot return before that.</span></li>
+<li><button type="button" class="tone-ok" aria-label="Show step 6">6</button><span><b class="task">handle-checkout</b> finishes last, 301.36ms after its fork. <b class="scope">request</b>'s join() cannot return before that.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 7">7</button><span><b class="scope">request</b> closes after 301.62ms.</span></li>
 </ol>
 </div>
 </div>
@@ -319,38 +300,38 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg width="1069" height="370" viewBox="0 0 1069 370" role="group" aria-label="request on a clock">
 <g class="axis" aria-hidden="true">
 <line class="grid" x1="186" y1="20" x2="186" y2="362"/><text class="tick-label" x="186" y="14">0</text>
-<line class="grid" x1="285.40" y1="20" x2="285.40" y2="362"/><text class="tick-label" x="285.40" y="14">+50ms</text>
-<line class="grid" x1="384.80" y1="20" x2="384.80" y2="362"/><text class="tick-label" x="384.80" y="14">+100ms</text>
-<line class="grid" x1="484.20" y1="20" x2="484.20" y2="362"/><text class="tick-label" x="484.20" y="14">+150ms</text>
-<line class="grid" x1="583.60" y1="20" x2="583.60" y2="362"/><text class="tick-label" x="583.60" y="14">+200ms</text>
-<line class="grid" x1="683" y1="20" x2="683" y2="362"/><text class="tick-label" x="683" y="14">+250ms</text>
-<line class="grid" x1="782.40" y1="20" x2="782.40" y2="362"/><text class="tick-label" x="782.40" y="14">+300ms</text>
+<line class="grid" x1="285.46" y1="20" x2="285.46" y2="362"/><text class="tick-label" x="285.46" y="14">+50ms</text>
+<line class="grid" x1="384.93" y1="20" x2="384.93" y2="362"/><text class="tick-label" x="384.93" y="14">+100ms</text>
+<line class="grid" x1="484.39" y1="20" x2="484.39" y2="362"/><text class="tick-label" x="484.39" y="14">+150ms</text>
+<line class="grid" x1="583.85" y1="20" x2="583.85" y2="362"/><text class="tick-label" x="583.85" y="14">+200ms</text>
+<line class="grid" x1="683.32" y1="20" x2="683.32" y2="362"/><text class="tick-label" x="683.32" y="14">+250ms</text>
+<line class="grid" x1="782.78" y1="20" x2="782.78" y2="362"/><text class="tick-label" x="782.78" y="14">+300ms</text>
 </g>
-<g class="row scope" data-for-scope="36" role="group" aria-label="request, succeeded"><text class="label" x="8" y="62">request</text><rect class="bar" x="186" y="51" width="600" height="14" style="fill:#1565c0"><title>request | 301.81ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="823" y="62">301.81ms · succeeded</text>
+<g class="row scope" data-for-scope="124" role="group" aria-label="request, succeeded"><text class="label" x="8" y="62">request</text><rect class="bar" x="186" y="51" width="600" height="14" style="fill:#1565c0"><title>request | 301.62ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="823" y="62">301.62ms · succeeded</text>
 </g>
-<g class="row task" data-scope-id="36" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="1053" height="44"/><title>#1 handle-checkout: success, finished last</title><text class="label" x="16" y="106">#1 handle-checkout</text><rect class="bar" x="186.28" y="95" width="599.50" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 1 | handle-checkout | vt-134 | success · critical path +301.70ms</title></rect><text class="note critical" x="823" y="106">301.56ms · success, finished last</text>
+<g class="row task" data-scope-id="124" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="1053" height="44"/><title>#1 handle-checkout: success, finished last</title><text class="label" x="16" y="106">#1 handle-checkout</text><rect class="bar" x="186.34" y="95" width="599.49" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 1 | handle-checkout | vt-418 | success · critical path +301.53ms</title></rect><text class="note critical" x="823" y="106">301.36ms · success, finished last</text>
 </g>
-<g class="row scope" data-for-scope="37" role="group" aria-label="checkout, succeeded"><text class="label" x="24" y="150">checkout</text><rect class="bar" x="186.67" y="139" width="598.89" height="14" style="fill:#1565c0"><title>checkout | 301.25ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="823" y="150">301.25ms · succeeded</text>
+<g class="row scope" data-for-scope="125" role="group" aria-label="checkout, succeeded"><text class="label" x="24" y="150">checkout</text><rect class="bar" x="186.75" y="139" width="599.05" height="14" style="fill:#1565c0"><title>checkout | 301.14ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="823" y="150">301.14ms · succeeded</text>
 </g>
-<g class="row task" data-scope-id="37" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="158" width="1053" height="44"/><title>#1 take-payment: success, finished last</title><text class="label" x="32" y="194">#1 take-payment</text><rect class="bar" x="186.97" y="183" width="598.44" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 1 | take-payment | vt-136 | success · critical path +301.18ms</title></rect><text class="note critical" x="823" y="194">301.03ms · success, finished last</text>
+<g class="row task" data-scope-id="125" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="158" width="1053" height="44"/><title>#1 take-payment: success, finished last</title><text class="label" x="32" y="194">#1 take-payment</text><rect class="bar" x="186.89" y="183" width="598.81" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 1 | take-payment | vt-420 | success · critical path +301.09ms</title></rect><text class="note critical" x="823" y="194">301.02ms · success, finished last</text>
 </g>
-<g class="row scope" data-for-scope="38" role="group" aria-label="payment, succeeded"><text class="label" x="40" y="238">payment</text><rect class="bar" x="187.25" y="227" width="598.12" height="14" style="fill:#1565c0"><title>payment | 300.87ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="823" y="238">300.87ms · succeeded</text>
+<g class="row scope" data-for-scope="126" role="group" aria-label="payment, succeeded"><text class="label" x="40" y="238">payment</text><rect class="bar" x="187.29" y="227" width="598.37" height="14" style="fill:#1565c0"><title>payment | 300.80ms | joiner: Joiner.awaitAllSuccessfulOrThrow</title></rect><text class="note" x="823" y="238">300.80ms · succeeded</text>
 </g>
-<g class="row task" data-scope-id="38" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="246" width="1053" height="24"/><title>#1 fraud-check: success</title><text class="label" x="48" y="262">#1 fraud-check</text><rect class="bar" x="187.47" y="251" width="299.34" height="14" style="fill:#4caf50"><title>task 1 | fraud-check | vt-138 | success</title></rect><text class="note success" x="823" y="262">150.57ms · success</text>
+<g class="row task" data-scope-id="126" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="246" width="1053" height="24"/><title>#1 fraud-check: success</title><text class="label" x="48" y="262">#1 fraud-check</text><rect class="bar" x="187.37" y="251" width="299.58" height="14" style="fill:#4caf50"><title>task 1 | fraud-check | vt-422 | success</title></rect><text class="note success" x="823" y="262">150.60ms · success</text>
 </g>
-<g class="row task" data-scope-id="38" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="270" width="1053" height="44"/><title>#2 card-auth: success, finished last</title><text class="label" x="48" y="306">#2 card-auth</text><rect class="bar" x="187.73" y="295" width="597.40" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 2 | card-auth | vt-139 | success · critical path +300.75ms</title></rect><text class="note critical" x="823" y="306">300.51ms · success, finished last</text>
+<g class="row task" data-scope-id="126" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="270" width="1053" height="44"/><title>#2 card-auth: success, finished last</title><text class="label" x="48" y="306">#2 card-auth</text><rect class="bar" x="187.46" y="295" width="597.94" height="14" style="fill:#4caf50;stroke:#d97706;stroke-width:2"><title>task 2 | card-auth | vt-423 | success · critical path +300.67ms</title></rect><text class="note critical" x="823" y="306">300.58ms · success, finished last</text>
 </g>
-<g class="row task" data-scope-id="37" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="314" width="1053" height="24"/><title>#2 reserve-stock: success</title><text class="label" x="32" y="330">#2 reserve-stock</text><rect class="bar" x="187.31" y="319" width="299.58" height="14" style="fill:#4caf50"><title>task 2 | reserve-stock | vt-137 | success</title></rect><text class="note success" x="823" y="330">150.69ms · success</text>
+<g class="row task" data-scope-id="125" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="314" width="1053" height="24"/><title>#2 reserve-stock: success</title><text class="label" x="32" y="330">#2 reserve-stock</text><rect class="bar" x="187" y="319" width="299.91" height="14" style="fill:#4caf50"><title>task 2 | reserve-stock | vt-421 | success</title></rect><text class="note success" x="823" y="330">150.77ms · success</text>
 </g>
-<g class="row task" data-scope-id="36" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="338" width="1053" height="24"/><title>#2 load-session: success</title><text class="label" x="16" y="354">#2 load-session</text><rect class="bar" x="186.54" y="343" width="199.89" height="14" style="fill:#4caf50"><title>task 2 | load-session | vt-135 | success</title></rect><text class="note success" x="823" y="354">100.55ms · success</text>
+<g class="row task" data-scope-id="124" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="338" width="1053" height="24"/><title>#2 load-session: success</title><text class="label" x="16" y="354">#2 load-session</text><rect class="bar" x="186.54" y="343" width="199.67" height="14" style="fill:#4caf50"><title>task 2 | load-session | vt-419 | success</title></rect><text class="note success" x="823" y="354">100.37ms · success</text>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="177" y="31" width="18" height="18"/><text class="digits" x="186" y="44">1</text></g>
 <g class="pin" data-step="7" aria-hidden="true"><rect class="tone-open" x="777" y="31" width="18" height="18"/><text class="digits" x="786" y="44">7</text></g>
-<g class="pin" data-step="6" aria-hidden="true"><rect class="tone-ok" x="776.78" y="75" width="18" height="18"/><text class="digits" x="785.78" y="88">6</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-open" x="177.67" y="119" width="18" height="18"/><text class="digits" x="186.67" y="132">2</text></g>
-<g class="pin" data-step="5" aria-hidden="true"><rect class="tone-ok" x="776.41" y="163" width="18" height="18"/><text class="digits" x="785.41" y="176">5</text></g>
-<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-open" x="178.25" y="207" width="18" height="18"/><text class="digits" x="187.25" y="220">3</text></g>
-<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-ok" x="776.13" y="275" width="18" height="18"/><text class="digits" x="785.13" y="288">4</text></g>
+<g class="pin" data-step="6" aria-hidden="true"><rect class="tone-ok" x="776.83" y="75" width="18" height="18"/><text class="digits" x="785.83" y="88">6</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-open" x="177.75" y="119" width="18" height="18"/><text class="digits" x="186.75" y="132">2</text></g>
+<g class="pin" data-step="5" aria-hidden="true"><rect class="tone-ok" x="776.70" y="163" width="18" height="18"/><text class="digits" x="785.70" y="176">5</text></g>
+<g class="pin" data-step="3" aria-hidden="true"><rect class="tone-open" x="178.29" y="207" width="18" height="18"/><text class="digits" x="187.29" y="220">3</text></g>
+<g class="pin" data-step="4" aria-hidden="true"><rect class="tone-ok" x="776.40" y="275" width="18" height="18"/><text class="digits" x="785.40" y="288">4</text></g>
 </svg>
 </div>
 </details>
@@ -358,31 +339,31 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="request" data-outcome="success">
 <h2>request <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:19.447 &nbsp;|&nbsp; duration: 301.81ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 14:23:27.974 &nbsp;|&nbsp; duration: 301.62ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="36" data-task-id="1"><td>1</td><td>handle-checkout</td><td>vt-134</td><td>+140.54µs</td><td>301.56ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +301.70ms</span> <span class="nested-scope-ref">↳ checkout</span></td></tr>
-<tr data-scope-id="36" data-task-id="2"><td>2</td><td>load-session</td><td>vt-135</td><td>+273.23µs</td><td>100.55ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="124" data-task-id="1"><td>1</td><td>handle-checkout</td><td>vt-418</td><td>+169.79µs</td><td>301.36ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +301.53ms</span> <span class="nested-scope-ref">↳ checkout</span></td></tr>
+<tr data-scope-id="124" data-task-id="2"><td>2</td><td>load-session</td><td>vt-419</td><td>+270.03µs</td><td>100.37ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 </section>
 <div class="child-scope">
 <section>
 <h2>checkout <span class="parent-ref">↳ task 1 of request</span></h2>
-<div class="scope-meta">thread: vt-134 &nbsp;|&nbsp; opened: 12:34:19.447 &nbsp;|&nbsp; duration: 301.25ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
+<div class="scope-meta">thread: vt-418 &nbsp;|&nbsp; opened: 14:23:27.974 &nbsp;|&nbsp; duration: 301.14ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="37" data-task-id="1"><td>1</td><td>take-payment</td><td>vt-136</td><td>+152.55µs</td><td>301.03ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +301.18ms</span> <span class="nested-scope-ref">↳ payment</span></td></tr>
-<tr data-scope-id="37" data-task-id="2"><td>2</td><td>reserve-stock</td><td>vt-137</td><td>+319.81µs</td><td>150.69ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="125" data-task-id="1"><td>1</td><td>take-payment</td><td>vt-420</td><td>+69.87µs</td><td>301.02ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +301.09ms</span> <span class="nested-scope-ref">↳ payment</span></td></tr>
+<tr data-scope-id="125" data-task-id="2"><td>2</td><td>reserve-stock</td><td>vt-421</td><td>+127.91µs</td><td>150.77ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 </section>
 <div class="child-scope">
 <section>
 <h2>payment <span class="parent-ref">↳ task 1 of checkout</span></h2>
-<div class="scope-meta">thread: vt-136 &nbsp;|&nbsp; opened: 12:34:19.447 &nbsp;|&nbsp; duration: 300.87ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
+<div class="scope-meta">thread: vt-420 &nbsp;|&nbsp; opened: 14:23:27.975 &nbsp;|&nbsp; duration: 300.80ms &nbsp;|&nbsp; tasks: 2 &nbsp;|&nbsp; joiner: Joiner.awaitAllSuccessfulOrThrow</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="38" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-138</td><td>+107.31µs</td><td>150.57ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="38" data-task-id="2"><td>2</td><td>card-auth</td><td>vt-139</td><td>+238.89µs</td><td>300.51ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +300.75ms</span></td></tr>
+<tr data-scope-id="126" data-task-id="1"><td>1</td><td>fraud-check</td><td>vt-422</td><td>+41.80µs</td><td>150.60ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="126" data-task-id="2"><td>2</td><td>card-auth</td><td>vt-423</td><td>+84.23µs</td><td>300.58ms</td><td><span class="outcome-success">success</span> <span class="critical-path-note">← critical path +300.67ms</span></td></tr>
 </table>
 </section>
 </div>
@@ -391,7 +372,7 @@ nav a[aria-current] .name { font-weight: bold; }
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":36,"name":"request","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-30T12:34:19.447181794Z","closeTime":"2026-12-30T12:34:19.748994422Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"handle-checkout","threadName":"","threadId":134,"forkTime":"2026-12-30T12:34:19.447322332Z","completionTime":"2026-12-30T12:34:19.748882173Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163}},{"taskId":2,"taskName":"load-session","threadName":"","threadId":135,"forkTime":"2026-12-30T12:34:19.447455027Z","completionTime":"2026-12-30T12:34:19.548002215Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":182}}]},{"scopeId":37,"name":"checkout","ownerThreadName":"","ownerThreadId":134,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-30T12:34:19.447518432Z","closeTime":"2026-12-30T12:34:19.748771204Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":{"parentScopeId":36,"scopeName":"request","taskId":1},"tasks":[{"taskId":1,"taskName":"take-payment","threadName":"","threadId":136,"forkTime":"2026-12-30T12:34:19.447670979Z","completionTime":"2026-12-30T12:34:19.748699334Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":167}},{"taskId":2,"taskName":"reserve-stock","threadName":"","threadId":137,"forkTime":"2026-12-30T12:34:19.447838242Z","completionTime":"2026-12-30T12:34:19.598532133Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":177}}]},{"scopeId":38,"name":"payment","ownerThreadName":"","ownerThreadId":136,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-30T12:34:19.447812964Z","closeTime":"2026-12-30T12:34:19.748682257Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":{"parentScopeId":37,"scopeName":"checkout","taskId":1},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":138,"forkTime":"2026-12-30T12:34:19.447920274Z","completionTime":"2026-12-30T12:34:19.598493603Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":171}},{"taskId":2,"taskName":"card-auth","threadName":"","threadId":139,"forkTime":"2026-12-30T12:34:19.448051852Z","completionTime":"2026-12-30T12:34:19.748558141Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:19.748994422Z","kinds":[{"key":"request","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":301812628,"p95":null,"p99":null,"max":301812628},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"handle-checkout","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163},"count":1,"of":1}],"deepestSetters":[{"label":"card-auth","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"request","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":301812628,"threw":0,"ownerCancelled":0,"tasks":[{"label":"handle-checkout","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163},"runs":1,"p50Nanos":301559841,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"load-session","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":182},"runs":1,"p50Nanos":100547188,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0}]},{"parentScope":0,"parentTask":0,"key":"checkout","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":301252772,"threw":0,"ownerCancelled":0,"tasks":[{"label":"take-payment","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":167},"runs":1,"p50Nanos":301028355,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"reserve-stock","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":177},"runs":1,"p50Nanos":150693891,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0}]},{"parentScope":1,"parentTask":0,"key":"payment","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":300869293,"threw":0,"ownerCancelled":0,"tasks":[{"label":"fraud-check","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":171},"runs":1,"p50Nanos":150573329,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"card-auth","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172},"runs":1,"p50Nanos":300506289,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0}]}],"findings":[]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":124,"name":"request","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-31T14:23:27.974622367Z","closeTime":"2026-12-31T14:23:28.276240390Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"handle-checkout","threadName":"","threadId":418,"forkTime":"2026-12-31T14:23:27.974792155Z","completionTime":"2026-12-31T14:23:28.276153623Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163}},{"taskId":2,"taskName":"load-session","threadName":"","threadId":419,"forkTime":"2026-12-31T14:23:27.974892397Z","completionTime":"2026-12-31T14:23:28.075264407Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":182}}]},{"scopeId":125,"name":"checkout","ownerThreadName":"","ownerThreadId":418,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-31T14:23:27.974999042Z","closeTime":"2026-12-31T14:23:28.276138880Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":{"parentScopeId":124,"scopeName":"request","taskId":1},"tasks":[{"taskId":1,"taskName":"take-payment","threadName":"","threadId":420,"forkTime":"2026-12-31T14:23:27.975068909Z","completionTime":"2026-12-31T14:23:28.276088136Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":167}},{"taskId":2,"taskName":"reserve-stock","threadName":"","threadId":421,"forkTime":"2026-12-31T14:23:27.975126948Z","completionTime":"2026-12-31T14:23:28.125892950Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":177}}]},{"scopeId":126,"name":"payment","ownerThreadName":"","ownerThreadId":420,"joiner":"Joiner.awaitAllSuccessfulOrThrow","openTime":"2026-12-31T14:23:27.975269894Z","closeTime":"2026-12-31T14:23:28.276069567Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":{"parentScopeId":125,"scopeName":"checkout","taskId":1},"tasks":[{"taskId":1,"taskName":"fraud-check","threadName":"","threadId":422,"forkTime":"2026-12-31T14:23:27.975311691Z","completionTime":"2026-12-31T14:23:28.125910631Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":171}},{"taskId":2,"taskName":"card-auth","threadName":"","threadId":423,"forkTime":"2026-12-31T14:23:27.975354120Z","completionTime":"2026-12-31T14:23:28.275937794Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-31T14:23:28.276240390Z","kinds":[{"key":"request","runs":1,"verdicts":{"succeeded":1,"failed":0,"failedWithoutThrowing":0,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":301618023,"p95":null,"p99":null,"max":301618023},"endedBy":{"setter":1,"deadline":0,"failure":0,"owner":0,"unattributed":0,"unfinished":0},"setters":[{"label":"handle-checkout","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163},"count":1,"of":1}],"deepestSetters":[{"label":"card-auth","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172},"count":1,"of":1}],"shape":[{"parentScope":null,"parentTask":null,"key":"request","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":301618023,"threw":0,"ownerCancelled":0,"tasks":[{"label":"handle-checkout","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":163},"runs":1,"p50Nanos":301361468,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"load-session","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":182},"runs":1,"p50Nanos":100372010,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0}]},{"parentScope":0,"parentTask":0,"key":"checkout","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":301139838,"threw":0,"ownerCancelled":0,"tasks":[{"label":"take-payment","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":167},"runs":1,"p50Nanos":301019227,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0},{"label":"reserve-stock","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":177},"runs":1,"p50Nanos":150766002,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0}]},{"parentScope":1,"parentTask":0,"key":"payment","joiner":"Joiner.awaitAllSuccessfulOrThrow","instances":1,"p50Nanos":300799673,"threw":0,"ownerCancelled":0,"tasks":[{"label":"fraud-check","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":171},"runs":1,"p50Nanos":150598940,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":1,"stuck":0},{"label":"card-auth","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"nested","line":172},"runs":1,"p50Nanos":300583674,"rootCauses":0,"cancelled":0,"setter":1,"setterEligible":1,"stuck":0}]}],"findings":[]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));
