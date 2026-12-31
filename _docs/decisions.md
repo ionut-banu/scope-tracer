@@ -3762,3 +3762,52 @@ The maintainer decided that the event says it, after two scopes whose
   that is only counted there.
 - **D11, half of a surrogate pair** in a name becomes U+FFFD in the
   whole page, since a file in UTF-8 cannot hold it.
+
+## 2026-12-31 - The overview is the report of many runs (#440)
+
+- **D1, the number of runs alone decides the page**: 1 to 12 get the
+  run view, more get the overview, whatever the limit of scopes. A run
+  is what a reader opens, and the list of scopes said less about one
+  than the run view. This replaces the condensed list above 2,000
+  scopes for few runs. One run of 100,000 scopes makes 550 MB and does
+  not fit a default heap, as before; a bound for that is left open.
+- **D2, a model with scopes but no run keeps `ClassicReport`**, as
+  neither new page can be written without one. Only a hand-built model
+  is like that. Scopes in no run beside others that are in one are not
+  drawn, and both pages say how many, under the recording notice.
+- **D3, "condensed" now means that runs are left out**, not that the
+  recording is above the limit, in the CLI's warning, the agent's line
+  and the page alike. They give the runs held and the runs there are.
+- **D4, `HtmlRenderer.report` returns the page with those two numbers**
+  in a public record, since the agent is another module. A second method
+  that only counts would have to sum up the recording again, which is
+  the costly part. `render` stays as it was.
+- **D5, the overview is bigger**: 14.4 MB against 10.1 MB for 1,700
+  scopes, as each run has its steps, diagram and clock. Up to 2,000
+  scopes that was preferred to leaving runs out.
+- **D6, the fork that cancelled a scope is kept for 256 scopes, not
+  one** (#404). One place (#378) was enough while a scope's tasks were
+  asked about one after the other. The words of a run and the summary of
+  a kind go back and forth between a parent and its children, and found
+  it empty each time. A place per scope would hold on to every model.
+  Two scopes that share a place still get the right answer, slower.
+- **D7, one run of 99,999 tasks that each open a scope may take 5 s
+  longer** than the list did; the plan had said 3 s. It took 3 s more,
+  9.9 to 10.5 s against 7.1 to 7.5 s with a heap of 11 GB, once a run
+  looked its tasks up by id and not by reading all of them.
+- **D8, the gallery has a report of many runs, with a limit of its own
+  of 1.5 MB**, where the plan gave it none and the others keep 220 KB.
+  An example of what most recordings look like is worth a file of
+  0.8 MB, and a limit still catches a page that grows by mistake. The
+  coordinator chose it on the maintainer's behalf.
+- **D9, `ManyRunsDemo` is the gallery's scenario too**, so the code
+  shown is the code that ran. Its delays are fixed by the number of the
+  request. In every kind the slowest runs are of one variant, far slower
+  than the rest, because the overview names what they waited for, and
+  that would change from one recording to the next if other runs were
+  about as slow. The gate asks for a gap of 50 ms and tries again
+  without it. Its deadline finding does not name the task that was still
+  running, as `TracedScope` records no cancel for a deadline.
+- **D10, the other nine reports were not recorded again**: `--check`
+  finds them as the renderer writes them, and new times would only add
+  to the change.

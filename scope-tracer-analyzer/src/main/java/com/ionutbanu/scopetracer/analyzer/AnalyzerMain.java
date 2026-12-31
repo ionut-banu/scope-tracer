@@ -58,14 +58,13 @@ import java.util.List;
  * more {@code analyzer: warning:} line, so the exit code never changes.
  *
  * <p>{@code --max-scopes=<n>} (#117) sets the number of scopes, nested ones included, above which
- * the HTML report is condensed: a summary, the slowest root scopes and the failed, cancelled and
- * unfinished ones, with no embedded trace; {@value HtmlRenderer#DEFAULT_MAX_SCOPES} when not given.
- * {@code n} is a whole number from 1 (digits only), and {@code unlimited} draws every scope however
- * large the file gets. A recording within the limit that has 1 to 12 runs (a root scope and every
- * scope under it) gets the run view, one run at a time; one with more runs gets the list of its
- * scopes ({@link HtmlRenderer}). Anything else is a wrong argument, exit 1. {@code --format=json}
- * always holds every scope and ignores it. A condensed report adds one {@code analyzer: warning:}
- * line that says how many scopes it leaves out, so the exit code never changes.
+ * the HTML report of a recording of more than 12 runs (a run is a root scope and every scope under
+ * it) holds a selection of the runs and no embedded trace; {@value HtmlRenderer#DEFAULT_MAX_SCOPES}
+ * when not given. It changes nothing for a recording of 12 runs or fewer ({@link HtmlRenderer}).
+ * {@code n} is a whole number from 1 (digits only), and {@code unlimited} holds every run however
+ * large the file gets. Anything else is a wrong argument, exit 1. {@code --format=json} always
+ * holds every scope and ignores it. A report that leaves runs out adds one {@code analyzer:
+ * warning:} line that says how many it holds, so the exit code never changes.
  *
  * <p>Exit codes:
  *
@@ -101,7 +100,9 @@ public final class AnalyzerMain {
   /** The option that sets the threshold of the slow-cancel call-out (#251). */
   static final String SLOW_CANCEL_OPTION = "--slow-cancel=";
 
-  /** The option that sets the number of scopes above which the report is condensed (#117). */
+  /**
+   * The option that sets the number of scopes above which an overview may leave runs out (#117).
+   */
   static final String MAX_SCOPES_OPTION = "--max-scopes=";
 
   static final String WARNING = "analyzer: warning: ";
@@ -210,14 +211,18 @@ public final class AnalyzerMain {
     }
 
     JfrParser.Parsed parsed;
+    HtmlRenderer.Report report = null; // stays so with --format=json
     try {
       parsed = JfrParser.parseCounting(jfr);
       var model = parsed.model();
-      var content =
-          args.json()
+      if (!args.json()) {
+        report = HtmlRenderer.report(model, args.slowCancelOrDefault(), args.maxScopesOrDefault());
+      }
+      Files.writeString(
+          output,
+          report == null
               ? TraceModelJson.toJson(model, args.slowCancelOrDefault())
-              : HtmlRenderer.render(model, args.slowCancelOrDefault(), args.maxScopesOrDefault());
-      Files.writeString(output, content);
+              : report.html());
       out.println("Report written to " + CliText.stdoutPath(output.toAbsolutePath().toString()));
     } catch (NoSuchFileException e) {
       err.println(errorLine(jfr, e));
@@ -245,8 +250,9 @@ public final class AnalyzerMain {
               + " for problems: "
               + CliText.reason(e));
     }
-    if (!args.json() && parsed.model().scopes().size() > args.maxScopesOrDefault()) {
-      err.println(condensedLine(jfr, parsed.model().scopes().size(), args.maxScopesOrDefault()));
+    if (report != null && report.condensed()) {
+      int scopes = parsed.model().scopes().size();
+      err.println(condensedLine(jfr, scopes, args.maxScopesOrDefault(), report));
     }
     // Nothing here may change the code either: a bug in the summary is one more warning.
     try {
@@ -264,19 +270,22 @@ public final class AnalyzerMain {
   }
 
   /**
-   * The warning for a report that was condensed (#117): the recording's scope count, the limit, and
-   * the option that draws everything.
+   * The warning for a report that was condensed (#117): the recording's scope count, the limit, how
+   * many of the runs the report holds, and the option that gives all of them.
    */
-  static String condensedLine(Path jfr, int scopes, int limit) {
+  static String condensedLine(Path jfr, int scopes, int limit, HtmlRenderer.Report report) {
     return WARNING
         + CliText.escape(jfr.toString())
         + " has "
         + count(scopes, "scope")
         + ", more than the limit of "
         + limit
-        + ": the report is condensed to a summary, the slowest root scopes and the failed, cancelled"
-        + " and unfinished ones. Run again with --max-scopes=unlimited for every scope, or"
-        + " --format=json for the data";
+        + ": the report is condensed, it holds "
+        + report.heldRuns()
+        + " of its "
+        + report.runs()
+        + " runs. Run again with --max-scopes=unlimited for every run, or --format=json for the"
+        + " data";
   }
 
   /**

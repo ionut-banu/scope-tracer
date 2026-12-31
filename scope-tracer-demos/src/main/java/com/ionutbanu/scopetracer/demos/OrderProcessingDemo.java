@@ -25,7 +25,7 @@ import java.util.random.RandomGenerator;
  *
  * <ul>
  *   <li>The critical path alternates between the payment and inventory branches — whichever takes
- *       longer determines the fulfillment scope duration. Visible as the gold-outlined bar.
+ *       longer determines the fulfillment scope duration.
  *   <li>High-value orders (≥ £500) can fail the fraud check. When one does, the {@code
  *       payment-pipeline} and its parent {@code order-processing-*} scope both turn red, and the
  *       {@code order-dispatch-*} scope is skipped entirely. Which order fails is fixed: every
@@ -37,10 +37,10 @@ import java.util.random.RandomGenerator;
  *   <li>The capture step runs sequentially <em>after</em> the parallel fraud + auth tasks, so the
  *       {@code payment-pipeline} scope bar extends slightly past the last task bar — a real-world
  *       pattern where a scope mixes parallel fan-out with sequential follow-up work.
- *   <li>All {@code order-processing-*} scopes are grouped in the report, as are {@code
- *       order-dispatch-*} scopes.
- *   <li>Nested scopes ({@code payment-pipeline}, {@code inventory-reservation}) appear indented
- *       below the task that opened them, with a breadcrumb link.
+ *   <li>"Repeated scopes" sums up all {@code order-processing-*} scopes, and all {@code
+ *       order-dispatch-*} ones.
+ *   <li>Nested scopes ({@code payment-pipeline}, {@code inventory-reservation}) are drawn below the
+ *       task that opened them.
  * </ul>
  *
  * <p><b>Run with:</b>

@@ -20,7 +20,8 @@ import java.util.stream.Stream;
  * under it. Scopes are told apart by {@code scopeId}, never by name; of several with one id, the
  * first in the model counts. Scopes on a parent loop, and those under one, are in no run.
  *
- * <p>{@link #parentScope}, {@link #parentTask} and {@link #depth} are for scopes of this run.
+ * <p>{@link #parentScope}, {@link #parentTask}, {@link #task} and {@link #depth} are for scopes of
+ * this run.
  */
 final class Run {
 
@@ -146,7 +147,12 @@ final class Run {
 
   /** The task that opened {@code s}; empty for the root, and when that task is not recorded. */
   Optional<TaskRecord> parentTask(ScopeRecord s) {
-    return parentScope(s).map(p -> index.tasks.get(new TaskKey(p.scopeId(), s.parent().taskId())));
+    return parentScope(s).flatMap(p -> task(p, s.parent().taskId()));
+  }
+
+  /** The task of {@code scope} with that id, found without reading the others. */
+  Optional<TaskRecord> task(ScopeRecord scope, long taskId) {
+    return Optional.ofNullable(index.tasks.get(new TaskKey(scope.scopeId(), taskId)));
   }
 
   /** How many scopes are above {@code s}: 0 for the root. */

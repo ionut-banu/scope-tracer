@@ -44,9 +44,10 @@ mvn -pl scope-tracer-core -am -Dtest=TracedScopeTest#myMethod -Dsurefire.failIfN
 
 `docs/gallery/` and `docs/example/order-processing-report.html` are generated reports, not
 hand-written ones. **If you change what a report looks like (`RunPage`, `RunWords`, `CauseDiagram`,
-`RunTimeline`, `HtmlRenderer`, `ClassicReport`, which writes the tables, or the styles and script
-beside them, `ReportStyles`, `RunStyles` and `ReportScript`), a gallery scenario
-(`GalleryScenarios`, `OrderProcessingDemo`) or the page text in `GalleryCatalog`, regenerate the
+`RunTimeline`, `OverviewPage`, `OverviewWords`, `ShapeDiagram`, `DurationHistogram`, `RunSelection`,
+`HtmlRenderer`, `ClassicReport`, which writes the tables, or the styles and script beside them,
+`ReportStyles`, `RunStyles` and `ReportScript`), a gallery scenario (`GalleryScenarios`,
+`OrderProcessingDemo`, `ManyRunsDemo`) or the page text in `GalleryCatalog`, regenerate the
 gallery and commit the result:**
 
 ```bash
@@ -66,8 +67,8 @@ empty, truncated or edited.
 CI runs the same command with `--check` after `mvn -q verify`, and fails the pull request when a
 committed report no longer matches what the renderer and the JDK produce (it ignores times,
 durations, thread names, JDK frames and the order of a run's steps, which differ from run to run).
-It does not compare what is drawn, the diagram and the clock, or any digit, so after a change to
-`CauseDiagram` or `RunTimeline` nothing but you notices that the gallery is out of date. `mvn -q verify` itself runs
+It does not compare what is drawn, the diagrams, the clock and the chart of durations, or any digit,
+so after a change to `CauseDiagram`, `RunTimeline`, `ShapeDiagram` or `DurationHistogram` nothing but you notices that the gallery is out of date. `mvn -q verify` itself runs
 `GalleryTest`, which times nothing and checks the committed page, the snippets and the file sizes.
 
 ### JDK early-access build

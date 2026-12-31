@@ -286,6 +286,14 @@ final class OverviewWords {
         + " run, or with <code>--format=json</code> for the data.";
   }
 
+  /** Of scopes that belong to no run, on a page that draws the runs. */
+  static String inNoRun(int scopes) {
+    return number(scopes)
+        + (scopes == 1
+            ? " scope is in no run and is not drawn."
+            : " scopes are in no run and are not drawn.");
+  }
+
   // ── a kind ─────────────────────────────────────────────────────────────────
 
   static String kindName(KindSummary kind) {

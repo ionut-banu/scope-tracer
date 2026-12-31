@@ -7,6 +7,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -101,20 +102,59 @@ class AnalyzerMainMaxScopesTest {
     assertThat(Files.readString(out)).doesNotContain("condensed");
   }
 
+  /** {@code n} runs of one scope each. */
+  private Path runs(int n) throws Exception {
+    return TestRecordings.complete(tempDir.resolve(n + ".jfr"), "job", n);
+  }
+
   @Test
   void aLowLimitCondensesTheReportAndWarnsOnStderrOnlyWithExitZero() throws Exception {
     var out = tempDir.resolve("b.html");
+    var jfr = runs(120);
 
-    var result = run(jfr(), out.toString(), "--max-scopes=1");
+    var result = run(jfr.toString(), out.toString(), "--max-scopes=50");
 
     assertThat(result.code()).isZero();
     assertThat(result.out()).isEqualTo("Report written to " + out.toAbsolutePath() + "\n");
     assertThat(result.err())
-        .contains("analyzer: warning: ")
-        .contains("more than the limit of 1: the report is condensed")
-        .contains("--max-scopes=unlimited");
-    assertThat(result.err().lines()).hasSize(1);
-    assertThat(Files.readString(out)).contains("This report is condensed.");
+        .isEqualTo(
+            "analyzer: warning: "
+                + jfr
+                + " has 120 scopes, more than the limit of 50: the report is condensed, it holds"
+                + " 100 of its 120 runs. Run again with --max-scopes=unlimited for every run, or"
+                + " --format=json for the data\n");
+    assertThat(Files.readString(out))
+        .contains("This report is condensed.")
+        .contains("this page holds 100 of its 120 runs");
+  }
+
+  @Test
+  void twelveRunsOrFewerAreNeverCondensed() throws Exception {
+    var whole = tempDir.resolve("whole.html");
+    var limited = tempDir.resolve("limited.html");
+    for (var jfr : List.of(jfr(), runs(12).toString())) {
+      run(jfr, whole.toString());
+      var result = run(jfr, limited.toString(), "--max-scopes=1");
+
+      assertThat(result.code()).isZero();
+      assertThat(result.err()).isEmpty();
+      assertThat(Files.readString(limited))
+          .isEqualTo(Files.readString(whole))
+          .doesNotContain("condensed");
+    }
+  }
+
+  @Test
+  void moreRunsThatAreAllHeldGetNoWarning() throws Exception {
+    var out = tempDir.resolve("held.html");
+
+    var result = run(runs(13).toString(), out.toString(), "--max-scopes=1");
+
+    assertThat(result.code()).isZero();
+    assertThat(result.err()).isEmpty();
+    assertThat(Files.readString(out))
+        .contains("<article class=\"run\" id=\"run-13\"")
+        .doesNotContain("condensed-notice");
   }
 
   @Test
@@ -135,8 +175,10 @@ class AnalyzerMainMaxScopesTest {
     var full = tempDir.resolve("full.json");
     var limited = tempDir.resolve("limited.json");
 
-    run(jfr(), full.toString(), "--format=json");
-    var result = run(jfr(), limited.toString(), "--format=json", "--max-scopes=1");
+    var jfr = runs(120).toString();
+
+    run(jfr, full.toString(), "--format=json");
+    var result = run(jfr, limited.toString(), "--format=json", "--max-scopes=1");
 
     assertThat(result.code()).isZero();
     assertThat(result.err()).isEmpty();
@@ -150,16 +192,16 @@ class AnalyzerMainMaxScopesTest {
 
   @Test
   void aRecordingWithExactlyTheLimitIsNotCondensedAndOneFewerIs() throws Exception {
-    int n = JfrParser.parse(Path.of(jfr())).scopes().size();
-    assertThat(n).isGreaterThan(1);
+    int n = 101;
+    var jfr = runs(n).toString();
     var at = tempDir.resolve("at.html");
     var below = tempDir.resolve("below.html");
 
-    var atLimit = run(jfr(), at.toString(), "--max-scopes=" + n);
-    var oneFewer = run(jfr(), below.toString(), "--max-scopes=" + (n - 1));
+    var atLimit = run(jfr, at.toString(), "--max-scopes=" + n);
+    var oneFewer = run(jfr, below.toString(), "--max-scopes=" + (n - 1));
 
     assertThat(atLimit.err()).isEmpty();
-    assertThat(Files.readString(at)).doesNotContain("condensed");
+    assertThat(Files.readString(at)).doesNotContain("condensed-notice");
     assertThat(oneFewer.err()).contains("has " + n + " scopes, more than the limit of " + (n - 1));
     assertThat(Files.readString(below)).contains("This report is condensed.");
   }

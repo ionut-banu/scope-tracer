@@ -83,6 +83,7 @@ final class RunPage {
     sb.append("<body>\n").append(CauseDiagram.DEFS).append(RunTimeline.DEFS);
     sb.append("<h1>scope-tracer report</h1>\n");
     ReportSummary.renderRecordingNotice(sb, model.missingEvents());
+    ReportSummary.renderNoRunNotice(sb, model, runs);
 
     var verdicts = runs.stream().map(run -> RunVerdict.of(run, run.root())).toList();
     var stories = runs.stream().map(run -> RunStory.of(run, context)).toList();

@@ -122,6 +122,23 @@ class TimelineClickBrowserTest {
     assertSendsOwnIds(result, "rowCell");
   }
 
+  /** A report of many runs opens on an overview; its address opens one run. */
+  @ParameterizedTest(name = "many-runs.html, script injected {0} time(s)")
+  @ValueSource(ints = {1, 2})
+  void anOpenedRunOfAnOverviewSendsItsIdsAndTheOverviewNothing(int injections) throws Exception {
+    var result = run("many-runs.html", "#run-20", injections);
+
+    assertThat(result.get("opened").getAsString()).isEqualTo("run-20");
+    assertSendsOwnIds(result, "bar");
+    assertSendsOwnIds(result, "box");
+    assertSendsOwnIds(result, "rowCell");
+    assertThat(result.getAsJsonObject("enterOnBox").get("focused").getAsBoolean()).isTrue();
+    assertSendsOwnIds(result, "enterOnBox");
+    assertNothingSent(result, "excluded");
+    assertNothingSent(result, "unmarked");
+    assertNothingSent(result, "overview");
+  }
+
   private static void assertSendsOwnIds(JsonObject result, String key) {
     var scenario = result.getAsJsonObject(key);
     var expected = scenario.get("expected").getAsString();
@@ -147,11 +164,16 @@ class TimelineClickBrowserTest {
         .toList();
   }
 
-  /**
-   * Loads the report, a path from the gallery's directory, with the script installed {@code
-   * injections} times and the harness.
-   */
   private JsonObject run(String report, int injections) throws IOException, InterruptedException {
+    return run(report, "", injections);
+  }
+
+  /**
+   * Loads the report, a path from the gallery's directory, at the fragment, with the script
+   * installed {@code injections} times and the harness.
+   */
+  private JsonObject run(String report, String fragment, int injections)
+      throws IOException, InterruptedException {
     var chrome = chrome();
     // A report's own Content-Security-Policy (#277) would also block the script this test injects;
     // the IDE runs TaskClick.script through executeJavaScript, which a page policy does not
@@ -183,7 +205,7 @@ class TimelineClickBrowserTest {
                 "--user-data-dir=" + profile,
                 "--virtual-time-budget=3000",
                 "--dump-dom",
-                page.toUri().toString())
+                page.toUri() + fragment)
             .redirectOutput(dom.toFile())
             .redirectError(ProcessBuilder.Redirect.DISCARD)
             .start();

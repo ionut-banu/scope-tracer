@@ -1032,8 +1032,8 @@ class ShapeDiagramTest {
   }
 
   @Test
-  void noReportHasItYet() throws Exception {
+  void theReportOfARecordingOfManyRunsHasIt() throws Exception {
     var model = JfrParser.parse(resource("recordings/v0.8.0-findings.jfr"));
-    assertThat(HtmlRenderer.render(model)).doesNotContain("kind-shape");
+    assertThat(HtmlRenderer.render(model)).contains(" class=\"kind-shape\"");
   }
 }

@@ -45,7 +45,7 @@ class OverviewPageTest {
   }
 
   private static String render(int maxScopes, TraceModel model) {
-    return OverviewPage.render(model, Run.of(model), SLOW, maxScopes);
+    return OverviewPage.render(model, Run.of(model), SLOW, maxScopes).html();
   }
 
   private static String render(ScopeRecord... scopes) {

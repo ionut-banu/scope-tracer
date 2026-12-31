@@ -6,6 +6,7 @@ import static com.ionutbanu.scopetracer.demos.Shape.nested;
 import static com.ionutbanu.scopetracer.demos.Shape.scope;
 import static com.ionutbanu.scopetracer.demos.Shape.succeeded;
 
+import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
@@ -17,10 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The nine sections of the gallery, in page order: the code of each, the shape its report must
- * show, and the text around it. The report names each scope's joiner (#156) but not what a joiner
- * decides (an {@code allUntil} predicate, a custom joiner's logic), so each section says what the
- * report does show and where it stops.
+ * The ten sections of the gallery, in page order: the code of each, the shape its report must show,
+ * and the text around it. The report names each scope's joiner (#156) but not what a joiner decides
+ * (an {@code allUntil} predicate, a custom joiner's logic), so each section says what the report
+ * does show and where it stops.
  */
 final class GalleryCatalog {
 
@@ -30,6 +31,9 @@ final class GalleryCatalog {
       "scope-tracer-demos/src/main/java/com/ionutbanu/scopetracer/demos/GalleryScenarios.java";
   private static final String ORDERS_SOURCE =
       "scope-tracer-demos/src/main/java/com/ionutbanu/scopetracer/demos/OrderProcessingDemo.java";
+
+  private static final String MANY_RUNS_SOURCE =
+      "scope-tracer-demos/src/main/java/com/ionutbanu/scopetracer/demos/ManyRunsDemo.java";
 
   /** The timeout of the {@code timeout} scenario; its snippet shows the same number. */
   static final long TIMEOUT_MILLIS = 450;
@@ -44,7 +48,8 @@ final class GalleryCatalog {
           timeout(),
           nestedScopes(),
           ignoresInterrupt(),
-          orderProcessing());
+          orderProcessing(),
+          manyRuns());
 
   private static GalleryScenario scenario(
       String id,
@@ -303,8 +308,8 @@ final class GalleryCatalog {
         """
         This is the report that the landing page shows. Every scope in it has the JDK's \
         default joiner, <code>awaitAllSuccessfulOrThrow</code>. A recording of a few runs is \
-        easy to read one at a time; a real service gives you hundreds, and then the report is \
-        a list of scopes with a search and outcome filters instead.""",
+        easy to read one at a time; a real service gives you hundreds, and then the report \
+        opens on an overview, as in many-runs below.""",
         ORDERS_SOURCE,
         "docs/example/order-processing-report.html",
         "../example/order-processing-report.html",
@@ -312,6 +317,34 @@ final class GalleryCatalog {
         true,
         orderShape(),
         OrderProcessingDemo::runOrders);
+  }
+
+  private static GalleryScenario manyRuns() {
+    return new GalleryScenario(
+        "many-runs",
+        "many-runs: an overview of 64 requests",
+        """
+        <code>ManyRunsDemo</code> is a small shop that serves 64 requests: too many to read one \
+        by one. With more than twelve runs the report opens on an overview of the kinds of run, \
+        those with problems first. For each kind it says how often it ran and how long it took, \
+        draws the shape its runs share, and lists the runs that went differently. Look at \
+        <b>checkout</b>: four were declined by their <b>fraud-check</b>, and in those four \
+        <b>shipping-quote</b> kept running after the cancel. Four of <b>product-page</b> \
+        reached their deadline, and in <b>price</b> a supplier refused five times and another \
+        one answered. Click a run in a list or a bar of a chart to open that run as in the \
+        reports above; "Next run" goes through the rest of the list.""",
+        """
+        The overview groups runs by the name of their first scope without the number at its \
+        end, so requests with unrelated names stay apart. As in the timeout section, \
+        <code>TracedScope</code> does not record when a deadline passed, so the report cannot \
+        say how long the tasks of a <b>product-page</b> ran on after it.""",
+        MANY_RUNS_SOURCE,
+        "docs/gallery/reports/many-runs.html",
+        "reports/many-runs.html",
+        false,
+        false,
+        manyRunsShape(),
+        ManyRunsDemo::serve);
   }
 
   // ── Shapes ───────────────────────────────────────────────────────────────────
@@ -353,6 +386,75 @@ final class GalleryCatalog {
       }
     }
     return new Shape(scopes, List.of());
+  }
+
+  /**
+   * The requests of {@link ManyRunsDemo}. The timing checks are for what the overview says of a
+   * whole kind: which task set the time, which runs are the slowest, and what ran on after a
+   * cancel.
+   */
+  private static Shape manyRunsShape() {
+    var scopes = new ArrayList<ExpectedScope>();
+    var inOrder = new ArrayList<String>();
+    var timing = new ArrayList<TimingCheck>();
+    for (int n = 1; n <= ManyRunsDemo.CHECKOUTS; n++) {
+      var checkout = "checkout-" + n;
+      var payment = "payment-" + n;
+      boolean declined = n % 6 == 0;
+      inOrder.add(checkout);
+      scopes.add(
+          scope(
+              checkout,
+              succeeded("reserve-stock"),
+              declined ? failed("payment", "declined") : succeeded("payment"),
+              succeeded("shipping-quote")));
+      scopes.add(
+          nested(
+              payment,
+              checkout,
+              "payment",
+              declined ? failed("fraud-check", "declined") : succeeded("fraud-check"),
+              declined ? cancelled("card-auth") : succeeded("card-auth")));
+      timing.add(finishesLast(checkout, "shipping-quote", 50));
+      timing.add(
+          declined
+              ? cancelledWithin(payment, "fraud-check", 50, "card-auth")
+              : finishesLast(payment, "card-auth", 50));
+      if (n > ManyRunsDemo.OTHERS) continue;
+
+      var page = "product-page-" + n;
+      boolean slow = n % 5 == 0;
+      inOrder.add(page);
+      scopes.add(
+          scope(page, succeeded("details"), slow ? cancelled("reviews") : succeeded("reviews")));
+      timing.add(finishesLast(page, "reviews", 50));
+
+      var price = "price-" + n;
+      boolean refuses = n % 4 == 0;
+      inOrder.add(price);
+      scopes.add(
+          scope(
+              price,
+              refuses ? failed("supplier-a", "refused") : succeeded("supplier-a"),
+              refuses ? succeeded("supplier-b") : cancelled("supplier-b"),
+              cancelled("supplier-c")));
+      timing.add(
+          refuses
+              ? cancelledWithin(price, "supplier-b", 50, "supplier-c")
+              : cancelledWithin(price, "supplier-a", 50, "supplier-b", "supplier-c"));
+    }
+    timing.add(opensInOrder(inOrder));
+    timing.add(slowest("checkout-", 50, "checkout-13"));
+    timing.add(
+        slowest(
+            "product-page-",
+            50,
+            "product-page-5",
+            "product-page-10",
+            "product-page-15",
+            "product-page-20"));
+    timing.add(slowest("price-", 50, "price-7"));
+    return new Shape(scopes, timing);
   }
 
   // ── Timing checks ────────────────────────────────────────────────────────────
@@ -413,6 +515,42 @@ final class GalleryCatalog {
       return actual >= gap
           ? List.of()
           : List.of(last + " ended " + actual + " ms after the next task, expected " + gap);
+    };
+  }
+
+  /** The root scopes open in the order of {@code names}, which numbers the runs of the report. */
+  static TimingCheck opensInOrder(List<String> names) {
+    return model -> {
+      var actual =
+          model.scopes().stream().filter(s -> s.parent() == null).map(ScopeRecord::name).toList();
+      return actual.equals(names)
+          ? List.of()
+          : List.of("the runs opened in the order " + actual + ", expected " + names);
+    };
+  }
+
+  /**
+   * Of the scopes whose name starts with {@code prefix}, each of {@code names} lasted at least
+   * {@code gap} ms longer than any other.
+   */
+  static TimingCheck slowest(String prefix, long gap, String... names) {
+    return model -> {
+      var slow = List.of(names);
+      var problems = new ArrayList<String>();
+      var others =
+          model.scopes().stream()
+              .filter(s -> s.name().startsWith(prefix) && !slow.contains(s.name()))
+              .mapToLong(s -> millis(s.openTime(), s.closeTime()))
+              .max()
+              .orElseThrow();
+      for (var name : slow) {
+        var s = Shape.byName(model).get(name);
+        var actual = millis(s.openTime(), s.closeTime()) - others;
+        if (actual < gap) {
+          problems.add(name + " lasted " + actual + " ms longer than the next, expected " + gap);
+        }
+      }
+      return problems;
     };
   }
 

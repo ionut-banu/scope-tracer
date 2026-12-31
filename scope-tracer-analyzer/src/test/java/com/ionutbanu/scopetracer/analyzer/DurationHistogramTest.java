@@ -837,8 +837,8 @@ class DurationHistogramTest {
   }
 
   @Test
-  void noReportHasIt() throws Exception {
+  void theReportOfARecordingOfManyRunsHasIt() throws Exception {
     var model = JfrParser.parse(resource("recordings/v0.8.0-findings.jfr"));
-    assertThat(HtmlRenderer.render(model)).doesNotContain("kind-times");
+    assertThat(HtmlRenderer.render(model)).contains("<figure class=\"kind-times\"");
   }
 }

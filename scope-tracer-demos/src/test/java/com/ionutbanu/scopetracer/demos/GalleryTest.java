@@ -22,6 +22,9 @@ class GalleryTest {
   private static final long PAGE_BUDGET = 40 * 1024;
   private static final long REPORT_BUDGET = 220 * 1024;
 
+  /** For {@code many-runs}, which holds 64 runs. */
+  private static final long OVERVIEW_BUDGET = 1536 * 1024;
+
   /**
    * The heading after the banner, with only the zero-size definitions of the diagram and the clock
    * between: they must be outside the runs, which can be hidden.
@@ -54,7 +57,7 @@ class GalleryTest {
   }
 
   @Test
-  void theCatalogHasTheNineSectionsInOrder() {
+  void theCatalogHasTheTenSectionsInOrder() {
     assertThat(GalleryCatalog.ALL)
         .extracting(GalleryScenario::id)
         .containsExactly(
@@ -66,7 +69,8 @@ class GalleryTest {
             "timeout",
             "nested",
             "ignores-interrupt",
-            "order-processing");
+            "order-processing",
+            "many-runs");
   }
 
   @Test
@@ -160,6 +164,32 @@ class GalleryTest {
             org.assertj.core.groups.Tuple.tuple("request", null, null),
             org.assertj.core.groups.Tuple.tuple("checkout", "request", "handle-checkout"),
             org.assertj.core.groups.Tuple.tuple("payment", "checkout", "take-payment"));
+  }
+
+  /** One entry for each scope, and none for the overview's section of a kind of run. */
+  @Test
+  void theReportParserReadsAnOverview() throws Exception {
+    var html = read("docs/gallery/reports/many-runs.html");
+    assertThat(html).contains("<div id=\"overview\">", "<section class=\"kind-section\"");
+
+    var observed = ReportRows.observe(html);
+
+    assertThat(observed).hasSize(88);
+    assertThat(observed.stream().filter(s -> s.parent() == null)).hasSize(64);
+    assertThat(observed).extracting(Shape.ObservedScope::name).doesNotContain("");
+  }
+
+  /** The text over the report names a finding of each kind (#440). */
+  @Test
+  void theOverviewShowsWhatEachKindWasWrittenToShow() throws Exception {
+    var html = read("docs/gallery/reports/many-runs.html");
+
+    assertThat(html)
+        .contains("<h1>64 runs of 3 kinds over ")
+        .contains("</b> kept running after the cancel in 4 runs, for ")
+        .contains("4 runs failed the same way: ")
+        .contains("4 runs reached a deadline")
+        .contains("5 runs had a task fail and another answer, so they still succeeded.");
   }
 
   /** The text beside the report says that it names the deadline, and not when it was (#399). */
@@ -274,7 +304,7 @@ class GalleryTest {
     for (var s : GalleryCatalog.ALL) {
       assertThat(Files.size(root.resolve(s.reportFile())))
           .as(s.id())
-          .isLessThanOrEqualTo(REPORT_BUDGET);
+          .isLessThanOrEqualTo(s.id().equals("many-runs") ? OVERVIEW_BUDGET : REPORT_BUDGET);
     }
   }
 

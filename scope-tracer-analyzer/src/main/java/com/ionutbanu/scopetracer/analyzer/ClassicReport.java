@@ -43,9 +43,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Writes the report page {@link HtmlRenderer} returns: the legend, the summary, the overview and a
- * section per scope with its task table and SVG timeline, in the full and the condensed form. The
- * rules it shares with the tree view stay in {@link HtmlRenderer}.
+ * Writes the list of scopes, which {@link HtmlRenderer} returns only for a model with no run: the
+ * legend, the summary, the overview and a section per scope with its task table and SVG timeline,
+ * in the full and the condensed form. {@link RunPage} has its tables. The rules it shares with the
+ * tree view stay in {@link HtmlRenderer}.
  */
 final class ClassicReport {
 

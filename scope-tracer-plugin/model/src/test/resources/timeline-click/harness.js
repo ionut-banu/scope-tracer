@@ -4,8 +4,11 @@
 // Every scenario dispatches click events at real elements of the report and records what was sent;
 // the result is written as JSON into a pre element, #timeline-click-result, for the test to read from
 // --dump-dom. Nothing here decides pass or fail: the test does.
-(function () {
+// On load, as only then has the page gone to its address.
+window.addEventListener('load', function () {
   var out = {};
+  // the run that the address opens in a report of many runs; every other report has no address
+  var opened = document.querySelector(':target') || document;
 
   function click(el, init) {
     init = init || {};
@@ -22,7 +25,7 @@
   }
 
   function pick(selector) {
-    var el = document.querySelector(selector);
+    var el = opened.querySelector(selector);
     if (!el) throw new Error('the report has nothing matching ' + selector);
     return el;
   }
@@ -31,7 +34,7 @@
   function clickAll(selector) {
     pick(selector);
     var sent = [];
-    document.querySelectorAll(selector).forEach(function (el) {
+    opened.querySelectorAll(selector).forEach(function (el) {
       sent = sent.concat(click(el));
     });
     return sent;
@@ -64,7 +67,7 @@
     out.rowCell = { expected: ids(row), sent: click(row.querySelector('td')) };
     out.rowItself = { expected: ids(row), sent: click(row) };
     var root = bar.getAttribute('data-scope-id');
-    var nestedBar = document.querySelector(
+    var nestedBar = opened.querySelector(
       '.clock .row[data-task-id]:not([data-scope-id="' + root + '"])');
     if (nestedBar) {
       out.nestedBar = { expected: ids(nestedBar), sent: click(nestedBar.querySelector('.bar')) };
@@ -93,7 +96,7 @@
     excluded.stepNumbers = clickAll('.steps button');
     excluded.reportSummaries = clickAll('.clock > summary, .exact > summary');
     if (document.querySelector('nav')) excluded.runStrip = clickAll('nav a, nav a *');
-    var stack = document.querySelector('details.stack-trace');
+    var stack = opened.querySelector('details.stack-trace');
     if (stack) {
       excluded.stackTraceSummary = click(stack.querySelector('summary'));
       excluded.stackTraceBody = click(stack.querySelector('.stack-trace-body') || stack);
@@ -142,6 +145,19 @@
     var first = click(bar.querySelector('.bar'), { detail: 1 });
     var second = click(bar.querySelector('.bar'), { detail: 2 });
     out.doubleClick = { expected: ids(bar), sent: first.concat(second) };
+
+    // what a report of many runs has around the open run
+    if (document.getElementById('overview')) {
+      out.opened = opened.id;
+      opened = document;
+      out.overview = {
+        barAboveTheRun: clickAll('.open-run, .open-run *'),
+        kinds: clickAll('table.kinds, table.kinds *'),
+        search: click(pick('#find')),
+        findingLinks: clickAll('.finding .runs a'),
+        runLinks: clickAll('.all-runs .runs a'),
+      };
+    }
   } catch (e) {
     out.error = String(e && e.stack ? e.stack : e);
   }
@@ -150,4 +166,4 @@
   pre.id = 'timeline-click-result';
   pre.textContent = JSON.stringify(out);
   document.body.appendChild(pre);
-})();
+});
