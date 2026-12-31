@@ -90,7 +90,10 @@ public final class HtmlRenderer {
    */
   public static final int DEFAULT_MAX_SCOPES = 2000;
 
-  /** A {@code maxScopes} with which the report holds every run, however many scopes there are. */
+  /**
+   * A {@code maxScopes} with which the report holds every run, however many scopes there are. It
+   * only matters above 12 runs, as any limit does.
+   */
   public static final int UNLIMITED = Integer.MAX_VALUE;
 
   /**

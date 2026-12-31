@@ -179,9 +179,10 @@ class HtmlRendererPageChoiceTest {
     assertThat(assertClassic(loop, 1)).contains(CONDENSED);
   }
 
-  /** {@code runs} roots, a loop of two scopes and a second scope with the id of the first. */
+  /** {@code runs} runs, one with a nested scope, a loop of two and a second scope with id 1. */
   private static TraceModel withStrays(int runs) {
     var scopes = new ArrayList<>(roots(runs).scopes());
+    scopes.add(nested(100, in(2)));
     scopes.add(nested(101, in(102)));
     scopes.add(nested(102, in(101)));
     scopes.add(scope(1, "again", 2000, 2020, ok(1, "a", 2001, 2010)));

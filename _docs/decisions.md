@@ -3806,7 +3806,8 @@ The maintainer decided that the event says it, after two scopes whose
   than the rest, because the overview names what they waited for, and
   that would change from one recording to the next if other runs were
   about as slow. The gate asks for a gap of 50 ms and tries again
-  without it.
+  without it. Its deadline finding does not name the task that was still
+  running, as `TracedScope` records no cancel for a deadline.
 - **D10, the other nine reports were not recorded again**: `--check`
   finds them as the renderer writes them, and new times would only add
   to the change.

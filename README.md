@@ -127,12 +127,12 @@ name and a table of the kinds, those with problems first. Then, for each kind:
 - **Did cancelling work?** — whether the tasks stopped when their scope was cancelled, or kept
   running.
 - **Runs that went differently** — those that failed the same way, ignored a cancel, hit a deadline,
-  hid a failure or were much slower, each a link. **All runs** lists the rest.
+  hid a failure or were much slower, each a link. **All runs** lists every run of the kind.
 - **Exact numbers** — the statistics of [repeated scopes](#repeated-scopes), described below.
 
 Each run opens in the view described above, with "Previous run" and "Next run" through the list you
 came from. Above 2,000 scopes the overview still counts every run, but
-[holds only some of them](#the-analyzer).
+[holds 300 of them at most](#the-analyzer).
 
 In both, "Exact numbers" of a run has, for each scope:
 
@@ -378,7 +378,7 @@ java --enable-preview \
 
 The report is written while the JVM shuts down, so a large recording delays exit (about 3 s
 for 10,000 scopes, measured on a laptop; the parse is most of it). A recording of more than 2,000
-scopes and 12 runs gets a report that holds only some of its runs (see
+scopes and 12 runs gets a report that holds 300 of its runs at most (see
 [the analyzer](#the-analyzer)); the `.jfr` holds everything.
 `html=false` turns it off. A JVM killed outright
 (`kill -9`, `Runtime.halt`) runs no shutdown hooks and gets no report; JFR leaves an empty
@@ -605,12 +605,13 @@ A report of 1 to 12 runs draws every scope. One run of 1,000 tasks makes a 1.1 M
 recording of 1,700 scopes in 1,100 runs makes 14.4 MB.
 Above 2,000 scopes (nested ones included) an overview is condensed: it still counts every run, but
 holds only up to 200 of those with a problem and the 100 slowest others, taken in turn from each
-kind, and has no embedded trace or "Export JSON" button. That makes 1 to 3 MB (2.9 MB for 2,270
-scopes, 3.0 MB for 100,000). A notice in the report and one `analyzer: warning:` line say how many
-of the runs it holds. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no leading
-zero) and `--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The limit
-changes nothing for 12 runs or fewer. The agent's report at exit, and the plugin's Timeline, use the
-2,000 limit.
+kind, and has no embedded trace or "Export JSON" button. The file then depends on how large those
+runs are, not on how many there were: 2.9 MB for a recording of 2,270 scopes in 1,474 runs, 18.5 MB
+for 400 runs of 50 scopes. When it leaves runs out, a notice in the report and one `analyzer: warning:`
+line say how many it holds. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no
+leading zero) and `--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The
+limit changes nothing for 12 runs or fewer. The agent's report at exit, and the plugin's Timeline,
+use the 2,000 limit.
 
 Or use the programmatic API (put the `scope-tracer-analyzer` jar on the classpath). The
 analyzer logs through SLF4J and brings no binding: your application's own decides where its
@@ -665,7 +666,7 @@ Nine runnable examples, and the gallery generator, are included in `scope-tracer
 | `AgentDemo` | Zero-code-change — plain `StructuredTaskScope`, traced by the agent |
 | `LiveServiceDemo` | On-demand monitoring — long-running service; use `jcmd` to turn tracing on/off without restarting |
 | `OrderProcessingDemo` | Multi-level nesting — e-commerce pipeline with payment and inventory sub-scopes; fraud failures; critical-path highlighting |
-| `ManyRunsDemo` | A report of many runs — a shop that serves 64 requests of three kinds; declined payments, a task that ignores its cancel, a deadline and a race between mirrors |
+| `ManyRunsDemo` | A report of many runs — a shop that serves 64 requests of three kinds; declined payments, a task that ignores its cancel, a deadline and a race between suppliers |
 | `LiveOrderProcessingDemo` | Live version of `OrderProcessingDemo` — runs until Ctrl+C; use `jcmd` to capture windows of the nested pipeline |
 | `FilteringDemo` | The agent's capture filters and sampling — opens five kinds of scope (one of them ten times); the `include.name`, `exclude.name`, `include.package`, `exclude.package` and `sample.rate` arguments decide which reach the report |
 | `ScopeTracerDemo` | Cancellation and nesting under the agent, with no clone or build: `jbang demo@ionut-banu/scope-tracer` (see the quick start); the source is `scope-tracer-demos/jbang/ScopeTracerDemo.java`, not part of the `mvn` demos below |
