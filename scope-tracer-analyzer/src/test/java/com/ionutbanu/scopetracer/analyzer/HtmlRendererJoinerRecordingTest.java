@@ -1,5 +1,8 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clock;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.exact;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.traceData;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -53,7 +56,7 @@ class HtmlRendererJoinerRecordingTest {
                 scope.join();
               }
             });
-    String html = ClassicReport.render(model);
+    String html = HtmlRenderer.render(model);
     var meta = metaLines(html);
 
     assertThat(meta.get("fail-default"))
@@ -124,7 +127,7 @@ class HtmlRendererJoinerRecordingTest {
         .extracting(ScopeRecord::joiner)
         .containsExactly("Joiner.allSuccessfulOrThrow", custom);
 
-    String html = ClassicReport.render(model);
+    String html = HtmlRenderer.render(model);
     var lines = sections(html);
     assertThat(lines)
         .anySatisfy(
@@ -246,9 +249,12 @@ class HtmlRendererJoinerRecordingTest {
                         s.join()))
             .toList();
     String without =
-        ClassicReport.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));
-    String taken = JoinerText.strip(html, model.scopes());
-    assertThat(TestJson.withoutKinds(taken))
-        .isEqualTo(TestJson.withoutKinds(JoinerText.strip(without, stripped)));
+        HtmlRenderer.render(new TraceModel(stripped, model.leftOut(), model.recordingEnd()));
+    assertThat(JoinerText.strip(exact(html), model.scopes()))
+        .isEqualTo(JoinerText.strip(exact(without), stripped));
+    assertThat(JoinerText.strip(clock(html), model.scopes()))
+        .isEqualTo(JoinerText.strip(clock(without), stripped));
+    assertThat(TestJson.withoutKinds(JoinerText.strip(traceData(html), model.scopes())))
+        .isEqualTo(TestJson.withoutKinds(JoinerText.strip(traceData(without), stripped)));
   }
 }

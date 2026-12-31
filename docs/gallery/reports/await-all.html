@@ -9,7 +9,7 @@
 :root {
   color-scheme: light dark;
   --bg: #fafafa; --fg: #212121; --muted: #616161; --subtle: #707070; --strong: #424242;
-  --border: #e0e0e0; --th-bg: #f5f5f5; --track: #f0f0f0; --tick: #bdbdbd; --bar-text: #ffffff;
+  --border: #e0e0e0; --th-bg: #f5f5f5; --tick: #bdbdbd;
   --success-text: #2e7d32; --failed-text: #c62828; --cancelled-text: #b34700; --unknown-text: #6e6e6e;
   --critical-text: #b45309; --link: #1565c0; --scope-edge: #1565c0; --cancel-line: #6a1b9a;
   --input-bg: #ffffff; --input-border: #bdbdbd; --hover-bg: #f5f5f5;
@@ -18,7 +18,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-    --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+    --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
     --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
     --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
     --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -28,7 +28,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #14161a; --fg: #e8e8e8; --muted: #a0a6ad; --subtle: #9aa0a6; --strong: #d0d4d8;
-  --border: #3a3f46; --th-bg: #23262b; --track: #2a2e34; --tick: #5a6068; --bar-text: #ffffff;
+  --border: #3a3f46; --th-bg: #23262b; --tick: #5a6068;
   --success-text: #81c784; --failed-text: #ff8a80; --cancelled-text: #ffb74d; --unknown-text: #9aa0a6;
   --critical-text: #fbbf24; --link: #6ea8fe; --scope-edge: #6ea8fe; --cancel-line: #ce93d8;
   --input-bg: #1e2126; --input-border: #5a6068; --hover-bg: #2c3036;
@@ -51,34 +51,15 @@ th { background: var(--th-bg); }
 .outcome-failed    { color: var(--failed-text); font-weight: bold; }
 .outcome-cancelled { color: var(--cancelled-text); font-weight: bold; }
 .outcome-unknown   { color: var(--unknown-text); }
-.timeline-wrap { overflow-x: auto; margin-bottom: 0.5rem; }
-svg.timeline { display: block; width: 100%; height: auto; }
-svg .track { fill: var(--track); }
-svg .tick { stroke: var(--tick); stroke-width: 1; }
 svg .tick-label { fill: var(--subtle); }
-svg .bar-label { fill: var(--bar-text); }
 .child-scope { margin-left: 2rem; border-left: 3px solid var(--scope-edge); padding-left: 1rem; }
 .parent-ref  { font-size: 0.75rem; color: var(--muted); font-weight: normal; margin-left: 0.5rem; }
 .nested-scope-ref { font-size: 0.75rem; color: var(--link); margin-left: 0.5rem; }
 .critical-path-note { color: var(--critical-text); font-size: 0.75rem; margin-left: 0.3rem; }
 .legend { display: flex; gap: 1.2rem; font-size: 0.8rem; margin-bottom: 1rem; color: var(--muted); flex-wrap: wrap; }
 .legend-item { display: flex; align-items: center; gap: 0.3rem; }
-.legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.filter-bar { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--muted); }
-.filter-bar input[type="text"] { font-family: monospace; font-size: 0.85rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; width: 200px; background: var(--input-bg); color: var(--fg); }
-.filter-bar label { display: flex; align-items: center; gap: 0.3rem; cursor: pointer; }
-.filter-bar button { font-family: monospace; font-size: 0.8rem; padding: 0.3rem 0.6rem; border: 1px solid var(--input-border); border-radius: 3px; background: var(--input-bg); cursor: pointer; color: var(--strong); }
-.filter-bar button:hover { background: var(--hover-bg); }
-.filter-sep { color: var(--subtle); }
 .anchor-link { font-size: 0.75rem; color: var(--subtle); text-decoration: none; margin-left: 0.4rem; font-weight: normal; }
 .anchor-link:hover { color: var(--link); }
-.overview-label { font-size: 0.75rem; color: var(--subtle); margin-bottom: 0.2rem; }
-details.scope-group { margin-bottom: 1.5rem; }
-details.scope-group > summary { cursor: pointer; font-size: 0.9rem; font-weight: bold; padding: 0.4rem 0; list-style: none; border-bottom: 2px solid var(--border); margin-bottom: 1rem; color: var(--strong); }
-details.scope-group > summary::marker, details.scope-group > summary::-webkit-details-marker { display: none; }
-details.scope-group > summary::before { content: "▶ "; font-size: 0.65rem; color: var(--subtle); }
-details.scope-group[open] > summary::before { content: "▼ "; }
-.group-stats { font-size: 0.75rem; font-weight: normal; color: var(--muted); margin-left: 0.5rem; }
 details.stack-trace { margin-top: 0.25rem; }
 details.stack-trace > summary { cursor: pointer; color: var(--subtle); font-size: 0.75rem; }
 pre.stack-trace-body { font-size: 0.7rem; margin: 0.25rem 0 0; overflow-x: auto; white-space: pre; color: var(--code-fg); background: var(--code-bg); padding: 0.4rem; border-radius: 3px; }
@@ -278,10 +259,10 @@ nav a[aria-current] .name { font-weight: bold; }
 </div>
 <div class="cause" tabindex="0">
 <svg width="764" height="156" viewBox="0 0 764 156" role="group" aria-label="Cause diagram of await-all">
-<g class="scope" data-for-scope="33" role="group" aria-label="await-all, failure ignored"><rect class="failed" x="8" y="8" width="748" height="140"/><text class="name" x="44" y="27">await-all</text><text class="about" x="44" y="42">allUntil · failure ignored</text>
-<g class="box" data-scope-id="33" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 thumbnail: success</title><rect class="success" x="22" y="84" width="224" height="50"/><text class="label" x="134" y="105">#1 thumbnail</text><text class="state success" x="134" y="123">success</text><text class="not-ended" x="134" y="123">not ended yet</text></g>
-<g class="box" data-scope-id="33" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 metadata: failed (root cause)</title><rect class="failed" x="270" y="84" width="224" height="50"/><text class="label" x="382" y="105">#2 metadata</text><text class="state failed" x="382" y="123">failed (root cause)</text><text class="not-ended" x="382" y="123">not ended yet</text></g>
-<g class="box" data-scope-id="33" data-task-id="3" role="button" tabindex="0" data-end-step="3"><title>#3 transcript: success</title><rect class="success" x="518" y="84" width="224" height="50"/><text class="label" x="630" y="105">#3 transcript</text><text class="state success" x="630" y="123">success</text><text class="not-ended" x="630" y="123">not ended yet</text></g>
+<g class="scope" data-for-scope="121" role="group" aria-label="await-all, failure ignored"><rect class="failed" x="8" y="8" width="748" height="140"/><text class="name" x="44" y="27">await-all</text><text class="about" x="44" y="42">allUntil · failure ignored</text>
+<g class="box" data-scope-id="121" data-task-id="1" role="button" tabindex="0" data-end-step="2"><title>#1 thumbnail: success</title><rect class="success" x="22" y="84" width="224" height="50"/><text class="label" x="134" y="105">#1 thumbnail</text><text class="state success" x="134" y="123">success</text><text class="not-ended" x="134" y="123">not ended yet</text></g>
+<g class="box" data-scope-id="121" data-task-id="2" role="button" tabindex="0" data-end-step="2"><title>#2 metadata: failed (root cause)</title><rect class="failed" x="270" y="84" width="224" height="50"/><text class="label" x="382" y="105">#2 metadata</text><text class="state failed" x="382" y="123">failed (root cause)</text><text class="not-ended" x="382" y="123">not ended yet</text></g>
+<g class="box" data-scope-id="121" data-task-id="3" role="button" tabindex="0" data-end-step="3"><title>#3 transcript: success</title><rect class="success" x="518" y="84" width="224" height="50"/><text class="label" x="630" y="105">#3 transcript</text><text class="state success" x="630" y="123">success</text><text class="not-ended" x="630" y="123">not ended yet</text></g>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><circle class="tone-open" cx="26" cy="26" r="12"/><text class="digits" x="26" y="30">1</text></g>
 <g class="pin" data-step="2" aria-hidden="true"><circle class="tone-fail" cx="282" cy="70" r="12"/><text class="digits" x="282" y="74">2</text></g>
@@ -293,7 +274,7 @@ nav a[aria-current] .name { font-weight: bold; }
 <ol class="steps" role="list">
 <li><button type="button" class="tone-open" aria-label="Show step 1">1</button><span><b class="scope">await-all</b> opens on thread main and forks 3 tasks. Its joiner is allUntil.</span></li>
 <li><button type="button" class="tone-fail" aria-label="Show step 2">2</button><span><b class="task">metadata</b> throws IllegalStateException: "metadata unreadable".</span></li>
-<li><button type="button" class="tone-open" aria-label="Show step 3">3</button><span><b class="scope">await-all</b> closes after 603.75ms. join() did not throw.</span></li>
+<li><button type="button" class="tone-open" aria-label="Show step 3">3</button><span><b class="scope">await-all</b> closes after 601.25ms. join() did not throw.</span></li>
 </ol>
 </div>
 </div>
@@ -302,24 +283,24 @@ nav a[aria-current] .name { font-weight: bold; }
 <svg width="1008" height="170" viewBox="0 0 1008 170" role="group" aria-label="await-all on a clock">
 <g class="axis" aria-hidden="true">
 <line class="grid" x1="147" y1="20" x2="147" y2="162"/><text class="tick-label" x="147" y="14">0</text>
-<line class="grid" x1="246.38" y1="20" x2="246.38" y2="162"/><text class="tick-label" x="246.38" y="14">+100ms</text>
-<line class="grid" x1="345.76" y1="20" x2="345.76" y2="162"/><text class="tick-label" x="345.76" y="14">+200ms</text>
-<line class="grid" x1="445.14" y1="20" x2="445.14" y2="162"/><text class="tick-label" x="445.14" y="14">+300ms</text>
-<line class="grid" x1="544.52" y1="20" x2="544.52" y2="162"/><text class="tick-label" x="544.52" y="14">+400ms</text>
-<line class="grid" x1="643.89" y1="20" x2="643.89" y2="162"/><text class="tick-label" x="643.89" y="14">+500ms</text>
-<line class="grid" x1="743.27" y1="20" x2="743.27" y2="162"/><text class="tick-label" x="743.27" y="14">+600ms</text>
+<line class="grid" x1="246.79" y1="20" x2="246.79" y2="162"/><text class="tick-label" x="246.79" y="14">+100ms</text>
+<line class="grid" x1="346.59" y1="20" x2="346.59" y2="162"/><text class="tick-label" x="346.59" y="14">+200ms</text>
+<line class="grid" x1="446.38" y1="20" x2="446.38" y2="162"/><text class="tick-label" x="446.38" y="14">+300ms</text>
+<line class="grid" x1="546.17" y1="20" x2="546.17" y2="162"/><text class="tick-label" x="546.17" y="14">+400ms</text>
+<line class="grid" x1="645.96" y1="20" x2="645.96" y2="162"/><text class="tick-label" x="645.96" y="14">+500ms</text>
+<line class="grid" x1="745.76" y1="20" x2="745.76" y2="162"/><text class="tick-label" x="745.76" y="14">+600ms</text>
 </g>
-<g class="row scope" data-for-scope="33" role="group" aria-label="await-all, failure ignored"><text class="label" x="8" y="62">await-all</text><rect class="bar" x="147" y="51" width="600" height="14" style="fill:#1565c0"><title>await-all | 603.75ms | joiner: Joiner.allUntil</title></rect><text class="note" x="784" y="62">603.75ms · failure ignored</text>
+<g class="row scope" data-for-scope="121" role="group" aria-label="await-all, failure ignored"><text class="label" x="8" y="62">await-all</text><rect class="bar" x="147" y="51" width="600" height="14" style="fill:#1565c0"><title>await-all | 601.25ms | joiner: Joiner.allUntil</title></rect><text class="note" x="784" y="62">601.25ms · failure ignored</text>
 </g>
-<g class="row task" data-scope-id="33" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="992" height="24"/><title>#1 thumbnail: success</title><text class="label" x="16" y="86">#1 thumbnail</text><rect class="bar" x="147.17" y="75" width="152.37" height="14" style="fill:#4caf50"><title>task 1 | thumbnail | vt-125 | success</title></rect><text class="note success" x="784" y="86">153.32ms · success</text>
+<g class="row task" data-scope-id="121" data-task-id="1" role="button" tabindex="0"><rect class="hit" x="8" y="70" width="992" height="24"/><title>#1 thumbnail: success</title><text class="label" x="16" y="86">#1 thumbnail</text><rect class="bar" x="147.33" y="75" width="150.19" height="14" style="fill:#4caf50"><title>task 1 | thumbnail | vt-409 | success</title></rect><text class="note success" x="784" y="86">150.50ms · success</text>
 </g>
-<g class="row task" data-scope-id="33" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="992" height="44"/><title>#2 metadata: failed (root cause)</title><text class="label" x="16" y="130">#2 metadata</text><rect class="bar" x="147.33" y="119" width="301.48" height="14" style="fill:#e53935"><title>task 2 | metadata | vt-126 | failed: java.lang.IllegalStateException: metadata unreadable</title></rect><text class="note failed" x="784" y="130">303.37ms · failed (root cause)</text>
+<g class="row task" data-scope-id="121" data-task-id="2" role="button" tabindex="0"><rect class="hit" x="8" y="94" width="992" height="44"/><title>#2 metadata: failed (root cause)</title><text class="label" x="16" y="130">#2 metadata</text><rect class="bar" x="147.48" y="119" width="301.02" height="14" style="fill:#e53935"><title>task 2 | metadata | vt-410 | failed: java.lang.IllegalStateException: metadata unreadable</title></rect><text class="note failed" x="784" y="130">301.65ms · failed (root cause)</text>
 </g>
-<g class="row task" data-scope-id="33" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="138" width="992" height="24"/><title>#3 transcript: success</title><text class="label" x="16" y="154">#3 transcript</text><rect class="bar" x="147.39" y="143" width="599.37" height="14" style="fill:#4caf50"><title>task 3 | transcript | vt-127 | success</title></rect><text class="note success" x="784" y="154">603.12ms · success</text>
+<g class="row task" data-scope-id="121" data-task-id="3" role="button" tabindex="0"><rect class="hit" x="8" y="138" width="992" height="24"/><title>#3 transcript: success</title><text class="label" x="16" y="154">#3 transcript</text><rect class="bar" x="147.71" y="143" width="599.13" height="14" style="fill:#4caf50"><title>task 3 | transcript | vt-411 | success</title></rect><text class="note success" x="784" y="154">600.38ms · success</text>
 </g>
 <g class="pin" data-step="1" aria-hidden="true"><rect class="tone-open" x="138" y="31" width="18" height="18"/><text class="digits" x="147" y="44">1</text></g>
 <g class="pin" data-step="3" aria-hidden="true"><rect class="tone-open" x="738" y="31" width="18" height="18"/><text class="digits" x="747" y="44">3</text></g>
-<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="439.81" y="99" width="18" height="18"/><text class="digits" x="448.81" y="112">2</text></g>
+<g class="pin" data-step="2" aria-hidden="true"><rect class="tone-fail" x="439.51" y="99" width="18" height="18"/><text class="digits" x="448.51" y="112">2</text></g>
 </svg>
 </div>
 </details>
@@ -327,24 +308,24 @@ nav a[aria-current] .name { font-weight: bold; }
 <div class="scopes">
 <section id="scope-0" data-scope="await-all" data-outcome="failed">
 <h2>await-all <a class="anchor-link" href="#scope-0" title="copy link to this scope">#</a></h2>
-<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 12:34:18.036 &nbsp;|&nbsp; duration: 603.75ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.allUntil</div>
+<div class="scope-meta">thread: main &nbsp;|&nbsp; opened: 14:23:26.528 &nbsp;|&nbsp; duration: 601.25ms &nbsp;|&nbsp; tasks: 3 &nbsp;|&nbsp; joiner: Joiner.allUntil</div>
 <table>
 <tr><th>#</th><th>name</th><th>thread</th><th>fork offset</th><th>duration</th><th>outcome</th></tr>
-<tr data-scope-id="33" data-task-id="1"><td>1</td><td>thumbnail</td><td>vt-125</td><td>+174.72µs</td><td>153.32ms</td><td><span class="outcome-success">success</span></td></tr>
-<tr data-scope-id="33" data-task-id="2"><td>2</td><td>metadata</td><td>vt-126</td><td>+327.13µs</td><td>303.37ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: metadata unreadable</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: metadata unreadable
+<tr data-scope-id="121" data-task-id="1"><td>1</td><td>thumbnail</td><td>vt-409</td><td>+334.68µs</td><td>150.50ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="121" data-task-id="2"><td>2</td><td>metadata</td><td>vt-410</td><td>+483.25µs</td><td>301.65ms</td><td><span class="outcome-failed">failed: java.lang.IllegalStateException: metadata unreadable</span><details class="stack-trace"><summary>stack trace</summary><pre class="stack-trace-body">java.lang.IllegalStateException: metadata unreadable
 	at com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$awaitAll$2(GalleryScenarios.java:96)
 	at com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)
 	at java.base/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)
 	at java.base/java.lang.VirtualThread.run(VirtualThread.java:470)
 </pre></details></td></tr>
-<tr data-scope-id="33" data-task-id="3"><td>3</td><td>transcript</td><td>vt-127</td><td>+389.91µs</td><td>603.12ms</td><td><span class="outcome-success">success</span></td></tr>
+<tr data-scope-id="121" data-task-id="3"><td>3</td><td>transcript</td><td>vt-411</td><td>+706.71µs</td><td>600.38ms</td><td><span class="outcome-success">success</span></td></tr>
 </table>
 </section>
 </div>
 </details>
 </article>
 <button type="button" id="export-json" hidden>Export JSON</button>
-<script type="application/json" id="trace-data">{"scopes":[{"scopeId":33,"name":"await-all","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.allUntil","openTime":"2026-12-30T12:34:18.036954912Z","closeTime":"2026-12-30T12:34:18.640705229Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"thumbnail","threadName":"","threadId":125,"forkTime":"2026-12-30T12:34:18.037129633Z","completionTime":"2026-12-30T12:34:18.190449344Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95}},{"taskId":2,"taskName":"metadata","threadName":"","threadId":126,"forkTime":"2026-12-30T12:34:18.037282037Z","completionTime":"2026-12-30T12:34:18.340651448Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"metadata unreadable","stackTrace":"java.lang.IllegalStateException: metadata unreadable\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$awaitAll$2(GalleryScenarios.java:96)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}},{"taskId":3,"taskName":"transcript","threadName":"","threadId":127,"forkTime":"2026-12-30T12:34:18.037344823Z","completionTime":"2026-12-30T12:34:18.640461871Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-30T12:34:18.640705229Z","kinds":[{"key":"await-all","runs":1,"verdicts":{"succeeded":0,"failed":0,"failedWithoutThrowing":1,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":603750317,"p95":null,"p99":null,"max":603750317},"endedBy":{"setter":0,"deadline":0,"failure":1,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"await-all","joiner":"Joiner.allUntil","instances":1,"p50Nanos":603750317,"threw":0,"ownerCancelled":0,"tasks":[{"label":"thumbnail","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95},"runs":1,"p50Nanos":153319711,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"metadata","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96},"runs":1,"p50Nanos":null,"rootCauses":1,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"transcript","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97},"runs":1,"p50Nanos":603117048,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0}]}],"findings":[{"type":"hiddenFailure","runs":[33],"label":"metadata","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}}]}],"slowCancelNanos":100000000}</script>
+<script type="application/json" id="trace-data">{"scopes":[{"scopeId":121,"name":"await-all","ownerThreadName":"main","ownerThreadId":3,"joiner":"Joiner.allUntil","openTime":"2026-12-31T14:23:26.528006638Z","closeTime":"2026-12-31T14:23:27.129252853Z","cancelTime":null,"cancelCause":null,"timeoutNanos":null,"joinOutcome":"returned","joinExceptionType":null,"joinTimedOut":false,"parent":null,"tasks":[{"taskId":1,"taskName":"thumbnail","threadName":"","threadId":409,"forkTime":"2026-12-31T14:23:26.528341322Z","completionTime":"2026-12-31T14:23:26.678840451Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95}},{"taskId":2,"taskName":"metadata","threadName":"","threadId":410,"forkTime":"2026-12-31T14:23:26.528489887Z","completionTime":"2026-12-31T14:23:26.830139436Z","outcome":{"type":"failed","exceptionType":"java.lang.IllegalStateException","exceptionMessage":"metadata unreadable","stackTrace":"java.lang.IllegalStateException: metadata unreadable\n\tat com.ionutbanu.scopetracer.demos.GalleryScenarios.lambda$awaitAll$2(GalleryScenarios.java:96)\n\tat com.ionutbanu.scopetracer.core.TracedScope.lambda$doFork$0(TracedScope.java:484)\n\tat java.base\/java.util.concurrent.StructuredTaskScopeImpl$SubtaskImpl.run(StructuredTaskScopeImpl.java:345)\n\tat java.base\/java.lang.VirtualThread.run(VirtualThread.java:470)\n"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}},{"taskId":3,"taskName":"transcript","threadName":"","threadId":411,"forkTime":"2026-12-31T14:23:26.528713350Z","completionTime":"2026-12-31T14:23:27.129090802Z","outcome":{"type":"success"},"callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97}}]}],"missing":{"scopesWithoutClose":0,"tasksWithoutCompletionInOpenScopes":0,"tasksWithoutCompletionInClosedScopes":0,"completionsWithoutFork":0,"scopesWithoutOpen":0,"eventsWithoutOpen":0},"repeatedScopes":[],"recordingEnd":"2026-12-31T14:23:27.129252853Z","kinds":[{"key":"await-all","runs":1,"verdicts":{"succeeded":0,"failed":0,"failedWithoutThrowing":1,"failedThrowUnknown":0,"timedOut":0,"cancelled":0,"cancelledCauseUnknown":0,"unfinished":0},"durationNanos":{"n":1,"p50":601246215,"p95":null,"p99":null,"max":601246215},"endedBy":{"setter":0,"deadline":0,"failure":1,"owner":0,"unattributed":0,"unfinished":0},"setters":[],"deepestSetters":[],"shape":[{"parentScope":null,"parentTask":null,"key":"await-all","joiner":"Joiner.allUntil","instances":1,"p50Nanos":601246215,"threw":0,"ownerCancelled":0,"tasks":[{"label":"thumbnail","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":95},"runs":1,"p50Nanos":150499129,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"metadata","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96},"runs":1,"p50Nanos":null,"rootCauses":1,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0},{"label":"transcript","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":97},"runs":1,"p50Nanos":600377452,"rootCauses":0,"cancelled":0,"setter":0,"setterEligible":0,"stuck":0}]}],"findings":[{"type":"hiddenFailure","runs":[121],"label":"metadata","callSite":{"className":"com.ionutbanu.scopetracer.demos.GalleryScenarios","methodName":"awaitAll","line":96}}]}],"slowCancelNanos":100000000}</script>
 <script>
 (function(){
   var runs = Array.from(document.querySelectorAll('article.run'));

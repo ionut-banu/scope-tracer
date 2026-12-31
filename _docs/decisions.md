@@ -3811,3 +3811,40 @@ The maintainer decided that the event says it, after two scopes whose
 - **D10, the other nine reports were not recorded again**: `--check`
   finds them as the renderer writes them, and new times would only add
   to the change.
+
+## 2026-12-31 - The list of scopes is gone (#443)
+
+`ClassicReport`, `CondensedReport` and `TreeView` are deleted. Since
+#440 only a model without a run reached them.
+
+- **D1, the scope headings and task tables are `ScopeTables`**, all of
+  the old page that the run view and the overview still show. Their
+  markup is as before.
+- **D2, what only the old page used went with it**, though the plan did
+  not name it: the filter script, the parts of the stylesheet written on
+  a condition, the grouping of roots by a common suffix, the fitting of
+  a label into a bar, and the second layout of a marker.
+- **D3, a rule of the stylesheet went only when it matched nothing** in
+  a browser, on the run view, the overview and an open run of recordings
+  from every release, of the gallery and of up to 1,474 runs. That took
+  `svg .track` and `svg .tick` as well, which reading the renderers had
+  not found, and the colours `--track` and `--bar-text`. `.legend` and
+  `.legend-item` stay: the chart of durations has no rules of its own
+  for them.
+- **D4, a model without a run gets a small page**: the heading, the
+  recording notice and one sentence. A recording with no scopes gives
+  one, so a user does see it. The plan did not mention it. It had a
+  legend of nothing, an embedded trace without a scope and the hash of a
+  script it did not contain. Scopes in no run are now counted there and
+  not drawn, as beside other runs; this replaces D2 of #440.
+- **D5, the small page allows no script** (`script-src 'none'`), as it
+  has none.
+- **D6, the test count goes down, by the maintainer's decision and for
+  this change only**: 2,949 to 2,926. Of the test methods 75 are no
+  longer there by their old name: 20 were renamed or moved, 44 checked a
+  rule that a test of the new pages checks, and 11 checked something no
+  page does any more. The pull request lists each with where its rule is
+  checked now. 24 are new besides the renamed ones, among them literal
+  checks of the tables, which had been compared with the old page's.
+- **D7, all reports of the gallery were recorded again**, since
+  `--check` compares the stylesheet.

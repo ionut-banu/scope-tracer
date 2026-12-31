@@ -45,7 +45,7 @@ mvn -pl scope-tracer-core -am -Dtest=TracedScopeTest#myMethod -Dsurefire.failIfN
 `docs/gallery/` and `docs/example/order-processing-report.html` are generated reports, not
 hand-written ones. **If you change what a report looks like (`RunPage`, `RunWords`, `CauseDiagram`,
 `RunTimeline`, `OverviewPage`, `OverviewWords`, `ShapeDiagram`, `DurationHistogram`, `RunSelection`,
-`HtmlRenderer`, `ClassicReport`, which writes the tables, or the styles and script beside them,
+`HtmlRenderer`, `ScopeTables`, which writes the tables, or the styles and script beside them,
 `ReportStyles`, `RunStyles` and `ReportScript`), a gallery scenario (`GalleryScenarios`,
 `OrderProcessingDemo`, `ManyRunsDemo`) or the page text in `GalleryCatalog`, regenerate the
 gallery and commit the result:**

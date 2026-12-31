@@ -613,8 +613,7 @@ the report. A *run* is a root scope and every scope under it
 
 | Recording | Page |
 | --- | --- |
-| no scopes | a heading and "No scopes found in recording." |
-| scopes but no run | the list of scopes (`ClassicReport`) |
+| no run: no scopes, or only scopes in no run | the small page (`NoRunPage`) |
 | 1 to 12 runs, whatever `maxScopes` | the run view (`RunPage`) |
 | more than 12 runs, whatever `maxScopes` | the overview (`OverviewPage`) |
 
@@ -628,6 +627,14 @@ all go through `HtmlRenderer` and so follow this one rule.
 `HtmlRenderer.report` takes the arguments of `render` and gives a
 `Report`: the document, how many runs the model has and how many of
 them the document holds.
+
+**The small page (#443)** has the heading, the recording notice when
+there is one, and one more line: "No scopes found in recording." for a
+model with no scopes, else the no-run notice, which counts them all. A
+recording can only give the first, also when it has events of scopes
+but no `ScopeOpened`. The page has the base stylesheet, and no legend,
+script, `trace-data` or export button. `HtmlRenderer.report` says 0
+runs, 0 of them held, for it, whatever `maxScopes`.
 
 **The run view (#414):** below the heading and the recording notice,
 and with two or more runs the summary line and a strip with a link to
@@ -699,28 +706,21 @@ the list a run was opened from.
 The page holds every run up to `maxScopes` scopes; "Condensed report"
 below says which ones above it.
 
-**The list of scopes** (`ClassicReport`) is what is left for a model
-with scopes and no run: a legend, the summary line, a filter bar, a
-timeline of the root scopes, and per scope a section with the metadata
-line, the task table, an SVG timeline and, with nested scopes, a tree
-view. No recording gives such a model, so a user never gets this page.
 A root scope is one with no `ParentRef`, or whose `ParentRef` names a
 `scopeId` not in the model (only a hand-built model has one).
 
 Every scope's metadata line (`thread`, `opened`, `duration`,
 `tasks: N`, then ` &nbsp;|&nbsp; joiner: <name>`, HTML-escaped, when the
 scope has a joiner (#156), then any `cancelled:` part) and task table
-are under "Exact numbers" of its run. What follows holds for the runs of
-the run view and of the overview alike. Where it names a scope's own
-timeline, its lifetime bar or the tree view, that is the list of scopes;
-in a run the clock has the bars and markers.
+are under "Exact numbers" of its run (`ScopeTables`). What follows holds
+for the runs of the run view and of the overview alike. The bars and
+markers it names are those of the clock.
 **Task identity:** a task's table row (`<tr>`), its row on the clock
 and its box in the diagram carry `data-scope-id` and `data-task-id`,
 the task's `scopeId` and `taskId` as plain numbers, in root and nested
-scopes alike, and so do its bars in the list of scopes. Nothing else
-carries them (#190), so nothing of the overview outside a run does.
-They are what the plugin's Timeline click reads, and a run finds a
-task's row by them.
+scopes alike. Nothing else carries them (#190), so nothing of the
+overview outside a run does. They are what the plugin's Timeline click
+reads, and a run finds a task's row by them.
 **Escaping (#265):** every string from the recording (scope, task
 and thread names, exception types and messages, stack traces) is
 written HTML-escaped (`&`, `<`, `>`, `"`) wherever the report writes
@@ -735,22 +735,23 @@ and under `:root[data-theme="dark"]`; an explicit `data-theme` on `<html>`
 always beats the media query. The outcome fills (success, failed,
 cancelled, incomplete, scope bar) and the critical-path stroke are the
 same literal colours in both themes; everything drawn on the page
-background (text, borders, tracks, ticks, links) uses the palette, and
+background (text, borders, ticks, links) uses the palette, and
 text meets WCAG AA (4.5:1). Bars and strokes reach 3:1 against the page
 in the dark palette; in the light palette only failed, the scope bar and
 the critical stroke do, and the light fills stay unchanged by decision
 (success, cancelled and incomplete measure 2.66, 2.27 and 2.57; #191).
 **Critical path:** in a scope where every task succeeded and has a
-completion time, the latest-completing task is outlined amber (`#d97706`)
-and its row reads `← critical path +Xms`; the run view outlines its box
-as well and says "finished last". Any failure, cancellation or
-missing data turns highlighting off for that scope, and so does a
-recorded `join()` that found the deadline passed, was interrupted or
-was never called (#399): it did not wait for the last task.
+completion time, the latest-completing task's bar on the clock is
+outlined amber (`#d97706`) and its table row reads `← critical path
++Xms`; the run view outlines its box as well and says "finished last".
+Any failure, cancellation or missing data turns highlighting off for
+that scope, and so does a recorded `join()` that found the deadline
+passed, was interrupted or was never called (#399): it did not wait for
+the last task.
 **Cancellation (#65):** a scope with a `cancelTime` `C` gets, in its
 metadata line, `cancelled: +<C - open>` and, when it has a close,
 `closed <close - C> later`; a dashed vertical `<line
-class="cancel-marker">` at `C` across its timeline, with a `<title>`
+class="cancel-marker">` at `C` on the clock, with a `<title>`
 `scope cancelled +<C - open>`; and, for each task running at `C`
 (forked at or before `C`, completed strictly after it), a `<span
 class="after-cancel">` in its Outcome cell and the same text in its
@@ -762,9 +763,7 @@ a `closeTime` get no text. **Slow cancel (#251):** a task whose time
 after cancel is greater than the threshold (100 ms, or the CLI's
 `--slow-cancel`) also gets `<span class="slow-cancel">slow</span>`
 after its `after-cancel` span, and ` · slow` at the end of its bar's
-`<title>`; its colour is the palette's `--failed-text`, and the rule
-is in the stylesheet of the list of scopes only when some task is slow
-(the other pages' always has it). A task with no
+`<title>`; its colour is the palette's `--failed-text`. A task with no
 completion, forked at or before `C`, in a scope with a `cancelTime`
 and no `closeTime` (the scope was still open when the recording was
 written, or its `ScopeClosed` was dropped) gets `still running at
@@ -773,19 +772,17 @@ least +X after cancel`, `X` from `C` to the recording's end
 file, of any type), a lower bound; it is slow by the same rule. No
 text when the end is unknown or not after `C`. `HtmlRenderer.render
 (model, threshold)` takes the threshold, `render(model)` uses
-100 ms; the rule is `SlowCancel`'s, used by the detail view, the tree
-view, the runs, the overview's findings and the CLI alike.
-The marker colour is the palette's `--cancel-line`; in the list of
-scopes its rules are in the stylesheet only when some scope has a
-`cancelTime`, so such a report
-of a recording without the event has neither `cancel-marker` nor
-`after-cancel`. **Cancel cause (#250):** the cause's text
+100 ms; the rule is `SlowCancel`'s, used by the exact numbers, the
+clock, the overview's findings and the CLI alike.
+The marker colour is the palette's `--cancel-line`. A scope recorded
+without the event has neither a `cancel-marker` nor an `after-cancel`.
+**Cancel cause (#250):** the cause's text
 (`CancelCause`, one place for each value and text) follows the
 duration in parentheses, in the metadata line before `, closed`
 (`cancelled: +12ms (close() before join()), closed 3ms later`) and at
 the end of the marker's `<title>`: `close() after interrupted join()`
 for `owner-interrupted`, `close() before join()` for `close`, `timed out` for `timeout` (#66);
-`joiner` and an unknown value add nothing. A scope opened with a timeout (`timeoutNanos` not `null`) gets `timeout: <duration>` in the metadata line, after `joiner:` and before `cancelled:`, and, when the deadline falls within the scope's drawn timeline (`0 < timeout <= its duration`), a solid vertical `<line class="deadline-marker">` at `open + timeout` in the scope's timeline (and, in the tree view, across the scope's own rows, by the same rule, #351), `<title>deadline +<timeout></title>`, colour `--deadline-line` (3:1 on the background in both themes), its rules in the stylesheet of the list of scopes only when some scope draws one (a run draws it on the clock, and its page always has them). No marker for a zero timeout, a deadline past the close, or a saturated one. Everything else above is
+`joiner` and an unknown value add nothing. A scope opened with a timeout (`timeoutNanos` not `null`) gets `timeout: <duration>` in the metadata line, after `joiner:` and before `cancelled:`, and, when the deadline falls within the scope's lifetime (`0 < timeout <= its duration`), a solid vertical `<line class="deadline-marker">` at `open + timeout` on the clock, `<title>deadline +<timeout></title>`, colour `--deadline-line` (3:1 on the background in both themes). No marker for a zero timeout, a deadline past the close, or a saturated one. Everything else above is
 drawn the same for every cause. A scope with
 a `cancelTime` gets no critical path, even when every task succeeded:
 it ended because it was cancelled, not with its slowest task.
@@ -812,44 +809,21 @@ that never started, and the tasks the cancel stopped read `cancelled ←
 fork cancelled the scope` in the Outcome cell and its bar's `<title>`,
 where it read `—` and `incomplete`. The rule never reads timestamps
 alone, and never another scope's tasks.
-**Tree view (#69), in the list of scopes only, so in no user's report:**
-a root scope with at least one nested scope, at any depth, gets one `<div class="tree">`
-inside its `<section>`, right after its metadata line, so the filter
-bar hides it with the section; a report with no nested scope has
-neither the markup nor its stylesheet rules. The tree is the root and every scope reachable from
-it through `ParentRef.parentScopeId`. It is drawn beside the detail
-view (the sections above), which is unchanged. One row per scope (its
-lifetime bar) and one per task (its bar), each a label and an SVG
-track with the same viewBox; a task's row is followed by the blocks of
-the scopes it opened, in open order (one naming a task its parent does
-not have goes after the parent's last task). The axis runs from the
-earliest open or fork in the tree to the latest close, cancel, fork
-or completion, at least 1 ns, and a time `t` is at `(t - start) /
-length` of the track in every row; its tick labels, drawn once, are
-offsets from the root's open. A scope with no close runs to the
-axis's right edge in the incomplete colour; a task with no completion
-is a 4-unit stub at its fork. Bars are the detail view's colours
-written as `style="fill:..."`. A nested scope's block is a `<details
-class="tree-scope" data-tree-scope="<scopeId>" open>` whose
-`<summary>` is its lifetime row only (name, `↳ task N of <parent>`,
-duration, task count, then ` · joiner: <name>` when the scope has a
-joiner (#278); labels wrap rather than being cut, and carry their
-whole text as `title`), so no task bar is inside a summary; the root's
-block is a `<div>` with the same attribute and is not collapsible.
-Above 200 rows (scopes plus tasks) every `<details>` starts closed.
-The label's indent stops growing after 8 levels. In the tree a
-scope's critical task (the detail view's) is outlined with
-`stroke:#d97706` unless a scope above it has no critical task, and a
-nested scope is on the critical path, and only then has its lifetime
-bar outlined, when the task that opened it is its parent's critical
-task, its parent is on it, and it has a critical task of its own. A
-failure, a cancellation or a missing completion in a scope so turns
-the outline off for that scope and everything beneath it. The state is
-written only as a stroke inside `<svg>`. Each task bar's `<title>` is
-the detail bar's, from the same code. A scope with a `cancelTime` gets
-a `cancel-marker` segment, with the detail marker's `<title>`, in each
-of its own rows (its lifetime row and its tasks' rows) and in no
-other. The tree adds no script, link or URL.
+**The clock's rows:** a scope's row (its lifetime bar) is followed by
+its tasks' rows, each task's by the blocks of the scopes it opened, in
+open order; a scope naming a task its parent does not have goes after
+the parent's last task. The axis runs from the earliest open or fork in
+the run to the latest close, cancel, fork or completion, at least 1 ns,
+or to the recording's end for a task that was still running then. A time
+`t` is at `(t - start) / length` of the track in every row; the tick
+labels, drawn once, are offsets from the root's open. A scope with no
+close runs to the axis's right edge in the incomplete colour; a task
+with no known end is a 4-unit stub at its fork. Every scope's critical
+task is outlined, whatever the scopes above it did. A `cancel-marker`
+and a `deadline-marker` cross each of their scope's own rows (its
+lifetime row and its tasks' rows) and no other. The label's indent
+stops growing after 8 levels, and a label that is cut has its whole
+text in a `<title>`. Above 200 rows the clock starts closed.
 **Repeated scopes (#67):** when some scope key has two or more
 instances, the report has a `<section id="repeated-scopes">`: in the run
 view after the runs, in a closed block. The overview has one section per
@@ -860,11 +834,10 @@ agent and one from `TracedScope` give the same numbers) and written
 by `RepeatedScopesSection`; its stylesheet rules are added only with
 it, so a report without it is byte for byte as before. An *instance*
 is a `ScopeRecord`, root or nested. Its *scope key* is its name with a
-trailing `-<digits>` removed (`groupKey`; the correlated-suffix rule
-of the scope groups is not used), and for a nested scope its parent's
-key, then ` › `, then that, the parent found by `parentScopeId` (one
-not in the model counts as none). A *group* is every instance of one
-key anywhere in the recording, consecutive or not, shown with 2 or
+trailing `-<digits>` removed (`groupKey`), and for a nested scope its
+parent's key, then ` › `, then that, the parent found by `parentScopeId`
+(one not in the model counts as none). A *group* is every instance of
+one key anywhere in the recording, consecutive or not, shown with 2 or
 more. Within a group a task's *key* is its call site (class, method,
 line) when it has one, else its non-blank `taskName`, else "unnamed";
 tasks of one key, in one instance or several, are pooled into one
@@ -875,9 +848,9 @@ sorted nanosecond values: p50 the median as the summary line computes
 it (the mean of the two middle values for even n, rounded down), p95
 and p99 nearest rank (index `ceil(p * n) - 1`), max the last; p50
 and max from n = 1, p95 from 5, p99 from 100, otherwise `—`. The
-summary line's median and p95 and each group `<summary>`'s median
-come from the same code. `scopeOutcome`, the one outcome of a scope
-for the summary counts and the groups (#268): incomplete
+summary line's median and p95 come from the same code. `scopeOutcome`,
+the one outcome of a scope for the summary counts and the groups
+(#268): incomplete
 when the scope has no `closeTime` (whatever its tasks did) or no
 task; else success when it is an answered `anySuccessfulOrThrow` scope
 (#383: that joiner by its exact name, a task that succeeded, and a
@@ -902,8 +875,8 @@ row gives runs, failed, cancelled, unfinished (no completion) and
 p50, p95, p99 and max of `completionTime - forkTime` over its
 succeeded runs only; a task for which `notStartedAfterCancel` holds
 is not a run. An instance has a critical path when it has a
-`closeTime` and `criticalTaskId` (the code that outlines the task in
-its own section) names a task; the group says `y of N instances have
+`closeTime` and `criticalTaskId` (the code that outlines the task on
+the clock) names a task; the group says `y of N instances have
 a critical path`, and each row's share is the instances whose
 critical task has its key, `x of y (p%)`, or `—` when y is 0. Groups
 are ordered by instance count, largest first, then key; rows by first
@@ -912,19 +885,18 @@ percentage has one decimal. One fixed sentence says the numbers
 describe the scopes in this recording, so a sampled or filtered
 recording describes the sample. The section's size depends on the
 groups and task keys, not on the instances; it carries no `<svg>`,
-`fill=`, `data-scope`, `data-scope-id`, `data-task-id`, `<details>`
-or `scope-group`, its heading is an `<h2 class="repeated-title">` and
-its rows start with a classed cell, so neither the filter script nor
+`fill=`, `data-scope`, `data-scope-id`, `data-task-id` or
+`<details>`, its heading is an `<h2 class="repeated-title">` and
+its rows start with a classed cell, so neither the page's script nor
 the gallery's report reader takes it for a scope. It does not repeat
 the recording notice.
 **Recording notice:** when `missingEvents()` has anything missing or
 unfinished, the report has `<div id="recording-notice">` before the
 summary line, after the heading, and in the overview after the lede (on
-the empty-model page, before
-"No scopes found in recording."): a `data-kind="missing"` part ("Events
-are missing from this recording.", one list item per non-zero count:
-tasks with no completion event although their scope closed, drawn as
-incomplete; completion events with no `TaskForked`; scopes with no
+the small page, before its one line): a `data-kind="missing"` part
+("Events are missing from this recording.", one list item per non-zero
+count: tasks with no completion event although their scope closed, drawn
+as incomplete; completion events with no `TaskForked`; scopes with no
 `ScopeOpened` and the events they held, both left out), then a
 `data-kind="unfinished"` part ("Some scopes had not finished when the
 recording ended.", the scopes with no close and the tasks in them with
@@ -937,16 +909,17 @@ outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
-A scope lifetime bar's `<title>` (the detail view's and the tree's) is
-its name and duration, then ` | joiner: <name>` when the scope has a
-joiner (#278), HTML-escaped; no other bar's `<title>` changes.
+A scope lifetime bar's `<title>` is its name and duration, then ` |
+joiner: <name>` when the scope has a joiner (#278), HTML-escaped; no
+other bar's `<title>` changes.
 
 Every report declares `<meta http-equiv="Content-Security-Policy"
 content="script-src 'sha256-<hash>'">` in `<head>`, before any
 `<script>` or `<style>` (#277): the hash is of the exact text of the
-page's one script (the run view's, the overview's, or the filter script
-of the list of scopes), computed from the same string at render
-time, so editing the script cannot leave a stale hash. Only
+page's one script (the run view's or the overview's), computed from the
+same string at render time, so editing the script cannot leave a stale
+hash. The small page has no script, and its policy is `script-src
+'none'`. Only
 `script-src` is set, deliberately: `style-src` was considered and declined (#306, see
 `decisions.md`, 2026-12-10); the `trace-data` JSON
 element has a non-script type and is unaffected. The report has no
@@ -2243,23 +2216,25 @@ joiners.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-12-03, #257, JDK 27) |
+| Suite | Runner | Count (2026-12-31, #443, JDK 27) |
 | --- | --- | --- |
-| core unit | surefire | 137 |
-| analyzer unit | surefire | 562 |
-| analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 30 |
-| agent unit | surefire | 350 |
-| agent integration (`*IT`) | failsafe, needs the fat-jar | 346 |
-| demos unit | surefire | 69 |
+| core unit | surefire | 189 |
+| analyzer unit | surefire | 1,667 |
+| analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 42 |
+| agent unit | surefire | 511 |
+| agent integration (`*IT`) | failsafe, needs the fat-jar | 434 |
+| demos unit | surefire | 83 |
 | stress (`-Pstress`) | failsafe | 5 (`AgentExitStressIT` accepts the torn recording above, and prints how often) |
 | benchmarks smoke (`-Pbench`) | surefire | 2 (`BenchSmokeTest`: one short fork per way of tracing, event counts checked) |
-| plugin `:model` | Gradle | 324 |
+| plugin `:model` | Gradle | 455 |
 
-`mvn -q verify` runs the first six: 1,494 tests (surefire plus
-failsafe, measured on 2026-12-03 on the branch of #257, on JDK 27; the
-`:model` row is the last CI figure, not re-measured here). The
-figures are a snapshot, not a target; the stress row is the number of
-test methods, as that profile needs an `install` to run. A change must leave the
+`mvn -q verify` runs the first six: 2,926 tests (surefire plus
+failsafe, measured on 2026-12-31 on the branch of #443, on JDK 27; the
+benchmarks row was not measured again). It was 2,949 before #443, which
+deleted the list of scopes: by the maintainer's decision the count went
+down there, for that change only. The figures are a snapshot, not a
+target; the stress row is the number of test methods, as that profile
+needs an `install` to run. A change must leave the
 count the same or higher than `main` had before it. CI runs `verify`
 on every push and PR. The stress workflow (`stress.yml`) runs `-Pstress`
 for only the stress module's own tests, on PRs to and pushes to `main` that

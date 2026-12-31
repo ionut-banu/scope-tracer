@@ -89,7 +89,7 @@ class AnalyzerCliIT {
 
   /** The default limit (#117): 5,000 scopes are condensed, and the CLI says so on stderr only. */
   @Test
-  void fiveThousandRootScopesGetACondensedReportAndOneWarningLineByDefault() throws Exception {
+  void fiveThousandRootScopesGetACondensedOverviewAndOneWarningLineByDefault() throws Exception {
     var output = dir.resolve("condensed.html");
     var run = analyze(manyRoots, output, List.of());
 
@@ -448,6 +448,16 @@ class AnalyzerCliIT {
     assertThat(run.err())
         .startsWith(missingInput ? "analyzer: input.jfr not found: " : "analyzer: I/O error: ")
         .contains(missingInput ? "a\\nb\\u001b[31m.jfr" : "o\\ndir");
+  }
+
+  /** In a JVM of its own, as a formatter takes the zone once. */
+  @Test
+  void theReportsTimesAreUtcWhateverTheZone() throws Exception {
+    var output = dir.resolve("tokyo.html");
+    var recording = TestRecordings.resource("recordings/v0.7.0-cancelled.jfr");
+    var run = analyze(List.of("-Duser.timezone=Asia/Tokyo"), recording, output, List.of());
+    assertThat(run.code()).as(run.err()).isZero();
+    assertThat(Files.readString(output)).contains("&nbsp; opened: 10:00:30.847 &nbsp;");
   }
 
   @Test

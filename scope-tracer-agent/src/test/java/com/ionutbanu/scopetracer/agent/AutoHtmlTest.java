@@ -54,7 +54,7 @@ class AutoHtmlTest {
   }
 
   @Test
-  void aRecordingAboveTheLimitGetsACondensedReportAndOneInfoLineAfterTheWrittenLine(
+  void aRecordingAboveTheLimitGetsACondensedOverviewAndOneInfoLineAfterTheWrittenLine(
       @TempDir Path dir) throws Exception {
     int scopes = com.ionutbanu.scopetracer.analyzer.HtmlRenderer.DEFAULT_MAX_SCOPES + 1;
     Path jfr = recordScopes(dir.resolve("big.jfr"), scopes);

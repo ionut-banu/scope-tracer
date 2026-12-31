@@ -92,7 +92,7 @@ class AnalyzerMainMaxScopesTest {
   }
 
   @Test
-  void aRecordingWithinTheLimitHasNoWarningAndNoCondensedReport() throws Exception {
+  void aRecordingWithinTheLimitHasNoWarningAndNothingCondensed() throws Exception {
     var out = tempDir.resolve("a.html");
 
     var result = run(jfr(), out.toString());

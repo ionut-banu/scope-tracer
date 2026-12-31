@@ -51,7 +51,7 @@ class HtmlRendererRepeatedScopesTest {
       assertThat(model.scopes()).as(name).isNotEmpty();
       assertThat(RepeatedScopeStats.of(model)).as(name).isEmpty();
 
-      var html = ClassicReport.render(model);
+      var html = HtmlRenderer.render(model);
 
       assertThat(html).as(name).doesNotContain("repeated-").doesNotContain("Repeated scopes");
     }
@@ -60,7 +60,7 @@ class HtmlRendererRepeatedScopesTest {
   @Test
   void aModelWithNoRepeatedKeyHasNoSectionAndNoCss() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(
                 List.of(
                     scope(1, "a-1", 0, 10, ok(1, "t", LOAD, 0, 5)),
@@ -72,7 +72,7 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void theCssIsInTheStylesheetOnlyWithTheSection() {
-    var html = ClassicReport.render(durations("order-ORD", 10, 20));
+    var html = HtmlRenderer.render(durations("order-ORD", 10, 20));
     var style = html.substring(html.indexOf("<style>"), html.indexOf("</style>"));
 
     assertThat(style).contains(RepeatedScopesSection.STYLESHEET);
@@ -82,7 +82,7 @@ class HtmlRendererRepeatedScopesTest {
   /** The ten-column table scrolls in its own box, so a narrow window keeps the page's width. */
   @Test
   void theTaskTableScrollsInsideItsOwnContainer() {
-    var html = ClassicReport.render(RepeatedScopeStatsTest.criticalModel());
+    var html = HtmlRenderer.render(RepeatedScopeStatsTest.criticalModel());
     var style = html.substring(html.indexOf("<style>"), html.indexOf("</style>"));
     var s = section(html);
 
@@ -115,10 +115,10 @@ class HtmlRendererRepeatedScopesTest {
                 scope(1, "a-1", 0, 10, ok(1, "t", LOAD, 0, 5)),
                 scope(2, "b-1", 20, 30, ok(1, "t", LOAD, 20, 25))));
 
-    assertThat(traceData(ClassicReport.render(withGroup)))
+    assertThat(traceData(HtmlRenderer.render(withGroup)))
         .contains("\"repeatedScopes\":[{\"key\":\"order-ORD\"")
         .endsWith(TraceModelJson.toJson(withGroup));
-    assertThat(traceData(ClassicReport.render(withoutGroup)))
+    assertThat(traceData(HtmlRenderer.render(withoutGroup)))
         .contains("\"repeatedScopes\":[]")
         .endsWith(TraceModelJson.toJson(withoutGroup));
   }
@@ -127,7 +127,7 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void fiveInstancesShowCountP50P95AndMaxAndNoP99() {
-    var s = section(ClassicReport.render(durations("order-ORD", 10, 20, 30, 40, 50)));
+    var s = section(HtmlRenderer.render(durations("order-ORD", 10, 20, 30, 40, 50)));
 
     assertThat(count(s, "<h3>")).isEqualTo(1);
     assertThat(s)
@@ -140,7 +140,7 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void fourInstancesShowNoP95() {
-    var s = section(ClassicReport.render(durations("order-ORD", 10, 20, 30, 40)));
+    var s = section(HtmlRenderer.render(durations("order-ORD", 10, 20, 30, 40)));
 
     assertThat(s).contains("p50 25.00ms &nbsp;·&nbsp; p95 — &nbsp;·&nbsp; p99 —");
   }
@@ -150,7 +150,7 @@ class HtmlRendererRepeatedScopesTest {
     var ms = new int[100];
     for (int i = 0; i < 100; i++) ms[i] = i + 1;
 
-    var s = section(ClassicReport.render(durations("req", ms)));
+    var s = section(HtmlRenderer.render(durations("req", ms)));
 
     assertThat(s)
         .contains(
@@ -174,7 +174,7 @@ class HtmlRendererRepeatedScopesTest {
       scopes.add(scope(i + 1, "s", open, i == 3 ? null : open + 10, t));
     }
 
-    var s = section(ClassicReport.render(new TraceModel(scopes)));
+    var s = section(HtmlRenderer.render(new TraceModel(scopes)));
 
     assertThat(s)
         .contains(
@@ -185,7 +185,7 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void theTaskRowShowsCountsPercentilesAndShare() {
-    var s = section(ClassicReport.render(RepeatedScopeStatsTest.criticalModel()));
+    var s = section(HtmlRenderer.render(RepeatedScopeStatsTest.criticalModel()));
 
     assertThat(s).contains("4 of 5 instances have a critical path");
     assertThat(s)
@@ -210,7 +210,7 @@ class HtmlRendererRepeatedScopesTest {
                 scope(2, "s", 20, 30, task(1, "A", LOAD, 20, 25, new TaskOutcome.Cancelled())),
                 scope(3, "s", 40, 50, task(1, "A", LOAD, 40, 45, new TaskOutcome.Cancelled()))));
 
-    var s = section(ClassicReport.render(model));
+    var s = section(HtmlRenderer.render(model));
 
     assertThat(s).contains("0 of 3 instances have a critical path");
     assertThat(s).endsWith("<td class=\"num\">—</td></tr>\n</table>\n</div>\n</div>\n</section>");
@@ -252,7 +252,7 @@ class HtmlRendererRepeatedScopesTest {
               ok(3, "C", new CallSite("com.acme.C", "c", 3), open, open + ends[i][2])));
     }
     var model = new TraceModel(scopes);
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
 
     var outlined = new HashMap<Long, Long>();
     var m = CRITICAL_ROW.matcher(html);
@@ -276,8 +276,8 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void theSampleSentenceIsTheSameForEveryRecording() {
-    var a = section(ClassicReport.render(durations("x", 1, 2)));
-    var b = section(ClassicReport.render(RepeatedScopeStatsTest.criticalModel()));
+    var a = section(HtmlRenderer.render(durations("x", 1, 2)));
+    var b = section(HtmlRenderer.render(RepeatedScopeStatsTest.criticalModel()));
     var note = "<p class=\"repeated-note\">" + RepeatedScopesSection.NOTE + "</p>";
 
     assertThat(a).contains(note).contains("sample.rate");
@@ -292,7 +292,7 @@ class HtmlRendererRepeatedScopesTest {
                 scope(1, "s", 0, null, task(1, "A", LOAD, 0, null, null)),
                 scope(2, "s", 100, null, task(1, "A", LOAD, 100, null, null))));
 
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     var s = section(html);
 
     assertThat(count(html, "recording-notice")).isEqualTo(1);
@@ -303,40 +303,27 @@ class HtmlRendererRepeatedScopesTest {
   // ── placement and shape ────────────────────────────────────────────────────
 
   @Test
-  void theSectionIsAfterTheRecordingTimelineAndBeforeTheFirstScope() {
-    var html = ClassicReport.render(durations("order-ORD", 10, 20, 30));
-
-    int overview = html.indexOf("recording timeline");
-    int overviewEnd = html.indexOf("</svg>", overview);
-    int section = html.indexOf(OPEN);
-    int firstScope = html.indexOf("<section id=\"scope-0\"");
-
-    assertThat(overviewEnd).isPositive().isLessThan(section);
-    assertThat(section).isLessThan(firstScope);
-  }
-
-  @Test
-  void theSectionCarriesNoDataAttributesNoSvgAndNoScopeGroup() {
+  void theSectionCarriesNoDataAttributesAndNoSvg() {
     var model = RepeatedScopeStatsTest.criticalModel();
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     var s = section(html);
 
     assertThat(s)
         .doesNotContain("data-scope")
         .doesNotContain("data-task-id")
         .doesNotContain("data-outcome")
-        .doesNotContain("scope-group")
         .doesNotContain("<details")
         .doesNotContain("<svg")
         .doesNotContain("fill=\"");
     int tasks = model.scopes().stream().mapToInt(x -> x.tasks().size()).sum();
-    assertThat(count(html, "data-scope-id=")).isEqualTo(2 * tasks);
+    // the tables', the clocks' and the diagrams'
+    assertThat(count(html, "data-scope-id=")).isEqualTo(3 * tasks);
   }
 
   /** The gallery's report reader takes every section with a bare {@code <h2>} for a scope. */
   @Test
   void theGalleryReaderDoesNotTakeTheSectionForAScopeOrItsRowsForTasks() {
-    var s = section(ClassicReport.render(RepeatedScopeStatsTest.criticalModel()));
+    var s = section(HtmlRenderer.render(RepeatedScopeStatsTest.criticalModel()));
 
     assertThat(Pattern.compile("<section[^>]*>\\s*<h2>").matcher(s).find()).isFalse();
     assertThat(Pattern.compile("<tr[^>]*><td>").matcher(s).find()).isFalse();
@@ -344,14 +331,13 @@ class HtmlRendererRepeatedScopesTest {
   }
 
   @Test
-  void theSummaryLineAndGroupSummaryAreUnchanged() {
-    var html = ClassicReport.render(durations("order-ORD", 10, 20, 30, 40, 50));
+  void theSummaryLineIsUnchanged() {
+    var html = HtmlRenderer.render(durations("order-ORD", 10, 20, 30, 40, 50));
 
     assertThat(html)
         .contains(
             "5 scope(s) &nbsp;|&nbsp; <span class=\"count-success\">5 success</span> &nbsp;|&nbsp;"
-                + " median: 30.00ms &nbsp;|&nbsp; p95: 50.00ms")
-        .contains("(5 scopes &nbsp;·&nbsp; 5/5 success · median 30.00ms)");
+                + " median: 30.00ms &nbsp;|&nbsp; p95: 50.00ms");
   }
 
   @Test
@@ -375,7 +361,7 @@ class HtmlRendererRepeatedScopesTest {
                     ok(1, "<script>x</script>", LOAD, 20, 25),
                     ok(2, null, site, 20, 26))));
 
-    var s = section(ClassicReport.render(model));
+    var s = section(HtmlRenderer.render(model));
 
     assertThat(s).doesNotContain("<script").doesNotContain("<evil>");
     assertThat(s)
@@ -414,8 +400,8 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void identicalStructureWithOtherTimingsGivesTheSameSkeleton() {
-    var first = section(ClassicReport.render(timed(1)));
-    var second = section(ClassicReport.render(timed(42)));
+    var first = section(HtmlRenderer.render(timed(1)));
+    var second = section(HtmlRenderer.render(timed(42)));
 
     assertThat(first).isNotEqualTo(second);
     assertThat(skeleton(first)).isEqualTo(skeleton(second));
@@ -423,8 +409,8 @@ class HtmlRendererRepeatedScopesTest {
 
   @Test
   void theSectionHasAsManyRowsForTenThousandInstancesAsForTen() {
-    var small = section(ClassicReport.render(RepeatedScopeStatsTest.manyInstances(10)));
-    var large = section(ClassicReport.render(RepeatedScopeStatsTest.manyInstances(10_000)));
+    var small = section(HtmlRenderer.render(RepeatedScopeStatsTest.manyInstances(10)));
+    var large = section(HtmlRenderer.render(RepeatedScopeStatsTest.manyInstances(10_000)));
 
     assertThat(count(large, "<tr>")).isEqualTo(count(small, "<tr>")).isEqualTo(4);
   }
@@ -445,7 +431,7 @@ class HtmlRendererRepeatedScopesTest {
               ok(1, "f", PAY, open + 1, open + 40)));
     }
 
-    var s = section(ClassicReport.render(new TraceModel(scopes)));
+    var s = section(HtmlRenderer.render(new TraceModel(scopes)));
 
     assertThat(s).contains("<h3>request</h3>").contains("<h3>request › fetch</h3>");
     assertThat(s.indexOf("<h3>request</h3>")).isLessThan(s.indexOf("<h3>request › fetch</h3>"));
@@ -461,7 +447,7 @@ class HtmlRendererRepeatedScopesTest {
     assertThat(HtmlRenderer.criticalTaskId(noClose)).isEqualTo(-1L);
     assertThat(HtmlRenderer.criticalTaskId(closed)).isEqualTo(4L);
 
-    var html = ClassicReport.render(new TraceModel(List.of(noClose, closed)));
+    var html = HtmlRenderer.render(new TraceModel(List.of(noClose, closed)));
     var outlined = new HashMap<Long, Long>();
     var m = CRITICAL_ROW.matcher(html);
     while (m.find()) outlined.put(Long.parseLong(m.group(1)), Long.parseLong(m.group(2)));
@@ -475,7 +461,7 @@ class HtmlRendererRepeatedScopesTest {
   @Test
   void aSingleScopeWithNoCloseIsNotOutlinedInTheDetailView() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(List.of(scope(1, "solo", 0, null, ok(1, "a", LOAD, 1, 5)))));
     assertThat(html).doesNotContain("← critical path");
   }

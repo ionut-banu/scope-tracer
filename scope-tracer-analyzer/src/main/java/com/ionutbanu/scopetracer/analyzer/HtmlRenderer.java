@@ -27,9 +27,9 @@ import java.util.Comparator;
  * as in the run view. Above {@code maxScopes} scopes it still counts every run, but holds only a
  * selection of them.
  *
- * <p>Two models that no recording gives are different. Scopes in no run (one on a parent loop, or a
- * second one with the same id) are not drawn, and a notice says how many. If every scope is in no
- * run, the page is a plain list of them.
+ * <p>Scopes in no run (one on a parent loop, or a second one with the same id, which no recording
+ * gives) are not drawn, and a notice says how many. A model with no run at all, which a recording
+ * with no scopes gives too, gets a small page that says so, with no script.
  *
  * <h2>Usage</h2>
  *
@@ -155,13 +155,11 @@ public final class HtmlRenderer {
       return OverviewPage.render(model, runs, slowCancel, maxScopes);
     }
     String html =
-        runs.isEmpty()
-            ? ClassicReport.render(model, slowCancel, maxScopes)
-            : RunPage.render(model, runs, slowCancel);
+        runs.isEmpty() ? NoRunPage.render(model) : RunPage.render(model, runs, slowCancel);
     return new Report(html, runs.size(), runs.size());
   }
 
-  // ── Shared with ClassicReport and the tree view (#69) ──────────────────────────────────────────
+  // ── Shared by the clock and the exact numbers ──────────────────────────────────────────────────
 
   /**
    * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
@@ -191,8 +189,7 @@ public final class HtmlRenderer {
 
   /**
    * The text of a task bar's {@code <title>}, escaped: id, name, thread, outcome (with {@code
-   * cancelled ← #N}), the critical-path delta and the after-cancel text. The detail view and the
-   * tree view both write it, so the two cannot disagree.
+   * cancelled ← #N}), the critical-path delta and the after-cancel text.
    */
   static String taskBarTitle(
       ScopeRecord scope,
@@ -280,10 +277,10 @@ public final class HtmlRenderer {
   // ── Outcome helpers ──────────────────────────────────────────────────────────
 
   /**
-   * Returns the outcome of a scope as a lowercase string for {@code data-outcome}, the overview
-   * colour, the summary counts and the repeated-scopes section. A scope with no {@code closeTime}
-   * is {@code incomplete} (it had not finished, or its {@code ScopeClosed} was dropped), whatever
-   * its tasks did. An {@code anySuccessfulOrThrow} scope that got its answer ({@link
+   * Returns the outcome of a scope as a lowercase string for {@code data-outcome}, the summary
+   * counts and the repeated-scopes section. A scope with no {@code closeTime} is {@code incomplete}
+   * (it had not finished, or its {@code ScopeClosed} was dropped), whatever its tasks did. An
+   * {@code anySuccessfulOrThrow} scope that got its answer ({@link
    * RunVerdict#answered(ScopeRecord)}) is {@code success}, although its other tasks failed or were
    * cancelled (#383). Otherwise the worst task: {@code failed}, then {@code cancelled}, then {@code
    * success} when every task succeeded. A closed scope with a {@code cancelTime} whose every

@@ -836,6 +836,13 @@ class DurationHistogramTest {
     assertThat(rules).doesNotContainPattern("(fill|stroke): (?!none|var\\(--|url\\(#clock-hatch)");
   }
 
+  /** The figure has no rules of its own for its legend. */
+  @Test
+  void theLegendsRulesAreInThePagesStylesheet() {
+    assertThat(DurationHistogram.STYLESHEET).doesNotContain("legend");
+    assertThat(ReportStyles.HEAD).contains("\n.legend {", "\n.legend-item {");
+  }
+
   @Test
   void theReportOfARecordingOfManyRunsHasIt() throws Exception {
     var model = JfrParser.parse(resource("recordings/v0.8.0-findings.jfr"));

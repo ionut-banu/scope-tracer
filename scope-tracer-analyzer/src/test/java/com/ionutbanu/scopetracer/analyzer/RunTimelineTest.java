@@ -1286,7 +1286,7 @@ class RunTimelineTest {
     assertThat(draw(s(1).close(90_000).of()).tickLabels()).contains("+20s").doesNotContain("+10s");
     assertThat(draw(s(1).open(40_000).close(45_000).cancel(0, CLOSE).of()).tickLabels())
         .contains("-40s", "0");
-    // check() holds each of these to the limit and to a multiple of the tree view's interval
+    // check() holds each of these to the limit and to a multiple of the shared interval
     for (int length : new int[] {60_000, 100_000, 3_600_000, 86_400_000, Integer.MAX_VALUE}) {
       draw(s(1).close(length).of());
       draw(s(1).open(length / 3).close(length).cancel(0, CLOSE).of());

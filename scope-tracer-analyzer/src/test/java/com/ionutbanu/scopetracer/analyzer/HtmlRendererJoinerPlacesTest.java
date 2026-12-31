@@ -1,5 +1,8 @@
 package com.ionutbanu.scopetracer.analyzer;
 
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.clock;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.exact;
+import static com.ionutbanu.scopetracer.analyzer.ReportParts.scopeBarTitle;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
@@ -9,13 +12,12 @@ import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The scope's joiner in the report's other places (#278): the tree view's scope row, the scope
- * lifetime bar's {@code <title>} and the repeated-scopes group that mixes joiners. A scope or group
- * with no joiner renders as before.
+ * The scope's joiner in the report's other places (#278): the metadata line of a nested scope, the
+ * scope lifetime bar's {@code <title>} and the repeated-scopes group that mixes joiners. A scope or
+ * group with no joiner renders as before.
  */
 class HtmlRendererJoinerPlacesTest {
 
@@ -50,57 +52,40 @@ class HtmlRendererJoinerPlacesTest {
     assertThat(HtmlRenderer.scopeBarTitle(open)).isEqualTo("u | 0ns | joiner: " + ANY);
   }
 
-  // --- tree view ---
+  // --- the clock and the metadata lines ---
 
   @Test
-  void everyTreeRowAndEveryBarShowsItsOwnJoiner() {
-    var html = ClassicReport.render(nesting());
-    var tree = trees(html).get(0);
+  void everyBarAndEveryMetadataLineShowsItsOwnJoiner() {
+    var html = HtmlRenderer.render(nesting());
 
-    assertThat(rows(tree, "outer"))
-        .allSatisfy(r -> assertThat(r).contains("tasks: 1 · joiner: " + ANY));
-    assertThat(rows(tree, "inner"))
-        .allSatisfy(r -> assertThat(r).contains("tasks: 1 · joiner: " + CUSTOM));
-    assertThat(rows(tree, "leaf")).allSatisfy(r -> assertThat(r).doesNotContain("joiner"));
-    assertThat(tree)
-        .contains("<title>outer | 10.00ms | joiner: " + ANY + "</title>")
-        .contains("<title>inner | 6.00ms | joiner: " + CUSTOM + "</title>")
-        .contains("<title>leaf | 2.00ms</title>");
-    // the detail view's bars say it too
-    assertThat(html.replace(tree, ""))
-        .contains("<title>inner | 6.00ms | joiner: " + CUSTOM + "</title>");
+    assertThat(scopeBarTitle(html, 1)).isEqualTo("outer | 10.00ms | joiner: " + ANY);
+    assertThat(scopeBarTitle(html, 2)).isEqualTo("inner | 6.00ms | joiner: " + CUSTOM);
+    assertThat(scopeBarTitle(html, 3)).isEqualTo("leaf | 2.00ms");
+    assertThat(meta(html, "outer")).contains("tasks: 1 &nbsp;|&nbsp; joiner: " + ANY + "</div>");
+    assertThat(meta(html, "inner")).contains("tasks: 1 &nbsp;|&nbsp; joiner: " + CUSTOM + "</div>");
+    assertThat(meta(html, "leaf")).endsWith("tasks: 1</div>");
   }
 
   @Test
-  void theParentRefStaysBeforeTheMeta() {
-    var tree = trees(ClassicReport.render(nesting())).get(0);
-
-    assertThat(tree)
-        .contains(
-            "inner <span class=\"parent-ref\">↳ task 1 of outer</span>"
-                + " <span class=\"tree-meta\">6.00ms · tasks: 1 · joiner: "
-                + CUSTOM
-                + "</span>");
-  }
-
-  @Test
-  void theTreeRowEscapesTheJoiner() {
+  void aNestedScopesBarAndMetadataLineEscapeTheJoiner() {
     var scopes = new ArrayList<>(nesting().scopes());
     scopes.set(1, withJoiner(scopes.get(1), "x.<O>&\"Jö\""));
-    var tree = trees(ClassicReport.render(new TraceModel(scopes))).get(0);
+    var html = HtmlRenderer.render(new TraceModel(scopes));
 
-    assertThat(tree).contains("tasks: 1 · joiner: x.&lt;O&gt;&amp;&quot;Jö&quot;");
-    assertThat(tree).doesNotContain("joiner: x.<O>");
+    assertThat(scopeBarTitle(html, 2)).endsWith(" | joiner: x.&lt;O&gt;&amp;&quot;Jö&quot;");
+    assertThat(meta(html, "inner")).contains("joiner: x.&lt;O&gt;&amp;&quot;Jö&quot;</div>");
+    assertThat(ReportParts.body(html)).doesNotContain("joiner: x.<O>");
   }
 
   @Test
-  void aTreeOfScopesWithoutJoinersIsAsBefore() {
+  void aRunOfScopesWithoutJoinersNamesNone() {
     var scopes = nesting().scopes().stream().map(s -> withJoiner(s, null)).toList();
-    var html = ClassicReport.render(new TraceModel(scopes));
+    var html = HtmlRenderer.render(new TraceModel(scopes));
+    var named = HtmlRenderer.render(nesting());
 
     assertThat(html).doesNotContain("joiner:");
-    assertThat(JoinerText.strip(ClassicReport.render(nesting()), nesting().scopes()))
-        .isEqualTo(html);
+    assertThat(JoinerText.strip(exact(named), nesting().scopes())).isEqualTo(exact(html));
+    assertThat(JoinerText.strip(clock(named), nesting().scopes())).isEqualTo(clock(html));
   }
 
   @Test
@@ -121,11 +106,12 @@ class HtmlRendererJoinerPlacesTest {
             null,
             null,
             ALL);
-    var tree = trees(ClassicReport.render(new TraceModel(List.of(cancelled, unclosed)))).get(0);
+    var html = HtmlRenderer.render(new TraceModel(List.of(cancelled, unclosed)));
 
-    assertThat(rows(tree, "c")).allSatisfy(r -> assertThat(r).contains("joiner: " + ANY));
-    assertThat(rows(tree, "n"))
-        .allSatisfy(r -> assertThat(r).contains("not closed · tasks: 1 · joiner: " + ALL));
+    assertThat(scopeBarTitle(html, 1)).endsWith(" | joiner: " + ANY);
+    assertThat(meta(html, "c")).contains(" joiner: " + ANY + " &nbsp;|&nbsp; cancelled: +");
+    assertThat(scopeBarTitle(html, 2)).endsWith(" | joiner: " + ALL);
+    assertThat(meta(html, "n")).endsWith("tasks: 1 &nbsp;|&nbsp; joiner: " + ALL + "</div>");
   }
 
   // --- repeated scopes ---
@@ -133,7 +119,7 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void aGroupThatMixesJoinersSaysSoAndIsNotSplit() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(
                 List.of(
                     scope(1, "twin", ALL, null),
@@ -153,7 +139,7 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void theCountsAreOrderedByInstancesThenName() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(
                 List.of(
                     scope(1, "t", "b", null), scope(2, "t", "a", null), scope(3, "t", "c", null))));
@@ -169,7 +155,7 @@ class HtmlRendererJoinerPlacesTest {
             java.util.Arrays.<String>asList(null, null),
             java.util.Arrays.asList(ANY, null))) {
       var html =
-          ClassicReport.render(
+          HtmlRenderer.render(
               new TraceModel(
                   List.of(
                       scope(1, "twin", joiners.get(0), null),
@@ -185,7 +171,7 @@ class HtmlRendererJoinerPlacesTest {
   @Test
   void theMixedLineEscapesTheJoiner() {
     var html =
-        ClassicReport.render(
+        HtmlRenderer.render(
             new TraceModel(List.of(scope(1, "t", "x<&>", null), scope(2, "t", ANY, null))));
 
     assertThat(repeated(html)).contains("x&lt;&amp;&gt; ×1");
@@ -197,8 +183,8 @@ class HtmlRendererJoinerPlacesTest {
         new TraceModel(List.of(scope(1, "twin", ALL, null), scope(2, "twin", CUSTOM, null)));
     var unnamed = new TraceModel(model.scopes().stream().map(s -> withJoiner(s, null)).toList());
 
-    assertThat(JoinerText.strip(ClassicReport.render(model), model.scopes()))
-        .isEqualTo(ClassicReport.render(unnamed));
+    assertThat(JoinerText.strip(repeated(HtmlRenderer.render(model)), model.scopes()))
+        .isEqualTo(repeated(HtmlRenderer.render(unnamed)));
   }
 
   @Test
@@ -228,24 +214,10 @@ class HtmlRendererJoinerPlacesTest {
     return html.substring(from, html.indexOf("</section>", from));
   }
 
-  /** The tree views of the report, as {@code HtmlRendererTreeTest} cuts them. */
-  private static List<String> trees(String html) {
-    return HtmlRendererTreeTest.trees(html);
-  }
-
-  /** The title of each tree row of the scope called {@code name}: its label's {@code title}. */
-  private static List<String> rows(String tree, String name) {
-    var found =
-        Pattern.compile(
-                "<span class=\"tree-label\" style=\"[^\"]*\" title=\"("
-                    + Pattern.quote(name)
-                    + " [^\"]*)\"")
-            .matcher(tree)
-            .results()
-            .map(m -> m.group(1))
-            .toList();
-    assertThat(found).as("rows of " + name).isNotEmpty();
-    return found;
+  /** The metadata line of the scope called {@code name}. */
+  private static String meta(String html, String name) {
+    var section = ReportParts.between(exact(html), "<h2>" + name + " ", "</table>");
+    return ReportParts.between(section, "<div class=\"scope-meta\">", "</div>");
   }
 
   private static TraceModel nesting() {

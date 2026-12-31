@@ -20,8 +20,8 @@ import java.util.Map;
  * diagram, steps, clock and exact numbers.
  *
  * <p>Nothing is decided here but which run is shown first. The words are those of {@link RunWords},
- * the drawings {@link CauseDiagram}'s and {@link RunTimeline}'s, the tables {@link
- * ClassicReport}'s, and the cancelling task is the one the {@code CANCELLED} step names.
+ * the drawings {@link CauseDiagram}'s and {@link RunTimeline}'s, the tables {@link ScopeTables}'s,
+ * and the cancelling task is the one the {@code CANCELLED} step names.
  *
  * <p>{@link #article(Run)} gives the same article to {@link OverviewPage}.
  *
@@ -42,7 +42,7 @@ final class RunPage {
   private final Duration slowCancel;
   private final SlowCancel.Context context;
 
-  /** The name of the scope a task opened, by the scope and the id of the task, as today. */
+  /** The name of the scope a task opened, by the scope and the id of the task. */
   private final Map<Long, Map<Long, String>> nestedNames = new HashMap<>();
 
   /** Writes to {@code sb}. */
@@ -123,7 +123,7 @@ final class RunPage {
     sb.append("</style>\n</head>\n");
   }
 
-  /** Today's line, over today's root scopes: of scopes with one id, a run has only the first. */
+  /** Counts every root scope of the model: of scopes with one id, a run has only the first. */
   private void summary() {
     var ids = new HashSet<Long>();
     for (var scope : model.scopes()) ids.add(scope.scopeId());
@@ -255,8 +255,8 @@ final class RunPage {
   }
 
   /**
-   * Every scope's heading, metadata line and task table as in {@link ClassicReport}, a nested scope
-   * in a block of its own inside its parent's.
+   * Every scope's heading, metadata line and task table, by {@link ScopeTables}, a nested scope in
+   * a block of its own inside its parent's.
    */
   private void exactNumbers(String rootId, Run run, List<Step> steps) {
     var cancelling = new HashMap<Long, Long>();
@@ -273,8 +273,8 @@ final class RunPage {
         sb.append("<div class=\"child-scope\">\n");
         open++;
       }
-      ClassicReport.scopeHeader(sb, scope, depth == 0 ? rootId : null);
-      ClassicReport.taskTable(
+      ScopeTables.scopeHeader(sb, scope, depth == 0 ? rootId : null);
+      ScopeTables.taskTable(
           sb,
           scope,
           nestedNames.getOrDefault(scope.scopeId(), Map.of()),

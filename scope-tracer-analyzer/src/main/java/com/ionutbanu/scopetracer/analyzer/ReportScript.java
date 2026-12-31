@@ -13,68 +13,6 @@ final class ReportScript {
 
   private ReportScript() {}
 
-  /**
-   * The text of the report's one executable script, exactly as it sits between {@code <script>} and
-   * {@code </script>}. The Content-Security-Policy hash is computed from this same string (#277),
-   * so the two cannot drift apart.
-   */
-  static final String FILTER_SCRIPT =
-      "\n"
-          + """
-              (function(){
-                var search   = document.getElementById('search');
-                var okSuccess  = document.getElementById('show-success');
-                var okFailed   = document.getElementById('show-failed');
-                var okCancelled = document.getElementById('show-cancelled');
-                function update() {
-                  var q = search.value.trim().toLowerCase();
-                  document.querySelectorAll('section[data-scope]').forEach(function(s) {
-                    var nm = s.dataset.scope.toLowerCase();
-                    var oc = s.dataset.outcome;
-                    var nameOk = !q || nm.indexOf(q) >= 0;
-                    var outcomeOk =
-                      (oc === 'success'    && okSuccess.checked)   ||
-                      (oc === 'failed'     && okFailed.checked)    ||
-                      (oc === 'cancelled'  && okCancelled.checked) ||
-                      (oc === 'incomplete');
-                    s.style.display = (nameOk && outcomeOk) ? '' : 'none';
-                  });
-                  document.querySelectorAll('details.scope-group').forEach(function(d) {
-                    var any = Array.from(d.querySelectorAll('section[data-scope]'))
-                      .some(function(s){ return s.style.display !== 'none'; });
-                    d.style.display = any ? '' : 'none';
-                  });
-                }
-                search.addEventListener('input', update);
-                okSuccess.addEventListener('change', update);
-                okFailed.addEventListener('change', update);
-                okCancelled.addEventListener('change', update);
-
-                var errorsOnly = document.getElementById('errors-only');
-                if (errorsOnly) errorsOnly.addEventListener('click', function() {
-                  okSuccess.checked = false;
-                  okFailed.checked = true;
-                  okCancelled.checked = true;
-                  update();
-                });
-
-                var exportBtn = document.getElementById('export-json');
-                if (exportBtn) exportBtn.addEventListener('click', function() {
-                  var data = document.getElementById('trace-data');
-                  if (!data) return;
-                  var blob = new Blob([data.textContent], {type: 'application/json'});
-                  var url = URL.createObjectURL(blob);
-                  var a = document.createElement('a');
-                  a.href = url;
-                  a.download = 'scope-tracer-trace.json';
-                  document.body.appendChild(a);
-                  a.click();
-                  document.body.removeChild(a);
-                  URL.revokeObjectURL(url);
-                });
-              })();
-              """;
-
   // What the scripts of RunPage and OverviewPage share, inside the function that each of them is.
   // They need `runs`, the articles, and `players`, a Player for each of these that was shown.
 
@@ -228,12 +166,13 @@ final class ReportScript {
               """;
 
   /**
-   * The text of the script of {@link RunPage}, embedded and hashed as {@link #FILTER_SCRIPT} is. It
-   * shows one run at a time, as the address says, steps through a run, and leads from a task to its
-   * row in the exact numbers. It only sets classes, {@code hidden}, {@code open}, ARIA states, the
-   * player's line, focus and scroll positions, and never the address: what the page says is all in
-   * the markup. A click is neither stopped nor prevented, as the plugin listens for it on the
-   * document.
+   * The text of the script of {@link RunPage}, exactly as it sits between {@code <script>} and
+   * {@code </script>}. The Content-Security-Policy hash is computed from this same string (#277),
+   * so the two cannot drift apart. It shows one run at a time, as the address says, steps through a
+   * run, and leads from a task to its row in the exact numbers. It only sets classes, {@code
+   * hidden}, {@code open}, ARIA states, the player's line, focus and scroll positions, and never
+   * the address: what the page says is all in the markup. A click is neither stopped nor prevented,
+   * as the plugin listens for it on the document.
    */
   static final String RUN_SCRIPT =
       "\n"
@@ -290,9 +229,9 @@ final class ReportScript {
               """;
 
   /**
-   * The text of the script of {@link OverviewPage}, embedded and hashed as {@link #FILTER_SCRIPT}
-   * is. The stylesheet shows the overview or a run, as the address says; this adds the list a run
-   * was opened from, which it keeps in the state of the history entry, the way through that list,
+   * The text of the script of {@link OverviewPage}, embedded and hashed as {@link #RUN_SCRIPT} is.
+   * The stylesheet shows the overview or a run, as the address says; this adds the list a run was
+   * opened from, which it keeps in the state of the history entry, the way through that list,
    * focus, the steps and rows as in {@link #RUN_SCRIPT}, and the search. A run's player is made the
    * first time it is shown. All words are in the markup.
    *
@@ -485,6 +424,10 @@ final class ReportScript {
                 route(true);
               })();
               """);
+
+  /** {@code <meta>} carrying the policy of a page that has no script: none may run. */
+  static final String NO_SCRIPT_META =
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\"/>\n";
 
   /** {@code <meta>} carrying the policy: only {@code script} may run. */
   static String cspMeta(String script) {

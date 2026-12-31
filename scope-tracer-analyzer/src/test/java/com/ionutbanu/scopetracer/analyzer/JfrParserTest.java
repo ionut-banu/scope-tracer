@@ -799,7 +799,7 @@ class JfrParserTest {
     assertThat(child.parent()).isEqualTo(new ParentRef(root.scopeId(), "nest-root", 1));
     assertThat(grandchild.parent()).isEqualTo(new ParentRef(child.scopeId(), "nest-child", 1));
 
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     assertThat(html.split(Pattern.quote("<td>&lt;unknown&gt;</td>"), -1)).hasSize(4);
     assertThat(html).doesNotContain("<td>nest-owner</td>").doesNotContain("&lt;virtual&gt;");
   }
@@ -821,7 +821,7 @@ class JfrParserTest {
     assertThat(model.scopes()).isNotEmpty().allSatisfy(s -> assertThat(s.cancelTime()).isNull());
     assertThat(model.scopes()).allSatisfy(s -> assertThat(s.cancelThreadId()).isNull());
     // #252: with no ScopeCancelled no cancelled task names a cancelling task
-    assertThat(ClassicReport.render(model))
+    assertThat(ReportParts.body(HtmlRenderer.render(model)))
         .doesNotContain("cancel-marker")
         .doesNotContain("after-cancel")
         .doesNotContain("cancelled ← #");
@@ -842,7 +842,7 @@ class JfrParserTest {
                     .anyMatch(t -> t.outcome() instanceof TaskOutcome.Cancelled)
                     .anyMatch(t -> t.outcome() instanceof TaskOutcome.Failed));
 
-    assertThat(ClassicReport.render(model))
+    assertThat(HtmlRenderer.render(model))
         .contains("<span class=\"outcome-cancelled\">cancelled</span>")
         .doesNotContain("cancelled ← #");
   }
@@ -879,7 +879,7 @@ class JfrParserTest {
     assertThat(taskNamed(failFast, "Fails").outcome()).isInstanceOf(TaskOutcome.Failed.class);
     assertThat(taskNamed(race, "Winner").outcome()).isInstanceOf(TaskOutcome.Success.class);
     assertThat(model.missingEvents()).isEqualTo(new MissingEvents(0, 0, 0, 0, 0, 0));
-    assertThat(ClassicReport.render(model))
+    assertThat(HtmlRenderer.render(model))
         .contains("<line class=\"cancel-marker\"")
         .contains("returned +")
         .contains("after cancel");
@@ -893,7 +893,7 @@ class JfrParserTest {
     assertThat(byName.get("calm").cancelThreadId()).isNull();
     assertThat(HtmlRenderer.cancellingTaskId(failFast)).isEqualTo(fails.taskId());
     assertThat(HtmlRenderer.cancellingTaskId(race)).isEqualTo(winner.taskId());
-    var html = ClassicReport.render(model);
+    var html = HtmlRenderer.render(model);
     assertThat(rowOf(html, failFast, interrupted))
         .contains("cancelled ← #" + fails.taskId() + "</span>");
     assertThat(rowOf(html, race, loser)).contains("cancelled ← #" + winner.taskId() + "</span>");
@@ -976,7 +976,7 @@ class JfrParserTest {
     // at cancellation and its row has no after-cancel text, whatever its completion.
     var cancelTime = model.scopes().get(0).cancelTime();
     assertThat(cancelTime).isNotNull().isBefore(b.forkTime());
-    var rendered = ClassicReport.render(model);
+    var rendered = HtmlRenderer.render(model);
     int rowOfB =
         rendered.indexOf(
             "<tr data-scope-id=\"" + model.scopes().get(0).scopeId() + "\" data-task-id=\"2\">");
@@ -986,7 +986,7 @@ class JfrParserTest {
       assertThat(b.completionTime()).isNull();
       assertThat(b.threadName()).isNull();
       assertThat(b.threadId()).isEqualTo(-1L);
-      var html = ClassicReport.render(model);
+      var html = HtmlRenderer.render(model);
       int row =
           html.indexOf(
               "<tr data-scope-id=\"" + model.scopes().get(0).scopeId() + "\" data-task-id=\"2\">");

@@ -120,7 +120,7 @@ class JfrParserRecordingEndTest {
     assertThat(scope.closeTime()).isNull();
     assertThat(scope.cancelTime()).isNotNull();
     assertThat(model.recordingEnd()).isAfterOrEqualTo(scope.cancelTime());
-    var html = ClassicReport.render(model, Duration.ofNanos(1));
+    var html = HtmlRenderer.render(model, Duration.ofNanos(1));
     assertThat(html).contains("still running at least +").contains("class=\"slow-cancel\"");
   }
 }

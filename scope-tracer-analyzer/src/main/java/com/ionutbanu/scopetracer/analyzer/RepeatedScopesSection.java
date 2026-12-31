@@ -12,12 +12,12 @@ import java.util.Locale;
  * {@link RepeatedScopeStats}: per group, its outcomes, its duration percentiles, how many instances
  * have a critical path, and a table of its tasks.
  *
- * <p>The section holds no {@code <svg>}, no {@code fill=} attribute, no {@code data-scope}, no
- * {@code data-scope-id} or {@code data-task-id} and no {@code details.scope-group}, so the filter
- * script, the plugin's Timeline click and the report's count-based checks do not see it. Its
- * heading carries a class, and its rows start with a cell that carries one, so the gallery's report
- * readers do not take it for a scope or a task row. Its size depends on the number of groups and
- * task keys, never on the number of instances.
+ * <p>The section holds no {@code <svg>}, no {@code fill=} attribute, no {@code data-scope} and no
+ * {@code data-scope-id} or {@code data-task-id}, so the pages' scripts, the plugin's Timeline click
+ * and the report's count-based checks do not see it. Its heading carries a class, and its rows
+ * start with a cell that carries one, so the gallery's report readers do not take it for a scope or
+ * a task row. Its size depends on the number of groups and task keys, never on the number of
+ * instances.
  *
  * <h2>Usage</h2>
  *
