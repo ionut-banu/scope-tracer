@@ -4,13 +4,21 @@ import static com.ionutbanu.scopetracer.analyzer.ReportFormat.formatDuration;
 
 import com.ionutbanu.scopetracer.analyzer.model.MissingEvents;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.time.Duration;
 import java.util.List;
 
-/** The report's recording notice (#68) and its summary line above the scopes. */
+/**
+ * The notices above the scopes, of the recording (#68) and of what is not drawn, and the summary.
+ */
 final class ReportSummary {
 
   private ReportSummary() {}
+
+  private static final String NOTICE_STYLE =
+      "style=\"border:1px solid var(--border);"
+          + "background:var(--th-bg);color:var(--fg);padding:0.25rem 0.75rem;"
+          + "margin-bottom:1rem;font-size:0.85rem\"";
 
   /**
    * Writes {@code <div id="recording-notice">} when {@code missing} has anything to say, and
@@ -21,10 +29,7 @@ final class ReportSummary {
    */
   static void renderRecordingNotice(StringBuilder sb, MissingEvents missing) {
     if (!missing.anyMissing() && !missing.anyUnfinished()) return;
-    sb.append(
-        "<div id=\"recording-notice\" style=\"border:1px solid var(--border);"
-            + "background:var(--th-bg);color:var(--fg);padding:0.25rem 0.75rem;"
-            + "margin-bottom:1rem;font-size:0.85rem\">\n");
+    sb.append("<div id=\"recording-notice\" ").append(NOTICE_STYLE).append(">\n");
     if (missing.anyMissing()) {
       sb.append("<div data-kind=\"missing\">\n")
           .append(
@@ -71,6 +76,22 @@ final class ReportSummary {
             "\" target=\"_blank\" rel=\"noopener\" style=\"color:var(--link)\">JFR buffer"
                 + " tuning</a>.</p>\n")
         .append("</div>\n");
+  }
+
+  /**
+   * Writes {@code <div id="no-run-notice">} when scopes of {@code model} are in none of {@code
+   * runs}, which draw the others, and nothing otherwise. {@link Run#of} leaves out scopes on a
+   * parent loop and all but the first with one id, which only a hand-built model has.
+   */
+  static void renderNoRunNotice(StringBuilder sb, TraceModel model, List<Run> runs) {
+    int inRuns = runs.stream().mapToInt(run -> run.scopes().size()).sum();
+    int left = model.scopes().size() - inRuns;
+    if (left == 0) return;
+    sb.append("<div id=\"no-run-notice\" ")
+        .append(NOTICE_STYLE)
+        .append(">\n<p>")
+        .append(OverviewWords.inNoRun(left))
+        .append("</p>\n</div>\n");
   }
 
   static void renderSummaryStats(StringBuilder sb, List<ScopeRecord> rootScopes, long totalNs) {

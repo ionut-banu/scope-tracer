@@ -185,21 +185,25 @@ final class AutoHtml {
             "cannot write HTML report to " + AgentLog.path(html) + ": a directory is in the way");
         return;
       }
-      String report = HtmlRenderer.render(model);
+      var report = HtmlRenderer.report(model);
       Path parent = html.getParent();
       Files.createDirectories(parent);
       removeStaleTempFiles(parent, config.outputSuffix(), STALE_AFTER);
-      writeAtomically(html, report);
+      writeAtomically(html, report.html());
       AgentLog.info("HTML report written to " + AgentLog.copyablePath(html));
-      if (model.scopes().size() > HtmlRenderer.DEFAULT_MAX_SCOPES) {
+      if (report.condensed()) {
         AgentLog.info(
             "the report is condensed: "
                 + model.scopes().size()
                 + " scopes is more than "
                 + HtmlRenderer.DEFAULT_MAX_SCOPES
-                + ", so it shows a summary, the slowest and the failed scopes. Run the analyzer on "
+                + ", so it holds "
+                + report.heldRuns()
+                + " of its "
+                + report.runs()
+                + " runs. Run the analyzer on "
                 + AgentLog.copyablePath(dest)
-                + " with --max-scopes=unlimited for every scope");
+                + " with --max-scopes=unlimited for every run");
       }
     } catch (Throwable t) {
       AgentLog.warn(

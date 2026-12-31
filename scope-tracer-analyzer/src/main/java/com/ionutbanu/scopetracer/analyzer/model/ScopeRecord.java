@@ -4,7 +4,7 @@ import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
  * Represents one {@code TracedScope} lifetime as reconstructed from JFR events.
@@ -71,15 +71,17 @@ public record ScopeRecord(
     JoinFact join) {
 
   /**
-   * The answer of {@link #findCancellingFork()} for the scope last asked about. That method reads
-   * every task, and {@link #cancelledByItsOwnFork(TaskRecord)} is asked once per task, so without
-   * this a scope's tasks would be read a quadratic number of times (#378). One entry, so nothing
-   * accumulates; the scope is held weakly and matched by identity ({@code equals} and {@code
-   * hashCode} read every task). Threads or callers alternating between scopes only compute again. A
-   * record cannot hold this in an instance field.
+   * The answers of {@link #findCancellingFork()} for the scopes asked about last, each in the place
+   * its {@code scopeId} gives it. That method reads every task, and {@link
+   * #cancelledByItsOwnFork(TaskRecord)} is asked once per task, so without this a scope's tasks
+   * would be read a quadratic number of times (#378). There are several places because a walk of a
+   * run goes from a scope to those inside it and back (#404), and a fixed number so that nothing
+   * accumulates. The scope is held weakly and matched by identity ({@code equals} and {@code
+   * hashCode} read every task); one that lost its place is only computed again. A record cannot
+   * hold this in an instance field.
    */
-  private static final AtomicReference<CancellingFork> LAST_CANCELLING_FORK =
-      new AtomicReference<>();
+  private static final AtomicReferenceArray<CancellingFork> CANCELLING_FORKS =
+      new AtomicReferenceArray<>(256);
 
   private record CancellingFork(WeakReference<ScopeRecord> scope, TaskRecord fork) {}
 
@@ -338,14 +340,15 @@ public record ScopeRecord(
     return cancelling != null && cancelling.taskId() == task.taskId();
   }
 
-  /** {@link #findCancellingFork()}, computed once while this is the scope being asked about. */
+  /** {@link #findCancellingFork()}, computed once while this scope keeps its place. */
   private TaskRecord cancellingFork() {
-    var last = LAST_CANCELLING_FORK.get();
+    int place = Math.floorMod(scopeId, CANCELLING_FORKS.length());
+    var last = CANCELLING_FORKS.get(place);
     if (last != null && last.scope().refersTo(this)) {
       return last.fork();
     }
     var fork = findCancellingFork();
-    LAST_CANCELLING_FORK.set(new CancellingFork(new WeakReference<>(this), fork));
+    CANCELLING_FORKS.set(place, new CancellingFork(new WeakReference<>(this), fork));
     return fork;
   }
 

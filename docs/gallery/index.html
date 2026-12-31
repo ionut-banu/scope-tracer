@@ -47,7 +47,7 @@
 <main>
   <h1>What each join policy does</h1>
   <p class="lead">
-    Nine pieces of <code>StructuredTaskScope</code> code on JDK 27, and the real
+    Ten pieces of <code>StructuredTaskScope</code> code on JDK 27, and the real
     <a href="https://github.com/ionut-banu/scope-tracer#readme">scope-tracer</a> report each one produced.
   </p>
   <div class="intro">
@@ -72,6 +72,7 @@
     <p>
       A report opens on what happened: a headline, a diagram with numbered steps, and the same run on a clock.
       "Next" and "Back" step through it. The tables of every scope and task are under "Exact numbers".
+      A report of more than twelve runs, like the last one here, opens on an overview of them.
     </p>
   </div>
   <nav aria-label="Sections">
@@ -85,6 +86,7 @@
       <li><a href="#nested">nested</a></li>
       <li><a href="#ignores-interrupt">ignores-interrupt</a></li>
       <li><a href="#order-processing">order-processing</a></li>
+      <li><a href="#many-runs">many-runs</a></li>
     </ul>
   </nav>
   <section id="fail-fast">
@@ -301,7 +303,65 @@ try (var scope = TracedScope.open(&quot;custom-joiner&quot;, new Quorum&lt;Strin
 </code></pre>
     <iframe src="../example/order-processing-report.html" loading="lazy" sandbox="allow-scripts" title="order-processing report"></iframe>
     <p class="open"><a href="../example/order-processing-report.html">Open the full order-processing report</a></p>
-    <p class="cannot">This is the report that the landing page shows. Every scope in it has the JDK's default joiner, <code>awaitAllSuccessfulOrThrow</code>. A recording of a few runs is easy to read one at a time; a real service gives you hundreds, and then the report is a list of scopes with a search and outcome filters instead.</p>
+    <p class="cannot">This is the report that the landing page shows. Every scope in it has the JDK's default joiner, <code>awaitAllSuccessfulOrThrow</code>. A recording of a few runs is easy to read one at a time; a real service gives you hundreds, and then the report opens on an overview, as in many-runs below.</p>
+  </section>
+  <section id="many-runs">
+    <h2><a href="#many-runs">many-runs: an overview of 64 requests</a></h2>
+    <p><code>ManyRunsDemo</code> is a small shop that serves 64 requests: too many to read one by one. With more than twelve runs the report opens on an overview of the kinds of run, those with problems first. For each kind it says how often it ran and how long it took, draws the shape its runs share, and lists the runs that went differently. Look at <b>checkout</b>: four were declined by their <b>fraud-check</b>, and in those four <b>shipping-quote</b> kept running after the cancel. Four of <b>product-page</b> reached their deadline, and in <b>price</b> a supplier refused five times and another one answered. Click a run in a list or a bar of a chart to open that run as in the reports above; "Next run" goes through the rest of the list.</p>
+    <pre><code>private static void checkout(int n) throws Exception {
+  try (var scope = TracedScope.open(&quot;checkout-&quot; + n)) {
+    scope.fork(&quot;reserve-stock&quot;, () -&gt; work(50, &quot;reserved&quot;));
+    scope.fork(&quot;payment&quot;, () -&gt; pay(n));
+    scope.fork(&quot;shipping-quote&quot;, () -&gt; workWithoutStopping(n == 13 ? 700 : 450, &quot;quote&quot;));
+    scope.join();
+  } catch (ExecutionException e) {
+    // declined; the quote ignored its interrupt, and close() waited for it
+  }
+}
+
+private static String pay(int n) throws Exception {
+  boolean declined = n % 6 == 0;
+  try (var scope = TracedScope.open(&quot;payment-&quot; + n)) {
+    scope.fork(
+        &quot;fraud-check&quot;,
+        () -&gt; declined ? fail(200, new IllegalStateException(&quot;declined&quot;)) : work(200, &quot;clear&quot;));
+    scope.fork(&quot;card-auth&quot;, () -&gt; work(300, &quot;authorised&quot;));
+    scope.join();
+    return &quot;paid&quot;;
+  }
+}
+
+private static void productPage(int n) throws Exception {
+  boolean slow = n % 5 == 0;
+  try (var scope =
+      TracedScope.open(
+          &quot;product-page-&quot; + n,
+          Joiner.&lt;String&gt;awaitAllSuccessfulOrThrow(),
+          configuration -&gt; configuration.withTimeout(Duration.ofMillis(450)))) {
+    scope.fork(&quot;details&quot;, () -&gt; work(150, &quot;details&quot;));
+    scope.fork(&quot;reviews&quot;, () -&gt; work(slow ? 2000 : 300, &quot;reviews&quot;));
+    scope.join();
+  } catch (ExecutionException e) {
+    if (!(e.getCause() instanceof CancelledByTimeoutException)) throw e;
+  }
+}
+
+private static void price(int n) throws Exception {
+  boolean refuses = n % 4 == 0;
+  long late = n == 7 ? 350 : 0;
+  try (var scope = TracedScope.open(&quot;price-&quot; + n, Joiner.&lt;String&gt;anySuccessfulOrThrow())) {
+    scope.fork(
+        &quot;supplier-a&quot;,
+        () -&gt; refuses ? fail(150, new IllegalStateException(&quot;refused&quot;)) : work(150 + late, &quot;a&quot;));
+    scope.fork(&quot;supplier-b&quot;, () -&gt; work(300 + late, &quot;b&quot;));
+    scope.fork(&quot;supplier-c&quot;, () -&gt; work(2000, &quot;c&quot;));
+    scope.join();
+  }
+}
+</code></pre>
+    <iframe src="reports/many-runs.html" loading="lazy" sandbox="allow-scripts" title="many-runs report"></iframe>
+    <p class="open"><a href="reports/many-runs.html">Open the full many-runs report</a></p>
+    <p class="cannot">The overview groups runs by the name of their first scope without the number at its end, so requests with unrelated names stay apart. As in the timeout section, <code>TracedScope</code> does not record when a deadline passed, so the report cannot say how long the tasks of a <b>product-page</b> ran on after it.</p>
   </section>
 
   <footer>

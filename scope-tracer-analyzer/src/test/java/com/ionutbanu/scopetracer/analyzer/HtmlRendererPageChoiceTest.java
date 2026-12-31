@@ -23,14 +23,17 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-/** Which recordings {@link HtmlRenderer} gives the run view and which {@link ClassicReport}. */
+/** Which recordings {@link HtmlRenderer} gives the run view, the overview or the list of scopes. */
 class HtmlRendererPageChoiceTest {
 
   private static final Duration SLOW = SlowCancel.DEFAULT_THRESHOLD;
   private static final int DEFAULT = HtmlRenderer.DEFAULT_MAX_SCOPES;
   private static final int UNLIMITED = HtmlRenderer.UNLIMITED;
   private static final String RUN = "<article class=\"run\"";
+  private static final String OVERVIEW = "<div id=\"overview\">";
   private static final String CONDENSED = "id=\"condensed-notice\"";
+  private static final String TRACE_DATA = "id=\"trace-data\"";
+  private static final String NO_RUN = "id=\"no-run-notice\"";
 
   @TempDir Path dir;
 
@@ -70,76 +73,162 @@ class HtmlRendererPageChoiceTest {
     return new TraceModel(List.of(scopes));
   }
 
-  private static void assertRunView(TraceModel model, int maxScopes, int runs) {
-    var html = HtmlRenderer.render(model, SLOW, maxScopes);
+  private static String assertRunView(TraceModel model, int maxScopes, int runs) {
+    var report = HtmlRenderer.report(model, SLOW, maxScopes);
+    var html = report.html();
 
     assertThat(html.split(RUN, -1)).hasSize(runs + 1);
-    assertThat(html).isEqualTo(RunPage.render(model, Run.of(model), SLOW));
+    assertThat(html)
+        .contains(TRACE_DATA, "id=\"export-json\"")
+        .doesNotContain(OVERVIEW, CONDENSED)
+        .isEqualTo(RunPage.render(model, Run.of(model), SLOW))
+        .isEqualTo(HtmlRenderer.render(model, SLOW, maxScopes));
+    assertThat(report.runs()).isEqualTo(runs);
+    assertThat(report.heldRuns()).isEqualTo(runs);
+    assertThat(report.condensed()).isFalse();
+    return html;
+  }
+
+  private static String assertOverview(TraceModel model, int maxScopes, int runs, int held) {
+    var report = HtmlRenderer.report(model, SLOW, maxScopes);
+    var html = report.html();
+
+    assertThat(html.split(RUN, -1)).hasSize(held + 1);
+    assertThat(html)
+        .contains(OVERVIEW)
+        .isEqualTo(OverviewPage.render(model, Run.of(model), SLOW, maxScopes).html())
+        .isEqualTo(HtmlRenderer.render(model, SLOW, maxScopes));
+    assertThat(html.contains(TRACE_DATA)).isEqualTo(model.scopes().size() <= maxScopes);
+    assertThat(html.contains(CONDENSED)).isEqualTo(held < runs);
+    assertThat(report.runs()).isEqualTo(runs);
+    assertThat(report.heldRuns()).isEqualTo(held);
+    assertThat(report.condensed()).isEqualTo(held < runs);
+    return html;
   }
 
   private static String assertClassic(TraceModel model, int maxScopes) {
     var html = HtmlRenderer.render(model, SLOW, maxScopes);
 
-    assertThat(html).doesNotContain(RUN).isEqualTo(ClassicReport.render(model, SLOW, maxScopes));
+    assertThat(html)
+        .doesNotContain(RUN, OVERVIEW)
+        .isEqualTo(ClassicReport.render(model, SLOW, maxScopes));
+    assertThat(HtmlRenderer.report(model, SLOW, maxScopes).condensed()).isFalse();
     return html;
   }
 
   @Test
   void aRecordingWithNoScopesKeepsTheEmptyPage() {
-    assertClassic(model(), DEFAULT);
+    for (int limit : new int[] {1, DEFAULT, UNLIMITED}) {
+      assertThat(assertClassic(model(), limit)).contains("No scopes found in recording.");
+    }
   }
 
   @Test
   void oneToTwelveRunsAreTheRunViewAndThirteenAreNot() {
     assertRunView(roots(1), DEFAULT, 1);
     assertRunView(roots(12), DEFAULT, 12);
-    assertClassic(roots(13), DEFAULT);
+    assertOverview(roots(13), DEFAULT, 13, 13);
   }
 
   @Test
-  void aRunWithMoreScopesThanTheLimitIsCondensed() {
-    var model = runs(1, 5);
+  void aRunWithMoreScopesThanTheLimitIsDrawnWhole() {
+    for (var model : List.of(runs(1, 20), runs(12, 20))) {
+      int runs = Run.of(model).size();
+      var whole = assertRunView(model, UNLIMITED, runs);
+      for (int limit : new int[] {1, 19, 20, 21}) {
+        assertThat(assertRunView(model, limit, runs)).isEqualTo(whole);
+      }
+    }
+  }
 
-    assertRunView(model, 5, 1);
-    assertThat(assertClassic(model, 4)).contains(CONDENSED);
+  @Test
+  void anOverviewAboveTheLimitThatHoldsEveryRunOnlyLeavesOutTheData() {
+    var model = runs(13, 20);
+
+    for (int limit : new int[] {1, 19, 20, 21, UNLIMITED}) assertOverview(model, limit, 13, 13);
+    assertThat(HtmlRenderer.render(model, SLOW, 19)).doesNotContain("id=\"export-json\"");
+  }
+
+  @Test
+  void anOverviewAboveTheLimitHoldsASelectionAndSaysSo() {
+    var model = roots(150);
+
+    assertOverview(model, 150, 150, 150);
+    assertThat(assertOverview(model, 149, 150, 100))
+        .contains("this page holds 100 of its 150 runs");
   }
 
   @Test
   void withoutALimitTheRunsAloneDecide() {
     assertRunView(runs(1, 2001), UNLIMITED, 1);
-    assertThat(assertClassic(runs(13, 2001), UNLIMITED)).doesNotContain(CONDENSED);
+    assertOverview(runs(13, 2001), UNLIMITED, 13, 13);
   }
 
   @Test
   void aNestedScopeWhoseParentIsMissingIsARun() {
     assertRunView(orphans(12), DEFAULT, 12);
-    assertClassic(orphans(13), DEFAULT);
+    assertOverview(orphans(13), DEFAULT, 13, 13);
     assertRunView(model(root(1), nested(2, in(1002))), DEFAULT, 2);
   }
 
   @Test
-  void aRecordingWithAScopeThatNoRunHoldsKeepsEveryScope() {
-    var one = nested(1, in(2));
-    var two = nested(2, in(1));
-    assertClassic(model(one, two), DEFAULT);
-    assertThat(assertClassic(model(one, two, root(3)), DEFAULT)).contains("data-scope=\"s3\"");
+  void aRecordingWithNoRunKeepsTheListOfScopes() {
+    var loop = model(nested(1, in(2)), nested(2, in(1)));
+
+    assertThat(assertClassic(loop, DEFAULT)).doesNotContain(CONDENSED);
+    assertThat(assertClassic(loop, 1)).contains(CONDENSED);
+  }
+
+  /** {@code runs} roots, a loop of two scopes and a second scope with the id of the first. */
+  private static TraceModel withStrays(int runs) {
+    var scopes = new ArrayList<>(roots(runs).scopes());
+    scopes.add(nested(101, in(102)));
+    scopes.add(nested(102, in(101)));
+    scopes.add(scope(1, "again", 2000, 2020, ok(1, "a", 2001, 2010)));
+    return new TraceModel(scopes);
+  }
+
+  private static String noRunNotice(String html) {
+    int at = html.indexOf("<p>", html.indexOf(NO_RUN));
+    return html.substring(at, html.indexOf("</p>", at));
+  }
+
+  @Test
+  void aRecordingWithAScopeThatNoRunHoldsSaysHowManyAreNotDrawn() {
+    var some = "<p>3 scopes are in no run and are not drawn.";
+    assertThat(noRunNotice(assertRunView(withStrays(12), DEFAULT, 12))).isEqualTo(some);
+    assertThat(noRunNotice(assertOverview(withStrays(13), DEFAULT, 13, 13))).isEqualTo(some);
+    assertThat(noRunNotice(assertOverview(withStrays(13), 1, 13, 13))).isEqualTo(some);
 
     var again = scope(1, "again", 100, 120, ok(1, "a", 101, 110));
-    assertThat(assertClassic(model(root(1), again), DEFAULT))
-        .contains("data-scope=\"s1\"")
-        .contains("data-scope=\"again\"");
+    assertThat(noRunNotice(assertRunView(model(root(1), again), 1, 1)))
+        .isEqualTo("<p>1 scope is in no run and is not drawn.");
+
+    assertThat(HtmlRenderer.render(roots(12))).doesNotContain(NO_RUN);
+    assertThat(HtmlRenderer.render(roots(13))).doesNotContain(NO_RUN);
+  }
+
+  @Test
+  void theNoticeOfWhatIsNotDrawnIsUnderTheRecordingNotice() {
+    for (int runs : new int[] {12, 13}) {
+      var scopes = new ArrayList<>(withStrays(runs).scopes());
+      scopes.set(0, scope(1, "open", 10, null, ok(1, "a", 11, 15)));
+      assertThat(HtmlRenderer.render(new TraceModel(scopes)))
+          .containsPattern("(?s)id=\"recording-notice\".*" + NO_RUN);
+    }
   }
 
   @Test
   void theShorterFormsHaveTheDefaultLimitAndThreshold() {
-    for (var model : List.of(runs(1, 2000), runs(1, 2001), roots(13), model())) {
+    for (var model : List.of(runs(1, 2001), roots(13), roots(2000), roots(2001), model())) {
       var html = HtmlRenderer.render(model, SLOW, DEFAULT);
 
       assertThat(HtmlRenderer.render(model)).isEqualTo(html);
       assertThat(HtmlRenderer.render(model, SLOW)).isEqualTo(html);
+      assertThat(HtmlRenderer.report(model).html()).isEqualTo(html);
     }
-    assertThat(HtmlRenderer.render(runs(1, 2000))).contains(RUN);
-    assertThat(HtmlRenderer.render(runs(1, 2001))).contains(CONDENSED);
+    assertThat(HtmlRenderer.render(roots(2000))).contains(OVERVIEW).doesNotContain(CONDENSED);
+    assertThat(HtmlRenderer.render(roots(2001))).contains(OVERVIEW, CONDENSED);
   }
 
   @Test
@@ -175,12 +264,14 @@ class HtmlRendererPageChoiceTest {
     var model = JfrParser.parse(jfr);
 
     if (jfr.endsWith("v0.8.0-findings.jfr")) {
-      assertClassic(model, DEFAULT);
+      assertOverview(model, DEFAULT, 95, 95);
+      assertOverview(model, 1, 95, 95);
     } else {
       assertRunView(model, DEFAULT, Run.of(model).size());
+      assertRunView(model, 1, Run.of(model).size());
     }
     assertThat(model.scopes()).hasSizeGreaterThan(1);
-    assertThat(assertClassic(model, 1)).contains(CONDENSED);
+    assertThat(ClassicReport.render(model, SLOW, 1)).contains(CONDENSED);
 
     var text =
         HtmlRendererEscapingTest.withoutTraceData(HtmlRenderer.render(model))
@@ -252,12 +343,61 @@ class HtmlRendererPageChoiceTest {
     // one link, one closing step and one task end: those the recording has
     assertThat(html.split("<span class=\"took\">", -1)).hasSize(2);
     assertThat(html.split("</b> closes after ", -1)).hasSize(2);
-    for (var name : List.of("endless", "running")) {
+    assertNoEnd(html, "endless", "running");
+  }
+
+  private static void assertNoEnd(String html, String... tasks) {
+    for (var name : tasks) {
       int row = html.indexOf("<td>" + name + "</td>");
       assertThat(row).as(name).isPositive();
       assertThat(html.substring(row, html.indexOf("</tr>", row)))
           .as(name)
           .contains("</td><td>—</td><td><span class=\"outcome-unknown\">");
     }
+  }
+
+  /** The 12th lacks a completion, and the 13th its close, a completion and a fork. */
+  private static void lossyRun(int id) {
+    opened(id, "job");
+    forked(id, 1, id < 13 ? "whole" : "running");
+    if (id == 13) {
+      succeeded(id, 3); // its fork was dropped
+      return;
+    }
+    succeeded(id, 1);
+    if (id == 12) forked(id, 2, "endless");
+    var closed = new ScopeClosedEvent();
+    closed.scopeId = id;
+    closed.commit();
+  }
+
+  /** The same losses in two of 13 runs, on the overview. */
+  @Test
+  void anOverviewOfARecordingWithMissingEventsSaysSoAndInventsNoDuration() throws Exception {
+    var jfr =
+        TestRecordings.record(
+            dir.resolve("lossy.jfr"),
+            (recording, file) -> {
+              for (int i = 1; i <= 13; i++) {
+                int id = i;
+                // each on a thread of its own: on one they would be nested
+                Thread.ofPlatform().start(() -> lossyRun(id)).join();
+              }
+            });
+    var model = JfrParser.parse(jfr);
+
+    var html = assertOverview(model, DEFAULT, 13, 13);
+
+    assertThat(html)
+        .contains(
+            "id=\"recording-notice\"",
+            "data-kind=\"missing\"",
+            "Completion events with no TaskForked event: 1.",
+            "data-kind=\"unfinished\"",
+            ">#13, no recorded end</a>",
+            "</b> closed, but the recording is missing the end of 1 task</h2>",
+            "The recording does not show <b class=\"scope\">job</b> finishing</h2>");
+    assertThat(html.split("</b> closes after ", -1)).hasSize(13);
+    assertNoEnd(html, "endless", "running");
   }
 }

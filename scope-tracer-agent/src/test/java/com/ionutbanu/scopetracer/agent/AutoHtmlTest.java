@@ -9,6 +9,8 @@ import java.util.stream.Stream;
 import jdk.jfr.Recording;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * {@link AutoHtml} on its own, without a child JVM: where the report goes and what is left on disk.
@@ -61,15 +63,17 @@ class AutoHtmlTest {
 
     String html = Files.readString(dir.resolve("big.html"));
     assertThat(html).contains("This report is condensed.");
-    assertThat(html).contains("holds " + scopes + " scopes, more than the limit of 2000");
+    assertThat(html).contains("has 2,001 scopes, more than the limit of 2,000");
+    assertThat(html).contains("this page holds 100 of its 2,001 runs");
     assertThat(html).doesNotContain("id=\"trace-data\"");
     assertThat(lines).hasSize(2);
     assertThat(lines.get(0)).startsWith("[scope-tracer] HTML report written to ");
     assertThat(lines.get(1))
-        .startsWith(
-            "[scope-tracer] the report is condensed: " + scopes + " scopes is more than 2000")
-        .contains("--max-scopes=unlimited")
-        .doesNotContain("WARN");
+        .isEqualTo(
+            "[scope-tracer] the report is condensed: 2001 scopes is more than 2000, so it holds"
+                + " 100 of its 2001 runs. Run the analyzer on "
+                + jfr
+                + " with --max-scopes=unlimited for every run");
   }
 
   @Test
@@ -80,7 +84,43 @@ class AutoHtmlTest {
 
     var lines = stderrOfWrite(jfr, null).lines().toList();
 
-    assertThat(Files.readString(dir.resolve("edge.html"))).doesNotContain("condensed");
+    assertThat(Files.readString(dir.resolve("edge.html")))
+        .doesNotContain("condensed-notice")
+        .doesNotContain("This report is condensed");
+    assertThat(lines).singleElement().asString().contains("HTML report written to ");
+  }
+
+  /** 12 runs or fewer are drawn whole, and 13 are all held, however many scopes they have. */
+  @ParameterizedTest
+  @ValueSource(ints = {12, 13})
+  void aFewRunsOfManyScopesGetNoInfoLine(int runs, @TempDir Path dir) throws Exception {
+    Path jfr = dir.resolve("deep.jfr");
+    try (var recording = new Recording()) {
+      recording.enable("com.ionutbanu.scopetracer.*");
+      recording.start();
+      for (int run = 0; run < runs; run++) {
+        try (var root = TracedScope.open("root")) {
+          root.fork(
+              () -> {
+                for (int i = 0; i < 170; i++) {
+                  try (var scope = TracedScope.open("inner")) {
+                    scope.join();
+                  }
+                }
+                return "ok";
+              });
+          root.join();
+        }
+      }
+      recording.stop();
+      recording.dump(jfr);
+    }
+
+    var lines = stderrOfWrite(jfr, null).lines().toList();
+
+    assertThat(Files.readString(dir.resolve("deep.html")))
+        .contains("<article class=\"run\" id=\"run-" + runs + "\"")
+        .doesNotContain("condensed-notice");
     assertThat(lines).singleElement().asString().contains("HTML report written to ");
   }
 

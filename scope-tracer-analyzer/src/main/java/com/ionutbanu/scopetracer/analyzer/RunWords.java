@@ -53,6 +53,8 @@ final class RunWords {
   /** Scope names as shown, unescaped. */
   private final Map<Long, String> scopeNames = new HashMap<>();
 
+  private final Map<Long, Boolean> answered = new HashMap<>();
+
   /** Task labels by scope id then task id, filled when a scope is first asked for. */
   private final Map<Long, Map<Long, String>> labels = new HashMap<>();
 
@@ -359,10 +361,10 @@ final class RunWords {
         steps.stream()
             .filter(s -> s.kind() == RunStory.StepKind.CANCELLED && s.scopeId() == root.scopeId())
             .findFirst()
-            .flatMap(s -> find(root, s.causeTaskId()));
+            .flatMap(s -> run.task(root, s.causeTaskId()));
     var winner = named.filter(t -> t.outcome() instanceof TaskOutcome.Success);
     int count = root.tasks().size();
-    if (RunVerdict.answered(root)) {
+    if (answered(root)) {
       var successes =
           root.tasks().stream().filter(t -> t.outcome() instanceof TaskOutcome.Success).toList();
       if (count > 1 && winner.isPresent() && firstSuccess(root, winner.get())) {
@@ -388,7 +390,7 @@ final class RunWords {
     }
     long critical = HtmlRenderer.criticalTaskId(root);
     if (critical != -1) {
-      String t = task(root, find(root, critical).orElseThrow());
+      String t = task(root, run.task(root, critical).orElseThrow());
       out.add(
           count == 1
               ? "Its one task, " + t + ", returned."
@@ -428,6 +430,11 @@ final class RunWords {
                     && t.completionTime().isBefore(winner.completionTime()));
   }
 
+  /** {@link RunVerdict#answered}, which reads every task of {@code scope}, asked once. */
+  private boolean answered(ScopeRecord scope) {
+    return answered.computeIfAbsent(scope.scopeId(), id -> RunVerdict.answered(scope));
+  }
+
   /**
    * The scopes under a task, of an answered scope, that did not succeed: discarded on purpose, as
    * are the other tasks of an answered scope.
@@ -439,7 +446,7 @@ final class RunWords {
       var parent = run.parentScope(scope);
       if (parent.isEmpty()) continue;
       if (discarded.contains(parent.get().scopeId())
-          || RunVerdict.answered(parent.get())
+          || answered(parent.get())
               && run.parentTask(scope)
                   .filter(t -> !(t.outcome() instanceof TaskOutcome.Success))
                   .isPresent()) {
@@ -450,11 +457,11 @@ final class RunWords {
   }
 
   private void cancelledTasks(List<String> out) {
-    if (RunVerdict.answered(run.root())) return;
+    if (answered(run.root())) return;
     var discarded = discardedScopes();
     int count = 0;
     for (var scope : run.scopes()) {
-      if (discarded.contains(scope.scopeId()) || RunVerdict.answered(scope)) continue;
+      if (discarded.contains(scope.scopeId()) || answered(scope)) continue;
       count +=
           (int)
               scope.tasks().stream()
@@ -474,7 +481,7 @@ final class RunWords {
           || s.afterCancel()
           || s.scopeId() == run.root().scopeId()
           || discarded.contains(s.scopeId())
-          || RunVerdict.answered(scopes.get(s.scopeId()))) {
+          || answered(scopes.get(s.scopeId()))) {
         continue;
       }
       count++;
@@ -493,7 +500,7 @@ final class RunWords {
     for (var s : steps) {
       if (s.kind() != RunStory.StepKind.IGNORED_CANCEL) continue;
       var scope = scopes.get(s.scopeId());
-      var task = find(scope, s.taskId()).orElseThrow();
+      var task = run.task(scope, s.taskId()).orElseThrow();
       var next = SlowCancel.note(scope, task, context);
       count++;
       if (note == null || next.after().compareTo(note.after()) > 0) {
@@ -550,7 +557,7 @@ final class RunWords {
 
   private String openedNested(RunStory.Step s, ScopeRecord scope) {
     var parent = scopes.get(s.causeScopeId());
-    var opener = find(parent, s.causeTaskId());
+    var opener = run.task(parent, s.causeTaskId());
     if (opener.isPresent()) {
       return task(parent, opener.get())
           + " opens "
@@ -568,7 +575,7 @@ final class RunWords {
   }
 
   private String failed(RunStory.Step s, ScopeRecord scope) {
-    var task = find(scope, s.taskId()).orElseThrow();
+    var task = run.task(scope, s.taskId()).orElseThrow();
     if (s.afterCancel()) {
       return task(scope, task)
           + " throws "
@@ -584,7 +591,7 @@ final class RunWords {
 
   private String rethrown(RunStory.Step s, ScopeRecord parent) {
     var scope = scopes.get(s.causeScopeId());
-    String t = task(parent, find(parent, s.taskId()).orElseThrow());
+    String t = task(parent, run.task(parent, s.taskId()).orElseThrow());
     String throwsIn = ", so join() inside " + t + " throws and " + t + " fails";
     String sentence;
     String too = " too";
@@ -606,7 +613,7 @@ final class RunWords {
     } else if (JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())) {
       sentence = "No task of " + scope(scope) + " succeeded" + throwsIn;
     } else {
-      String c = find(scope, s.causeTaskId()).map(task -> task(scope, task)).orElse("A task");
+      String c = run.task(scope, s.causeTaskId()).map(task -> task(scope, task)).orElse("A task");
       sentence = c + " failed in " + scope(scope) + throwsIn;
     }
     if (!s.afterCancel()) return sentence + too + ".";
@@ -642,7 +649,7 @@ final class RunWords {
 
   private String cancelledByJoiner(RunStory.Step s, ScopeRecord scope) {
     String name = scope(scope);
-    var named = find(scope, s.causeTaskId());
+    var named = run.task(scope, s.causeTaskId());
     if (named.isEmpty()) {
       return "The joiner of " + name + " cancels it. The recording does not say after which task.";
     }
@@ -651,7 +658,7 @@ final class RunWords {
     return switch (task.outcome()) {
       case TaskOutcome.Failed f -> t + " failed, so the joiner of " + name + " cancels it.";
       case TaskOutcome.Success ok ->
-          RunVerdict.answered(scope) && firstSuccess(scope, task)
+          answered(scope) && firstSuccess(scope, task)
               ? t
                   + " is the first to succeed. "
                   + name
@@ -711,7 +718,7 @@ final class RunWords {
   }
 
   private String ignoredCancel(RunStory.Step s, ScopeRecord scope) {
-    var task = find(scope, s.taskId()).orElseThrow();
+    var task = run.task(scope, s.taskId()).orElseThrow();
     var note = SlowCancel.note(scope, task, context);
     String t = task(scope, task);
     String after = formatDuration(note.after());
@@ -740,7 +747,7 @@ final class RunWords {
   }
 
   private String setTime(RunStory.Step s, ScopeRecord scope) {
-    var task = find(scope, s.taskId()).orElseThrow();
+    var task = run.task(scope, s.taskId()).orElseThrow();
     String t = task(scope, task);
     String after =
         task.forkTime() == null
@@ -772,10 +779,6 @@ final class RunWords {
   }
 
   // ── names, numbers and text ────────────────────────────────────────────────
-
-  private static Optional<TaskRecord> find(ScopeRecord scope, long taskId) {
-    return scope.tasks().stream().filter(t -> t.taskId() == taskId).findFirst();
-  }
 
   private String scope(ScopeRecord scope) {
     return "<b class=\"scope\">" + escape(scopeName(scope)) + "</b>";

@@ -12,21 +12,24 @@ import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.List;
 
 /**
  * Renders a {@link TraceModel} as a self-contained HTML report, one of two pages.
  *
- * <p>A <b>run</b> is a root scope (one with no parent in the model) and every scope under it. The
- * page is the <b>run view</b> when the model has 1 to 12 runs, has no more scopes than {@code
- * maxScopes}, and has every scope in one of the runs: it shows one run at a time, with a headline
- * that says what happened, the steps that led there, a diagram, a clock and the exact numbers of
- * every scope and task.
+ * <p>A <b>run</b> is a root scope (one with no parent in the model) and every scope under it.
  *
- * <p>Every other model gets the <b>list of scopes</b>: a timeline and a table for each scope, with
- * search and outcome filters, condensed above {@code maxScopes} scopes. That is a model with more
- * runs, with more scopes, with none, or with a scope that is in no run: one on a parent loop, or a
- * second one with the same id.
+ * <p>A model of 1 to 12 runs gets the <b>run view</b>, whatever its number of scopes. It shows one
+ * run at a time, with a headline that says what happened, the steps that led there, a diagram, a
+ * clock and the exact numbers of every scope and task.
+ *
+ * <p>A model of more runs gets the <b>overview</b>: the kinds of run it has, how long they take,
+ * what sets their time, whether cancelling worked and which runs went differently, each run opening
+ * as in the run view. Above {@code maxScopes} scopes it still counts every run, but holds only a
+ * selection of them.
+ *
+ * <p>Two models that no recording gives are different. Scopes in no run (one on a parent loop, or a
+ * second one with the same id) are not drawn, and a notice says how many. If every scope is in no
+ * run, the page is a plain list of them.
  *
  * <h2>Usage</h2>
  *
@@ -47,6 +50,29 @@ public final class HtmlRenderer {
   private HtmlRenderer() {}
 
   /**
+   * A rendered report and how much of the recording it holds.
+   *
+   * <pre>{@code
+   * var report = HtmlRenderer.report(model);
+   * Files.writeString(Path.of("report.html"), report.html());
+   * if (report.condensed()) {
+   *   System.out.println(report.heldRuns() + " of " + report.runs() + " runs can be opened");
+   * }
+   * }</pre>
+   *
+   * @param html the full HTML document.
+   * @param runs how many runs the model has.
+   * @param heldRuns how many of them the document holds.
+   */
+  public record Report(String html, int runs, int heldRuns) {
+
+    /** Whether the document leaves runs out, and says so in a notice. */
+    public boolean condensed() {
+      return heldRuns < runs;
+    }
+  }
+
+  /**
    * Renders the trace model as a self-contained HTML document. The document contains inline CSS,
    * SVG, and JavaScript; no external resources are referenced.
    *
@@ -54,17 +80,17 @@ public final class HtmlRenderer {
    * @return the full HTML document as a string.
    */
   public static String render(TraceModel model) {
-    return render(model, SlowCancel.DEFAULT_THRESHOLD, DEFAULT_MAX_SCOPES);
+    return report(model).html();
   }
 
   /**
-   * The number of scopes up to which the report draws every scope (#117). A recording with more is
-   * rendered condensed by {@link #render(TraceModel)}, however few its runs: a summary, the slowest
-   * root scopes and the failed, cancelled and unfinished ones. The agent's report at exit uses it.
+   * The number of scopes up to which the report of a recording of more than 12 runs holds every run
+   * (#117). With more scopes it holds a selection of the runs. A recording of 12 runs or fewer is
+   * always drawn whole. {@link #render(TraceModel)} and the agent's report at exit use it.
    */
   public static final int DEFAULT_MAX_SCOPES = 2000;
 
-  /** A {@code maxScopes} for {@link #render(TraceModel, Duration, int)} that never condenses. */
+  /** A {@code maxScopes} with which the report holds every run, however many scopes there are. */
   public static final int UNLIMITED = Integer.MAX_VALUE;
 
   /**
@@ -85,11 +111,10 @@ public final class HtmlRenderer {
 
   /**
    * {@link #render(TraceModel, Duration)} with the number of scopes ({@code model.scopes().size()},
-   * nested ones included) above which the report is condensed (#117): a notice, a summary of the
-   * whole recording, the {@value CondensedReport#SLOWEST} slowest root scopes and the failed,
-   * cancelled and unfinished ones (at most {@value CondensedReport#PROBLEMS}), and no embedded
-   * trace or export button. At or below {@code maxScopes}, or with {@link #UNLIMITED}, every scope
-   * is drawn, in the run view or in the list of scopes: see the class description.
+   * nested ones included) above which the overview has no embedded trace or export button and holds
+   * at most {@value RunSelection#PROBLEMS} runs with a problem and the {@value
+   * RunSelection#SLOWEST} slowest others (#117). A notice then says how many it leaves out. The
+   * limit changes nothing for a model of 12 runs or fewer.
    *
    * @param model the trace to render; must not be {@code null}.
    * @param slowCancel see {@link #render(TraceModel, Duration)}.
@@ -98,19 +123,39 @@ public final class HtmlRenderer {
    * @throws IllegalArgumentException when {@code maxScopes} is less than 1.
    */
   public static String render(TraceModel model, Duration slowCancel, int maxScopes) {
-    if (maxScopes < 1) throw new IllegalArgumentException("maxScopes must be at least 1");
-    if (model.scopes().size() <= maxScopes) {
-      var runs = Run.of(model);
-      if (!runs.isEmpty() && runs.size() <= RunPage.MAX_RUNS && holdEveryScope(runs, model)) {
-        return RunPage.render(model, runs, slowCancel);
-      }
-    }
-    return ClassicReport.render(model, slowCancel, maxScopes);
+    return report(model, slowCancel, maxScopes).html();
   }
 
-  /** {@link Run#of} leaves out scopes on a parent loop and all but the first with one id. */
-  private static boolean holdEveryScope(List<Run> runs, TraceModel model) {
-    return runs.stream().mapToInt(run -> run.scopes().size()).sum() == model.scopes().size();
+  /**
+   * {@link #render(TraceModel)} with what the page leaves out.
+   *
+   * @param model the trace to render; must not be {@code null}.
+   * @return the document and how many of the runs it holds.
+   */
+  public static Report report(TraceModel model) {
+    return report(model, SlowCancel.DEFAULT_THRESHOLD, DEFAULT_MAX_SCOPES);
+  }
+
+  /**
+   * {@link #render(TraceModel, Duration, int)} with what the page leaves out.
+   *
+   * @param model the trace to render; must not be {@code null}.
+   * @param slowCancel see {@link #render(TraceModel, Duration)}.
+   * @param maxScopes see {@link #render(TraceModel, Duration, int)}.
+   * @return the document and how many of the runs it holds.
+   * @throws IllegalArgumentException when {@code maxScopes} is less than 1.
+   */
+  public static Report report(TraceModel model, Duration slowCancel, int maxScopes) {
+    if (maxScopes < 1) throw new IllegalArgumentException("maxScopes must be at least 1");
+    var runs = Run.of(model);
+    if (runs.size() > RunPage.MAX_RUNS) {
+      return OverviewPage.render(model, runs, slowCancel, maxScopes);
+    }
+    String html =
+        runs.isEmpty()
+            ? ClassicReport.render(model, slowCancel, maxScopes)
+            : RunPage.render(model, runs, slowCancel);
+    return new Report(html, runs.size(), runs.size());
   }
 
   // ── Shared with ClassicReport and the tree view (#69) ──────────────────────────────────────────

@@ -97,7 +97,7 @@ For a service running in a pod, see [Tracing a service in Kubernetes](#tracing-a
 ## What the report shows
 
 A **run** is a scope that no other scope encloses, with every scope nested under it. A recording
-with 1 to 12 runs, and no more than 2,000 scopes, opens on one run, the first that did not succeed:
+with 1 to 12 runs opens on one run, the first that did not succeed:
 
 - **Headline** — what happened: which task failed and with what exception, what was cancelled,
   or which task the scope waited for.
@@ -115,14 +115,30 @@ with 1 to 12 runs, and no more than 2,000 scopes, opens on one run, the first th
 With more than one run, a strip at the top links to each, with its outcome and duration. **Repeated
 scopes** (below) is a closed block at the end.
 
-A recording with more than 12 runs, or with more than 2,000 scopes
-([condensed](#the-analyzer)), opens on a list of its scopes instead, with a search, outcome
-filters and a timeline of the whole recording at the top. Each scope there has a section of its own,
-with the metadata line, the task table and a timeline:
+A recording with more than 12 runs opens on an **overview** instead. Runs whose names differ only
+in the number at the end (`checkout-1`, `checkout-2`) are one **kind**. At the top are a search by
+name and a table of the kinds, those with problems first. Then, for each kind:
+
+- **How often and how long** — how many runs there were and how they ended, and a chart of their
+  durations. A bar opens its slowest run.
+- **Shape** — one diagram of what its runs have in common: the scopes, their tasks, how long each
+  usually takes, and how often it failed or was cancelled.
+- **What sets the time?** — the task that the runs usually wait for last.
+- **Did cancelling work?** — whether the tasks stopped when their scope was cancelled, or kept
+  running.
+- **Runs that went differently** — those that failed the same way, ignored a cancel, hit a deadline,
+  hid a failure or were much slower, each a link. **All runs** lists the rest.
+- **Exact numbers** — the statistics of [repeated scopes](#repeated-scopes), described below.
+
+Each run opens in the view described above, with "Previous run" and "Next run" through the list you
+came from. Above 2,000 scopes the overview still counts every run, but
+[holds only some of them](#the-analyzer).
+
+In both, "Exact numbers" of a run has, for each scope:
 
 - **Metadata line** — owner thread, open time (UTC), total duration, task count, the joiner
   the scope was opened with (`joiner: Joiner.anySuccessfulOrThrow`, or your joiner's class
-  name; the tree view's scope rows and the scope bars' tooltips name it too), and, when the
+  name), and, when the
   scope was cancelled, when (`cancelled: +Xms`), why when it was not
   its joiner (`(close() after interrupted join())` when the owner was interrupted in
   `join()`, `(close() before join())` when `close()` came without `join()`), and how long
@@ -137,32 +153,14 @@ with the metadata line, the task table and a timeline:
   cancellation says how it ended and when: `stopped`, `returned` or `threw +Xms after
   cancel` — a task that swallowed the interrupt and returned reads `returned`, not as an
   ordinary success.
-- **SVG Gantt timeline** — a blue bar for the scope lifetime, colour-coded bars for each
-  task (green = success, amber = critical path, red = failed, orange = cancelled, grey =
-  incomplete), with the task ID and name labelled inside each bar; narrow bars drop the
-  class-name prefix and, if still too narrow, truncate with an ellipsis — the full name
-  is always available in the hover tooltip. Hover for details. The amber
-  critical-path bar is the task that determined the scope's total duration. A dashed
-  vertical line marks the moment the scope was cancelled.
+A nested scope is indented beneath the parent task that opened it.
 
-The metadata line and the task table are the same under "Exact numbers". In the list of scopes,
-nested scopes are rendered indented beneath the parent task that opened them, with a
-breadcrumb showing which task spawned them.
-
-There, a scope with nested scopes also gets a **tree view** at the top of its section: the scope,
-its tasks and every scope nested under them, at any depth, as rows on one shared time
-axis (tick labels are offsets from the outer scope's open), each nested scope directly
-under the task that opened it. You can see which nested scope was on the critical path
-(its lifetime bar is outlined amber) and how a failure two levels down cancelled the
-tasks above it. Each nested scope can be collapsed by clicking its row; a tree of more
-than 200 rows starts collapsed. Hovering a bar shows the same text as in the detail
-view below it, and in the IntelliJ plugin a click on a tree bar jumps to the `fork` call
-as well.
+#### Repeated scopes
 
 When a recording holds the same scope more than once (a service handling many requests,
 `order-ORD-001` to `order-ORD-500`, or a `fetch` scope nested in each of them), a
-**Repeated scopes** section (after the recording's timeline in the list of scopes) sums them up per scope name, with the
-trailing number dropped: how many there were, how many failed or were cancelled, and their
+**Repeated scopes** section (in an overview, "Exact numbers" of each kind) sums them up per scope
+name, with the trailing number dropped: how many there were, how many failed or were cancelled, and their
 p50, p95, p99 and max duration; then, for each task (matched across instances by the line
 that forked it), its failures and its own percentiles over successful runs, and in what share
 of the instances it was the critical path. It answers "which task makes this scope slow, and
@@ -252,7 +250,7 @@ Put your own classpath (including `scope-tracer-core-0.7.2.jar`, from Maven Cent
 
 ## IntelliJ plugin
 
-`scope-tracer-plugin/` opens a recording inside IntelliJ IDEA: Tools → **Open .jfr Recording (Scope Tracer)…** loads a `.jfr` file into the **Scope Tracer** tool window. Its **Timeline** view, shown first, is the same HTML report the analyzer writes (for a few runs the headline, steps, diagram and clock, for many the list of scopes), in the IDE's embedded browser; clicking a task there, its box, its bar or its table row, jumps to the `fork` call that created it. Its **Tasks** view is a table of every task, where double-clicking a task does the same; when the recording has scopes that occur more than once, a **Repeated scopes** block above that table shows the same numbers as the report's "Repeated scopes" section (instances, outcomes, duration percentiles and critical-path share, per scope key and per task). **Open in Browser** opens the report in your system browser. Without the IDE's embedded browser (JCEF, which is on by default) only the Tasks table is shown, and Open in Browser still works. Install it from Settings → Plugins → Marketplace by searching for "Scope Tracer", or from its [Marketplace page](https://plugins.jetbrains.com/plugin/36628-scope-tracer). To build it yourself, see [Building the plugin](#building-the-plugin).
+`scope-tracer-plugin/` opens a recording inside IntelliJ IDEA: Tools → **Open .jfr Recording (Scope Tracer)…** loads a `.jfr` file into the **Scope Tracer** tool window. Its **Timeline** view, shown first, is the same HTML report the analyzer writes (for a few runs the headline, steps, diagram and clock, for many the overview, from which each run opens), in the IDE's embedded browser; clicking a task there, its box, its bar or its table row, jumps to the `fork` call that created it. Its **Tasks** view is a table of every task, where double-clicking a task does the same; when the recording has scopes that occur more than once, a **Repeated scopes** block above that table shows the same numbers as the report's "Repeated scopes" section (instances, outcomes, duration percentiles and critical-path share, per scope key and per task). **Open in Browser** opens the report in your system browser. Without the IDE's embedded browser (JCEF, which is on by default) only the Tasks table is shown, and Open in Browser still works. Install it from Settings → Plugins → Marketplace by searching for "Scope Tracer", or from its [Marketplace page](https://plugins.jetbrains.com/plugin/36628-scope-tracer). To build it yourself, see [Building the plugin](#building-the-plugin).
 
 It needs IntelliJ IDEA 2026.3 or later, the first release that can open a JDK 27 project. The IDE itself runs on JBR 25, which cannot load the analyzer's Java 27 classes, so the plugin runs the bundled analyzer as a subprocess on a JDK 27 or newer that the IDE already knows: the JDK chosen on Settings → Tools → Scope Tracer if you chose one, otherwise the traced run's own JDK, the project SDK, or the newest JDK 27+ registered in Project Structure → SDKs. If there is none it says so, links to that settings page and offers **Download JDK…**, which opens IntelliJ's own JDK download dialog: pick version 27 or newer, wait for the download and run the action again. Nothing is downloaded unless you do that, and the plugin never asks for a path. If it was a "Run with Scope Tracer" that found no JDK, its recordings are kept and the message says where, so you can open them afterwards. To trace your own code from the IDE, select a Java application, JUnit, TestNG or Gradle run configuration and use Tools → **Run with Scope Tracer**: the plugin adds the agent, `--enable-preview` and a JFR recording to that run and opens the result when the run ends (the run configuration needs a JDK 27). For tests, the same item, `Run '<name>' with Scope Tracer`, is also in the run gutter icon's menu and the editor's context menu on a test class or method. Each JVM of the run writes its own recording, so tests that fork JVMs give one trace per JVM, each in its own tab of the tool window, and the next run of the same configuration replaces those tabs; recordings of different JVMs are never merged. A Gradle run configuration, including the one the test gutter makes in a project whose tests Gradle runs, runs through Gradle as usual: the plugin adds a temporary init script, deleted after the run, that gives every test JVM of its `Test` tasks the agent and its own recording. A `Test` task whose JDK is older than 27, or whose own JVM arguments already attach the agent or start a JFR recording, runs untraced, and a notice names it; nothing else in the build changes, except that a traced `Test` task always runs and is never taken from the build cache. Maven `mvn test` configurations are not traced yet. If IntelliJ hands an application run to Gradle or Maven (Settings → Build Tools → Gradle → "Build and run using", or Maven's "Delegate IDE build/run actions to Maven"), the program still runs but is not traced, and a notice names the setting to change. Do not run code that uses `TracedScope` this way: the plugin attaches the agent, and with both in one JVM every event is recorded twice. You can also open a `.jfr` you recorded yourself (see "A report from a recording you made elsewhere" in the quick start, and the agent and `TracedScope` sections).
 
@@ -380,7 +378,8 @@ java --enable-preview \
 
 The report is written while the JVM shuts down, so a large recording delays exit (about 3 s
 for 10,000 scopes, measured on a laptop; the parse is most of it). A recording of more than 2,000
-scopes gets a condensed report (see [the analyzer](#the-analyzer)); the `.jfr` holds everything.
+scopes and 12 runs gets a report that holds only some of its runs (see
+[the analyzer](#the-analyzer)); the `.jfr` holds everything.
 `html=false` turns it off. A JVM killed outright
 (`kill -9`, `Runtime.halt`) runs no shutdown hooks and gets no report; JFR leaves an empty
 `.jfr` at the recording's path, and never a half-written report.
@@ -601,17 +600,17 @@ cancelled scope that was never closed, as in a recording dumped from a stuck pro
 `--format=json` the option also sets the threshold of the JSON's findings, written there as
 `slowCancelNanos`. The exit code never changes.
 
-A report draws every scope. One run of 1,000 tasks makes a 1.1 MB file, one of 20,000 tasks 21 MB,
-and one of 2,000 scopes 10.5 MB; a list of many runs takes about 5 KB a scope, so 30,000 make 143 MB.
-Above 2,000 scopes (nested ones included) the report is condensed instead: a notice with the counts, a
-summary of the whole recording (root scopes by their own tasks' outcome, duration percentiles, the
-repeated-scopes statistics), then the root scopes with a failed, cancelled or unfinished scope
-anywhere in them (the first 200 if there are more, failed first) and the 100 slowest of the other
-closed root scopes, drawn as usual, and no embedded trace or "export JSON" button. 30,000 scopes
-give a 1 MB report. The notice and one `analyzer: warning:` line say how many scopes are not
-drawn. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no leading zero) and
-`--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The agent's report at exit, and the plugin's
-Timeline, use the 2,000 limit.
+A report of 1 to 12 runs draws every scope. One run of 1,000 tasks makes a 1.1 MB file, one of
+20,000 tasks 21 MB, and one of 2,000 scopes 10.5 MB. An overview takes about 8.5 KB a scope: a
+recording of 1,700 scopes in 1,100 runs makes 14.4 MB.
+Above 2,000 scopes (nested ones included) an overview is condensed: it still counts every run, but
+holds only up to 200 of those with a problem and the 100 slowest others, taken in turn from each
+kind, and has no embedded trace or "Export JSON" button. That makes 1 to 3 MB (2.9 MB for 2,270
+scopes, 3.0 MB for 100,000). A notice in the report and one `analyzer: warning:` line say how many
+of the runs it holds. `--max-scopes=<n>` moves the limit (a whole number of 1 or more, no leading
+zero) and `--max-scopes=unlimited` removes it; `--format=json` always holds every scope. The limit
+changes nothing for 12 runs or fewer. The agent's report at exit, and the plugin's Timeline, use the
+2,000 limit.
 
 Or use the programmatic API (put the `scope-tracer-analyzer` jar on the classpath). The
 analyzer logs through SLF4J and brings no binding: your application's own decides where its
@@ -656,7 +655,7 @@ mvn spotless:apply   # auto-fix formatting if needed (the plugin: ./gradlew spot
 
 ### Demos
 
-Eight runnable examples, and the gallery generator, are included in `scope-tracer-demos`, next to a ninth, JBang-only one that needs no clone:
+Nine runnable examples, and the gallery generator, are included in `scope-tracer-demos`, next to a tenth, JBang-only one that needs no clone:
 
 | Demo | What it shows |
 |------|--------------|
@@ -666,13 +665,15 @@ Eight runnable examples, and the gallery generator, are included in `scope-trace
 | `AgentDemo` | Zero-code-change — plain `StructuredTaskScope`, traced by the agent |
 | `LiveServiceDemo` | On-demand monitoring — long-running service; use `jcmd` to turn tracing on/off without restarting |
 | `OrderProcessingDemo` | Multi-level nesting — e-commerce pipeline with payment and inventory sub-scopes; fraud failures; critical-path highlighting |
+| `ManyRunsDemo` | A report of many runs — a shop that serves 64 requests of three kinds; declined payments, a task that ignores its cancel, a deadline and a race between mirrors |
 | `LiveOrderProcessingDemo` | Live version of `OrderProcessingDemo` — runs until Ctrl+C; use `jcmd` to capture windows of the nested pipeline |
 | `FilteringDemo` | The agent's capture filters and sampling — opens five kinds of scope (one of them ten times); the `include.name`, `exclude.name`, `include.package`, `exclude.package` and `sample.rate` arguments decide which reach the report |
 | `ScopeTracerDemo` | Cancellation and nesting under the agent, with no clone or build: `jbang demo@ionut-banu/scope-tracer` (see the quick start); the source is `scope-tracer-demos/jbang/ScopeTracerDemo.java`, not part of the `mvn` demos below |
-| `GalleryMain` | Not an example but the generator of the [gallery](https://ionut-banu.github.io/scope-tracer/gallery/): records one scenario per join policy under `TracedScope` and writes the page and its nine reports into `docs/` (see below) |
+| `GalleryMain` | Not an example but the generator of the [gallery](https://ionut-banu.github.io/scope-tracer/gallery/): records one scenario per join policy, and `ManyRunsDemo`, under `TracedScope` and writes the page and its ten reports into `docs/` (see below) |
 
-Six demos write a `.jfr` and an `.html` file to `target/` and exit: `ParallelFetchDemo`,
-`FailFastDemo`, `NestedScopesDemo`, `OrderProcessingDemo`, `AgentDemo` and `FilteringDemo`.
+Seven demos write a `.jfr` and an `.html` file to `target/` and exit: `ParallelFetchDemo`,
+`FailFastDemo`, `NestedScopesDemo`, `OrderProcessingDemo`, `ManyRunsDemo`, `AgentDemo` and
+`FilteringDemo`.
 The two live demos, `LiveServiceDemo` and `LiveOrderProcessingDemo`, run until Ctrl+C and print
 ready-to-paste `jcmd` commands at startup. `AgentDemo`, `FilteringDemo` and the live demos use
 plain `StructuredTaskScope` and need the agent (without it nothing is recorded); the others
@@ -701,6 +702,9 @@ java --enable-preview \
 # OrderProcessingDemo — multi-level nesting; writes .jfr and .html then exits
 java --enable-preview -cp "$JARS" com.ionutbanu.scopetracer.demos.OrderProcessingDemo
 
+# ManyRunsDemo — 64 requests in about 8 s; its report opens on the overview
+java --enable-preview -cp "$JARS" com.ionutbanu.scopetracer.demos.ManyRunsDemo
+
 # LiveServiceDemo — long-running; copy the jcmd commands it prints, then Ctrl+C to stop
 java --enable-preview \
      -javaagent:scope-tracer-agent/target/scope-tracer-agent-${VERSION}-agent.jar \
@@ -723,7 +727,7 @@ java --enable-preview \
 The other scenarios are in `FilteringDemo`'s Javadoc.
 
 **Regenerate the gallery** (from the repository root, with `$JARS` set as above): one command rewrites
-`docs/gallery/index.html`, the eight reports in `docs/gallery/reports/` and
+`docs/gallery/index.html`, the nine reports in `docs/gallery/reports/` and
 `docs/example/order-processing-report.html`; `--check` writes nothing and exits 1 when what is
 committed no longer matches what the JDK and the renderer produce. Never run it with the agent:
 

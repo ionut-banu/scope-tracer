@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,6 +74,22 @@ class AgentReportAtExitIT {
     assertThat(run.exitCode()).as(run.stderr()).isZero();
     assertThat(Files.readString(dir.resolve("a.html")))
         .contains("<article class=\"run\" id=\"run-1\"");
+  }
+
+  /** A program with more than 12 runs gets the overview (#440). */
+  @Test
+  void reportOfAProgramWithManyRunsIsTheOverview(@TempDir Path dir) throws Exception {
+    var run =
+        ChildJvm.run(
+            dir,
+            List.of(javaagent(""), startFlightRecording(dir.resolve("a.jfr"))),
+            "scopes",
+            String.join(",", Collections.nCopies(13, "job")));
+
+    assertThat(run.exitCode()).as(run.stderr()).isZero();
+    assertThat(Files.readString(dir.resolve("a.html")))
+        .contains("<div id=\"overview\">", "<article class=\"run\" id=\"run-13\"");
+    assertThat(run.agentLines()).hasSize(1);
   }
 
   /**

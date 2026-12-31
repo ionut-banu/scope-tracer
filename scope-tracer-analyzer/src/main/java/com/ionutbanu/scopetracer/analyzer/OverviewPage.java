@@ -60,18 +60,20 @@ final class OverviewPage {
   }
 
   /**
-   * The whole page.
+   * The whole page, and how many of the runs it holds.
    *
    * @param runs {@link Run#of} {@code model}, at least one.
    * @param slowCancel as in {@link HtmlRenderer#render(TraceModel, Duration)}.
    * @param maxScopes as in {@link HtmlRenderer#render(TraceModel, Duration, int)}.
    */
-  static String render(TraceModel model, List<Run> runs, Duration slowCancel, int maxScopes) {
+  static HtmlRenderer.Report render(
+      TraceModel model, List<Run> runs, Duration slowCancel, int maxScopes) {
     if (runs.isEmpty()) throw new IllegalArgumentException("no runs");
     var page = new OverviewPage(model, runs, slowCancel, maxScopes);
     page.write();
     // A file cannot hold half of a surrogate pair, which a name can
-    return SvgText.clean(page.sb.toString());
+    return new HtmlRenderer.Report(
+        SvgText.clean(page.sb.toString()), runs.size(), page.selection.held().size());
   }
 
   private void write() {
@@ -103,6 +105,7 @@ final class OverviewPage {
     sb.append("<div id=\"overview\">\n<h1>").append(words.headline()).append("</h1>\n");
     paragraph("lede", words.lede());
     ReportSummary.renderRecordingNotice(sb, model.missingEvents());
+    ReportSummary.renderNoRunNotice(sb, model, runs);
     if (selection.leavesOut()) {
       sb.append("<div class=\"notice\" id=\"condensed-notice\">\n<p>")
           .append(words.condensed(model.scopes().size(), maxScopes, selection.held().size()))
