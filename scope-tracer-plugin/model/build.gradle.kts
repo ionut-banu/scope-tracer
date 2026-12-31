@@ -36,6 +36,10 @@ val contractGoldens =
 // reruns the test.
 val galleryReports = layout.projectDirectory.dir("../../docs/gallery/reports")
 
+// The example report, the only committed one with a strip of runs (2 to 12 runs): the click test
+// and the tests of "Show Run in Timeline" (#445) read it.
+val exampleReport = layout.projectDirectory.file("../../docs/example/order-processing-report.html")
+
 tasks.test {
   useJUnitPlatform()
   inputs
@@ -43,6 +47,11 @@ tasks.test {
       .withPropertyName("galleryReports")
       .withPathSensitivity(PathSensitivity.RELATIVE)
   systemProperty("scopetracer.gallery", galleryReports.asFile.absolutePath)
+  inputs
+      .file(exampleReport)
+      .withPropertyName("exampleReport")
+      .withPathSensitivity(PathSensitivity.RELATIVE)
+  systemProperty("scopetracer.exampleReport", exampleReport.asFile.absolutePath)
   inputs
       .dir(contractGoldens)
       .withPropertyName("contractGoldens")

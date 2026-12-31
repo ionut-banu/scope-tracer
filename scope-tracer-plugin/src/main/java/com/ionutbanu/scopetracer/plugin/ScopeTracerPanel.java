@@ -10,7 +10,6 @@ import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.Task;
 import com.intellij.openapi.project.Project;
-import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.ui.JBSplitter;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.ui.components.JBScrollPane;
@@ -19,8 +18,10 @@ import com.intellij.ui.table.JBTable;
 import com.ionutbanu.scopetracer.plugin.model.AfterCancel;
 import com.ionutbanu.scopetracer.plugin.model.CallSite;
 import com.ionutbanu.scopetracer.plugin.model.CallSiteParser;
+import com.ionutbanu.scopetracer.plugin.model.FindingsTable;
 import com.ionutbanu.scopetracer.plugin.model.HtmlReport;
 import com.ionutbanu.scopetracer.plugin.model.LiteralCellRenderer;
+import com.ionutbanu.scopetracer.plugin.model.OpenRun;
 import com.ionutbanu.scopetracer.plugin.model.PluginScopeRecord;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskOutcome;
 import com.ionutbanu.scopetracer.plugin.model.PluginTaskRecord;
@@ -38,8 +39,6 @@ import com.ionutbanu.scopetracer.plugin.model.TaskClick;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Font;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
@@ -53,7 +52,6 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
-import javax.swing.JEditorPane;
 import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
@@ -61,24 +59,24 @@ import javax.swing.JToolBar;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
-import javax.swing.event.HyperlinkEvent;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The Scope Tracer tool window's content: two views of one recording (#62). "Timeline" is the
- * analyzer's own HTML report in an embedded browser ({@link TimelineView}), shown first; "Tasks" is
- * the flat task table, one row per scope header and indented rows per task, with double-click to
- * source. A single click on a task in "Timeline" goes to the same call site (#190), looked up in
- * this panel's own recording by its {@code (scopeId, taskId)}. Without JCEF only "Tasks" is shown.
- * "Open in Browser" opens the same HTML file in the system browser either way. When the recording
- * has repeated scopes (#263), "Tasks" shows a "Repeated scopes" block above the task table, in a
- * vertical splitter: the analyzer's numbers as {@link RepeatedScopesTable} formats them. What is
- * shown is decided by {@link ReportViews}; the temp HTML file is owned by {@link ShownReport} and
- * deleted when the next recording replaces it or this panel is disposed with its content (the
- * project closes).
+ * The Scope Tracer tool window's content: three views of one recording (#62, #445). "Timeline" is
+ * the analyzer's own HTML report in an embedded browser ({@link TimelineView}), shown first; "What
+ * to Look At" lists what went differently ({@link FindingsView}), each row leading to its code and
+ * to a run in "Timeline"; "Tasks" is the flat task table, one row per scope header and indented
+ * rows per task, with double-click to source. A single click on a task in "Timeline" goes to the
+ * same call site (#190), looked up in this panel's own recording by its {@code (scopeId, taskId)}.
+ * Without JCEF there is no "Timeline", and "What to Look At" is shown first. "Open in Browser"
+ * opens the same HTML file in the system browser either way. When the recording has repeated scopes
+ * (#263), "Tasks" shows a "Repeated scopes" block above the task table, in a vertical splitter: the
+ * analyzer's numbers as {@link RepeatedScopesTable} formats them. What is shown is decided by
+ * {@link ReportViews}; the temp HTML file is owned by {@link ShownReport} and deleted when the next
+ * recording replaces it or this panel is disposed with its content (the project closes).
  */
 final class ScopeTracerPanel extends JPanel implements Disposable {
 
@@ -90,6 +88,8 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   private final Project project;
   private final boolean jcefSupported;
   private final TimelineView timeline; // null without JCEF
+  private final FindingsView findings;
+  private final JBTabbedPane tabs = new JBTabbedPane();
   private final ShownReport shown = new ShownReport();
   private final JButton openInBrowserButton = new JButton("Open in Browser");
   private final DefaultTableModel tableModel =
@@ -102,10 +102,8 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
       };
   private final JBTable table = new JBTable(tableModel);
 
-  // Above the "Tasks" table: what the recording lacks (#68), worded by RecordingNotice, and a link
-  // to the buffer-tuning section. Hidden when there is nothing to say; replaced with every
-  // recording shown. An HTML text pane, so the sentence wraps to the view's width.
-  private final JEditorPane recordingNotice = new JEditorPane("text/html", "");
+  // Above the "Tasks" table: what the recording lacks (#68). Replaced with every recording shown.
+  private final RecordingNoticePane recordingNotice = new RecordingNoticePane();
 
   // The "Repeated scopes" block of "Tasks" (#263): the analyzer's repeatedScopes as
   // RepeatedScopesTable formats them. Not editable, not sortable. A double-click on a task row goes
@@ -194,44 +192,27 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
         });
 
     add(toolbar, BorderLayout.NORTH);
-    recordingNotice.setEditable(false);
-    recordingNotice.setOpaque(false);
-    recordingNotice.putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, Boolean.TRUE);
-    recordingNotice.setFont(UIManager.getFont("Label.font"));
-    recordingNotice.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-    recordingNotice.setVisible(false);
-    recordingNotice.addHyperlinkListener(
-        e -> {
-          if (e.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
-            BrowserUtil.browse(RecordingNotice.BUFFER_TUNING_URL);
-          }
-        });
-    // The wrapped height depends on the width: lay out again once the width is known.
-    recordingNotice.addComponentListener(
-        new ComponentAdapter() {
-          @Override
-          public void componentResized(ComponentEvent e) {
-            recordingNotice.revalidate();
-          }
-        });
     buildRepeatedBlock();
     var tasks = new JPanel(new BorderLayout());
     tasks.add(recordingNotice, BorderLayout.NORTH);
     tasksCenter.add(taskTableScroll, BorderLayout.CENTER);
     tasks.add(tasksCenter, BorderLayout.CENTER);
-    // Asked before any JCEF object exists; without JCEF the panel is the table alone, as before.
+    // Asked before any JCEF object exists.
     jcefSupported = JcefSupport.isSupported();
     if (jcefSupported) {
-      timeline = new TimelineView(this, this::timelineTaskClicked);
-      var tabs = new JBTabbedPane();
+      timeline =
+          new TimelineView(
+              this, this::timelineTaskClicked, this::noRunHeld, this::timelineReportChanged);
+      findings = new FindingsView(project, this::openRun, timeline::reportShown);
       tabs.addTab("Timeline", timeline.component());
-      tabs.addTab("Tasks", tasks);
-      tabs.setSelectedIndex(0);
-      add(tabs, BorderLayout.CENTER);
     } else {
       timeline = null;
-      add(tasks, BorderLayout.CENTER);
+      findings = new FindingsView(project, null, () -> false);
     }
+    tabs.addTab(FindingsTable.NO_RECORDING.tabName(), findings.component());
+    tabs.addTab("Tasks", tasks);
+    tabs.setSelectedIndex(0);
+    add(tabs, BorderLayout.CENTER);
   }
 
   /** Lays out the "Repeated scopes" block: heading, the report's sentence, then the table. */
@@ -344,6 +325,25 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     }
   }
 
+  /** "Show Run in Timeline" (#445): shows "Timeline", at the first of these runs it holds. */
+  private void openRun(List<Integer> runNumbers) {
+    tabs.setSelectedComponent(timeline.component());
+    timeline.open(runNumbers);
+  }
+
+  /** The report holds none of the runs that {@link #openRun} asked for. On the EDT. */
+  private void noRunHeld() {
+    if (!disposed && !project.isDisposed()) {
+      ScopeTracerNotifier.notify(
+          project, "Scope Tracer", OpenRun.NONE_HELD_TEXT, NotificationType.INFORMATION);
+    }
+  }
+
+  /** "Timeline" shows a report, or no longer does. On the EDT. */
+  private void timelineReportChanged() {
+    findings.updateShowRun();
+  }
+
   private void openInBrowser() {
     var file = shown.current();
     if (file != null && Files.exists(file)) {
@@ -362,7 +362,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
 
   /**
    * Analyzes {@code jfrPath} off the EDT and shows the result: the JSON run, then the HTML run
-   * (both in this background task, with the runner's timeout and cancellation), then both views
+   * (both in this background task, with the runner's timeout and cancellation), then every view
    * replaced on the EDT. The analyzer's JDK is chosen in the same background task, never on the
    * EDT. A recording of "Run with Scope Tracer" does not come here: {@link TracedRunRecordings}
    * reads it.
@@ -394,7 +394,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
                   jcefSupported,
                   new ReportViews.Json.Failed(String.valueOf(e.getMessage())),
                   HtmlReport.NOT_RUN);
-          SwingUtilities.invokeLater(() -> apply(null, display));
+          SwingUtilities.invokeLater(() -> apply(null, null, display));
         }
       }
     }.queue();
@@ -402,7 +402,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
 
   /**
    * Shows a recording whose JSON run has already been done ("Run with Scope Tracer", which reads
-   * every recording of a run before deciding which to show, #64): the HTML run, then both views
+   * every recording of a run before deciding which to show, #64): the HTML run, then every view
    * replaced on the EDT. Called on a background thread, inside the caller's task.
    *
    * @throws CancellationException when the HTML run was cancelled.
@@ -431,11 +431,13 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
     var display =
         ReportViews.decide(
             jcefSupported, new ReportViews.Json.Parsed(ScopeContent.of(model)), result.html());
-    SwingUtilities.invokeLater(() -> apply(model, display));
+    // A row per finding, and there can be one per run: made here, not on the EDT
+    var toLookAt = FindingsTable.of(model);
+    SwingUtilities.invokeLater(() -> apply(model, toLookAt, display));
   }
 
   /** Carries out {@link ReportViews}'s decision. On the EDT. */
-  private void apply(PluginTraceModel model, Display display) {
+  private void apply(PluginTraceModel model, FindingsTable toLookAt, Display display) {
     switch (display) {
       case Display.Keep keep -> {
         deleteQuietly(keep.discard());
@@ -448,6 +450,8 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
           return; // disposed meanwhile; the file has been deleted
         }
         populate(model);
+        findings.show(toLookAt, RecordingNotice.text(model));
+        tabs.setTitleAt(tabs.indexOfComponent(findings.component()), toLookAt.tabName());
         if (timeline != null) {
           timeline.show(replace.timeline());
         }
@@ -478,7 +482,7 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
   }
 
   private void populate(PluginTraceModel model) {
-    showRecordingNotice(RecordingNotice.text(model));
+    recordingNotice.showNotice(RecordingNotice.text(model));
     showRepeatedScopes(model);
     tableModel.setRowCount(0);
     rowCallSites.clear();
@@ -502,27 +506,6 @@ final class ScopeTracerPanel extends JPanel implements Disposable {
         rowCallSites.add(CallSiteParser.forTask(task));
       }
     }
-  }
-
-  /**
-   * Shows {@code text} with the buffer-tuning link above "Tasks", or hides it for null. On the EDT.
-   */
-  private void showRecordingNotice(@Nullable String text) {
-    if (text == null) {
-      recordingNotice.setText("");
-      recordingNotice.setVisible(false);
-    } else {
-      recordingNotice.setText(
-          "<html><body>"
-              + StringUtil.escapeXmlEntities(text)
-              + " <a href=\""
-              + RecordingNotice.BUFFER_TUNING_URL
-              + "\">JFR buffer tuning</a></body></html>");
-      recordingNotice.setCaretPosition(0);
-      recordingNotice.setVisible(true);
-    }
-    recordingNotice.revalidate();
-    recordingNotice.repaint();
   }
 
   private void showError(Exception e) {

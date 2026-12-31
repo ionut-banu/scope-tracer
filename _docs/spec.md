@@ -1879,11 +1879,12 @@ is a failed analysis saying so, not an empty trace.
 - The root module has no tests; the IntelliJ Gradle plugin's test
   instrumentation needs a sandbox.
 - Features: Tools → "Open .jfr Recording (Scope Tracer)…", a "Scope
-  Tracer" tool window with two views of the recording (#62):
+  Tracer" tool window with three views of the recording (#62, #445):
   "Timeline", shown first, is the analyzer's HTML report in a
   `JBCefBrowser`, loaded from a temp file's `file:` URL and allowed to
   navigate only within that file (links to `#run-N`, `#scope-N` and so on;
-  `ReportNavigation` decides), and "Tasks" is the task table. The "Tasks"
+  `ReportNavigation` decides), "What to Look At" lists what went
+  differently (below), and "Tasks" is the task table. The "Tasks"
   Thread column, for a task and for a scope's owner thread, follows
   the report's rule: the thread name when not blank, else
   `vt-<id>` when the id is above 0, else `<unknown>` (a task with no
@@ -1945,8 +1946,8 @@ is a failed analysis saying so, not an empty trace.
   are parsed into `PluginTraceModel.kinds` (`PluginKind`, `PluginShare`,
   `PluginShapeScope`, `PluginShapeTask`, and one `PluginFinding` record
   per finding `type`) and `slowCancelNanos`, both `null` for a JSON
-  without the keys; an unknown `type` fails the parse. Nothing shows
-  them yet. The repeated-scopes table is not editable or sortable, a
+  without the keys; an unknown `type` fails the parse. "What to Look
+  At" shows them (below). The repeated-scopes table is not editable or sortable, a
   double-click on a task row with a `callSite` goes to it as one on
   the task table does (#274), a double-click on any other row does
   nothing, and its cells disable Swing's
@@ -1957,11 +1958,11 @@ is a failed analysis saying so, not an empty trace.
   browser. JCEF is the bundled plugin "Web Browser (JCEF)"
   (`com.intellij.modules.jcef`), an optional dependency; when it is
   absent or `JBCefApp.isSupported()` is false (checked before any JCEF
-  object is made) only "Tasks" and "Open in Browser" are shown, with a
-  notice once per IDE session. Both runs happen in the one background
+  object is made) there is no "Timeline": "What to Look At", shown first,
+  "Tasks" and "Open in Browser" are, with a notice once per IDE session. Both runs happen in the one background
   task, each with the analyzer timeout and cancellation; a failed JSON
-  run is one error and replaces nothing, a failed HTML run keeps
-  "Tasks", says so in "Timeline" and is one error (`ReportAnalysis`
+  run is one error and replaces nothing, a failed HTML run shows the
+  recording in the other two views, says so in "Timeline" and is one error (`ReportAnalysis`
   and `ReportViews` in `:model`). A trace with no scopes also raises
   one information notice (#246), chosen in `:model` (`ScopeContent`)
   as the CLI chooses between its two warnings (§3 "Analyzer"): when
@@ -2021,7 +2022,7 @@ is a failed analysis saying so, not an empty trace.
   shows one information notification, "Task #N (name) has no call
   site to go to."; the table's double-click on such a row stays
   silent. A bridge failure is logged at WARN and loses the click only.
-  The table
+  The task table
   has click-to-source on call sites via Java PSI
   (a structured `callSite` is exact: its binary class name is looked
   up with `JavaPsiFacade.findClass`, a nested class exactly, an
@@ -2185,6 +2186,75 @@ is a failed analysis saying so, not an empty trace.
   configuration type "<type>".`, with no article before the type
   (#212), and that "Run with Scope Tracer" runs Java Application,
   JUnit, TestNG and Gradle configurations. Neither starts a run.
+- "What to Look At" (#445), between "Timeline" and "Tasks", lists the
+  findings of the JSON's `kinds`, one row each, with no cap. It works
+  without JCEF. `FindingsTable` and `FindingWords` in `:model` make the
+  rows and every word, in the background task; the panel only shows them.
+  - The tab's name carries the number of problems, `What to Look At (4)`,
+    and none at zero. A problem is every finding but `slowest` and
+    `failedButAnswered`. Problems come first, the other two follow in the
+    muted text colour; within each part the order is the JSON's.
+  - From the top: the recording notice of "Tasks", a line of text, the
+    table `Kind of run`, `What happened`, `Source`, which cannot be
+    edited, sorted or reordered. The line is `P things to look at in M
+    runs.`; with no problem, `Nothing went wrong in M runs.` when every
+    run's verdict is `succeeded`, else `No finding stands out, but k of M
+    runs did not succeed.`; each followed by `Double-click a row to go to
+    its code.` when there are rows. For `kinds` `[]` it is `No scopes
+    found in this recording.`, for a JSON without `kinds` `This
+    analyzer's output does not say what to look at.`, and before any
+    recording `Open a recording to see what to look at.`
+  - The words, N being the finding's runs, M the kind's and L the task:
+    `failedSameWay` `N of M runs failed the same way: L threw T:
+    "message"`, for one run `1 of M runs failed: L threw ...`, without a
+    named task `... failed with no first failure that can be named`, and
+    `had a task fail` for `failed` when the kind has a run whose `join()`
+    may not have thrown (`failedThrowUnknown`); `ignoredCancel` `L kept
+    running after a cancel in N runs, up to D`, D being the longest, and
+    `at least D` when any of them was still running; `hitDeadline` `N of
+    M runs reached the D deadline; most often still running then: L (C
+    tasks)`, `a deadline` when the timeout is not known, and nothing after
+    `deadline` without a task; `hiddenFailure` `L failed in N of M runs
+    and join() did not throw`; `unfinished` `N of M runs are not shown
+    finishing`; `slowest` `The N slowest runs took over D; in C of them
+    the time came down to L`, `in all N` when C is N, and `The slowest run
+    took over D; the time came down to L in it`; `failedButAnswered` `N of
+    M runs had a task fail and another answer`. Counts read `1,474`,
+    durations as in "Repeated scopes".
+  - L is the finding's `label`, `method:line` for one of the form
+    `Class#method:line` as on the page, or the call site when tasks of
+    more than one name were forked there. L and the kind's name (`(unnamed)`
+    when blank) are cut at 60 code points, a message at 200 characters.
+    The row's tooltip has names whole and up to 2,000 characters of the
+    message. `Source` is the class without its package and the line,
+    `Outer$Inner:12`, a recording holding no file name; without a
+    `callSite` it is parsed from the label, as in "Tasks".
+  - Everything from the recording is plain text: cells disable Swing's
+    HTML, and the tooltip, which Swing would take for HTML when it starts
+    with `<html>`, is always HTML with these texts escaped. The line and
+    the notifications hold none of it.
+  - Double-click or Enter goes to a row's call site, as in "Tasks"; on a
+    row without one nothing happens. "Show Run in Timeline", a button and
+    the entry of the rows' popup menu, switches to "Timeline" and opens a
+    run of the selected finding. Both are disabled when no row is
+    selected, "Timeline" shows no report or no run of the finding has a
+    number, and do not exist without JCEF.
+  - A run's number is the N of the page's `#run-N` (`RunNumbers`): the
+    place of its root, from 1, among the roots in the order of `scopes`,
+    where of scopes with one id only the first counts and a root has no
+    parent or one that is not there. Tests compare it with the articles
+    of committed reports.
+  - `TimelineView` runs `OpenRun.script`, which goes to the address of
+    the first of the finding's runs that the page holds, or scrolls to it
+    when that is the address already. When it holds none, which a
+    condensed report may, the address stays, the page sends one fixed
+    message (no `TaskClick`) and a notification says that the report
+    leaves these runs out. The script holds numbers and that message, no
+    text from the recording. A request made while the page loads waits for
+    `onLoadEnd`; only the latest waits, and another report or a message
+    drops it. A failure is logged at WARN only.
+  - A new recording replaces all of it and clears the selection; the
+    selected tab stays. A failed or cancelled JSON run changes nothing.
 - `build.gradle.kts` reads `analyzerVersion` from the parent POM, so
   the bundled jar always matches the Maven project version.
 - The plugin's version is that same version: `version` and
@@ -2226,7 +2296,7 @@ joiners.
 | demos unit | surefire | 83 |
 | stress (`-Pstress`) | failsafe | 5 (`AgentExitStressIT` accepts the torn recording above, and prints how often) |
 | benchmarks smoke (`-Pbench`) | surefire | 2 (`BenchSmokeTest`: one short fork per way of tracing, event counts checked) |
-| plugin `:model` | Gradle | 455 |
+| plugin `:model` | Gradle | 554 (#445) |
 
 `mvn -q verify` runs the first six: 2,926 tests (surefire plus
 failsafe, measured on 2026-12-31 on the branch of #443, on JDK 27; the

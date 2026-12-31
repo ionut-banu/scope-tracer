@@ -193,4 +193,14 @@ class ReportViewsTest {
     assertThat(r.error()).isEqualTo("exit 3: cannot render");
     assertThat(r.notices()).containsExactly(Notice.NO_SCOPE_OPENED);
   }
+
+  /** Without JCEF there are two views (#445), so it is only the timeline that is missing. */
+  @Test
+  void theJcefNoticeSaysThatOnlyTheTimelineIsMissing() {
+    assertThat(Notice.JCEF_NEEDED.text())
+        .isEqualTo(
+            "The timeline needs the IDE's embedded browser (JCEF), which is not available here, so"
+                + " the tool window shows no timeline. Use Open in Browser to see the report in the"
+                + " system browser.");
+  }
 }

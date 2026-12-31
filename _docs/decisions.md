@@ -3848,3 +3848,46 @@ The maintainer decided that the event says it, after two scopes whose
   checks of the tables, which had been compared with the old page's.
 - **D7, all reports of the gallery were recorded again**, since
   `--check` compares the stylesheet.
+
+## 2026-12-31 - The plugin lists what to look at (#445)
+
+The last phase of the readable reports: a tab with one row per finding.
+The maintainer approved a tab of its own, not a block above the task
+table. The rest was settled in the issue or while building; where it
+departs from the plan or the mockup, this holds.
+
+- **D1, "things to look at", not "things went wrong"**: a run that is not
+  shown finishing may have gone well.
+- **D2, "Nothing went wrong" only when every run succeeded.** Cancelled
+  runs, for one, make no finding; then the line says how many runs did
+  not succeed. A JSON without `kinds` and a panel without a recording
+  have a line of their own.
+- **D3, `at least D` when any task was still running**, not only the
+  longest: a shorter lower bound may really be the longest. A deadline's
+  count is written as tasks, which is what it counts.
+- **D4, a task is named by its call site when tasks of several names were
+  forked there.** The label is the first of these names, and the
+  sentence would be false of the others.
+- **D5, `Source` is `Workload:66`, not `Workload.java:66`.** A recording
+  holds no file name, and the class may be in a `.kt` file.
+- **D6, tooltips are always HTML with the recording's text escaped.**
+  `html.disable` on a cell does not reach its tooltip, which Swing takes
+  for HTML when it starts with `<html>`, as a task's name may.
+- **D7, double-click and Enter go to the code, a button opens the run**,
+  where the design had one double-click do both: the run would replace
+  the list being read.
+- **D8, the recording notice is on this tab too**: without JCEF it is the
+  first tab, and "Nothing went wrong" must not be read without it.
+- **D9, the script tries the finding's runs in turn**, as a condensed
+  report holds at most 300, and sets no address when it holds none: an
+  address without its run would lead to the overview.
+- **D10, one row per finding without a cap.** Only digits are folded in
+  messages, so a user name per failure gives a row per run. The rows are
+  made off the EDT and set in one change.
+- **D11, a report that the embedded browser fails to load is no report**:
+  "Timeline" then says so, where it left the browser's own error page,
+  and "Show Run in Timeline" is disabled.
+- **D12, asking again for the run already in the address scrolls to it**,
+  as setting an unchanged address does nothing.
+- **D13, the notification for an IDE without JCEF is reworded**: it said
+  that only the task table is shown, which is no longer so.
