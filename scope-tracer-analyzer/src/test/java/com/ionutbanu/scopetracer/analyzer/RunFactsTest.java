@@ -12,6 +12,7 @@ import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import com.ionutbanu.scopetracer.core.events.ScopeCancelledEvent;
+import com.ionutbanu.scopetracer.core.events.ScopeClosedEvent;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -223,6 +224,30 @@ class RunFactsTest {
       var scope = s(1).cancel(10, cause).by(1).of(ok(1, 9));
       assertThat(setter(scope)).as(cause).isEmpty();
     }
+  }
+
+  @Test
+  void anAnswerThatIsNotRecordedHasNoSetter() {
+    var root = s(1).joiner(ANY).of(ok(1, 5), ok(2, 9));
+    var returned = CancelFactsTest.joined(root, ScopeClosedEvent.JOIN_RETURNED, null, false);
+    for (var scope : List.of(root, returned)) {
+      assertThat(setter(scope)).isEmpty();
+      assertThat(HtmlRenderer.criticalTaskId(scope)).isEqualTo(-1);
+      assertThat(endedBy(scope)).isEqualTo(EndedBy.UNATTRIBUTED);
+    }
+    var parent = s(2).of(ok(1, 50), ok(2, 20));
+    var nested = s(3).joiner(ANY).under(2, 1).of(ok(1, 5), ok(2, 9));
+    var run = run(parent, nested);
+    assertThat(RunFacts.setter(run, nested)).isEmpty();
+    assertThat(HtmlRenderer.criticalTaskId(nested)).isEqualTo(-1);
+    assertThat(ids(RunFacts.setterChain(run))).containsExactly("2:1");
+  }
+
+  @Test
+  void theLoneTaskOfAnAnySuccessfulScopeIsStillTheSetter() {
+    var scope = s(1).joiner(ANY).of(ok(1, 5));
+    assertThat(setter(scope)).contains(scope.tasks().get(0));
+    assertThat(endedBy(scope)).isEqualTo(EndedBy.SETTER);
   }
 
   // ── ended by ───────────────────────────────────────────────────────────────

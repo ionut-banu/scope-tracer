@@ -478,6 +478,26 @@ class OverviewWordsTest {
         .isEqualTo("run:1 finished last in the one run.");
   }
 
+  @Test
+  void aRunWhoseAnswerIsNotRecordedCountsForNoTask() {
+    var older = s(1).joiner(ANY).of(ok(1, 1, 0, 5), ok(2, 2, 0, 9));
+    var told = told(older);
+    assertThat(told.kind().setterShares()).isEmpty();
+    assertThat(told.kind().deepestSetterShares()).isEmpty();
+    assertThat(told.kind().endedBy()).containsOnly(Map.entry(RunFacts.EndedBy.UNATTRIBUTED, 1));
+    assertThat(told.kind().shape().tasks()).allMatch(t -> t.setterCount() == 0);
+    assertThat(told.kind().shape().tasks()).allMatch(t -> t.setterEligible() == 0);
+    assertThat(told.summary().findings().get(told.kind().key()))
+        .filteredOn(Finding.Slowest.class::isInstance)
+        .allMatch(f -> ((Finding.Slowest) f).taskKey() == null);
+    // Beside a run that names no task for another reason
+    var late = s(2).joiner(ANY).cancel(50, TIMEOUT).timeout(50).of();
+    assertThat(told(older, late).time())
+        .isEqualTo(
+            "The recording holds no cancel event, so it does not say which answer join() took."
+                + " The other run names no task: it reached a deadline.");
+  }
+
   /** The scopes {@code task} of {@code parent} opened, whose task on {@code line} was last. */
   private static ScopeRecord under(long id, String name, long parent, long task, int line) {
     return s(id, name).under(parent, task).close(8).of(ok(1, line, 0, 7));
@@ -518,6 +538,75 @@ class OverviewWordsTest {
                     under(21, "load", 2, 1, 5))
                 .time())
         .startsWith("run:1 finished last in all 2 runs.");
+  }
+
+  @Test
+  void aScopeIsNamedOnlyWhenEveryTaskOpenedItHoweverOften() {
+    assertThat(
+            told(last(1, 1), last(2, 1), under(11, "load", 1, 1, 5), under(12, "load", 1, 1, 5))
+                .time())
+        .startsWith("run:1 finished last in all 2 runs.");
+    assertThat(
+            told(
+                    last(1, 1),
+                    last(2, 1),
+                    under(11, "load", 1, 1, 5),
+                    under(12, "load", 1, 1, 5),
+                    under(21, "load", 2, 1, 5),
+                    under(22, "load", 2, 1, 5))
+                .time())
+        .startsWith("run:1 (which opens load) finished last in all 2 runs.");
+  }
+
+  /** An {@code anySuccessfulOrThrow} scope of two successes under task 1 of {@code parent}. */
+  private static ScopeRecord unrecordedAnswer(long id, long parent, int first) {
+    return s(id, "pick")
+        .under(parent, 1)
+        .joiner(ANY)
+        .close(8)
+        .of(ok(1, first, 0, 3), ok(2, first + 1, 0, 7));
+  }
+
+  @Test
+  void followingDownStopsAtAScopeWhoseAnswerIsNotRecorded() {
+    var one = told(last(1, 1), unrecordedAnswer(11, 1, 7));
+    assertThat(one.time()).isEqualTo("run:1 (which opens pick) finished last in the one run.");
+    assertThat(one.kind().deepestSetterShares()).isEqualTo(one.kind().setterShares());
+
+    var two = told(last(1, 1), under(11, "load", 1, 1, 5), unrecordedAnswer(111, 11, 7));
+    assertThat(two.time())
+        .isEqualTo(
+            "run:1 (which opens load) finished last in the one run. Followed down through the"
+                + " nested scopes, it was run:5 in the one run.");
+    assertThat(two.kind().deepestSetterShares())
+        .extracting(KindSummary.Share::label)
+        .containsExactly("Checkout#run:5");
+  }
+
+  @Test
+  void aRecordedNestedAnswerIsFollowedAndAnUnrecordedOneIsNot() {
+    IntFunction<ScopeRecord> recorded =
+        root ->
+            by(
+                1,
+                s(10 + root, "pick")
+                    .under(root, 1)
+                    .joiner(ANY)
+                    .close(8)
+                    .cancel(3, JOINER)
+                    .of(ok(1, 7, 0, 3), cancelled(2, 8, 0, 4)));
+    var told =
+        told(
+            last(1, 1),
+            last(2, 1),
+            last(3, 1),
+            recorded.apply(1),
+            recorded.apply(2),
+            unrecordedAnswer(13, 3, 7));
+    assertThat(told.time())
+        .isEqualTo(
+            "run:1 (which opens pick) finished last in all 3 runs. Followed down through the"
+                + " nested scopes, it was run:7 in 2 of the 3 runs, run:1 in 1.");
   }
 
   @Test

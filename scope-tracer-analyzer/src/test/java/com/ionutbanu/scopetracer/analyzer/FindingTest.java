@@ -253,11 +253,26 @@ class FindingTest {
   }
 
   @Test
+  void aMessageEveryRunHasIsUnchanged() {
+    var message = "v0.1.0 failure";
+    var one = findings(s(1).joiner(AWAIT_ALL).of(failed(1, 1, "E", message)));
+    var two =
+        findings(
+            s(1).joiner(AWAIT_ALL).of(failed(1, 1, "E", message)),
+            s(2).joiner(AWAIT_ALL).of(failed(1, 1, "E", message)));
+
+    assertThat(one(FailedSameWay.class, one).message()).isEqualTo(message);
+    assertThat(one(FailedSameWay.class, two).message()).isEqualTo(message);
+  }
+
+  @Test
   void eachRunOfDigitsIsReplacedAndOtherDigitsAreKept() {
     assertThat(
             one(
                     FailedSameWay.class,
-                    findings(s(1).joiner(AWAIT_ALL).of(failed(1, 1, "E", "1 of 23: ٤"))))
+                    findings(
+                        s(1).joiner(AWAIT_ALL).of(failed(1, 1, "E", "1 of 23: ٤")),
+                        s(2).joiner(AWAIT_ALL).of(failed(1, 1, "E", "2 of 5: ٤"))))
                 .message())
         .isEqualTo("… of …: ٤");
   }

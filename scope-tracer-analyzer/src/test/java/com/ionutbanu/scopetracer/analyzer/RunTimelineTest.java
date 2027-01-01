@@ -1196,6 +1196,18 @@ class RunTimelineTest {
     }
   }
 
+  @Test
+  void thePinsOfAScopeCancelledBeforeItOpenedReadInStepOrder() {
+    var drawing = draw(s(1).open(10).cancel(4, TIMEOUT).of(cancelledTask(1, 12)));
+
+    var pins = new ArrayList<>(drawing.pins());
+    pins.sort((a, b) -> Integer.compare(a.step(), b.step()));
+    assertThat(pins).extracting(Pin::step).containsExactly(1, 2, 3);
+    for (int i = 1; i < pins.size(); i++) {
+      assertThat(pins.get(i).box().x()).isGreaterThanOrEqualTo(pins.get(i - 1).box().right());
+    }
+  }
+
   // ── the axis ───────────────────────────────────────────────────────────────
 
   @Test
@@ -1402,7 +1414,7 @@ class RunTimelineTest {
 
   @Test
   void theOutlineIsOnEachScopesOwnCriticalTask() {
-    // the root failed, and 2 and 3 did not; 3 has one task and any answer would do for 4
+    // the root failed, and 2 and 3 did not; 3 has one task, and 4 does not record which answered
     var drawing =
         draw(
             s(1).joiner(AWAIT_ALL).of(ok(1, 900), failed(2, 950)),
@@ -1414,7 +1426,7 @@ class RunTimelineTest {
             drawing.rows().stream()
                 .filter(r -> r.style().contains("stroke"))
                 .map(r -> r.scope.scopeId() + ":" + (r.task == null ? "" : r.task.taskId())))
-        .containsExactly("2:2", "3:1", "4:2");
+        .containsExactly("2:2", "3:1");
     assertThat(drawing.row(2, 2).barTitle()).contains("critical path");
   }
 

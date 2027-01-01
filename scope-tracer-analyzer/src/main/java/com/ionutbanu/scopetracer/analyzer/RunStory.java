@@ -4,13 +4,18 @@ import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
 import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 
 /**
  * What happened in one run, as numbered steps in time order: each a time, a kind and the scope and
- * task ids it is about. No sentences: a renderer words them.
+ * task ids it is about. No sentences: a renderer words them. One exception to the order: a scope's
+ * opening comes before every step about that scope, and after its parent's, whatever the recorded
+ * times say (#400). A step keeps its recorded time, so times need not rise with the numbers.
  *
  * <p>Limits, those of {@link JoinThrow} and {@link RunFacts}. A parent that catches a nested
  * scope's exception and then fails for its own reason reads as {@link StepKind#RETHROWN}. A dropped
@@ -176,10 +181,45 @@ final class RunStory {
     steps.add(new Step(0, at, kind, scopeId, taskId, causeScopeId, causeTaskId, afterCancel));
   }
 
+  /**
+   * The sorted steps, each held back until the scopes it names have opened; a scope's opening names
+   * its parent as the cause, so it waits for that one. Every scope of the run has an opening step
+   * and the scopes are a tree, so none stays held.
+   */
+  private List<Step> afterOpenings() {
+    var ordered = new ArrayList<Step>(steps.size());
+    var opened = new HashSet<Long>();
+    var held = new HashMap<Long, List<Step>>();
+    var next = new ArrayDeque<Step>();
+    for (var step : steps) {
+      next.add(step);
+      while (!next.isEmpty()) {
+        var s = next.remove();
+        boolean opening = s.kind() == StepKind.OPENED || s.kind() == StepKind.OPENED_NESTED;
+        long missing = NONE;
+        if (!opening && !opened.contains(s.scopeId())) missing = s.scopeId();
+        else if (s.causeScopeId() != NONE && !opened.contains(s.causeScopeId())) {
+          missing = s.causeScopeId();
+        }
+        if (missing != NONE) {
+          held.computeIfAbsent(missing, k -> new ArrayList<>()).add(s);
+          continue;
+        }
+        ordered.add(s);
+        if (opening) {
+          opened.add(s.scopeId());
+          var waiting = held.remove(s.scopeId());
+          if (waiting != null) next.addAll(waiting);
+        }
+      }
+    }
+    return ordered;
+  }
+
   private List<Step> numbered() {
     steps.sort(ORDER);
     var numbered = new ArrayList<Step>(steps.size());
-    for (var s : steps) {
+    for (var s : afterOpenings()) {
       numbered.add(
           new Step(
               numbered.size() + 1,

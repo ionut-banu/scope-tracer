@@ -12,6 +12,7 @@ import com.ionutbanu.scopetracer.analyzer.model.TraceModel;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashSet;
 
 /**
  * Renders a {@link TraceModel} as a self-contained HTML report, one of two pages.
@@ -78,6 +79,8 @@ public final class HtmlRenderer {
    *
    * @param model the trace to render; must not be {@code null}.
    * @return the full HTML document as a string.
+   * @throws IllegalArgumentException when one scope of the model has two tasks with the same {@code
+   *     taskId}, which a model parsed from a recording never has.
    */
   public static String render(TraceModel model) {
     return report(model).html();
@@ -107,6 +110,8 @@ public final class HtmlRenderer {
    * @param slowCancel a task is slow when its time after cancel is greater than this; must not be
    *     {@code null}.
    * @return the full HTML document as a string.
+   * @throws IllegalArgumentException when one scope of the model has two tasks with the same {@code
+   *     taskId}, which a model parsed from a recording never has.
    */
   public static String render(TraceModel model, Duration slowCancel) {
     return render(model, slowCancel, DEFAULT_MAX_SCOPES);
@@ -123,7 +128,9 @@ public final class HtmlRenderer {
    * @param slowCancel see {@link #render(TraceModel, Duration)}.
    * @param maxScopes the limit, at least 1.
    * @return the full HTML document as a string.
-   * @throws IllegalArgumentException when {@code maxScopes} is less than 1.
+   * @throws IllegalArgumentException when {@code maxScopes} is less than 1, or when one scope of
+   *     the model has two tasks with the same {@code taskId}, which a model parsed from a recording
+   *     never has.
    */
   public static String render(TraceModel model, Duration slowCancel, int maxScopes) {
     return report(model, slowCancel, maxScopes).html();
@@ -134,6 +141,8 @@ public final class HtmlRenderer {
    *
    * @param model the trace to render; must not be {@code null}.
    * @return the document and how many of the runs it holds.
+   * @throws IllegalArgumentException when one scope of the model has two tasks with the same {@code
+   *     taskId}, which a model parsed from a recording never has.
    */
   public static Report report(TraceModel model) {
     return report(model, SlowCancel.DEFAULT_THRESHOLD, DEFAULT_MAX_SCOPES);
@@ -146,30 +155,69 @@ public final class HtmlRenderer {
    * @param slowCancel see {@link #render(TraceModel, Duration)}.
    * @param maxScopes see {@link #render(TraceModel, Duration, int)}.
    * @return the document and how many of the runs it holds.
-   * @throws IllegalArgumentException when {@code maxScopes} is less than 1.
+   * @throws IllegalArgumentException when {@code maxScopes} is less than 1, or when one scope of
+   *     the model has two tasks with the same {@code taskId}, which a model parsed from a recording
+   *     never has.
    */
   public static Report report(TraceModel model, Duration slowCancel, int maxScopes) {
     if (maxScopes < 1) throw new IllegalArgumentException("maxScopes must be at least 1");
+    requireDistinctTaskIds(model);
     var runs = Run.of(model);
     if (runs.size() > RunPage.MAX_RUNS) {
       return OverviewPage.render(model, runs, slowCancel, maxScopes);
     }
     String html =
         runs.isEmpty() ? NoRunPage.render(model) : RunPage.render(model, runs, slowCancel);
-    return new Report(html, runs.size(), runs.size());
+    return new Report(SvgText.wellFormed(html), runs.size(), runs.size());
+  }
+
+  /** Tasks are found by their id within their scope, so a scope cannot hold one id twice. */
+  private static void requireDistinctTaskIds(TraceModel model) {
+    for (var scope : model.scopes()) {
+      var ids = new HashSet<Long>();
+      for (var task : scope.tasks()) {
+        if (!ids.add(task.taskId())) {
+          throw new IllegalArgumentException(
+              "scope "
+                  + scope.name()
+                  + " (scopeId "
+                  + scope.scopeId()
+                  + ") has two tasks with taskId "
+                  + task.taskId());
+        }
+      }
+    }
   }
 
   // ── Shared by the clock and the exact numbers ──────────────────────────────────────────────────
 
   /**
-   * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
-   * scope where every task succeeded and has a completion time, and never of a scope its joiner
-   * cancelled (the last task to finish there is not what the scope waited for) or one with no
-   * {@code ScopeClosed}, where missing data turns highlighting off. Nor of one whose {@code join()}
-   * found the deadline passed, was interrupted or was never called (#399): it did not wait for the
-   * last task.
+   * The task outlined as the scope's critical path, or {@code -1}: {@link #lastToFinish}, unless
+   * the recording cannot say which answer {@code join()} took ({@link #answerUnknown}).
    */
   static long criticalTaskId(ScopeRecord scope) {
+    return answerUnknown(scope) ? -1L : lastToFinish(scope);
+  }
+
+  /**
+   * Whether {@code scope} is an {@code anySuccessfulOrThrow} one with several successes and no
+   * recorded cancel (#396): the first success answered {@code join()}, which need not be the last
+   * to finish, and the recording does not say which it was.
+   */
+  static boolean answerUnknown(ScopeRecord scope) {
+    return JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())
+        && scope.tasks().size() > 1
+        && lastToFinish(scope) != -1;
+  }
+
+  /**
+   * The latest-completing task of a scope where every task succeeded and has a completion time, or
+   * {@code -1}. Never of a scope its joiner cancelled (the last task to finish there is not what
+   * the scope waited for) or one with no {@code ScopeClosed}, where missing data turns highlighting
+   * off. Nor of one whose {@code join()} found the deadline passed, was interrupted or was never
+   * called (#399): it did not wait for the last task.
+   */
+  private static long lastToFinish(ScopeRecord scope) {
     boolean allSucceeded =
         scope.closeTime() != null
             && scope.cancelTime() == null
@@ -225,15 +273,21 @@ public final class HtmlRenderer {
   }
 
   /**
-   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration, then {@code
-   * | joiner: <name>} when the scope has a joiner (#278).
+   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and {@link
+   * #scopeDuration}, then {@code | joiner: <name>} when the scope has a joiner (#278).
    */
   static String scopeBarTitle(ScopeRecord scope) {
-    var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
     return escape(scope.name())
         + " | "
-        + formatDuration(Duration.between(scope.openTime(), closeTime))
+        + scopeDuration(scope)
         + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
+  }
+
+  /** How long the scope was open, or {@code no close recorded} (#412). */
+  static String scopeDuration(ScopeRecord scope) {
+    return scope.closeTime() == null
+        ? "no close recorded"
+        : formatDuration(Duration.between(scope.openTime(), scope.closeTime()));
   }
 
   static long scopeTimelineNs(ScopeRecord scope) {

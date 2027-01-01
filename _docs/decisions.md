@@ -3891,3 +3891,12 @@ departs from the plan or the mockup, this holds.
   as setting an unchanged address does nothing.
 - **D13, the notification for an IDE without JCEF is reworded**: it said
   that only the task table is shown, which is no longer so.
+
+## 2027-01-01 - Small answers from the QA of the readable reports
+
+- Where the recording does not say which answer `join()` took, no task
+  is named, and none is inferred from completion times (#396, #427).
+- A scope's opening is put first in the story, and no recorded time is
+  changed for it (#400): the times are what the recording says.
+- A failure message is folded only when the messages of a finding
+  differ; what is grouped is unchanged (#428).

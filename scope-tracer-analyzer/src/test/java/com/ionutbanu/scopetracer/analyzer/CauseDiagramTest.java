@@ -946,6 +946,20 @@ class CauseDiagramTest {
   }
 
   @Test
+  void noBoxEndsBeforeTheCancelThatStoppedItsTasks() {
+    // Cancelled at 4 ms, the open recorded at 10 ms: 1 opens, 2 cancel, 3 close
+    var drawing =
+        draw(
+            s(1).open(10)
+                .cancel(4, TIMEOUT)
+                .of(cancelledTask(1, 5), cancelledTask(2, 4), ok(3, 3)));
+
+    assertThat(drawing.box(1, 1).getAttribute("data-end-step")).isEqualTo("3");
+    assertThat(drawing.box(1, 2).getAttribute("data-end-step")).isEqualTo("2");
+    assertThat(drawing.box(1, 3).getAttribute("data-end-step")).isEqualTo("1");
+  }
+
+  @Test
   void theEndStepIsTheFirstStepAtOrAfterTheEnd() {
     // 1 opened, 2 failed and 3 cancelled at 5, 4 closed at 1000
     var drawing =

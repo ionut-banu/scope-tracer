@@ -271,15 +271,22 @@ class ScopeTablesTest {
                 + "cancelled: +15.00ms (close() before join()), closed 25.00ms later");
   }
 
-  /** Its {@code 0ns} is #412. */
   @Test
   void anUnclosedScopeHasNoTimeOfItsClose() {
     var open = Scope.of(1, "s").closed(null);
-    var start = "thread: main" + SEP + "opened: 10:00:00.007" + SEP + "duration: 0ns" + SEP;
+    var start =
+        "thread: main" + SEP + "opened: 10:00:00.007" + SEP + "duration: no close recorded" + SEP;
 
     assertThat(meta(open.with(endless(1, ms(1))))).isEqualTo(start + "tasks: 1");
     assertThat(meta(open.cancelled(ms(15), 1, "joiner").with(endless(1, ms(1)))))
         .isEqualTo(start + "tasks: 1" + SEP + "cancelled: +15.00ms");
+  }
+
+  @Test
+  void aClosedScopeThatLastedNoTimeSaysSo() {
+    var empty = Scope.of(1, "s").closed(ms(0));
+
+    assertThat(meta(empty.with(endless(1, ms(1))))).contains(SEP + "duration: 0ns" + SEP);
   }
 
   @Test

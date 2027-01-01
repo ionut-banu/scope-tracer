@@ -347,12 +347,15 @@ class ReportSkeletonTest {
             TestModels.T0.plusMillis(50),
             List.of(task(1, "a", 1, 0, 40, ok()), task(2, "b", 2, 0, 41, ok())),
             null,
-            null,
-            null,
-            "Joiner.anySuccessfulOrThrow");
+            // cancelled by its joiner on the thread of b, which is then the one that set the time
+            TestModels.T0.plusMillis(42),
+            2L,
+            "Joiner.anySuccessfulOrThrow",
+            "joiner");
     var html = render(model(scope));
 
-    assertIgnoredOnlyWhereTheNoteMayMove(html, edit(html, "b</b> returns, ", "a</b> returns, "));
+    assertIgnoredOnlyWhereTheNoteMayMove(
+        html, edit(html, "\"task\">b</b> returns, 4", "\"task\">a</b> returns, 4"));
   }
 
   @Test

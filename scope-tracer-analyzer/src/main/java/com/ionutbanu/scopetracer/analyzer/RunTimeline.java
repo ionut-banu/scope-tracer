@@ -561,9 +561,9 @@ final class RunTimeline {
   }
 
   /**
-   * {@code wanted}, in ascending order, moved so that each is {@code step} or more after the one
-   * before it, with the least movement: those that would be too close are spread around their
-   * middle.
+   * {@code wanted}, in the order to be kept, moved so that each is {@code step} or more after the
+   * one before it, with the least movement: those that would be too close, or that want to be left
+   * of the one before (#400), are spread around their middle.
    */
   private static double[] apart(double[] wanted, double step) {
     int n = wanted.length;

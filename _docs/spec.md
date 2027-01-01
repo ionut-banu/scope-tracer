@@ -626,7 +626,12 @@ and after `JFR.stop`, the plugin's Timeline, the demos and the gallery
 all go through `HtmlRenderer` and so follow this one rule.
 `HtmlRenderer.report` takes the arguments of `render` and gives a
 `Report`: the document, how many runs the model has and how many of
-them the document holds.
+them the document holds. Neither the document nor `TraceModelJson.toJson`'s
+string holds a lone surrogate: a name or message with half of a pair
+has U+FFFD there, so both can always be written as UTF-8 (#435). Every `render`
+and `report` overload throws `IllegalArgumentException`, naming the
+scope, its `scopeId` and the id, for a model in which one scope has two
+tasks with the same `taskId` (#442); no parsed recording has.
 
 **The small page (#443)** has the heading, the recording notice when
 there is one, and one more line: "No scopes found in recording." for a
@@ -645,7 +650,14 @@ class="run" id="run-N">` for each run, in the model's order. Each has:
   root's `RunVerdict`, the root cause, and the task that finished
   last);
 - the run's steps (`RunStory`), numbered in time order, those after the
-  first 100 in a closed block;
+  first 100 in a closed block. One exception to the order (#400): a
+  scope's opening comes before every other step about it, and before
+  the openings of the scopes its tasks opened, whatever the recorded
+  times, so the root's opening is step 1. Recorded times are not
+  altered: bars and markers stay at them, the pins of a clock row read
+  in step order, and a box of the cause diagram has not ended at a
+  step that a later step from before its tasks' ends follows, nor, for
+  a cancelled task, before the step of the cancel;
 - the cause diagram (`CauseDiagram`): scopes as containers, tasks as
   boxes, arrows for what opened, cancelled or threw into what, each
   step's number on what it is about; above 40 boxes or 40 scopes a line
@@ -712,7 +724,8 @@ A root scope is one with no `ParentRef`, or whose `ParentRef` names a
 Every scope's metadata line (`thread`, `opened`, `duration`,
 `tasks: N`, then ` &nbsp;|&nbsp; joiner: <name>`, HTML-escaped, when the
 scope has a joiner (#156), then any `cancelled:` part) and task table
-are under "Exact numbers" of its run (`ScopeTables`). What follows holds
+are under "Exact numbers" of its run (`ScopeTables`). A scope with no
+`ScopeClosed` says `duration: no close recorded` (#412). What follows holds
 for the runs of the run view and of the overview alike. The bars and
 markers it names are those of the clock.
 **Task identity:** a task's table row (`<tr>`), its row on the clock
@@ -747,7 +760,14 @@ outlined amber (`#d97706`) and its table row reads `← critical path
 Any failure, cancellation or missing data turns highlighting off for
 that scope, and so does a recorded `join()` that found the deadline
 passed, was interrupted or was never called (#399): it did not wait for
-the last task.
+the last task. Nor is there one in an `anySuccessfulOrThrow` scope with two
+or more successful tasks and no recorded cancel (#396): the first
+success answered `join()`, and the recording does not say which it was.
+Such a scope has no setter, so it has no set-time step, the followed-down
+chain of setters stops at the task that opened it (#427), and a run with
+such a root is `unattributed`. Where all tasks of such a root succeeded,
+the overview of its kind says that the recording does not say which
+answer `join()` took. A lone task is still the setter.
 **Cancellation (#65):** a scope with a `cancelTime` `C` gets, in its
 metadata line, `cancelled: +<C - open>` and, when it has a close,
 `closed <close - C> later`; a dashed vertical `<line
@@ -909,7 +929,8 @@ outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
-A scope lifetime bar's `<title>` is its name and duration, then ` |
+A scope lifetime bar's `<title>` is its name and duration, or `no
+close recorded` for a scope with no `ScopeClosed` (#412), then ` |
 joiner: <name>` when the scope has a joiner (#278), HTML-escaped; no
 other bar's `<title>` changes.
 
@@ -1043,7 +1064,7 @@ type:
 
 | `type` | Other keys |
 | --- | --- |
-| `failedSameWay` | `label`, `callSite`, `exceptionType`, `message` (each run of ASCII digits written as `…`, so messages that differ only in a number are one finding; `null` without one); all `null` for the runs whose cause the recording cannot name |
+| `failedSameWay` | `label`, `callSite`, `exceptionType`, `message` (messages that differ only in runs of ASCII digits are one finding; the message unchanged when every run has the same one, else with each run of ASCII digits written as `…` (#428); `null` without one); all `null` for the runs whose cause the recording cannot name |
 | `ignoredCancel` | `label`, `callSite`, `after`: one `{nanos, stillRunning}` per occurrence, `nanos` a lower bound when `stillRunning` |
 | `hitDeadline` | `timeoutNanos` (`0` for a zero one, `null` when the deadlines differ or one is unknown), and the task most often still running: `label`, `callSite`, `count` (`null`, `null`, `0` when none was) |
 | `hiddenFailure` | `label`, `callSite` |
@@ -2286,10 +2307,10 @@ joiners.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-12-31, #443, JDK 27) |
+| Suite | Runner | Count (2027-01-01, #442, JDK 27) |
 | --- | --- | --- |
 | core unit | surefire | 189 |
-| analyzer unit | surefire | 1,667 |
+| analyzer unit | surefire | 1,689 |
 | analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 42 |
 | agent unit | surefire | 511 |
 | agent integration (`*IT`) | failsafe, needs the fat-jar | 434 |
@@ -2298,8 +2319,8 @@ joiners.
 | benchmarks smoke (`-Pbench`) | surefire | 2 (`BenchSmokeTest`: one short fork per way of tracing, event counts checked) |
 | plugin `:model` | Gradle | 554 (#445) |
 
-`mvn -q verify` runs the first six: 2,926 tests (surefire plus
-failsafe, measured on 2026-12-31 on the branch of #443, on JDK 27; the
+`mvn -q verify` runs the first six: 2,948 tests (surefire plus
+failsafe, measured on 2027-01-01 on the branch of #442, on JDK 27; the
 benchmarks row was not measured again). It was 2,949 before #443, which
 deleted the list of scopes: by the maintainer's decision the count went
 down there, for that change only. The figures are a snapshot, not a

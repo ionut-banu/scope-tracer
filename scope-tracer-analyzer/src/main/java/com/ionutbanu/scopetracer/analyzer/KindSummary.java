@@ -101,6 +101,8 @@ record KindSummary(
    * @param key the group key of the scopes' own name.
    * @param joiner the most common joiner, the first by name on a tie; {@code null} when unknown.
    * @param instances how many scopes there are.
+   * @param openers how many distinct tasks opened at least one of them (#426); {@code 0} for the
+   *     root's.
    * @param inRuns runs that have at least one.
    * @param p50Nanos open to close over the scopes that closed; {@code null} when none did.
    * @param threw scopes whose {@code join()} threw ({@link JoinThrow#YES}).
@@ -111,6 +113,7 @@ record KindSummary(
       String key,
       String joiner,
       int instances,
+      int openers,
       int inRuns,
       Long p50Nanos,
       int threw,
@@ -197,6 +200,10 @@ record KindSummary(
       }
       placed.put(scope.scopeId(), node);
       if (openOffset != null) node.openOffsets.add(openOffset);
+      var openedBy = run.parentTask(scope);
+      if (openedBy.isPresent()) {
+        node.openers.add(id(run.parentScope(scope).orElseThrow(), openedBy.get()));
+      }
       node.add(run, scope, cause, stuck);
     }
   }
@@ -241,6 +248,7 @@ record KindSummary(
     final Map<String, Integer> joiners = new HashMap<>();
     final List<Long> durations = new ArrayList<>();
     final List<Long> openOffsets = new ArrayList<>();
+    final Set<TaskId> openers = new HashSet<>();
     int instances;
     int inRuns;
     int threw;
@@ -302,7 +310,15 @@ record KindSummary(
               .orElse(null);
       built =
           new ShapeScope(
-              key, joiner, instances, inRuns, median(durations), threw, ownerCancelled, rows);
+              key,
+              joiner,
+              instances,
+              openers.size(),
+              inRuns,
+              median(durations),
+              threw,
+              ownerCancelled,
+              rows);
     }
   }
 
