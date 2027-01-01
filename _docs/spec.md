@@ -628,7 +628,10 @@ all go through `HtmlRenderer` and so follow this one rule.
 `Report`: the document, how many runs the model has and how many of
 them the document holds. Neither the document nor `TraceModelJson.toJson`'s
 string holds a lone surrogate: a name or message with half of a pair
-has U+FFFD there, so both can always be written as UTF-8 (#435).
+has U+FFFD there, so both can always be written as UTF-8 (#435). Every `render`
+and `report` overload throws `IllegalArgumentException`, naming the
+scope, its `scopeId` and the id, for a model in which one scope has two
+tasks with the same `taskId` (#442); no parsed recording has.
 
 **The small page (#443)** has the heading, the recording notice when
 there is one, and one more line: "No scopes found in recording." for a
@@ -2304,10 +2307,10 @@ joiners.
 
 `scope-tracer-{module}/src/test/java/com/ionutbanu/scopetracer/{module}/`.
 
-| Suite | Runner | Count (2026-12-31, #443, JDK 27) |
+| Suite | Runner | Count (2027-01-01, #442, JDK 27) |
 | --- | --- | --- |
 | core unit | surefire | 189 |
-| analyzer unit | surefire | 1,667 |
+| analyzer unit | surefire | 1,689 |
 | analyzer integration (`*IT`) | failsafe, needs the `-executable` jar | 42 |
 | agent unit | surefire | 511 |
 | agent integration (`*IT`) | failsafe, needs the fat-jar | 434 |
@@ -2316,8 +2319,8 @@ joiners.
 | benchmarks smoke (`-Pbench`) | surefire | 2 (`BenchSmokeTest`: one short fork per way of tracing, event counts checked) |
 | plugin `:model` | Gradle | 554 (#445) |
 
-`mvn -q verify` runs the first six: 2,926 tests (surefire plus
-failsafe, measured on 2026-12-31 on the branch of #443, on JDK 27; the
+`mvn -q verify` runs the first six: 2,948 tests (surefire plus
+failsafe, measured on 2027-01-01 on the branch of #442, on JDK 27; the
 benchmarks row was not measured again). It was 2,949 before #443, which
 deleted the list of scopes: by the maintainer's decision the count went
 down there, for that change only. The figures are a snapshot, not a
