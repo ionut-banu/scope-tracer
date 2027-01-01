@@ -526,7 +526,7 @@ class AnalyzerJsonContractTest {
                             "boom",
                             null,
                             "java.lang.IllegalStateException",
-                            "v….….… failure"))),
+                            "v0.1.0 failure"))),
                 new PluginKind(
                     "v010-outer",
                     1,

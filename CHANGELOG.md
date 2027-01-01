@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Analyzer: a finding keeps the digits of a failure message that all its runs share** (#428), so `v0.1.0 failure` no longer reads `v….….… failure`, in the overview and in the JSON's `findings`. Messages that differ are still one finding with `…` for their numbers.
 - **Analyzer: the overview says "which opens" only when every task of the fork point opened the scope** (#426). It compared the number of scopes with the number of tasks, so one task opening two and another none read as all opening it, and all opening two read as none.
 - **Analyzer: a scope that never closed no longer says it lasted `0ns`** (#412). Its bar's title and its metadata line say that no close is recorded.
 - **Analyzer: a scope no longer starts its story with its cancel** (#400). With a deadline of zero, or a short one in a cold JVM under the agent, the cancel can be recorded earlier than the opening. A scope's opening now comes before every other step about it; the recorded times are unchanged.

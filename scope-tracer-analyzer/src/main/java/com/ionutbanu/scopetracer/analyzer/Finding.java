@@ -47,7 +47,8 @@ sealed interface Finding {
    * Runs that failed with one root cause. All the parts of the cause are {@code null} for the runs
    * whose cause cannot be named, which says nothing about whether they failed alike.
    *
-   * @param message the exception message with every run of ASCII digits replaced by {@code …}.
+   * @param message the exception message all the runs have; where their messages differ, which they
+   *     do only in their digits, with every run of ASCII digits replaced by {@code …}.
    */
   record FailedSameWay(
       String kind,
@@ -201,7 +202,7 @@ sealed interface Finding {
               tally.label(),
               tally.callSite(),
               cause.exceptionType(),
-              cause.message()));
+              tally.message(cause)));
     }
     if (!unnamed.isEmpty()) {
       found.add(new FailedSameWay(key, List.copyOf(unnamed), null, null, null, null, null));
@@ -342,6 +343,16 @@ sealed interface Finding {
     private void add(long run, TaskRecord task) {
       if (runs.isEmpty() || runs.get(runs.size() - 1) != run) runs.add(run);
       tasks.add(task);
+    }
+
+    /** The one message of the failed tasks, else that of their cause, without digits. */
+    private String message(Cause cause) {
+      var messages =
+          tasks.stream()
+              .map(t -> ((TaskOutcome.Failed) t.outcome()).exceptionMessage())
+              .distinct()
+              .toList();
+      return messages.size() == 1 ? messages.get(0) : cause.message();
     }
 
     private String label() {

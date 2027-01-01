@@ -144,13 +144,13 @@ import java.util.Objects;
  *
  * <p>Each of the {@code findings} has a {@code type}, {@code runs} (the {@code scopeId}s of the
  * runs' root scopes) and the keys of its type. In {@code failedSameWay} the four other keys are all
- * {@code null} for the runs whose cause the recording cannot name; {@code message} has every run of
- * ASCII digits replaced by {@code …}. {@code after} has one entry per occurrence, so it can be
- * longer than {@code runs}; its {@code nanos} is a lower bound when {@code stillRunning}. {@code
- * timeoutNanos} is {@code null} when the deadlines differ or one is unknown. {@code label} and
- * {@code callSite} are the task most often still running at the deadline in {@code hitDeadline},
- * and the most common deepest setter in {@code slowest}; {@code count} is how often, {@code 0} with
- * both {@code null} when there is none.
+ * {@code null} for the runs whose cause the recording cannot name; {@code message} is the one all
+ * the runs have, and where their messages differ it has every run of ASCII digits replaced by
+ * {@code …}. {@code after} has one entry per occurrence, so it can be longer than {@code runs}; its
+ * {@code nanos} is a lower bound when {@code stillRunning}. {@code timeoutNanos} is {@code null}
+ * when the deadlines differ or one is unknown. {@code label} and {@code callSite} are the task most
+ * often still running at the deadline in {@code hitDeadline}, and the most common deepest setter in
+ * {@code slowest}; {@code count} is how often, {@code 0} with both {@code null} when there is none.
  *
  * <p>{@code slowCancelNanos} (#393) is the threshold {@code kinds} was computed with, always
  * written, last: a task is stuck when it ran longer than this after its scope was cancelled.
