@@ -162,14 +162,32 @@ public final class HtmlRenderer {
   // ── Shared by the clock and the exact numbers ──────────────────────────────────────────────────
 
   /**
-   * The task outlined as the scope's critical path, or {@code -1}: the latest-completing task of a
-   * scope where every task succeeded and has a completion time, and never of a scope its joiner
-   * cancelled (the last task to finish there is not what the scope waited for) or one with no
-   * {@code ScopeClosed}, where missing data turns highlighting off. Nor of one whose {@code join()}
-   * found the deadline passed, was interrupted or was never called (#399): it did not wait for the
-   * last task.
+   * The task outlined as the scope's critical path, or {@code -1}: {@link #lastToFinish}, unless
+   * the recording cannot say which answer {@code join()} took ({@link #answerUnknown}).
    */
   static long criticalTaskId(ScopeRecord scope) {
+    return answerUnknown(scope) ? -1L : lastToFinish(scope);
+  }
+
+  /**
+   * Whether {@code scope} is an {@code anySuccessfulOrThrow} one with several successes and no
+   * recorded cancel (#396): the first success answered {@code join()}, which need not be the last
+   * to finish, and the recording does not say which it was.
+   */
+  static boolean answerUnknown(ScopeRecord scope) {
+    return JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner())
+        && scope.tasks().size() > 1
+        && lastToFinish(scope) != -1;
+  }
+
+  /**
+   * The latest-completing task of a scope where every task succeeded and has a completion time, or
+   * {@code -1}. Never of a scope its joiner cancelled (the last task to finish there is not what
+   * the scope waited for) or one with no {@code ScopeClosed}, where missing data turns highlighting
+   * off. Nor of one whose {@code join()} found the deadline passed, was interrupted or was never
+   * called (#399): it did not wait for the last task.
+   */
+  private static long lastToFinish(ScopeRecord scope) {
     boolean allSucceeded =
         scope.closeTime() != null
             && scope.cancelTime() == null

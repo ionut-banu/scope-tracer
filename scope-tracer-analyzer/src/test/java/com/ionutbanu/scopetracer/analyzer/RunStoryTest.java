@@ -480,6 +480,12 @@ class RunStoryTest {
   }
 
   @Test
+  void noTaskSetsTheTimeWhereTheAnswerIsNotRecorded() {
+    assertThat(only(List.of(StepKind.SET_TIME), s(1).joiner(ANY).of(ok(1, 30), ok(2, 20))))
+        .isEmpty();
+  }
+
+  @Test
   void onlyTheRootCloses() {
     assertThat(only(List.of(StepKind.CLOSED), s(1).of(), s(2).under(1, 1).close(5).of()))
         .containsExactly("CLOSED 1:- -:- @1000");

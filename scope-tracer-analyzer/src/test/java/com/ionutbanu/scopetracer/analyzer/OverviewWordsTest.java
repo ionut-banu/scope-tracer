@@ -478,6 +478,26 @@ class OverviewWordsTest {
         .isEqualTo("run:1 finished last in the one run.");
   }
 
+  @Test
+  void aRunWhoseAnswerIsNotRecordedCountsForNoTask() {
+    var older = s(1).joiner(ANY).of(ok(1, 1, 0, 5), ok(2, 2, 0, 9));
+    var told = told(older);
+    assertThat(told.kind().setterShares()).isEmpty();
+    assertThat(told.kind().deepestSetterShares()).isEmpty();
+    assertThat(told.kind().endedBy()).containsOnly(Map.entry(RunFacts.EndedBy.UNATTRIBUTED, 1));
+    assertThat(told.kind().shape().tasks()).allMatch(t -> t.setterCount() == 0);
+    assertThat(told.kind().shape().tasks()).allMatch(t -> t.setterEligible() == 0);
+    assertThat(told.summary().findings().get(told.kind().key()))
+        .filteredOn(Finding.Slowest.class::isInstance)
+        .allMatch(f -> ((Finding.Slowest) f).taskKey() == null);
+    // Beside a run that names no task for another reason
+    var late = s(2).joiner(ANY).cancel(50, TIMEOUT).timeout(50).of();
+    assertThat(told(older, late).time())
+        .isEqualTo(
+            "The recording holds no cancel event, so it does not say which answer join() took."
+                + " The other run names no task: it reached a deadline.");
+  }
+
   /** The scopes {@code task} of {@code parent} opened, whose task on {@code line} was last. */
   private static ScopeRecord under(long id, String name, long parent, long task, int line) {
     return s(id, name).under(parent, task).close(8).of(ok(1, line, 0, 7));

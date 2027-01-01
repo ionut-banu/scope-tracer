@@ -1070,8 +1070,6 @@ class RunWordsTest {
 
   @Test
   void aSetterThatWasNotWaitedForOnlyReturns() {
-    assertThat(told(s(1).joiner(ANY).of(ok(1, 5), ok(2, 9))).step(StepKind.SET_TIME, 1))
-        .isEqualTo("t2 returns, 8.00ms after its fork.");
     var cancelling = s(1).joiner(ALL_UNTIL).cancel(5, JOINER).by(1);
     assertThat(told(cancelling.of(ok(1, 5), cancelledTask(2, 6))).step(StepKind.SET_TIME, 1))
         .isEqualTo("t1 returns, 4.00ms after its fork.");

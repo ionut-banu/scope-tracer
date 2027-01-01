@@ -1402,7 +1402,7 @@ class RunTimelineTest {
 
   @Test
   void theOutlineIsOnEachScopesOwnCriticalTask() {
-    // the root failed, and 2 and 3 did not; 3 has one task and any answer would do for 4
+    // the root failed, and 2 and 3 did not; 3 has one task, and 4 does not record which answered
     var drawing =
         draw(
             s(1).joiner(AWAIT_ALL).of(ok(1, 900), failed(2, 950)),
@@ -1414,7 +1414,7 @@ class RunTimelineTest {
             drawing.rows().stream()
                 .filter(r -> r.style().contains("stroke"))
                 .map(r -> r.scope.scopeId() + ":" + (r.task == null ? "" : r.task.taskId())))
-        .containsExactly("2:2", "3:1", "4:2");
+        .containsExactly("2:2", "3:1");
     assertThat(drawing.row(2, 2).barTitle()).contains("critical path");
   }
 

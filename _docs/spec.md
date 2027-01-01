@@ -747,7 +747,14 @@ outlined amber (`#d97706`) and its table row reads `← critical path
 Any failure, cancellation or missing data turns highlighting off for
 that scope, and so does a recorded `join()` that found the deadline
 passed, was interrupted or was never called (#399): it did not wait for
-the last task.
+the last task. Nor is there one in an `anySuccessfulOrThrow` scope with two
+or more successful tasks and no recorded cancel (#396): the first
+success answered `join()`, and the recording does not say which it was.
+Such a scope has no setter, so it has no set-time step, the followed-down
+chain of setters stops at the task that opened it (#427), a run with
+such a root is `unattributed`, and the overview of its kind says that
+the recording does not say which answer `join()` took. A lone task is
+still the setter.
 **Cancellation (#65):** a scope with a `cancelTime` `C` gets, in its
 metadata line, `cancelled: +<C - open>` and, when it has a close,
 `closed <close - C> later`; a dashed vertical `<line

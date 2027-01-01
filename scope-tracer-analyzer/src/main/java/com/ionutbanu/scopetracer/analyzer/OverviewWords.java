@@ -172,10 +172,7 @@ final class OverviewWords {
     }
     answersUnknown =
         runs.values().stream()
-            .anyMatch(
-                run ->
-                    run.scopes().stream()
-                        .anyMatch(s -> answerUnknown(s) && RunFacts.setter(run, s).isPresent()));
+            .anyMatch(run -> run.scopes().stream().anyMatch(HtmlRenderer::answerUnknown));
   }
 
   // ── the recording ──────────────────────────────────────────────────────────
@@ -578,11 +575,13 @@ final class OverviewWords {
             .filter(r -> RunFacts.setter(r, r.root()).isPresent())
             .map(Run::root)
             .toList();
-    if (shares.isEmpty()) {
-      sentences.add("No run's time can be put down to one task.");
-    } else if (roots.stream().anyMatch(OverviewWords::answerUnknown)) {
+    int unknown =
+        (int) kind.runs().stream().filter(r -> HtmlRenderer.answerUnknown(r.root())).count();
+    if (unknown > 0) {
       sentences.add(
           "The recording holds no cancel event, so it does not say which answer join() took.");
+    } else if (shares.isEmpty()) {
+      sentences.add("No run's time can be put down to one task.");
     } else {
       sentences.add(setters(kind, roots));
       var deepest = kind.deepestSetterShares();
@@ -592,17 +591,14 @@ final class OverviewWords {
                 + ranked(kind, deepest, share -> task(kind.key(), share.taskKey()), ""));
       }
     }
-    if (roots.size() < kind.runs().size()) sentences.add(otherRuns(kind, roots.size()));
+    if (roots.size() + unknown < kind.runs().size()) {
+      sentences.add(otherRuns(kind, roots.size(), unknown));
+    }
     return String.join(" ", sentences);
   }
 
   private static boolean anySuccessful(ScopeRecord scope) {
     return JoinThrow.ANY_SUCCESSFUL.equals(scope.joiner());
-  }
-
-  /** Whether the setter of {@code scope}, if it has one, is only the last to finish. */
-  private static boolean answerUnknown(ScopeRecord scope) {
-    return anySuccessful(scope) && scope.tasks().size() > 1 && scope.cancelTime() == null;
   }
 
   /**
@@ -650,10 +646,16 @@ final class OverviewWords {
         .orElse("");
   }
 
-  private static String otherRuns(KindSummary kind, int withSetter) {
-    int n = kind.runs().size() - withSetter;
+  /**
+   * @param unknown the runs that name no task because the answer taken is not recorded; the
+   *     sentence before has said so.
+   */
+  private static String otherRuns(KindSummary kind, int withSetter, int unknown) {
+    int n = kind.runs().size() - withSetter - unknown;
     var causes = new EnumMap<>(kind.endedBy());
     causes.remove(EndedBy.SETTER);
+    causes.computeIfPresent(
+        EndedBy.UNATTRIBUTED, (k, v) -> v.intValue() == unknown ? null : v - unknown);
     String parts;
     if (causes.size() == 1) {
       parts = (n == 1 ? "it " : "each ") + part(causes.keySet().iterator().next(), 1);
@@ -665,7 +667,7 @@ final class OverviewWords {
                   .map(e -> number(e.getValue()) + " " + part(e.getKey(), e.getValue()))
                   .toList());
     }
-    String which = withSetter > 0 ? "other " : n == 1 ? "one " : "";
+    String which = withSetter + unknown > 0 ? "other " : n == 1 ? "one " : "";
     return "The " + which + (n == 1 ? "run names" : runs(n) + " name") + " no task: " + parts + ".";
   }
 
