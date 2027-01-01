@@ -16,6 +16,7 @@ import com.ionutbanu.scopetracer.analyzer.ScopeLayout.Unit;
 import com.ionutbanu.scopetracer.analyzer.TaskWords.State;
 import com.ionutbanu.scopetracer.analyzer.TaskWords.TaskKey;
 import com.ionutbanu.scopetracer.analyzer.model.ScopeRecord;
+import com.ionutbanu.scopetracer.analyzer.model.TaskOutcome;
 import com.ionutbanu.scopetracer.analyzer.model.TaskRecord;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -545,22 +546,37 @@ final class CauseDiagram {
     }
   }
 
-  /** The first step by which every task of the box has ended, 0 for never started, -1 for none. */
+  /**
+   * The first step by which every task of the box has ended, 0 for never started, -1 for none. A
+   * task has ended by a step when no later step is from before its completion: step times need not
+   * rise with the numbers ({@link RunStory}). A cancelled task has not ended before the step of the
+   * cancel.
+   */
   private int endStep(Box box) {
     int last = 0;
     for (var task : box.tasks) {
       if (box.scope.neverStarted(task)) continue;
       var end = task.completionTime();
       if (end == null) return -1;
-      int step =
-          steps.stream()
-              .filter(s -> !s.at().isBefore(end))
-              .findFirst()
-              .map(Step::number)
-              .orElse(steps.size());
+      int step = 1;
+      for (var s : steps) {
+        if (s.at().isBefore(end)) step = Math.min(s.number() + 1, steps.size());
+      }
+      if (task.outcome() instanceof TaskOutcome.Cancelled) {
+        step = Math.max(step, cancelStep(box.scope));
+      }
       last = Math.max(last, step);
     }
     return last;
+  }
+
+  /** The number of the step that cancelled {@code scope}, or 0. */
+  private int cancelStep(ScopeRecord scope) {
+    return steps.stream()
+        .filter(s -> s.kind() == RunStory.StepKind.CANCELLED && s.scopeId() == scope.scopeId())
+        .findFirst()
+        .map(Step::number)
+        .orElse(0);
   }
 
   private String label(Box box) {

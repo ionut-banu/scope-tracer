@@ -1196,6 +1196,18 @@ class RunTimelineTest {
     }
   }
 
+  @Test
+  void thePinsOfAScopeCancelledBeforeItOpenedReadInStepOrder() {
+    var drawing = draw(s(1).open(10).cancel(4, TIMEOUT).of(cancelledTask(1, 12)));
+
+    var pins = new ArrayList<>(drawing.pins());
+    pins.sort((a, b) -> Integer.compare(a.step(), b.step()));
+    assertThat(pins).extracting(Pin::step).containsExactly(1, 2, 3);
+    for (int i = 1; i < pins.size(); i++) {
+      assertThat(pins.get(i).box().x()).isGreaterThanOrEqualTo(pins.get(i - 1).box().right());
+    }
+  }
+
   // ── the axis ───────────────────────────────────────────────────────────────
 
   @Test

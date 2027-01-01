@@ -581,6 +581,58 @@ class RunStoryTest {
             "CLOSED 1:- -:- @1000");
   }
 
+  // ── a scope's events recorded before it opened ─────────────────────────────
+
+  @Test
+  void theRootOpensBeforeItIsCancelled() {
+    assertThat(story(s(1).open(10).cancel(4, TIMEOUT).of(cancelledTask(1, 12))))
+        .containsExactly("OPENED 1:- -:- @10", "CANCELLED 1:- -:- @4", "CLOSED 1:- -:- @1000");
+    assertThat(steps(s(1).open(10).cancel(4, TIMEOUT).of()))
+        .extracting(Step::number)
+        .containsExactly(1, 2, 3);
+  }
+
+  @Test
+  void aNestedScopeOpensBeforeAllThatIsSaidOfIt() {
+    assertThat(
+            story(
+                s(1).of(failed(1, 45)),
+                s(2).under(1, 1)
+                    .open(50)
+                    .joiner(AWAIT_ALL)
+                    .cancel(40, JOINER)
+                    .by(2)
+                    .of(cancelledTask(1, 46), failed(2, 40))))
+        .containsExactly(
+            "OPENED 1:- -:- @0",
+            "OPENED_NESTED 2:- 1:1 @50",
+            "FAILED 2:2 -:- @40",
+            "CANCELLED 2:- 2:2 @40",
+            "RETHROWN 1:1 2:2 @45",
+            "CLOSED 1:- -:- @1000");
+  }
+
+  @Test
+  void aScopeOpensBeforeThoseItsTasksOpened() {
+    assertThat(
+            story(
+                s(3).under(2, 1).open(20).of(),
+                s(1).open(40).of(ok(1, 50)),
+                s(2).under(1, 1).open(30).of(ok(1, 45))))
+        .containsExactly(
+            "OPENED 1:- -:- @40",
+            "OPENED_NESTED 2:- 1:1 @30",
+            "OPENED_NESTED 3:- 2:1 @20",
+            "CLOSED 1:- -:- @1000");
+    // Recorded at one time, the parent with the larger id still comes first
+    assertThat(story(s(5).of(ok(1, 50)), s(3).under(5, 1).of(ok(1, 45)), s(2).under(3, 1).of()))
+        .containsExactly(
+            "OPENED 5:- -:- @0",
+            "OPENED_NESTED 3:- 5:1 @0",
+            "OPENED_NESTED 2:- 3:1 @0",
+            "CLOSED 5:- -:- @1000");
+  }
+
   // ── missing events, size and recordings ────────────────────────────────────
 
   @Test

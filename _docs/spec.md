@@ -645,7 +645,14 @@ class="run" id="run-N">` for each run, in the model's order. Each has:
   root's `RunVerdict`, the root cause, and the task that finished
   last);
 - the run's steps (`RunStory`), numbered in time order, those after the
-  first 100 in a closed block;
+  first 100 in a closed block. One exception to the order (#400): a
+  scope's opening comes before every other step about it, and before
+  the openings of the scopes its tasks opened, whatever the recorded
+  times, so the root's opening is step 1. Recorded times are not
+  altered: bars and markers stay at them, the pins of a clock row read
+  in step order, and a box of the cause diagram has not ended at a
+  step that a later step from before its tasks' ends follows, nor, for
+  a cancelled task, before the step of the cancel;
 - the cause diagram (`CauseDiagram`): scopes as containers, tasks as
   boxes, arrows for what opened, cancelled or threw into what, each
   step's number on what it is about; above 40 boxes or 40 scopes a line
