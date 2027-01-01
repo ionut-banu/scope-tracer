@@ -36,7 +36,6 @@ final class ScopeTables {
    */
   static void scopeHeader(StringBuilder sb, ScopeRecord scope, String sectionId) {
     var openTime = scope.openTime();
-    var closeTime = scope.closeTime() != null ? scope.closeTime() : openTime;
 
     // The anchor id and the data attributes are of root scopes only
     sb.append("<section");
@@ -66,7 +65,7 @@ final class ScopeTables {
         .append(" &nbsp;|&nbsp; opened: ")
         .append(TIMESTAMP_FMT.format(openTime))
         .append(" &nbsp;|&nbsp; duration: ")
-        .append(formatDuration(Duration.between(openTime, closeTime)))
+        .append(HtmlRenderer.scopeDuration(scope))
         .append(" &nbsp;|&nbsp; tasks: ")
         .append(scope.tasks().size());
     if (scope.joiner() != null) {

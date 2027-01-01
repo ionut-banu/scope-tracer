@@ -243,15 +243,21 @@ public final class HtmlRenderer {
   }
 
   /**
-   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and duration, then {@code
-   * | joiner: <name>} when the scope has a joiner (#278).
+   * The text of a scope lifetime bar's {@code <title>}, escaped: its name and {@link
+   * #scopeDuration}, then {@code | joiner: <name>} when the scope has a joiner (#278).
    */
   static String scopeBarTitle(ScopeRecord scope) {
-    var closeTime = scope.closeTime() != null ? scope.closeTime() : scope.openTime();
     return escape(scope.name())
         + " | "
-        + formatDuration(Duration.between(scope.openTime(), closeTime))
+        + scopeDuration(scope)
         + (scope.joiner() == null ? "" : " | joiner: " + escape(scope.joiner()));
+  }
+
+  /** How long the scope was open, or {@code no close recorded} (#412). */
+  static String scopeDuration(ScopeRecord scope) {
+    return scope.closeTime() == null
+        ? "no close recorded"
+        : formatDuration(Duration.between(scope.openTime(), scope.closeTime()));
   }
 
   static long scopeTimelineNs(ScopeRecord scope) {

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Analyzer: a scope that never closed no longer says it lasted `0ns`** (#412). Its bar's title and its metadata line say that no close is recorded.
 - **Analyzer: a scope no longer starts its story with its cancel** (#400). With a deadline of zero, or a short one in a cold JVM under the agent, the cancel can be recorded earlier than the opening. A scope's opening now comes before every other step about it; the recorded times are unchanged.
 - **Analyzer: no task is named as the one a scope waited for when the recording cannot say** (#396, #427). In an `anySuccessfulOrThrow` scope where several tasks succeeded and no cancel event was recorded, the report marked the last to finish as the critical path, although the first success answered `join()`. No task is named now, in the run view, the overview, "Repeated scopes" or the JSON, also for nested scopes.
 - **A `TracedScope` whose deadline passed no longer reads "succeeded"** (#399). When its tasks ignored the interrupt and then returned, the report said that the last one is what `join()` had waited for, although `join()` threw. It now says that the scope reached its deadline, and that the recording does not say when that was, also when the tasks were cancelled or the exception went up through a parent task. Needs a new recording.

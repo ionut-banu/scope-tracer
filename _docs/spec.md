@@ -719,7 +719,8 @@ A root scope is one with no `ParentRef`, or whose `ParentRef` names a
 Every scope's metadata line (`thread`, `opened`, `duration`,
 `tasks: N`, then ` &nbsp;|&nbsp; joiner: <name>`, HTML-escaped, when the
 scope has a joiner (#156), then any `cancelled:` part) and task table
-are under "Exact numbers" of its run (`ScopeTables`). What follows holds
+are under "Exact numbers" of its run (`ScopeTables`). A scope with no
+`ScopeClosed` says `duration: no close recorded` (#412). What follows holds
 for the runs of the run view and of the overview alike. The bars and
 markers it names are those of the clock.
 **Task identity:** a task's table row (`<tr>`), its row on the clock
@@ -923,7 +924,8 @@ outside the embedded JSON. It changes nothing about how scopes and
 tasks are drawn. The agent's at-exit report and the plugin's
 "Timeline" get it through `HtmlRenderer`.
 
-A scope lifetime bar's `<title>` is its name and duration, then ` |
+A scope lifetime bar's `<title>` is its name and duration, or `no
+close recorded` for a scope with no `ScopeClosed` (#412), then ` |
 joiner: <name>` when the scope has a joiner (#278), HTML-escaped; no
 other bar's `<title>` changes.
 

@@ -46,10 +46,18 @@ class HtmlRendererJoinerPlacesTest {
   }
 
   @Test
-  void anUnclosedScopeKeepsItsDurationRule() {
+  void anUnclosedScopeSaysThatNoCloseIsRecorded() {
     var open = new ScopeRecord(1, "u", "main", 1, T0, null, List.of(), null, null, null, ANY);
 
-    assertThat(HtmlRenderer.scopeBarTitle(open)).isEqualTo("u | 0ns | joiner: " + ANY);
+    assertThat(HtmlRenderer.scopeBarTitle(open))
+        .isEqualTo("u | no close recorded | joiner: " + ANY);
+  }
+
+  @Test
+  void aClosedScopeThatLastedNoTimeReadsAsAnyOther() {
+    var closed = new ScopeRecord(1, "u", "main", 1, T0, T0, List.of(), null, null, null, null);
+
+    assertThat(HtmlRenderer.scopeBarTitle(closed)).isEqualTo("u | 0ns");
   }
 
   // --- the clock and the metadata lines ---
