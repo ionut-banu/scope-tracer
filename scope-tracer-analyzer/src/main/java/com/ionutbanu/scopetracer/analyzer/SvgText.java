@@ -93,6 +93,22 @@ final class SvgText {
   }
 
   /**
+   * {@code text} with each lone surrogate, which UTF-8 cannot hold, replaced by U+FFFD (#435);
+   * everything else is kept, what {@link #clean} replaces included.
+   */
+  static String wellFormed(String text) {
+    // A pair is one code point, so a code point in the surrogate range has no other half
+    if (text.codePoints().noneMatch(SvgText::isSurrogate)) return text;
+    var out = new StringBuilder(text.length());
+    text.codePoints().map(c -> isSurrogate(c) ? 0xFFFD : c).forEach(out::appendCodePoint);
+    return out.toString();
+  }
+
+  private static boolean isSurrogate(int c) {
+    return c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE;
+  }
+
+  /**
    * Appends a {@code <text>}, whose size and anchor the drawing's stylesheet gives by {@code css};
    * {@code text} is unescaped.
    */

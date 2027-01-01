@@ -626,7 +626,9 @@ and after `JFR.stop`, the plugin's Timeline, the demos and the gallery
 all go through `HtmlRenderer` and so follow this one rule.
 `HtmlRenderer.report` takes the arguments of `render` and gives a
 `Report`: the document, how many runs the model has and how many of
-them the document holds.
+them the document holds. Neither the document nor `TraceModelJson.toJson`'s
+string holds a lone surrogate: a name or message with half of a pair
+has U+FFFD there, so both can always be written as UTF-8 (#435).
 
 **The small page (#443)** has the heading, the recording notice when
 there is one, and one more line: "No scopes found in recording." for a

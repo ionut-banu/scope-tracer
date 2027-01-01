@@ -270,7 +270,7 @@ public final class TraceModelJson {
     sb.append("],");
     field(sb, "slowCancelNanos", slowCancel.toNanos());
     sb.append('}');
-    return sb.toString();
+    return SvgText.wellFormed(sb.toString());
   }
 
   private static void writeKind(StringBuilder sb, KindSummary kind, List<Finding> findings) {

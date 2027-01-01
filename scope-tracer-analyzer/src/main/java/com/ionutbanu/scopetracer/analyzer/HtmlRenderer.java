@@ -156,7 +156,7 @@ public final class HtmlRenderer {
     }
     String html =
         runs.isEmpty() ? NoRunPage.render(model) : RunPage.render(model, runs, slowCancel);
-    return new Report(html, runs.size(), runs.size());
+    return new Report(SvgText.wellFormed(html), runs.size(), runs.size());
   }
 
   // ── Shared by the clock and the exact numbers ──────────────────────────────────────────────────
