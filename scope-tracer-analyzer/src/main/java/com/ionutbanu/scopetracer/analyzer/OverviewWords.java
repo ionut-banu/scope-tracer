@@ -639,7 +639,7 @@ final class OverviewWords {
     return kind.shape().tasks().stream()
         .filter(t -> t.taskKey().equals(taskKey))
         .filter(t -> !t.children().isEmpty())
-        .filter(t -> t.children().stream().allMatch(c -> c.instances() == t.runs()))
+        .filter(t -> t.children().stream().allMatch(c -> c.openers() == t.runs()))
         .findFirst()
         .map(t -> t.children().stream().map(c -> scope(c.key())).toList())
         .map(scopes -> " (which opens " + RunWords.and(scopes) + ")")

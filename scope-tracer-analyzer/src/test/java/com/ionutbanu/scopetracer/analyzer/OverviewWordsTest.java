@@ -540,6 +540,24 @@ class OverviewWordsTest {
         .startsWith("run:1 finished last in all 2 runs.");
   }
 
+  @Test
+  void aScopeIsNamedOnlyWhenEveryTaskOpenedItHoweverOften() {
+    assertThat(
+            told(last(1, 1), last(2, 1), under(11, "load", 1, 1, 5), under(12, "load", 1, 1, 5))
+                .time())
+        .startsWith("run:1 finished last in all 2 runs.");
+    assertThat(
+            told(
+                    last(1, 1),
+                    last(2, 1),
+                    under(11, "load", 1, 1, 5),
+                    under(12, "load", 1, 1, 5),
+                    under(21, "load", 2, 1, 5),
+                    under(22, "load", 2, 1, 5))
+                .time())
+        .startsWith("run:1 (which opens load) finished last in all 2 runs.");
+  }
+
   /** An {@code anySuccessfulOrThrow} scope of two successes under task 1 of {@code parent}. */
   private static ScopeRecord unrecordedAnswer(long id, long parent, int first) {
     return s(id, "pick")

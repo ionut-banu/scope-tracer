@@ -748,4 +748,24 @@ class KindSummaryTest {
     assertThat(kind.shape().threw()).isZero();
     assertThat(child(kind.shape().tasks().get(0), "in").threw()).isEqualTo(1);
   }
+
+  @Test
+  void aShapeScopeCountsTheTasksThatOpenedItNotItsScopes() {
+    var shape =
+        kinds(
+                s(1, "root").of(ok(1, 1, 0, 9), ok(2, 1, 0, 9)),
+                s(2, "in").under(1, 1).of(),
+                s(3, "in").under(1, 1).of(),
+                // No opener on record: counts for no task
+                s(4, "in").under(1, -1).of(),
+                s(5, "root").of(ok(1, 1, 0, 9)),
+                s(6, "in").under(5, 1).of())
+            .get(0)
+            .shape();
+
+    assertThat(shape.openers()).isZero();
+    var in = shape.tasks().get(0).children().get(0);
+    assertThat(in.instances()).isEqualTo(3);
+    assertThat(in.openers()).isEqualTo(2);
+  }
 }
